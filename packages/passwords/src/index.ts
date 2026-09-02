@@ -13,3 +13,4 @@
 export * from './models'
 export * from './storage'
 export * from './identities'
+export * from './hooks'
