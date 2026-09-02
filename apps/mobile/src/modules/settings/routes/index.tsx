@@ -36,6 +36,18 @@ import {
     type CloudBackupStackParamList,
 } from '@modules/cloud-backup'
 import { ConnectionsSettingsScreen } from '@modules/settings/screens/ConnectionsSettingsScreen'
+import { SettingsDeveloperMenuScreen } from '../screens/developer/SettingsDeveloperMenuScreen/SettingsDeveloperMenuScreen'
+import { SettingsDeveloperFeatureFlagsScreen } from '../screens/developer/SettingsDeveloperFeatureFlagsScreen/SettingsDeveloperFeatureFlagsScreen'
+import { SettingsDeveloperManageCacheScreen } from '../screens/developer/SettingsDeveloperManageCacheScreen'
+import { SettingsDeveloperAppIntegrityScreen } from '../screens/developer/SettingsDeveloperAppIntegrityScreen'
+import { SettingsDeveloperGalleryScreen } from '../screens/developer/SettingsDeveloperGalleryScreen'
+import { GalleryCategoryScreen } from '../screens/developer/GalleryCategoryScreen'
+import { GalleryComponentPreviewScreen } from '../screens/developer/GalleryComponentPreviewScreen'
+import { SettingsDeveloperMigrationViewerScreen } from '../screens/developer/SettingsDeveloperMigrationViewerScreen'
+import { SettingsDeveloperMigrationInfoScreen } from '../screens/developer/SettingsDeveloperMigrationInfoScreen'
+import { SettingsDeveloperMigrationSimulatorScreen } from '../screens/developer/SettingsDeveloperMigrationSimulatorScreen'
+import { SettingsDeveloperKeystoreMigrationsScreen } from '../screens/developer/SettingsDeveloperKeystoreMigrationsScreen'
+import { PasswordListScreen } from '@modules/passwords'
 
 import {
     DeveloperSettingsStackNavigator,
@@ -46,9 +58,179 @@ import {
     type WalletConnectSettingsStackParamsList,
 } from './WalletConnectSettingsStackNavigator'
 
-export type {
-    DeveloperSettingsStackParamsList,
-    WalletConnectSettingsStackParamsList,
+export type DeveloperSettingsStackParamsList = {
+    DeveloperSettingsHome: undefined
+    NodeSettings: undefined
+    DevMenu: undefined
+    FeatureFlags: undefined
+    ManageCache: undefined
+    AppIntegrity: undefined
+    Gallery: undefined
+    GalleryCategory: { categoryId: GalleryCategoryId }
+    GalleryPreview: { entryId: string }
+    MigrationViewer: undefined
+    MigrationInfo: undefined
+    MigrationSimulator: undefined
+    KeystoreMigrations: undefined
+    PasswordList: undefined
+    AddPassword: undefined
+    EditPassword: { id: string }
+    ViewPassword: { id: string }
+}
+
+const DeveloperSettingsStack =
+    createAppStackNavigator<DeveloperSettingsStackParamsList>()
+
+const DeveloperSettingsStackNavigator = () => {
+    return (
+        <DeveloperSettingsStack.Navigator
+            initialRouteName='DeveloperSettingsHome'
+            screenOptions={{
+                headerShown: true,
+                header: (props: NativeStackHeaderProps) => (
+                    <NavigationHeader {...props} />
+                ),
+                ...SCREEN_ANIMATION_CONFIG,
+            }}
+            screenListeners={screenListeners}
+            layout={fullScreenLayout}
+        >
+            <DeveloperSettingsStack.Screen
+                name='DeveloperSettingsHome'
+                options={{
+                    title: 'screens.developer_settings',
+                }}
+                component={SettingsDeveloperScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='NodeSettings'
+                options={{
+                    title: 'screens.node_settings',
+                }}
+                component={SettingsDeveloperNodeSettingsScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='DevMenu'
+                options={{
+                    title: 'screens.developer_menu',
+                }}
+                component={SettingsDeveloperMenuScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='FeatureFlags'
+                options={{
+                    title: 'screens.feature_flags',
+                }}
+                component={SettingsDeveloperFeatureFlagsScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='ManageCache'
+                options={{
+                    title: 'screens.manage_cache',
+                }}
+                component={SettingsDeveloperManageCacheScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='AppIntegrity'
+                options={{
+                    title: 'screens.app_integrity',
+                }}
+                component={SettingsDeveloperAppIntegrityScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='Gallery'
+                options={{
+                    title: 'Screen Gallery',
+                }}
+                component={SettingsDeveloperGalleryScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='GalleryCategory'
+                options={{ title: 'UI Catalog' }}
+                component={GalleryCategoryScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='GalleryPreview'
+                options={{ title: 'Preview' }}
+                component={GalleryComponentPreviewScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='MigrationViewer'
+                options={{
+                    title: 'Migration Viewer',
+                }}
+                component={SettingsDeveloperMigrationViewerScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='MigrationInfo'
+                options={{
+                    title: 'Migration reference',
+                }}
+                component={SettingsDeveloperMigrationInfoScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='MigrationSimulator'
+                options={{
+                    title: 'Migration simulator',
+                }}
+                component={SettingsDeveloperMigrationSimulatorScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='KeystoreMigrations'
+                options={{
+                    title: 'Keystore Migrations',
+                }}
+                component={SettingsDeveloperKeystoreMigrationsScreen}
+            />
+            {routeCapabilities.passwordManager && (
+                <DeveloperSettingsStack.Screen
+                    name='PasswordList'
+                    options={{ title: 'settings.passwords.title' }}
+                    component={PasswordListScreen}
+                />
+            )}
+        </DeveloperSettingsStack.Navigator>
+    )
+}
+
+export type WalletConnectSettingsStackParamsList = {
+    WalletConnectSettingsHome: undefined
+    WalletConnectSettingsDetails: { session: WalletConnectConnection }
+}
+
+const WalletConnectSettingsStack =
+    createAppStackNavigator<WalletConnectSettingsStackParamsList>()
+
+const WalletConnectSettingsStackNavigator = () => {
+    return (
+        <WalletConnectSettingsStack.Navigator
+            initialRouteName='WalletConnectSettingsHome'
+            screenOptions={{
+                headerShown: true,
+                header: (props: NativeStackHeaderProps) => (
+                    <NavigationHeader {...props} />
+                ),
+                ...SCREEN_ANIMATION_CONFIG,
+            }}
+            screenListeners={screenListeners}
+            layout={fullScreenLayout}
+        >
+            <WalletConnectSettingsStack.Screen
+                name='WalletConnectSettingsHome'
+                options={{
+                    title: 'screens.wallet_connect',
+                }}
+                component={SettingsWalletConnectScreen}
+            />
+            <WalletConnectSettingsStack.Screen
+                name='WalletConnectSettingsDetails'
+                options={{
+                    title: 'screens.wallet_connect_details',
+                }}
+                component={SettingsWalletConnectDetailsScreen}
+            />
+        </WalletConnectSettingsStack.Navigator>
+    )
 }
 
 export type SettingsStackParamsList = {
