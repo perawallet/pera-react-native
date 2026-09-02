@@ -16,24 +16,29 @@ import { routeCapabilities as webCapabilities } from '../capabilities.web'
 
 describe('route capabilities', () => {
     it('native map keeps every current-behavior capability on', () => {
-        // vaultSecuritySettings and connectionsSettings are web-only
-        // capabilities with no native equivalent (native lists WalletConnect
-        // sessions under its own menu entry instead of the unified screen) —
-        // both are deliberately off for native, not a current-behavior
-        // regression. deepLinkPaste is web-only (native keeps the qrScanner
-        // camera instead — the two flags are mutually exclusive per platform).
-        // ledgerUsb follows the native OS (Android only); the specs run as iOS.
+        // vaultSecuritySettings, dappConnections, and connectionsSettings
+        // are new, web-only capabilities with no native equivalent (native
+        // has its own WalletConnect-based dapp connections, not the
+        // ARC-0027 injected provider; native keeps the two separate
+        // WalletConnect/Connected Sites menu entries instead of the unified
+        // screen) — all are deliberately off for native, not a
+        // current-behavior regression. deepLinkPaste is
+        // web-only (native keeps the qrScanner camera instead — the two
+        // flags are mutually exclusive per platform). passwordManager is
+        // a proof of concept with credentials stored only on the device and
+        // unrecoverable if the device is lost, so it must not register
+        // in a shipped build.
         const {
             vaultSecuritySettings,
             connectionsSettings,
             deepLinkPaste,
-            ledgerUsb,
+            passwordManager,
             ...rest
         } = routeCapabilities
         expect(vaultSecuritySettings).toBe(false)
         expect(connectionsSettings).toBe(false)
         expect(deepLinkPaste).toBe(false)
-        expect(ledgerUsb).toBe(false)
+        expect(passwordManager).toBe(false)
         expect(Object.values(rest).every(Boolean)).toBe(true)
     })
 
