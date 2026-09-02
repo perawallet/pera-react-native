@@ -79,6 +79,7 @@ export type RouteCapabilities = {
      * and `window.pera` dapp connections alike (web only). Supersedes the separate
      * settings-menu entries; their routes stay for direct navigation. */
     connectionsSettings: boolean
+    passwordManager: boolean
 }
 
 export type RouteCapability = keyof RouteCapabilities
