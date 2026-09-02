@@ -28,8 +28,8 @@ import {
     reconcileKeystore,
     isReplacementKeystore,
 } from '@perawallet/wallet-extension-provider'
-import { logger, type Optional } from '@perawallet/wallet-core-shared'
-import { queryClient } from '@providers/queryClient'
+import { publishLoginIdentities } from '@perawallet/wallet-core-passwords'
+import { logger } from '@perawallet/wallet-core-shared'
 
 const PASSKEY_INTENT_ACTIONS = {
     getPasskeyAction: 'com.algorand.perarn.passkeyautofill.GET_PASSKEY',
@@ -139,12 +139,15 @@ export const usePasskeyAutofillLifecycle = (): void => {
                         step: 'passkeyAutofillReconcile',
                     }),
                 )
-            // iOS lists passkeys from this query alone, and its provider stamps
-            // last-use out-of-process, so the cached rows go stale on return.
-            void queryClient.invalidateQueries({
-                queryKey: passkeysQueryKeyRoot,
-            })
-            refreshBootstrap()
+            runPasskeyAutofillBootstrap().catch(err =>
+                logger.error(err as Error, {
+                    step: 'passkeyAutofillRefresh',
+                }),
+            )
+            // publishLoginIdentities swallows its own failures; the OS index is
+            // a cache of the keystore, so a missed publish costs autofill
+            // availability rather than data.
+            void publishLoginIdentities(service)
         }
 
         // Re-run whenever the number of keystore keys changes — covers the
