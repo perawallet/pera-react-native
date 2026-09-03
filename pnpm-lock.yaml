@@ -309,7 +309,7 @@ patchedDependencies:
     hash: 5111c9dda8f2f3c6762b3bcd700335384813d54b2a71334b655370775d931939
     path: patches/@algorandfoundation__keystore-web@1.0.0-canary.3.patch
   '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.26':
-    hash: c401c906fa47ca25b1cf82f17aed7933fc6982f16cea36fe88750d5c72a0eb1b
+    hash: 2809d55786a5ca135fc8f48e598e937f0d5aa4f4fe4e55918fa43166621d0537
     path: patches/@algorandfoundation__react-native-passkey-autofill@1.0.0-canary.26.patch
   expo-modules-jsi@57.0.4:
     hash: 9487cc4ef8eab2ab6ee171b069286c1805635c375abc7a725c52043b5bd3a1b1
@@ -623,7 +623,7 @@ importers:
     dependencies:
       '@algorandfoundation/react-native-passkey-autofill':
         specifier: 'catalog:'
-        version: 1.0.0-canary.26(patch_hash=c401c906fa47ca25b1cf82f17aed7933fc6982f16cea36fe88750d5c72a0eb1b)(cfcb23025b355015b5c2db5e25529f2a)
+        version: 1.0.0-canary.26(patch_hash=2809d55786a5ca135fc8f48e598e937f0d5aa4f4fe4e55918fa43166621d0537)(cfcb23025b355015b5c2db5e25529f2a)
       '@algorandfoundation/xhd-wallet-api':
         specifier: 'catalog:'
         version: 2.0.0-canary.1
@@ -1563,7 +1563,7 @@ importers:
         version: 1.0.0-canary.5(patch_hash=7b781f321a53eacb12a10596e0fda8dd37a476a70ab032f7d5891b5fe3d7d5b9)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/falcon-wasm@1.0.1(patch_hash=e92ea6573bd5b97e01b830830575eaeb78528954d296cd625b853780cb590e59))(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)
       '@algorandfoundation/react-native-passkey-autofill':
         specifier: 'catalog:'
-        version: 1.0.0-canary.26(patch_hash=c401c906fa47ca25b1cf82f17aed7933fc6982f16cea36fe88750d5c72a0eb1b)(cfcb23025b355015b5c2db5e25529f2a)
+        version: 1.0.0-canary.26(patch_hash=2809d55786a5ca135fc8f48e598e937f0d5aa4f4fe4e55918fa43166621d0537)(cfcb23025b355015b5c2db5e25529f2a)
       '@algorandfoundation/wallet-provider':
         specifier: 1.0.0-canary.6
         version: 1.0.0-canary.6
@@ -12063,7 +12063,7 @@ snapshots:
       - react-native-nitro-modules
       - react-native-quick-base64
 
-  '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.26(patch_hash=c401c906fa47ca25b1cf82f17aed7933fc6982f16cea36fe88750d5c72a0eb1b)(cfcb23025b355015b5c2db5e25529f2a)':
+  '@algorandfoundation/react-native-passkey-autofill@1.0.0-canary.26(patch_hash=2809d55786a5ca135fc8f48e598e937f0d5aa4f4fe4e55918fa43166621d0537)(cfcb23025b355015b5c2db5e25529f2a)':
     dependencies:
       '@algorandfoundation/dp256': 1.1.0
       '@algorandfoundation/keystore-core': 1.0.0-canary.5(patch_hash=7b781f321a53eacb12a10596e0fda8dd37a476a70ab032f7d5891b5fe3d7d5b9)(@algorandfoundation/dp256@1.1.0)(@algorandfoundation/falcon-wasm@1.0.1(patch_hash=e92ea6573bd5b97e01b830830575eaeb78528954d296cd625b853780cb590e59))(@algorandfoundation/wallet-provider@1.0.0-canary.6)(@algorandfoundation/xhd-wallet-api@2.0.0-canary.1)(@tanstack/store@0.11.3)(before-after-hook@4.0.0)
