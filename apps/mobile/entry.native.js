@@ -34,12 +34,9 @@ import 'fast-text-encoding'
 
 // Expo registration (replaces AppRegistry.registerComponent)
 import { registerRootComponent } from 'expo'
+import { AppRegistry } from 'react-native'
 import { App } from './src/App'
-// Imports are hoisted, so every module above has evaluated by the time this
-// runs; the call, not the import's position, is what orders startup.
-import { initRuntime } from './src/bootstrap/preReact'
-
-initRuntime()
+import { AutofillPickerRoot } from './src/modules/passwords/AutofillPickerRoot'
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
 // It also ensures that whether you load the app in Expo Go or in a native build,
@@ -50,7 +47,4 @@ registerRootComponent(App)
 // `autofillPickerComponent` in app.config.builder.js — native reads that name
 // from manifest meta-data before any JS has run, so nothing here can
 // negotiate it.
-import { AppRegistry } from 'react-native'
-import { AutofillPickerRoot } from './src/modules/passwords/AutofillPickerRoot'
-
 AppRegistry.registerComponent('PeraAutofillPicker', () => AutofillPickerRoot)
