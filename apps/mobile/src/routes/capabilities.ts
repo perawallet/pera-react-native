@@ -54,9 +54,11 @@ export const routeCapabilities: RouteCapabilities = {
     sharedAccounts: true,
     // Native lists WalletConnect sessions under its own menu entry instead.
     connectionsSettings: false,
-    // Proof of concept: logins are keystore-only and unrecoverable if the
-    // device is lost, so the routes must not register in a shipped build.
-    passwordManager: false,
+    // Platform gate only: native can host the password manager. The surface
+    // itself stays dark behind useIsPasswordManagerEnabled, which needs the
+    // enable_password_manager remote flag and never opens in production, the
+    // variant whose native credential provider is compiled out.
+    passwordManager: true,
 }
 
 export const routeCapabilityRestrictions: RouteCapabilityRestrictions = {}

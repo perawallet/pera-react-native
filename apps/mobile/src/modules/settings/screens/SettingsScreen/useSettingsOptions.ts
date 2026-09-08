@@ -11,6 +11,9 @@
  */
 
 import { useMemo } from 'react'
+import { useLanguage } from '@hooks/useLanguage'
+import { useIsLanguageSelectionEnabled } from '@hooks/useIsLanguageSelectionEnabled'
+import { useIsPasswordManagerEnabled } from '@hooks/useIsPasswordManagerEnabled'
 import { config } from '@perawallet/wallet-core-config'
 import { useCloudBackupStore } from '@perawallet/wallet-core-backup'
 import { useLegacyImportAvailabilityQuery } from '@perawallet/wallet-core-migrate'
@@ -25,15 +28,10 @@ import { withLanguageParam } from '@modules/webview'
 import type { IconName } from '@components/core'
 import type { SettingsStackParamsList } from '../../routes'
 
-export type SettingsOptionItem = {
-    icon: IconName
-    title: string
-    route?: keyof SettingsStackParamsList
-    url?: string
-    action?: 'scanRekeyed' | 'importLegacyWallets'
-    value?: string
-    warning?: string
-}
+export const useSettingsOptions = () => {
+    const { t } = useLanguage()
+    const isLanguageSelectionEnabled = useIsLanguageSelectionEnabled()
+    const isPasswordManagerEnabled = useIsPasswordManagerEnabled()
 
     const settingsOptions = useMemo(
         () =>
@@ -95,7 +93,7 @@ export type SettingsOptionItem = {
                                   },
                               ]
                             : []),
-                        ...(routeCapabilities.passwordManager
+                        ...(isPasswordManagerEnabled
                             ? [
                                   {
                                       route: 'PasswordList' as keyof SettingsStackParamsList,
@@ -195,7 +193,7 @@ export type SettingsOptionItem = {
                     ],
                 },
             ].filter(section => section.items.length > 0),
-        [t, isLanguageSelectionEnabled],
+        [t, isLanguageSelectionEnabled, isPasswordManagerEnabled],
     )
     const needsCloudBackupConfirmation = useCloudBackupStore(state =>
         state.needsCredentialsConfirmation(),
