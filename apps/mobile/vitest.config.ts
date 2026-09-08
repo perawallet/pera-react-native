@@ -89,17 +89,438 @@ export default defineConfig({
             ...tsconfigPathAliases(path.resolve(__dirname, './tsconfig.json')),
             // Vitest-only shorthand for `src/`: Metro and Babel don't resolve it, so app code must not use it.
             { find: '@', replacement: path.resolve(__dirname, './src') },
-            ...workspaceSourceAliases({
-                packageRoots: [
-                    path.join(monorepoRoot, 'packages'),
-                    path.join(monorepoRoot, 'extensions'),
-                ],
-                skipPackages: new Set([
-                    ...distResolvedPackages,
-                    ...redirections.map(({ find }) => find),
-                ]),
-                skipSpecifiers: distResolvedRoots,
-            }),
+            {
+                // The `/test-utils` sub-export is consumed by msw-handlers
+                // files across packages (validateMockResponse / -Request).
+                // Aliased to source so changes don't require rebuilding the
+                // shared package's dist between iterations.
+                find: '@perawallet/wallet-core-shared/test-utils',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/shared/src/test-utils/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-shared/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/shared/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-shared/queue',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/shared/src/queue/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-shared',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/shared/src/index.ts',
+                ),
+            },
+            {
+                // Aliased to source like shared: without it the passwords
+                // screens' specs resolve the package through its dist, so they
+                // only pass on a machine that has already built it.
+                find: '@perawallet/wallet-core-passwords',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/passwords/src/index.ts',
+                ),
+            },
+            {
+                // Replace the throwing production stub with an in-memory test
+                // implementation so flow tests can exercise real platform-aware
+                // code paths (key-value storage, biometrics opt-in, etc.).
+                // See apps/mobile/src/test-utils/platform-driver-test.ts.
+                find: '@perawallet/wallet-extension-platform-driver',
+                replacement: path.resolve(
+                    __dirname,
+                    './src/test-utils/platform-driver-test.ts',
+                ),
+            },
+            {
+                // In-memory replacement for the MMKV+AES-GCM React-Native
+                // keystore. Lets `kms` run end-to-end (commit/remove/clear/
+                // export) without native crypto deps.
+                // See apps/mobile/src/test-utils/algorand-keystore-test.ts.
+                find: '@algorandfoundation/react-native-keystore',
+                replacement: path.resolve(
+                    __dirname,
+                    './src/test-utils/algorand-keystore-test.ts',
+                ),
+            },
+            {
+                // Ledger BLE/USB extensions transitively load native bluetooth
+                // libraries that don't parse under jsdom. Stub at the
+                // extension boundary; HW-wallet tests can override per-test.
+                find: '@perawallet/wallet-extension-ledger-react-native-usb',
+                replacement: path.resolve(
+                    __dirname,
+                    './src/test-utils/ledger-extension-stub.ts',
+                ),
+            },
+            {
+                // Platform-agnostic types/errors/constants, now its own
+                // package (it has no react-native dependency, and the two web
+                // transports were reaching it through a package named
+                // "react-native"). Safe to alias straight to source. MUST come
+                // before the ledger-react-native alias below so prefix
+                // matching doesn't shadow it.
+                find: '@perawallet/wallet-extension-ledger-shared',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../extensions/ledger-shared/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-extension-ledger-react-native',
+                replacement: path.resolve(
+                    __dirname,
+                    './src/test-utils/ledger-extension-stub.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-extension-provider',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../extensions/provider/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-extension-platform',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../extensions/platform/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-age-gate',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/age-gate/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-analytics',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/analytics/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-nfd/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/nfd/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-accounts/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/accounts/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-accounts',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/accounts/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-card/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/card/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-backup/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/backup/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-backup',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/backup/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-assets/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/assets/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-assets',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/assets/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-blockchain/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/blockchain/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-blockchain',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/blockchain/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-config',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/config/src/index.ts',
+                ),
+            },
+            {
+                // More specific deep-import alias must come BEFORE the
+                // package's main alias so prefix matching doesn't shadow it.
+                find: '@perawallet/wallet-core-currencies/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/currencies/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-currencies',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/currencies/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-contacts',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/contacts/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-walletconnect',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/walletconnect/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-settings',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/settings/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-kms',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/kms/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-transactions/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/transactions/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-transactions',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/transactions/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-onramp/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/onramp/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-onramp',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/onramp/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-fee-delegation/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/fee-delegation/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-fee-delegation',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/fee-delegation/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-swaps/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/swaps/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-swaps',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/swaps/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-polling/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/polling/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-polling',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/polling/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-devtools',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/devtools/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-signing',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/signing/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-ledger',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/ledger/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-security',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/security/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-messages/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/messages/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-messages',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/messages/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-multisig/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/multisig/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-multisig',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/multisig/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-device/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/device/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-device',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/device/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-banners/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/banners/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-banners',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/banners/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-remote-config',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/remote-config/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-staking/test-handlers',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/staking/src/test-handlers.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-staking',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/staking/src/index.ts',
+                ),
+            },
+            {
+                find: '@perawallet/wallet-core-notifications',
+                replacement: path.resolve(
+                    __dirname,
+                    '../../packages/notifications/src/index.ts',
+                ),
+            },
+            {
+                find: '@tanstack/react-query',
+                replacement: path.resolve(
+                    __dirname,
+                    './node_modules/@tanstack/react-query',
+                ),
+            },
         ],
         extensions: [
             '.mjs',
