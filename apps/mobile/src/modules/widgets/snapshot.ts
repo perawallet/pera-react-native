@@ -12,6 +12,7 @@
 
 import { z } from 'zod'
 import type { Decimal } from 'decimal.js'
+import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import {
     formatCurrency,
     HISTORY_PERIODS,
@@ -218,7 +219,26 @@ export type BuildWidgetSnapshotInput = {
     inboxFeed: WidgetInboxFeed
 }
 
-const formatAmount = (
+// Some collectibles have no image (audio, 3D); those are left out rather than
+// shown blank.
+export const toWidgetNftCandidate = (
+    asset: PeraAsset,
+): WidgetNftCandidate | undefined => {
+    const collectible = asset.peraMetadata?.collectible
+    const imageUrl =
+        collectible?.primaryImage ??
+        collectible?.media?.find(media => media.type === 'image')?.previewUrl
+    if (!imageUrl) return undefined
+    const collectionName = collectible?.collection?.name
+    return {
+        assetId: asset.assetId,
+        title: collectible?.title ?? asset.name ?? asset.assetId,
+        ...(collectionName ? { collectionName } : {}),
+        imageUrl,
+    }
+}
+
+export const formatWidgetAmount = (
     value: Decimal,
     precision: number,
     currencyCode: string,
@@ -263,7 +283,7 @@ export const buildWidgetSnapshot = (
             algoPrice.value === null
                 ? null
                 : {
-                      formatted: formatAmount(
+                      formatted: formatWidgetAmount(
                           algoPrice.value,
                           PRICE_PRECISION,
                           algoPrice.currencyCode,
@@ -282,13 +302,13 @@ export const buildWidgetSnapshot = (
                       formatted:
                           portfolio.value === null
                               ? null
-                              : formatAmount(
+                              : formatWidgetAmount(
                                     portfolio.value,
                                     FIAT_PRECISION,
                                     portfolio.currencyCode,
                                     locale,
                                 ),
-                      algoFormatted: formatAmount(
+                      algoFormatted: formatWidgetAmount(
                           portfolio.algoValue,
                           FIAT_PRECISION,
                           'ALGO',

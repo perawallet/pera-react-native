@@ -12,9 +12,13 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { getAccountCollectiblesLite } from '@perawallet/wallet-core-accounts'
-import { getAssetsByIds, type PeraAsset } from '@perawallet/wallet-core-assets'
+import { getAssetsByIds } from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { MAX_WIDGET_NFTS, type WidgetNftCandidate } from '../snapshot'
+import {
+    MAX_WIDGET_NFTS,
+    toWidgetNftCandidate,
+    type WidgetNftCandidate,
+} from '../snapshot'
 
 export type UseWidgetNftCandidatesQueryResult = {
     /** `undefined` while loading, disabled or errored. */
@@ -23,21 +27,6 @@ export type UseWidgetNftCandidatesQueryResult = {
 
 // Some collectibles have no image (audio, 3D), so read past the cap to still fill it.
 const LOOKUP_HEADROOM = 3
-
-const toCandidate = (asset: PeraAsset): WidgetNftCandidate | undefined => {
-    const collectible = asset.peraMetadata?.collectible
-    const imageUrl =
-        collectible?.primaryImage ??
-        collectible?.media?.find(media => media.type === 'image')?.previewUrl
-    if (!imageUrl) return undefined
-    const collectionName = collectible?.collection?.name
-    return {
-        assetId: asset.assetId,
-        title: collectible?.title ?? asset.name ?? asset.assetId,
-        ...(collectionName ? { collectionName } : {}),
-        imageUrl,
-    }
-}
 
 const loadCandidates = async (
     addresses: string[],
@@ -57,7 +46,7 @@ const loadCandidates = async (
     )
     const assets = await getAssetsByIds({ assetIds, scope })
     return assets
-        .map(toCandidate)
+        .map(toWidgetNftCandidate)
         .filter((candidate): candidate is WidgetNftCandidate => !!candidate)
         .slice(0, MAX_WIDGET_NFTS)
 }

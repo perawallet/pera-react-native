@@ -51,6 +51,10 @@ type UseToggleAssetPriceAlertMutationResult = {
     toggleAssetPriceAlert: (
         params: UseToggleAssetPriceAlertMutationParams,
     ) => void
+    /** Settles with the request; rejects on error, once the rollback is done. */
+    toggleAssetPriceAlertAsync: (
+        params: UseToggleAssetPriceAlertMutationParams,
+    ) => Promise<void>
     isLoading: boolean
     isError: boolean
     error: Nullable<Error>
@@ -175,15 +179,22 @@ export const useToggleAssetPriceAlertMutation = ({
         },
     })
 
-    const { mutate } = mutation
+    const { mutate, mutateAsync } = mutation
     const toggle = useCallback(
         (params: UseToggleAssetPriceAlertMutationParams) =>
             mutate({ ...params, scope }),
         [mutate, scope],
     )
+    const toggleAsync = useCallback(
+        async (params: UseToggleAssetPriceAlertMutationParams) => {
+            await mutateAsync({ ...params, scope })
+        },
+        [mutateAsync, scope],
+    )
 
     return {
         toggleAssetPriceAlert: toggle,
+        toggleAssetPriceAlertAsync: toggleAsync,
         isLoading: mutation.isPending,
         isError: mutation.isError,
         error: mutation.error,

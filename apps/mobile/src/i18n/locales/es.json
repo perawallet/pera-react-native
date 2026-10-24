@@ -4423,6 +4423,32 @@
         "inbox_assets": "Activos entrantes",
         "inbox_invite": "Invitación a cuenta compartida"
     },
+    "watch": {
+        "requests": "Solicitudes",
+        "all_caught_up": "Todo al día",
+        "review_on_iphone": "Revisar en el iPhone",
+        "hold_to_approve": "Mantén para aprobar",
+        "approve": "Aprobar",
+        "reject": "Rechazar",
+        "approved": "Aprobada",
+        "rejected": "Rechazada",
+        "failed": "Algo salió mal. Inténtalo en tu iPhone.",
+        "changed": "Esta solicitud cambió. Revísala en tu iPhone.",
+        "open_phone": "Abre Pera en tu iPhone",
+        "read_only": "Configura un código de acceso en el reloj para aprobar",
+        "from": "De",
+        "to": "A",
+        "fee": "Comisión",
+        "shared_account_request": "Cuenta compartida",
+        "dapp_request": "Solicitud de dApp",
+        "receive": "Recibir",
+        "favorites": "Favoritos",
+        "favorites_empty": "Marca los activos con una estrella en Pera para verlos aquí",
+        "nfts": "NFT",
+        "nfts_empty": "Marca los NFT con una estrella en Pera para verlos aquí",
+        "privacy": "Oculto en modo de privacidad",
+        "price_alert": "Alerta de precio"
+    },
     "chain_families": {
         "algorand": "Algorand",
         "evm": "Ethereum y redes EVM"

@@ -406,6 +406,90 @@ describe('useToggleAssetPriceAlertMutation', () => {
         )
     })
 
+    describe('toggleAssetPriceAlertAsync', () => {
+        it('resolves only after the request, with the same scope and optimistic write', async () => {
+            let resolveRequest: (
+                value: typeof mockToggleResponse,
+            ) => void = () => {}
+            vi.mocked(toggleAssetPriceAlert).mockReturnValue(
+                new Promise(resolve => {
+                    resolveRequest = resolve
+                }),
+            )
+            const { result } = renderHook(
+                () =>
+                    useToggleAssetPriceAlertMutation({
+                        scope: ALGORAND_MAINNET,
+                    }),
+                { wrapper: createWrapper(queryClient) },
+            )
+            let isSettled = false
+
+            const toggled = result.current
+                .toggleAssetPriceAlertAsync({
+                    assetID: '123',
+                    deviceId: 'device-123',
+                    enabled: true,
+                })
+                .then(() => {
+                    isSettled = true
+                })
+            await waitFor(() =>
+                expect(updateAssetPeraMetadata).toHaveBeenCalledWith({
+                    assetId: '123',
+                    scope: ALGORAND_MAINNET,
+                    updates: { isPriceAlertEnabled: true },
+                }),
+            )
+
+            expect(isSettled).toBe(false)
+            resolveRequest(mockToggleResponse)
+            await toggled
+
+            expect(isSettled).toBe(true)
+            expect(toggleAssetPriceAlert).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    assetID: '123',
+                    deviceId: 'device-123',
+                    enabled: true,
+                    scope: ALGORAND_MAINNET,
+                }),
+            )
+        })
+
+        it('rejects with the error and rolls the cache and DB back when the request fails', async () => {
+            const queryKey = getAssetDetailsQueryKey('123', ALGORAND_MAINNET)
+            queryClient.setQueryData<PeraAsset>(queryKey, buildAsset(false))
+            const mockError = new Error('Network error')
+            vi.mocked(toggleAssetPriceAlert).mockRejectedValue(mockError)
+            const { result } = renderHook(
+                () =>
+                    useToggleAssetPriceAlertMutation({
+                        scope: ALGORAND_MAINNET,
+                    }),
+                { wrapper: createWrapper(queryClient) },
+            )
+
+            await expect(
+                result.current.toggleAssetPriceAlertAsync({
+                    assetID: '123',
+                    deviceId: 'device-123',
+                    enabled: true,
+                }),
+            ).rejects.toBe(mockError)
+
+            expect(
+                queryClient.getQueryData<PeraAsset>(queryKey)?.peraMetadata
+                    ?.isPriceAlertEnabled,
+            ).toBe(false)
+            expect(updateAssetPeraMetadata).toHaveBeenNthCalledWith(2, {
+                assetId: '123',
+                scope: ALGORAND_MAINNET,
+                updates: { isPriceAlertEnabled: false },
+            })
+        })
+    })
+
     it('invalidates the asset list cache on success so list views refetch', async () => {
         vi.mocked(toggleAssetPriceAlert).mockResolvedValue(mockToggleResponse)
 

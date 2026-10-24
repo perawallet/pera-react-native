@@ -36,6 +36,7 @@ import type {
     WalletProvisioningCardStatus,
     WalletProvisioningService,
     WalletProvisioningTokenizationStatus,
+    WatchService,
     WidgetsService,
 } from '@perawallet/wallet-extension-platform'
 
@@ -156,6 +157,21 @@ export class ChromeCloudFileStorageService implements CloudFileStorageService {
     async read(): Promise<CloudFileReadResult> {
         throw new Error('Cloud file storage is unavailable on web')
     }
+}
+
+// Browsers have no paired watch.
+export class ChromeWatchService implements WatchService {
+    isSupported(): boolean {
+        return false
+    }
+    async pushState(): Promise<void> {}
+    async clearState(): Promise<void> {}
+    async syncQrCodes(): Promise<void> {}
+    async syncImages(): Promise<void> {}
+    onAction(): () => void {
+        return () => {}
+    }
+    async respond(): Promise<void> {}
 }
 
 // Browsers have no home-screen widgets.

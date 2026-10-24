@@ -110,6 +110,10 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
         // every store below. The service never throws.
         await getProvider().widgets.clearSnapshot()
 
+        // The watch holds its own copy of the state, QR codes and NFT art. The
+        // service never throws.
+        await getProvider().watch.clearState()
+
         // 5. Notify peers, then drop their records. Read at wipe time: the provider
         // may not have mounted when `AutoLockGuard` first rendered. `clear()` is
         // the backstop; these records are not in `clearAllStores`.

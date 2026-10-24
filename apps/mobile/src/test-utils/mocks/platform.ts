@@ -80,6 +80,15 @@ vi.mock('@perawallet/wallet-extension-platform-driver', async () => {
                 consumePendingScan: vi.fn().mockResolvedValue(false),
                 onScanRequested: vi.fn(() => vi.fn()),
             },
+            watch: {
+                isSupported: vi.fn(() => true),
+                pushState: vi.fn().mockResolvedValue(undefined),
+                clearState: vi.fn().mockResolvedValue(undefined),
+                syncQrCodes: vi.fn().mockResolvedValue(undefined),
+                syncImages: vi.fn().mockResolvedValue(undefined),
+                onAction: vi.fn(() => vi.fn()),
+                respond: vi.fn().mockResolvedValue(undefined),
+            },
             appLifecycle: {
                 getCurrentState: () => 'active',
                 addChangeListener: vi.fn(() => vi.fn()),
@@ -225,6 +234,22 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
                 .mockReturnValue(['icloud', 'googleDrive']),
             save: vi.fn().mockResolvedValue('saved'),
             read: vi.fn().mockResolvedValue({ status: 'cancelled' }),
+        },
+        widgets: {
+            writeSnapshot: vi.fn().mockResolvedValue(undefined),
+            clearSnapshot: vi.fn().mockResolvedValue(undefined),
+            syncImages: vi.fn().mockResolvedValue([]),
+            consumePendingScan: vi.fn().mockResolvedValue(false),
+            onScanRequested: vi.fn(() => vi.fn()),
+        },
+        watch: {
+            isSupported: vi.fn(() => true),
+            pushState: vi.fn().mockResolvedValue(undefined),
+            clearState: vi.fn().mockResolvedValue(undefined),
+            syncQrCodes: vi.fn().mockResolvedValue(undefined),
+            syncImages: vi.fn().mockResolvedValue(undefined),
+            onAction: vi.fn(() => vi.fn()),
+            respond: vi.fn().mockResolvedValue(undefined),
         },
         appLifecycle: {
             getCurrentState: () => 'active',

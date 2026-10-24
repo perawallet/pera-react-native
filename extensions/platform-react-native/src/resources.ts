@@ -24,6 +24,7 @@ import {
     RNMonotonicClockService,
     RNDeviceInfoStorageService,
     RNWalletProvisioningService,
+    RNWatchService,
     RNWidgetsService,
 } from './services'
 
@@ -52,6 +53,7 @@ export const platformServices: PlatformServices = {
     migration: new RNMigrationService(keyValueStorage),
     walletProvisioning: new RNWalletProvisioningService(),
     cloudFileStorage: new RNCloudFileStorageService(),
+    watch: new RNWatchService(),
     widgets: new RNWidgetsService(),
     monotonicClock: new RNMonotonicClockService(),
 }

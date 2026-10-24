@@ -1,0 +1,80 @@
+{
+    "version": 1,
+    "updatedAt": 1761256800000,
+    "locale": "en",
+    "network": { "isMainnet": true, "label": "MainNet" },
+    "isPrivacyMode": false,
+    "strings": {
+        "requests": "Requests",
+        "portfolio": "Portfolio"
+    },
+    "requests": [
+        {
+            "id": "multisig:sr-1",
+            "source": "multisig",
+            "createdAt": 1761256700000,
+            "title": "Payment",
+            "accountName": "Team Treasury",
+            "dappName": null,
+            "sharedAccountAddress": "TEAMTREASURYADDRESSTEAMTREASURYADDRESSTEAMTREASURYADDRESSABCD",
+            "amount": "12.5 USDC",
+            "approval": {
+                "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                "fromName": "Team Treasury",
+                "fromAddress": "TEAMT...ABCD1",
+                "toName": "Alice",
+                "toAddress": "ALICE...WXYZ2",
+                "fee": "0.001 ALGO"
+            }
+        },
+        {
+            "id": "dapp:wc-42",
+            "source": "dapp",
+            "createdAt": 1761256750000,
+            "title": "Sign transaction",
+            "accountName": "Main",
+            "dappName": "Example Swap",
+            "sharedAccountAddress": null,
+            "amount": null,
+            "approval": null
+        }
+    ],
+    "portfolio": {
+        "total": "$ 1,234.50",
+        "totalAlgo": "6,500.12 ALGO",
+        "change": {
+            "formatted": "+$ 58.79",
+            "percent": "5.00%",
+            "isPositive": true
+        },
+        "accounts": [
+            { "name": "Main", "value": "$ 1,000.00" },
+            { "name": "Savings", "value": null }
+        ]
+    },
+    "receive": [
+        {
+            "qrKey": "6f180ad19e02c1c1556b1ee5485a60f3",
+            "name": "Main",
+            "shortAddress": "MAINA...ADDR1"
+        }
+    ],
+    "favorites": [
+        {
+            "assetId": "31566704",
+            "name": "USDC",
+            "unitName": "USDC",
+            "price": "$ 1.0000",
+            "isPriceAlertEnabled": true,
+            "canToggleAlert": true
+        }
+    ],
+    "nfts": [
+        {
+            "assetId": "286018494",
+            "title": "Example Cat #7",
+            "collectionName": "Example Cats",
+            "imageKey": "286018494"
+        }
+    ]
+}

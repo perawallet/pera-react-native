@@ -17,7 +17,17 @@ export { ExportShareAccountContent } from './components/ExportShareAccountConten
 export { MultisigDeclineButton } from './components/MultisigDeclineButton'
 export { MultisigIntroductionDialog } from './components/MultisigIntroductionDialog'
 export { useHandleMultisigSignTap } from './hooks/useHandleMultisigSignTap'
+export {
+    useMultisigCosignDispatch,
+    type CosignDispatchResult,
+} from './hooks/useMultisigCosignDispatch'
 export { useMultisigCreationStore } from './hooks/useMultisigCreation'
 export { usePendingSignaturesSheet } from './hooks/usePendingSignaturesSheet'
-export { getNextSharedAccountName, getSignedResponseCount } from './utils'
+export {
+    getInFlightCosignAddresses,
+    getNextSharedAccountName,
+    getSignedResponseCount,
+} from './utils'
+export { localCosignersOf, type LocalCosigners } from './utils/localCosignersOf'
+export { validateCosignRequest } from './utils/validateCosignRequest'
 export type { MultisigStackParamList } from './routes'

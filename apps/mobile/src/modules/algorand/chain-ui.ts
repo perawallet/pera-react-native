@@ -31,6 +31,7 @@ import { AssetVerificationCard } from './components/AssetVerificationCard'
 import { FeeDisplay } from './components/FeeDisplay'
 import { GroupTransactionsPanel } from './components/transaction-details/GroupTransactionsPanel'
 import { useAlgorandTransactionDetail } from './hooks/useAlgorandTransactionDetail'
+import { approvalOf } from './watch/approvalOf'
 
 // ALGO's backend link points at Algoscan, which the descriptor's explorer builders can't express.
 export const resolveAlgorandAssetAbout = ({
@@ -94,4 +95,5 @@ export const algorandChainUi: ChainUi = {
         descriptionKey: i18nKey('onboarding.watch_account.description'),
         invalidAddressKey: i18nKey('onboarding.watch_account.invalid_address'),
     },
+    watch: { approvalOf },
 }

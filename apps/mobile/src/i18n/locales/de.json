@@ -4423,6 +4423,32 @@
         "inbox_assets": "Eingehende Assets",
         "inbox_invite": "Einladung zum Gemeinschaftskonto"
     },
+    "watch": {
+        "requests": "Anfragen",
+        "all_caught_up": "Alles erledigt",
+        "review_on_iphone": "Auf dem iPhone prüfen",
+        "hold_to_approve": "Zum Genehmigen halten",
+        "approve": "Genehmigen",
+        "reject": "Ablehnen",
+        "approved": "Genehmigt",
+        "rejected": "Abgelehnt",
+        "failed": "Etwas ist schiefgelaufen. Versuche es auf deinem iPhone.",
+        "changed": "Diese Anfrage hat sich geändert. Prüfe sie auf deinem iPhone.",
+        "open_phone": "Öffne Pera auf deinem iPhone",
+        "read_only": "Lege einen Watch-Code fest, um zu genehmigen",
+        "from": "Von",
+        "to": "An",
+        "fee": "Gebühr",
+        "shared_account_request": "Gemeinschaftskonto",
+        "dapp_request": "dApp-Anfrage",
+        "receive": "Empfangen",
+        "favorites": "Favoriten",
+        "favorites_empty": "Markiere Assets in Pera mit einem Stern, damit sie hier erscheinen",
+        "nfts": "NFTs",
+        "nfts_empty": "Markiere NFTs in Pera mit einem Stern, damit sie hier erscheinen",
+        "privacy": "Im Datenschutzmodus ausgeblendet",
+        "price_alert": "Preisalarm"
+    },
     "chain_families": {
         "algorand": "Algorand",
         "evm": "Ethereum & EVM-Netzwerke"

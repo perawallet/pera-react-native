@@ -1,0 +1,53 @@
+/*
+ Copyright 2022-2026 Pera Wallet, LDA
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License
+ */
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+const path = require('path')
+
+/** @type {import('@bacons/apple-targets/app.plugin').ConfigFunction} */
+module.exports = config => ({
+  type: 'watch',
+  // Must differ from the PeraWatch native-module pod: both emit a Swift module named
+  // after themselves, and the app could import the watch's instead of the pod.
+  name: 'PeraWatchApp',
+  displayName: 'Pera',
+  bundleIdentifier: '.watchkitapp',
+  deploymentTarget: '11.0',
+  // The app's per-variant icon, whose path is relative to apps/mobile. apple-targets
+  // joins this value onto the target folder, so it must be relative to this folder:
+  // an absolute path would be appended to it and no icon would be generated.
+  icon: path.relative(
+    __dirname,
+    path.resolve(__dirname, '../..', config.ios?.icon ?? config.icon),
+  ),
+  frameworks: [
+    'SwiftUI',
+    'WatchConnectivity',
+    'UserNotifications',
+    'LocalAuthentication',
+  ],
+  // The watch is always dark, so only the dark values of src/theme/tokens/dark.ts,
+  // under the widget's token names.
+  colors: {
+    background: '#18181B',
+    layerGrayLighter: '#27272A',
+    textMain: '#F1F1F2',
+    textGray: '#A1A1AA',
+    positive: '#2CB7BC',
+    negative: '#FF6D5F',
+    testnetBg: '#EDB21C',
+    testnetText: '#18181B',
+  },
+  images: {
+    peraLogo: '../../assets/images/widget-logo.png',
+  },
+})

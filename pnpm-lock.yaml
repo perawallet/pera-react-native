@@ -536,6 +536,9 @@ importers:
       '@lottiefiles/dotlottie-react':
         specifier: 'catalog:'
         version: 0.20.0(react@19.3.0)
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.4.0
       '@notifee/react-native':
         specifier: 'catalog:'
         version: 9.1.8(react-native@0.88.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))
@@ -1002,9 +1005,6 @@ importers:
       '@expo/dom-webview':
         specifier: 58.0.2
         version: 58.0.2(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.0(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      '@noble/hashes':
-        specifier: 'catalog:'
-        version: 2.4.0
       '@perawallet/wallet-core-devtools':
         specifier: workspace:*
         version: link:../../packages/devtools

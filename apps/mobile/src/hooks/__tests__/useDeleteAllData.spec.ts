@@ -34,6 +34,7 @@ const mockClearDatabase = vi.fn().mockResolvedValue(undefined)
 const mockResetLegacyData = vi.fn().mockResolvedValue(undefined)
 const mockClearPasskeyCredentials = vi.fn().mockResolvedValue(undefined)
 const mockClearWidgetSnapshot = vi.fn().mockResolvedValue(undefined)
+const mockClearWatchState = vi.fn().mockResolvedValue(undefined)
 const mockClearConnections = vi.fn().mockResolvedValue(undefined)
 
 const mockKeyValueStorage = { removeItem: mockRemoveItem }
@@ -45,6 +46,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
         migration: { resetLegacyData: mockResetLegacyData },
         passkeyAutofill: { clearCredentials: mockClearPasskeyCredentials },
         widgets: { clearSnapshot: mockClearWidgetSnapshot },
+        watch: { clearState: mockClearWatchState },
         connections: { store: { clear: mockClearConnections } },
     }),
     clearKeystore: (...args: unknown[]) => mockClearKeystore(...args),
@@ -281,6 +283,18 @@ describe('useDeleteAllData', () => {
         })
 
         expect(mockClearWidgetSnapshot).toHaveBeenCalledTimes(1)
+    })
+
+    // The watch keeps a copy of the state, QR codes and NFT art on the wrist,
+    // outside every store the wipe clears.
+    it('clears the watch state', async () => {
+        const { result } = renderHook(() => useDeleteAllData())
+
+        await act(async () => {
+            await result.current.deleteAllData()
+        })
+
+        expect(mockClearWatchState).toHaveBeenCalledTimes(1)
     })
 
     // The credential providers keep their own copy of the master key, parent

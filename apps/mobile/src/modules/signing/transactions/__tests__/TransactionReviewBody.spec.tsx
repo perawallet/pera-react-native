@@ -46,6 +46,8 @@ vi.mock('@perawallet/wallet-core-chain-algorand/blockchain', async () => ({
     ...(await vi.importActual<
         typeof import('@packages/chain-algorand/src/blockchain/utils/addresses')
     >('@packages/chain-algorand/src/blockchain/utils/addresses')),
+    // The Algorand signing adapter binds this member at module load.
+    useFetchSuggestedMinFee: vi.fn(() => async () => 1000n),
 }))
 
 vi.mock('@perawallet/wallet-core-nfd', () => ({

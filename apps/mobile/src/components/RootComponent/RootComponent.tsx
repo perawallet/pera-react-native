@@ -57,6 +57,7 @@ import {
     MultisigOverlays,
 } from '@modules/multisig/shell'
 import { SwapOverlays } from '@modules/swap/shell'
+import { WatchHost } from '@modules/watch/shell'
 import {
     getAppStatePlatform,
     getPollingTransitionAction,
@@ -234,6 +235,9 @@ export const RootComponent = ({ fcmToken }: RootComponentProps) => {
                         <MultisigOverlays />
                         <SwapOverlays />
                     </ErrorBoundary>
+                    {/* Outside the overlays' boundary, behind its own: a throw in
+                        the watch work must not remount the signing overlays. */}
+                    <WatchHost />
                 </AutoLockGuard>
             </BottomSheetModalProvider>
             {/* LAST node in the root tree so it paints above navigation, sheet

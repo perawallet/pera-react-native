@@ -77,6 +77,7 @@ vi.mock('@hooks/useNotificationReceivedListener', () => ({
 vi.mock('@modules/widgets/shell', () => ({
     useWidgetSnapshotSync: vi.fn(),
 }))
+vi.mock('@modules/watch/shell', () => ({ WatchHost: () => null }))
 vi.mock('@modules/deeplink/shell', () => ({
     useNotificationDeeplinkListener: vi.fn(),
     useAppQuickActions: vi.fn(),

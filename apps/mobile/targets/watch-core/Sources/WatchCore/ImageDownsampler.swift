@@ -1,0 +1,1 @@
+../../../../native-modules/watch/ios/ImageDownsampler.swift

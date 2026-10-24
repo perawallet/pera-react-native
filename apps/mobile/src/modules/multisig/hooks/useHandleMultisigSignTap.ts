@@ -11,117 +11,30 @@
  */
 
 import { useCallback } from 'react'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
-import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import {
-    ACTIONABLE_SIGN_REQUEST_STATUSES,
-    type MultisigSignRequest,
-} from '@perawallet/wallet-core-multisig'
-import { useSigningRequest } from '@perawallet/wallet-core-signing'
-import { logger } from '@perawallet/wallet-core-shared'
-import { useCapableChainId } from '@hooks/useCapableChainIds'
-import { useLanguage } from '@hooks/useLanguage'
-import { useToast } from '@hooks/useToast'
+import type { MultisigSignRequest } from '@perawallet/wallet-core-multisig'
 import { usePendingSignaturesSheetStore } from '../stores/usePendingSignaturesSheetStore'
-import { buildMultisigCosignRequest } from '../utils/buildMultisigCosignRequest'
-import { chainIdOfMultisigSignRequest } from '../utils/chainIdOfJointAccount'
-import { getInFlightCosignAddresses } from '../utils/getInFlightCosignAddresses'
-import { getLocalUnsignedSigners } from '../utils/getLocalUnsignedSigners'
-import { selectCosignDispatchAddresses } from '../utils/selectCosignDispatchAddresses'
-import { getSignedResponseCount } from '../utils/signRequestStatus'
-import { splitLocalUnsignedSigners } from '../utils/splitLocalUnsignedSigners'
+import { useMultisigCosignDispatch } from './useMultisigCosignDispatch'
 
 export type UseHandleMultisigSignTapResult = (
     signRequest: MultisigSignRequest,
 ) => void
 
 /**
- * Returns a callback that handles a tap on a multisig-sign inbox item.
- *
- * Shortcut: when the request is actionable and the only unsigned local
- * participants are local-key (Algo25/HD), the tap itself is the sign intent —
- * batch-dispatch a `multisig-cosign` SignRequest per signer (capped at the
- * signatures still needed) and let the signing pipeline own the review sheet.
- *
- * Otherwise the pending-signatures sheet opens and owns the flow. That
- * includes the mixed case (local-key AND hardware unsigned): dispatching the
- * local-key cosigns here would surface a review sheet *under* the pending
- * sheet with no explicit Sign tap, so the local-key signing waits for the
- * footer Sign button. Hardware (Ledger) participants are never auto-dispatched
- * — their per-row Sign button is the only entry point that fires a device
- * prompt.
+ * A tap on a multisig-sign inbox item is itself the sign intent when the
+ * cosigns can be dispatched straight away; otherwise the pending-signatures
+ * sheet opens and owns the flow.
  */
 export const useHandleMultisigSignTap = (): UseHandleMultisigSignTapResult => {
-    const fallbackChainId = useCapableChainId('multisig')
+    const dispatch = useMultisigCosignDispatch()
     const openSheet = usePendingSignaturesSheetStore(state => state.openSheet)
-    const accounts = useAllAccounts()
-    const { addSignRequest, pendingSignRequests } = useSigningRequest()
-    const { t } = useLanguage()
-    const { errorToast } = useToast()
 
     return useCallback(
         (signRequest: MultisigSignRequest) => {
-            const chainId =
-                chainIdOfMultisigSignRequest(signRequest, accounts) ??
-                fallbackChainId
-            const scope = getSelectedScope(chainId)
-            if (ACTIONABLE_SIGN_REQUEST_STATUSES.has(signRequest.status)) {
-                const { localKey, hardware } = splitLocalUnsignedSigners(
-                    getLocalUnsignedSigners(signRequest, accounts, chainId),
-                    chainId,
-                )
-                if (localKey.length > 0 && hardware.size === 0) {
-                    const toDispatch = selectCosignDispatchAddresses({
-                        localKeySigners: localKey,
-                        inFlightAddresses: getInFlightCosignAddresses(
-                            pendingSignRequests,
-                            signRequest.id,
-                        ),
-                        threshold: signRequest.multisigAccount.threshold,
-                        signedCount: getSignedResponseCount(signRequest),
-                        chainId,
-                    })
-                    for (const address of toDispatch) {
-                        try {
-                            addSignRequest(
-                                buildMultisigCosignRequest({
-                                    signRequest,
-                                    signerAddress: address,
-                                    scope,
-                                    localAccounts: accounts,
-                                }),
-                            )
-                        } catch (error) {
-                            // A cosign request that fails validation
-                            // must never be signed; skip it
-                            // without crashing the tap handler.
-                            logger.error(
-                                'Skipping invalid multisig cosign request',
-                                { error },
-                            )
-                            errorToast(
-                                t(
-                                    'multisig.pending_signatures.cosign_rejected_title',
-                                ),
-                                t(
-                                    'multisig.pending_signatures.cosign_rejected_body',
-                                ),
-                            )
-                        }
-                    }
-                    return
-                }
+            const result = dispatch(signRequest)
+            if (result.kind === 'needsSheet') {
+                openSheet(signRequest.id, result.chainId)
             }
-            openSheet(signRequest.id, chainId)
         },
-        [
-            openSheet,
-            accounts,
-            addSignRequest,
-            pendingSignRequests,
-            errorToast,
-            t,
-            fallbackChainId,
-        ],
+        [dispatch, openSheet],
     )
 }

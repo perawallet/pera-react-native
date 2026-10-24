@@ -4423,6 +4423,32 @@
         "inbox_assets": "Gelen varlıklar",
         "inbox_invite": "Ortak hesap daveti"
     },
+    "watch": {
+        "requests": "İstekler",
+        "all_caught_up": "Bekleyen bir şey yok",
+        "review_on_iphone": "iPhone’da incele",
+        "hold_to_approve": "Onaylamak için basılı tut",
+        "approve": "Onayla",
+        "reject": "Reddet",
+        "approved": "Onaylandı",
+        "rejected": "Reddedildi",
+        "failed": "Bir şeyler ters gitti. iPhone’unda dene.",
+        "changed": "Bu istek değişti. iPhone’unda incele.",
+        "open_phone": "iPhone’unda Pera’yı aç",
+        "read_only": "Onaylamak için saatine bir parola belirle",
+        "from": "Gönderen",
+        "to": "Alıcı",
+        "fee": "Ücret",
+        "shared_account_request": "Paylaşılan hesap",
+        "dapp_request": "dApp isteği",
+        "receive": "Al",
+        "favorites": "Favoriler",
+        "favorites_empty": "Burada görmek için Pera’da varlıkları yıldızla",
+        "nfts": "NFT’ler",
+        "nfts_empty": "Burada görmek için Pera’da NFT’leri yıldızla",
+        "privacy": "Gizlilik modunda gizlendi",
+        "price_alert": "Fiyat alarmı"
+    },
     "chain_families": {
         "algorand": "Algorand",
         "evm": "Ethereum ve EVM ağları"

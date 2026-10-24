@@ -28,6 +28,7 @@ import type { DatabaseService } from './database'
 import type { CrashReportingService } from './reporting'
 import type { KeyValueStorageService } from './storage'
 import type { WalletProvisioningService } from './wallet-provisioning'
+import type { WatchService } from './watch'
 import type { WidgetsService } from './widgets'
 
 export interface PlatformServices {
@@ -45,6 +46,7 @@ export interface PlatformServices {
     migration: MigrationService
     walletProvisioning: WalletProvisioningService
     cloudFileStorage: CloudFileStorageService
+    watch: WatchService
     widgets: WidgetsService
     monotonicClock: MonotonicClockService
 }

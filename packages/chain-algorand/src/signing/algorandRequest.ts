@@ -69,6 +69,7 @@ export const algorandRequestOf = (
     }
 }
 
+/** Null for a wrong chain, a malformed payload or a genesis mismatch. */
 export const readableAlgorandTransaction = (
     unsigned: UnsignedTransaction,
 ): Nullable<PeraTransaction> => {
