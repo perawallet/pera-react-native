@@ -54,7 +54,10 @@ final class WatchModel: ObservableObject {
         trackState(state)
         link.onState = { [weak self] json in self?.apply(json) }
         link.onFile = { [weak self] key in self?.fileArrived(key) }
-        link.onReachable = { [weak self] in self?.refresh() }
+        link.onReachable = { [weak self] in
+            self?.refresh()
+            self?.reportMissingFiles()
+        }
         link.activate()
     }
 
@@ -109,9 +112,16 @@ final class WatchModel: ObservableObject {
 
         // Files the state no longer names go; files it names but the watch lacks are
         // asked for again, which also restores them after privacy mode is turned off.
-        let keys = (next.receive ?? []).map(\.qrKey) + (next.nfts ?? []).map(\.imageKey)
-        files.prune(keeping: Set(keys))
-        link.reportMissing(files.missing(keys))
+        files.prune(keeping: Set(next.fileKeys))
+        reportMissingFiles()
+    }
+
+    /// Asks the phone again for files the watch still lacks. Also runs whenever the phone
+    /// becomes reachable: a file the phone sent before this app was installed or running
+    /// never arrives, and a report queued while unreachable isn't reliably delivered.
+    private func reportMissingFiles() {
+        guard let state, !isCleared, state.isPrivacyMode != true else { return }
+        link.reportMissing(files.missing(state.fileKeys))
     }
 
     /// Lets the sender and the toggles drop what the latest state has caught up with.

@@ -130,6 +130,23 @@ final class WatchStateDecodingTests: XCTestCase {
         XCTAssertEqual(state.locale, "en")
     }
 
+    func testFileKeysNameEveryQrAndNftImage() throws {
+        let state = try XCTUnwrap(WatchState.decode("""
+        { "version": 1,
+          "receive": [{ "qrKey": "qr1", "name": "A", "shortAddress": "A...A" },
+                      { "qrKey": "qr2", "name": "B", "shortAddress": "B...B" }],
+          "nfts": [{ "assetId": "7", "title": "Ape", "imageKey": "7" }] }
+        """))
+
+        XCTAssertEqual(state.fileKeys, ["qr1", "qr2", "7"])
+    }
+
+    func testFileKeysAreEmptyWithoutReceiveOrNfts() throws {
+        let state = try XCTUnwrap(WatchState.decode("{ \"version\": 1, \"receive\": [], \"nfts\": null }"))
+
+        XCTAssertEqual(state.fileKeys, [])
+    }
+
     func testDecodesPrivacyModeAsNilSectionsAndNilRequestDetails() throws {
         let state = try XCTUnwrap(WatchState.decode("""
         { "version": 1, "isPrivacyMode": true, "portfolio": null, "favorites": null,

@@ -108,6 +108,11 @@ struct WatchState: Codable, Equatable {
 
     func string(_ key: String) -> String? { strings?[key] }
 
+    /// The files this state shows: every receive QR and NFT image the phone sends.
+    var fileKeys: [String] {
+        (receive ?? []).map(\.qrKey) + (nfts ?? []).map(\.imageKey)
+    }
+
     /// Nil for an empty string (the phone's "cleared"), anything unreadable, and a
     /// version this build doesn't know: the watch then shows its empty state.
     static func decode(_ json: String) -> WatchState? {
