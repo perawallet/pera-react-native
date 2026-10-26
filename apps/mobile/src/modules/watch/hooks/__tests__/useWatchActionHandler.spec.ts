@@ -21,6 +21,8 @@ import {
 } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { deploymentOf } from '@perawallet/wallet-core-config'
 import type { MultisigSignRequest } from '@perawallet/wallet-core-multisig'
 import {
     signingEventBus,
@@ -88,7 +90,7 @@ vi.mock('@perawallet/wallet-core-messages', () => ({
 
 vi.mock('@perawallet/wallet-core-device', async () => ({
     ...(await vi.importActual<object>('@perawallet/wallet-core-device')),
-    useScopedDeviceID: (scope: unknown) => state.deviceId(scope),
+    useDeploymentDeviceID: (deployment: unknown) => state.deviceId(deployment),
 }))
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
@@ -981,7 +983,9 @@ describe('useWatchActionHandler', () => {
             expect(state.priceAlertMutation).toHaveBeenCalledWith({
                 scope: SCOPE,
             })
-            expect(state.deviceId).toHaveBeenCalledWith(SCOPE)
+            expect(state.deviceId).toHaveBeenCalledWith(
+                deploymentOf(SCOPE as ChainScope),
+            )
         })
 
         it('turns the alert off when the watch asks for it', async () => {

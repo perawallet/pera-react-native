@@ -14,7 +14,8 @@ import { useEffect, useRef } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToggleAssetPriceAlertMutation } from '@perawallet/wallet-core-assets'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import { useScopedDeviceID } from '@perawallet/wallet-core-device'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import { useDeploymentDeviceID } from '@perawallet/wallet-core-device'
 import {
     useInboxInvalidator,
     useInboxQueryOptions,
@@ -60,7 +61,7 @@ export const useWatchActionHandler = (): void => {
     const { privacyMode } = useSettings()
     const context = useWatchSummaryContext(privacyMode)
     const scope = useSelectedScope(context.fallbackMultisigChainId)
-    const deviceId = useScopedDeviceID(scope)
+    const deviceId = useDeploymentDeviceID(deploymentOf(scope))
     const inboxQueryKey = useInboxQueryOptions(scope).queryOptions.queryKey
     const { invalidate: invalidateInbox } = useInboxInvalidator()
     const {
@@ -93,7 +94,9 @@ export const useWatchActionHandler = (): void => {
     })
 
     const priceAlertScope = useSelectedScope(useCapableChainId('priceAlerts'))
-    const priceAlertDeviceId = useScopedDeviceID(priceAlertScope)
+    const priceAlertDeviceId = useDeploymentDeviceID(
+        deploymentOf(priceAlertScope),
+    )
     const {
         toggleAssetPriceAlertAsync: togglePriceAlert,
         isUnavailableOnNetwork: isPriceAlertUnavailable,
