@@ -30,6 +30,8 @@ ${CONTACT_DELETE_CONFIRM_BUTTON}    tid=contact_delete_confirm_button
 ${CONTACT_DELETE_CANCEL_BUTTON}     tid=contact_delete_cancel_button
 ${CONTACT_QR_COPY_BUTTON}           tid=contact_qr_copy_button
 ${CONTACT_QR_SHARE_BUTTON}          tid=contact_qr_share_button
+# Rows are suffixed with the address, so only a prefix match finds an arbitrary one.
+${CONTACT_ROW_ANY}                  xpath=//*[starts-with(@content-desc,'contact_row_') or starts-with(@name,'contact_row_')]
 
 
 *** Keywords ***
@@ -40,6 +42,13 @@ Start With No Contacts
 Start With One Contact
     Load Fixture    contacts-one
     Contact Row Should Be Listed    ${FIXTURE_CONTACT_ADDRESS}
+
+Start With Stress Contacts
+    [Documentation]    The contacts-<count> fixtures, which the app builds in useE2eFixtureDeeplink.ts
+    ...                (apps/mobile/src/modules/deeplink/e2e-fixture-names.ts lists the counts).
+    [Arguments]    ${count}
+    Load Fixture    contacts-${count}
+    Wait Until Page Contains Element    ${CONTACT_ROW_ANY}    timeout=30s
 
 Open Contacts From Menu
     Wait Until Page Contains Element    ${MENU_TAB}    timeout=30s
