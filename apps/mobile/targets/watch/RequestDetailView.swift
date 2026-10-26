@@ -41,7 +41,7 @@ struct RequestDetailView: View {
         let request = live ?? lastSeen
         ScrollView {
             if let request {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(spacing: 8) {
                     summary(request)
                     if let approval = request.approval {
                         details(approval)
@@ -95,35 +95,47 @@ struct RequestDetailView: View {
     }
 
     private func summary(_ request: WatchState.Request) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(spacing: 4) {
+            // Shared-account requests have no dApp name, so this is the account for
+            // those and the dApp for a dApp request. Privacy mode sends neither, and the
+            // bar already shows the title, so the header drops out rather than repeat it.
+            if let name = request.dappName ?? request.accountName {
+                PageHeader(title: name, isTitleSensitive: true)
+            }
             if let amount = request.amount {
                 Text(amount)
                     .font(WatchFont.bold(24))
                     .foregroundStyle(WatchColor.textMain)
+                    .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.5)
-                    .sensitive()
-            }
-            // Shared-account requests have no dApp name, so this is the account for
-            // those and the dApp for a dApp request.
-            if let name = request.dappName ?? request.accountName {
-                Text(name)
-                    .font(WatchFont.regular(13))
-                    .foregroundStyle(WatchColor.textGray)
-                    .lineLimit(2)
+                    .frame(maxWidth: .infinity)
                     .sensitive()
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
+    // The recipient's short address stays under a known name: it is what is being signed for.
     private func details(_ approval: WatchState.Request.Approval) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            DetailLine(label: text("from"), value: approval.fromName, address: approval.fromAddress)
-            DetailLine(label: text("to"), value: approval.toName ?? approval.toAddress, address: approval.toAddress)
-            DetailLine(label: text("fee"), value: approval.fee, address: nil)
+        let recipient = approval.toName ?? approval.toAddress
+        return VStack(spacing: 2) {
+            Text(verbatim: "\(text("to")) \(recipient) · \(text("fee")) \(approval.fee)")
+                .font(WatchFont.regular(11))
+                .foregroundStyle(WatchColor.textGray)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .sensitive()
+            if recipient != approval.toAddress {
+                Text(approval.toAddress)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(WatchColor.textGray)
+                    .lineLimit(1)
+                    .sensitive()
+            }
         }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private func actions(for request: WatchState.Request) -> some View {
@@ -178,7 +190,11 @@ struct RequestDetailView: View {
         } label: {
             Text(text("reject"))
                 .font(WatchFont.medium(15))
+                .foregroundStyle(WatchColor.negative)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .confirmationDialog(Text(text("reject")), isPresented: $isConfirmingReject, titleVisibility: .hidden) {
             Button(text("reject"), role: .destructive) {
                 sender.reject(requestId)

@@ -20,7 +20,7 @@ struct FavoritesView: View {
         let favorites = state.favorites ?? []
         Group {
             if state.isPrivacyMode == true {
-                PageMessage(systemImage: "eye.slash", text: state.text("privacy"))
+                PageMessage(systemImage: "eye.slash", text: state.text("privacy"), tint: WatchColor.textGray)
             } else if favorites.isEmpty {
                 PageMessage(systemImage: "star", text: state.text("favoritesEmpty"))
             } else {
@@ -44,11 +44,21 @@ private struct FavoriteRow: View {
     @ObservedObject var toggles: PriceAlertToggles
 
     var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            RowIcon(systemImage: "star.fill", tint: WatchColor.accent, background: WatchColor.accentBg)
+                .padding(.top, 2)
+            details
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var details: some View {
         VStack(alignment: .leading, spacing: 2) {
             // Centred, not on the baseline: the toggle's tap target is taller than the text.
             HStack(alignment: .center, spacing: 4) {
                 Text(favorite.name)
-                    .font(WatchFont.medium(15))
+                    .font(WatchFont.medium(13))
                     .foregroundStyle(WatchColor.textMain)
                     .lineLimit(1)
                     .sensitive()
@@ -57,7 +67,7 @@ private struct FavoriteRow: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(favorite.price ?? "—")
-                    .font(WatchFont.regular(14))
+                    .font(WatchFont.medium(13))
                     .foregroundStyle(WatchColor.textMain)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -65,15 +75,13 @@ private struct FavoriteRow: View {
                 Spacer(minLength: 4)
                 if favorite.unitName.caseInsensitiveCompare(favorite.name) != .orderedSame {
                     Text(favorite.unitName)
-                        .font(WatchFont.regular(12))
+                        .font(WatchFont.regular(11))
                         .foregroundStyle(WatchColor.textGray)
                         .lineLimit(1)
                         .sensitive()
                 }
             }
         }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
     }
 
     // Read-only without the capability, and then only while an alert is on.
@@ -96,7 +104,7 @@ private struct FavoriteRow: View {
     private func bell(isOn: Bool) -> some View {
         Image(systemName: isOn ? "bell.fill" : "bell")
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(isOn ? WatchColor.positive : WatchColor.textGray)
+            .foregroundStyle(isOn ? WatchColor.accent : WatchColor.textGray)
             .accessibilityLabel(Text(alertLabel))
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }

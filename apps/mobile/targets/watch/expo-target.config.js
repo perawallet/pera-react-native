@@ -46,6 +46,17 @@ module.exports = config => ({
     negative: '#FF6D5F',
     testnetBg: '#EDB21C',
     testnetText: '#18181B',
+    // Brand accents for the watch's own design; the app's tokens have no dark-only
+    // equivalents for these.
+    accent: '#FFEE55',
+    onAccent: '#18181B',
+    secondary: '#AC8EFF',
+    secondaryBg: '#3B2F66',
+    dapp: '#6BE9D6',
+    dappBg: '#13424A',
+    pink: '#ED93B1',
+    pinkBg: '#4A2440',
+    holdTrack: '#3A3A3E',
   },
   images: {
     peraLogo: '../../assets/images/widget-logo.png',

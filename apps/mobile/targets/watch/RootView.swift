@@ -58,7 +58,7 @@ struct RootView: View {
             // Before the phone's first state there are no translated labels yet,
             // so this one comes from the watch's own catalog.
             VStack(spacing: 10) {
-                PeraLogo()
+                PeraMark(size: 44)
                 Text("open_pera_on_iphone")
                     .font(WatchFont.medium(15))
                     .foregroundStyle(WatchColor.textMain)

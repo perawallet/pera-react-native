@@ -18,7 +18,7 @@ struct ReceiveView: View {
         let items = state.receive ?? []
         Group {
             if state.isPrivacyMode == true {
-                PageMessage(systemImage: "eye.slash", text: state.text("privacy"))
+                PageMessage(systemImage: "eye.slash", text: state.text("privacy"), tint: WatchColor.textGray)
             } else if items.isEmpty {
                 PageMessage(systemImage: "iphone", text: state.text("openPhone"))
             } else {
@@ -40,17 +40,20 @@ private struct ReceiveRow: View {
     let item: WatchState.ReceiveItem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(item.name)
-                .font(WatchFont.medium(15))
-                .foregroundStyle(WatchColor.textMain)
-                .lineLimit(1)
-                .sensitive()
-            Text(item.shortAddress)
-                .font(WatchFont.regular(12))
-                .foregroundStyle(WatchColor.textGray)
-                .lineLimit(1)
-                .sensitive()
+        HStack(alignment: .center, spacing: 8) {
+            RowIcon(systemImage: "qrcode", tint: WatchColor.accent, background: WatchColor.accentBg)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name)
+                    .font(WatchFont.medium(13))
+                    .foregroundStyle(WatchColor.textMain)
+                    .lineLimit(1)
+                    .sensitive()
+                Text(item.shortAddress)
+                    .font(WatchFont.regular(11))
+                    .foregroundStyle(WatchColor.textGray)
+                    .lineLimit(1)
+                    .sensitive()
+            }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
@@ -72,16 +75,12 @@ private struct ReceiveQrView: View {
     var body: some View {
         VStack(spacing: 4) {
             if let item {
+                PageHeader(title: item.name, isTitleSensitive: true)
                 qrCode(label: item.name)
                     .sensitive()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text(item.name)
-                    .font(WatchFont.medium(13))
-                    .foregroundStyle(WatchColor.textMain)
-                    .lineLimit(1)
-                    .sensitive()
                 Text(item.shortAddress)
-                    .font(WatchFont.regular(11))
+                    .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(WatchColor.textGray)
                     .lineLimit(1)
                     .sensitive()
@@ -106,7 +105,7 @@ private struct ReceiveQrView: View {
                 .resizable()
                 .scaledToFit()
                 .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityLabel(Text(label))
         } else {
             ProgressView()

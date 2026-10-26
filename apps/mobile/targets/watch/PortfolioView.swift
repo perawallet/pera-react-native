@@ -17,7 +17,7 @@ struct PortfolioView: View {
     var body: some View {
         Group {
             if state.isPrivacyMode == true {
-                PageMessage(systemImage: "eye.slash", text: state.text("privacy"))
+                PageMessage(systemImage: "eye.slash", text: state.text("privacy"), tint: WatchColor.textGray)
             } else if let portfolio = state.portfolio {
                 content(portfolio)
             } else {
@@ -33,8 +33,8 @@ struct PortfolioView: View {
             summary(portfolio)
                 .listRowBackground(Color.clear)
             // Offsets, not names: two accounts can share a name.
-            ForEach(Array(portfolio.accounts.enumerated()), id: \.offset) { _, account in
-                AccountRow(account: account)
+            ForEach(Array(portfolio.accounts.enumerated()), id: \.offset) { index, account in
+                AccountRow(account: account, index: index)
                     .watchRow()
             }
             if let updatedAt = state.updatedAt, updatedAt > 0 {
@@ -45,13 +45,24 @@ struct PortfolioView: View {
     }
 
     private func summary(_ portfolio: WatchState.Portfolio) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(portfolio.total ?? "—")
-                .font(WatchFont.bold(26))
+                .font(WatchFont.bold(24))
                 .foregroundStyle(WatchColor.textMain)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .sensitive()
+            if let change = portfolio.change {
+                HStack(spacing: 4) {
+                    ChangePill(change: change)
+                        .sensitive()
+                    Text(state.text("last24Hours"))
+                        .font(WatchFont.regular(11))
+                        .foregroundStyle(WatchColor.textGray)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
             if let totalAlgo = portfolio.totalAlgo {
                 Text(totalAlgo)
                     .font(WatchFont.regular(13))
@@ -60,58 +71,71 @@ struct PortfolioView: View {
                     .minimumScaleFactor(0.6)
                     .sensitive()
             }
-            if let change = portfolio.change {
-                ChangeLine(change: change)
-                    .padding(.top, 6)
-                    .sensitive()
-                Text(state.text("last24Hours"))
-                    .font(WatchFont.regular(11))
-                    .foregroundStyle(WatchColor.textGray)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// The signed amount, then the arrow and unsigned percentage, as the app's home shows them.
-private struct ChangeLine: View {
+/// The arrow and unsigned percentage on a tinted capsule.
+private struct ChangePill: View {
     let change: WatchState.Portfolio.Change
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(change.formatted)
-            Image(systemName: change.isPositive ? "arrow.up.right" : "arrow.down.right")
-                .font(.system(size: 10, weight: .bold))
+        HStack(spacing: 3) {
+            Image(systemName: change.isPositive ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                .font(.system(size: 8, weight: .bold))
                 .accessibilityHidden(true)
             Text(change.percent)
+                .font(WatchFont.medium(12))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
         }
-        .font(WatchFont.medium(13))
         .foregroundStyle(change.isPositive ? WatchColor.positive : WatchColor.negative)
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(change.isPositive ? WatchColor.positiveBg : WatchColor.negativeBg, in: Capsule())
+        // The arrow is hidden, so the signed amount tells VoiceOver the direction.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(change.formatted) \(change.percent)"))
     }
 }
 
 private struct AccountRow: View {
     let account: WatchState.Portfolio.Account
+    /// Steps the icon's tint, so neighbouring accounts are told apart at a glance.
+    let index: Int
+
+    private static let tints: [(Color, Color)] = [
+        (WatchColor.secondary, WatchColor.secondaryBg),
+        (WatchColor.dapp, WatchColor.dappBg),
+        (WatchColor.pink, WatchColor.pinkBg),
+    ]
 
     var body: some View {
+        let tint = Self.tints[index % Self.tints.count]
+        HStack(alignment: .center, spacing: 8) {
+            RowIcon(systemImage: "wallet.pass.fill", tint: tint.0, background: tint.1)
+            details
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var details: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(account.name)
-                .font(WatchFont.medium(15))
+                .font(WatchFont.medium(13))
                 .foregroundStyle(WatchColor.textMain)
                 .lineLimit(1)
                 .sensitive()
             Text(account.value ?? "—")
-                .font(WatchFont.regular(13))
+                .font(WatchFont.regular(11))
                 .foregroundStyle(WatchColor.textGray)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .sensitive()
         }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
     }
 }
 

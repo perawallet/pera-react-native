@@ -25,22 +25,21 @@ struct HoldToApproveButton: View {
 
     @State private var progress: CGFloat = 0
     @State private var isConfirming = false
+    @ScaledMetric(relativeTo: .body) private var ringSize: CGFloat = 52
 
     var body: some View {
-        HStack(spacing: 8) {
+        VStack(spacing: 6) {
             ring
             Text(title)
-                .font(WatchFont.medium(15))
-                .foregroundStyle(WatchColor.textMain)
+                .font(WatchFont.medium(13))
+                .foregroundStyle(WatchColor.accent)
+                .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .background(WatchColor.layer, in: Capsule())
-        .contentShape(Capsule())
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
         .onLongPressGesture(minimumDuration: Self.holdDuration, maximumDistance: 12) {
             complete()
         } onPressingChanged: { isPressing in
@@ -65,16 +64,16 @@ struct HoldToApproveButton: View {
     private var ring: some View {
         ZStack {
             Circle()
-                .stroke(WatchColor.textGray.opacity(0.35), lineWidth: 3)
+                .stroke(WatchColor.holdTrack, lineWidth: 4)
             Circle()
                 .trim(from: 0, to: progress)
-                .stroke(WatchColor.positive, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .stroke(WatchColor.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(WatchColor.positive)
+                .font(.system(size: ringSize * 0.36, weight: .bold))
+                .foregroundStyle(WatchColor.accent)
         }
-        .frame(width: 26, height: 26)
+        .frame(width: ringSize, height: ringSize)
         .accessibilityHidden(true)
     }
 

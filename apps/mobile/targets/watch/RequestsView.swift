@@ -35,7 +35,16 @@ struct RequestsView: View {
                 }
             }
         }
-        .watchPage(title: state.text("requests"))
+        .watchPage(title: state.text("requests")) {
+            if !requests.isEmpty {
+                Text(requests.count, format: .number)
+                    .font(WatchFont.bold(11))
+                    .foregroundStyle(WatchColor.onAccent)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(WatchColor.accent, in: Capsule())
+            }
+        }
     }
 }
 
@@ -44,16 +53,34 @@ private struct RequestRow: View {
     let request: WatchState.Request
 
     var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            icon
+            details
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        if request.source == "multisig" {
+            RowIcon(systemImage: "person.2.fill", tint: WatchColor.secondary, background: WatchColor.secondaryBg)
+        } else {
+            RowIcon(systemImage: "powerplug.fill", tint: WatchColor.dapp, background: WatchColor.dappBg)
+        }
+    }
+
+    private var details: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(request.title)
-                .font(WatchFont.medium(15))
+                .font(WatchFont.medium(13))
                 .foregroundStyle(WatchColor.textMain)
                 .lineLimit(1)
             // Shared-account requests have no dApp name, so this is the account for
             // those and the dApp for a dApp request.
             if let name = request.dappName ?? request.accountName {
                 Text(name)
-                    .font(WatchFont.regular(13))
+                    .font(WatchFont.regular(11))
                     .foregroundStyle(WatchColor.textGray)
                     .lineLimit(1)
                     .sensitive()
@@ -61,7 +88,7 @@ private struct RequestRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 if let amount = request.amount {
                     Text(amount)
-                        .font(WatchFont.medium(14))
+                        .font(WatchFont.medium(13))
                         .foregroundStyle(WatchColor.textMain)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -72,8 +99,6 @@ private struct RequestRow: View {
                 RequestAge(createdAt: request.createdAt)
             }
         }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
     }
 }
 

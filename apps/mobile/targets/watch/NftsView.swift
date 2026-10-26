@@ -19,7 +19,7 @@ struct NftsView: View {
         let nfts = state.nfts ?? []
         Group {
             if state.isPrivacyMode == true {
-                PageMessage(systemImage: "eye.slash", text: state.text("privacy"))
+                PageMessage(systemImage: "eye.slash", text: state.text("privacy"), tint: WatchColor.textGray)
             } else if nfts.isEmpty {
                 PageMessage(systemImage: "star", text: state.text("nftsEmpty"))
             } else {
