@@ -208,29 +208,23 @@ private struct AccountRow: View {
     }
 }
 
-/// "Updated 5 min ago", stepping once a minute. The watch never fetches prices
-/// itself, so this is how old the phone's figures are.
+/// "Updated 14:05": when the phone's figures are from. The watch never fetches prices itself.
 private struct UpdatedLabel: View {
     let prefix: String
     let date: Date
     @Environment(\.locale) private var locale
 
     var body: some View {
+        // Each minute only so the day appears once the figures are from before midnight.
         TimelineView(.everyMinute) { context in
-            Text([prefix, relative(to: context.date)].filter { !$0.isEmpty }.joined(separator: " "))
-                .font(WatchFont.regular(11))
-                .foregroundStyle(WatchColor.textGray)
-                .lineLimit(2)
+            Text(
+                [prefix, UpdatedTime.text(for: date, now: context.date, locale: locale)]
+                    .filter { !$0.isEmpty }.joined(separator: " ")
+            )
+            .font(WatchFont.regular(11))
+            .foregroundStyle(WatchColor.textGray)
+            .lineLimit(2)
         }
-    }
-
-    private func relative(to now: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = locale
-        formatter.unitsStyle = .short
-        formatter.dateTimeStyle = .named
-        // The phone's clock can run slightly ahead of the watch's; never say "in 10 sec".
-        return formatter.localizedString(for: min(date, now), relativeTo: now)
     }
 }
 
