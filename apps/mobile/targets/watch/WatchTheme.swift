@@ -45,7 +45,7 @@ enum WatchFont {
 }
 
 extension View {
-    /// Amounts, names, addresses, QR codes and NFT art: replaced by a placeholder
+    /// Amounts, names, addresses and QR codes: replaced by a placeholder
     /// while the watch is dimmed (Always On), where anyone nearby can read it.
     func sensitive() -> some View {
         modifier(SensitiveContent())

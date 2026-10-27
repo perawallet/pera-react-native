@@ -1,0 +1,13 @@
+{
+    "Simulator Target Bundle": "com.algorandllc.perarn.staging.watchkitapp",
+    "aps": {
+        "alert": {
+            "title": "New signature request",
+            "body": "A shared account has a transaction waiting for your signature."
+        },
+        "category": "pera.sign-request",
+        "sound": "default"
+    },
+    "type": "multisig-new-sign-request",
+    "account_address": "REPLACE_WITH_THE_SHARED_ACCOUNT_ADDRESS"
+}

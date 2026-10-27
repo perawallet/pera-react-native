@@ -38,24 +38,41 @@ struct FavoritesView: View {
 }
 
 // Every part of a row is sensitive: which assets someone stars says what they hold.
+// The whole row toggles the price alert: the bell alone was too small a target.
 private struct FavoriteRow: View {
     let favorite: WatchState.Favorite
     let alertLabel: String
     @ObservedObject var toggles: PriceAlertToggles
 
     var body: some View {
+        let isOn = toggles.isEnabled(favorite)
+        if favorite.canToggleAlert {
+            Button {
+                toggles.set(favorite.assetId, to: !isOn)
+            } label: {
+                content(isOn: isOn)
+            }
+            .disabled(toggles.isSending(favorite.assetId))
+            .accessibilityValue(Text(alertLabel))
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+        } else {
+            content(isOn: isOn)
+        }
+    }
+
+    private func content(isOn: Bool) -> some View {
         HStack(alignment: .top, spacing: 8) {
             RowIcon(systemImage: "star.fill", tint: WatchColor.accent, background: WatchColor.accentBg)
                 .padding(.top, 2)
-            details
+            details(isOn: isOn)
         }
         .padding(.vertical, 2)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
-    private var details: some View {
+    private func details(isOn: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            // Centred, not on the baseline: the toggle's tap target is taller than the text.
             HStack(alignment: .center, spacing: 4) {
                 Text(favorite.name)
                     .font(WatchFont.medium(13))
@@ -63,7 +80,11 @@ private struct FavoriteRow: View {
                     .lineLimit(1)
                     .sensitive()
                 Spacer(minLength: 4)
-                alert
+                // Read-only without the capability, and then only while an alert is on.
+                if favorite.canToggleAlert || isOn {
+                    bell(isOn: isOn)
+                        .sensitive()
+                }
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(favorite.price ?? "—")
@@ -84,43 +105,10 @@ private struct FavoriteRow: View {
         }
     }
 
-    // Read-only without the capability, and then only while an alert is on.
-    @ViewBuilder
-    private var alert: some View {
-        let isOn = toggles.isEnabled(favorite)
-        if favorite.canToggleAlert {
-            Toggle(isOn: Binding(get: { isOn }, set: { toggles.set(favorite.assetId, to: $0) })) {
-                bell(isOn: isOn)
-            }
-            .toggleStyle(BellToggleStyle())
-            .disabled(toggles.isSending(favorite.assetId))
-            .sensitive()
-        } else if isOn {
-            bell(isOn: true)
-                .sensitive()
-        }
-    }
-
     private func bell(isOn: Bool) -> some View {
         Image(systemName: isOn ? "bell.fill" : "bell")
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(isOn ? WatchColor.accent : WatchColor.textGray)
             .accessibilityLabel(Text(alertLabel))
-            .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-/// Just the bell. Borderless, so only the bell takes the tap and not the whole list
-/// row; the frame makes it a fingertip-sized target.
-private struct BellToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button {
-            configuration.isOn.toggle()
-        } label: {
-            configuration.label
-                .frame(width: 32, height: 28)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
     }
 }

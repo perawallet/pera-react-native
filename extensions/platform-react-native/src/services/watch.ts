@@ -16,7 +16,6 @@ import type {
     WatchActionEvent,
     WatchQrRequest,
     WatchService,
-    WidgetImageRequest,
 } from '@perawallet/wallet-extension-platform'
 
 const LOG_SOURCE = 'RNWatchService'
@@ -25,7 +24,6 @@ interface NativePeraWatch {
     pushState(json: string): Promise<void>
     clearState(): Promise<void>
     syncQrCodes(items: WatchQrRequest[]): Promise<void>
-    syncImages(items: WidgetImageRequest[]): Promise<void>
     respond(actionId: string, body: string): Promise<void>
     addListener?(
         event: 'onWatchAction',
@@ -71,17 +69,6 @@ export class RNWatchService implements WatchService {
             await getNativeModule()?.syncQrCodes(items)
         } catch (error) {
             logger.warn('syncQrCodes native call threw', {
-                source: LOG_SOURCE,
-                error,
-            })
-        }
-    }
-
-    async syncImages(items: WidgetImageRequest[]): Promise<void> {
-        try {
-            await getNativeModule()?.syncImages(items)
-        } catch (error) {
-            logger.warn('syncImages native call threw', {
                 source: LOG_SOURCE,
                 error,
             })

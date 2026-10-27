@@ -31,11 +31,12 @@ struct RootView: View {
             // instead of being swiped away sideways.
             NavigationStack(path: $path) {
                 TabView {
-                    RequestsView(state: state)
+                    // Portfolio leads: it is the everyday glance, and a request arrives
+                    // with a notification whose tap opens it directly.
                     PortfolioView(state: state)
+                    RequestsView(state: state)
                     ReceiveView(state: state)
                     FavoritesView(state: state, toggles: model.priceAlertToggles)
-                    NftsView(state: state)
                 }
                 .tabViewStyle(.page)
                 // On the stack, not in the Requests list: the stack can't see a
@@ -84,7 +85,7 @@ extension WatchState {
                 "requests": "Requests", "allCaughtUp": "All caught up", "openPhone": "Open Pera on your iPhone",
                 "portfolio": "Portfolio Value", "last24Hours": "Last 24 Hours", "updated": "Updated",
                 "receive": "Receive", "favorites": "Favorites", "favoritesEmpty": "Star assets in Pera to see them here",
-                "priceAlert": "Price alert", "nfts": "NFTs", "nftsEmpty": "Star NFTs in Pera to see them here",
+                "priceAlert": "Price alert",
                 "privacy": "Hidden in privacy mode",
                 "sharedAccountRequest": "Shared account", "dappRequest": "dApp request",
                 "holdToApprove": "Hold to approve", "approve": "Approve", "reject": "Reject",
@@ -128,17 +129,30 @@ extension WatchState {
                 total: "$ 1,234.50",
                 totalAlgo: "6,500.12 ALGO",
                 change: .init(formatted: "+$ 58.79", percent: "5.00%", isPositive: true),
-                accounts: [.init(name: "Main account", value: "$ 1,000.00"), .init(name: "Savings", value: nil)]
+                accounts: [
+                    .init(
+                        name: "Main account",
+                        value: "$ 1,000.00",
+                        totalAlgo: "5,200.10 ALGO",
+                        change: .init(formatted: "-$ 12.00", percent: "1.20%", isPositive: false)
+                    ),
+                    .init(name: "Savings", value: nil),
+                ]
             ),
             receive: isPrivacyMode ? [] : [
-                .init(qrKey: "6f180ad19e02c1c1556b1ee5485a60f3", name: "Main account", shortAddress: "CBLWU...DPLOA"),
+                .init(
+                    qrKey: "6f180ad19e02c1c1556b1ee5485a60f3",
+                    qr: .init(
+                        size: 33,
+                        modules: "feb75ebfc14255906e9c148bb75c7225dba4e4b2ec11d1b107faaaaafe0198db00b70e7025f6140f928aa4f3fb0fb2f76ea6bd02ee0689e526926a6e50396315ad1a031d64aeb6bdbdfed5f176d17285e0141bfca3852de7e905f418b354f6a87d9e16bb61ccfa807dbfc5bfbc65eb9051b0b1dba205cfbdd7d13d2aeaf11c810433a9d5fec5532800"
+                    ),
+                    name: "Main account",
+                    shortAddress: "CBLWU...DPLOA"
+                ),
             ],
             favorites: isPrivacyMode ? nil : [
                 .init(assetId: "0", name: "Algo", unitName: "ALGO", price: "$ 0.1923", isPriceAlertEnabled: true, canToggleAlert: true),
                 .init(assetId: "31566704", name: "USDC", unitName: "USDC", price: "$ 1.0000", isPriceAlertEnabled: false, canToggleAlert: true),
-            ],
-            nfts: isPrivacyMode ? nil : [
-                .init(assetId: "286018494", title: "Algo Gif #7", collectionName: "Gifs", imageKey: "286018494"),
             ]
         )
     }

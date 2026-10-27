@@ -1,0 +1,12 @@
+{
+    "Simulator Target Bundle": "com.algorandllc.perarn.staging.watchkitapp",
+    "aps": {
+        "alert": {
+            "title": "Shared account invitation",
+            "body": "You were added as a participant to a new shared account."
+        },
+        "category": "pera.general",
+        "sound": "default"
+    },
+    "notification_type": "multi-sig-import-account"
+}

@@ -19,24 +19,20 @@ import {
     truncateAlgorandAddress,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import {
-    formatWidgetAmount,
-    selectWidgetNftImages,
-    type WidgetNftCandidate,
-    type WidgetReceiveTarget,
-} from '@modules/widgets'
+import { formatWidgetAmount, type WidgetReceiveTarget } from '@modules/widgets'
 import {
     WATCH_STATE_VERSION,
     type WatchRequestSummary,
     type WatchState,
 } from './protocol'
+import { qrMatrixOf } from './qr'
 
 const FIAT_PRECISION = 2
 const PRICE_PRECISION = 4
 // Half of a SHA-256's 64 hex characters: plenty to tell QR codes apart.
 const QR_KEY_LENGTH = 32
 
-type HoldingsKey = 'portfolio' | 'receive' | 'favorites' | 'nfts'
+type HoldingsKey = 'portfolio' | 'receive' | 'favorites'
 type SectionKey = HoldingsKey | 'requests'
 
 export type WatchPortfolioInput = {
@@ -45,9 +41,21 @@ export type WatchPortfolioInput = {
     /** ALGO. */
     totalAlgo: Nullable<Decimal>
     /** Display units of the preferred currency; percent as 5 for +5%. */
-    change: { absolute: Decimal; percent: Decimal } | null
-    accounts: { name: string; value: Nullable<Decimal> }[]
+    change: WatchChangeInput | null
+    accounts: {
+        name: string
+        /** The app's account-kind glyph id, e.g. `accounts/glyph/ledger-account`; null for a kind with none. */
+        glyph: string | null
+        /** Display units of the preferred currency. */
+        value: Nullable<Decimal>
+        /** ALGO. */
+        totalAlgo: Nullable<Decimal>
+        change: WatchChangeInput | null
+    }[]
 }
+
+/** Display units of the preferred currency; percent as 5 for +5%. */
+export type WatchChangeInput = { absolute: Decimal; percent: Decimal }
 
 export type WatchFavoriteInput = {
     /** Decimal string; can exceed 2^53. */
@@ -61,8 +69,7 @@ export type WatchFavoriteInput = {
 }
 
 /**
- * `undefined` on `requests`, `portfolio`, `favorites` or `nfts` means "still
- * loading"; `null` values inside them mean genuinely unknown (no rate).
+ * `undefined` on `requests`, `portfolio` or `favorites` means "still loading"; `null` values inside them mean genuinely unknown (no rate).
  */
 export type BuildWatchStateInput = {
     locale: string
@@ -80,7 +87,6 @@ export type BuildWatchStateInput = {
     portfolio: WatchPortfolioInput | undefined
     receive: WidgetReceiveTarget[]
     favorites: WatchFavoriteInput[] | undefined
-    nfts: WidgetNftCandidate[] | undefined
 }
 
 // Names the QR file on the watch: the same URI always gives the same key, so a
@@ -116,31 +122,30 @@ const buildPortfolio = (
 ): NonNullable<WatchState['portfolio']> => {
     const fiat = (value: Decimal) =>
         formatWidgetAmount(value, FIAT_PRECISION, currencyCode, locale)
-    const { change } = portfolio
+    const algo = (value: Nullable<Decimal>) =>
+        value === null
+            ? null
+            : formatWidgetAmount(value, FIAT_PRECISION, ALGO_ASSET_NAME, locale)
+    const changeOf = (change: WatchChangeInput | null) =>
+        change === null
+            ? null
+            : {
+                  formatted: `${signOf(change.absolute)}${fiat(change.absolute.abs())}`,
+                  // Unsigned, as the home portfolio shows it: `isPositive` is the arrow.
+                  percent: formatPercentage(change.percent.abs()),
+                  isPositive: change.absolute.gte(0),
+              }
 
     return {
         total: portfolio.total === null ? null : fiat(portfolio.total),
-        totalAlgo:
-            portfolio.totalAlgo === null
-                ? null
-                : formatWidgetAmount(
-                      portfolio.totalAlgo,
-                      FIAT_PRECISION,
-                      ALGO_ASSET_NAME,
-                      locale,
-                  ),
-        change:
-            change === null
-                ? null
-                : {
-                      formatted: `${signOf(change.absolute)}${fiat(change.absolute.abs())}`,
-                      // Unsigned, as the home portfolio shows it: `isPositive` is the arrow.
-                      percent: formatPercentage(change.percent.abs()),
-                      isPositive: change.absolute.gte(0),
-                  },
+        totalAlgo: algo(portfolio.totalAlgo),
+        change: changeOf(portfolio.change),
         accounts: portfolio.accounts.map(account => ({
             name: account.name,
+            glyph: account.glyph,
             value: account.value === null ? null : fiat(account.value),
+            totalAlgo: algo(account.totalAlgo),
+            change: changeOf(account.change),
         })),
     }
 }
@@ -168,27 +173,6 @@ const buildFavorites = (
         canToggleAlert: favorite.canToggleAlert,
     }))
 
-// Only NFTs whose image will be sent, so the watch never lists one it can't
-// show, and `imageKey` always passes FileStore's key check.
-const buildNfts = (
-    nfts: WidgetNftCandidate[],
-): NonNullable<WatchState['nfts']> => {
-    const sendable = new Set(
-        selectWidgetNftImages(nfts).map(image => image.key),
-    )
-
-    return nfts
-        .filter(nft => sendable.has(nft.assetId))
-        .map(nft => ({
-            assetId: nft.assetId,
-            title: nft.title,
-            ...(nft.collectionName
-                ? { collectionName: nft.collectionName }
-                : {}),
-            imageKey: nft.assetId,
-        }))
-}
-
 export const buildWatchState = (
     input: BuildWatchStateInput,
 ): WatchState | undefined => {
@@ -206,7 +190,6 @@ export const buildWatchState = (
         portfolio: null,
         receive: [],
         favorites: null,
-        nfts: null,
     }
 
     if (!input.hasAccounts) {
@@ -224,14 +207,8 @@ export const buildWatchState = (
         }
     }
 
-    const { portfolio, favorites, nfts } = input
-    if (
-        portfolio === undefined ||
-        favorites === undefined ||
-        nfts === undefined
-    ) {
-        return undefined
-    }
+    const { portfolio, favorites } = input
+    if (portfolio === undefined || favorites === undefined) return undefined
 
     return {
         ...base,
@@ -239,6 +216,7 @@ export const buildWatchState = (
         portfolio: buildPortfolio(portfolio, currencyCode, locale),
         receive: input.receive.map(target => ({
             qrKey: qrKeyOf(target.paymentUri),
+            qr: qrMatrixOf(target.paymentUri),
             name: target.name,
             shortAddress: truncateAlgorandAddress(target.address),
         })),
@@ -248,6 +226,5 @@ export const buildWatchState = (
             input.usdToPreferred,
             locale,
         ),
-        nfts: buildNfts(nfts),
     }
 }

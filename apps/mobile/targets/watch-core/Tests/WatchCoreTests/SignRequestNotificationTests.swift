@@ -68,8 +68,7 @@ final class SignRequestNotificationTests: XCTestCase {
     ) -> WatchState {
         WatchState(
             version: 1, updatedAt: nil, locale: nil, network: nil, isPrivacyMode: isPrivacyMode,
-            strings: strings ?? self.strings, requests: requests, portfolio: nil, receive: nil, favorites: nil,
-            nfts: nil
+            strings: strings ?? self.strings, requests: requests, portfolio: nil, receive: nil, favorites: nil
         )
     }
 

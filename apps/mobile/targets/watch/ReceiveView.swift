@@ -97,7 +97,10 @@ private struct ReceiveQrView: View {
 
     @ViewBuilder
     private func qrCode(label: String) -> some View {
-        if let image = model.image(for: qrKey) {
+        if let matrix = item?.qr, let modules = matrix.darkModules() {
+            QrCodeView(size: matrix.size, modules: modules)
+                .accessibilityLabel(Text(label))
+        } else if let image = model.image(for: qrKey) {
             // Not interpolated, so the modules stay sharp at any scale. Scanners need
             // the quiet zone light, so it sits on white, never the black screen.
             Image(uiImage: image)
@@ -110,5 +113,43 @@ private struct ReceiveQrView: View {
         } else {
             ProgressView()
         }
+    }
+}
+
+/// A QR code drawn from its modules, so it shows as soon as the state arrives.
+/// Scanners need a light quiet zone, so it sits on white with a 4-module margin,
+/// never on the black screen.
+private struct QrCodeView: View {
+    let size: Int
+    /// Row-major, `size * size` long; true is dark.
+    let modules: [Bool]
+
+    private static let quietZone = 4
+
+    var body: some View {
+        Canvas { context, canvasSize in
+            let side = size + Self.quietZone * 2
+            let module = min(canvasSize.width, canvasSize.height) / CGFloat(side)
+            let origin = CGPoint(
+                x: (canvasSize.width - module * CGFloat(side)) / 2 + module * CGFloat(Self.quietZone),
+                y: (canvasSize.height - module * CGFloat(side)) / 2 + module * CGFloat(Self.quietZone)
+            )
+            var path = Path()
+            for row in 0..<size {
+                for col in 0..<size where modules[row * size + col] {
+                    // Half a point wider than the module, so antialiasing leaves no seams between neighbours.
+                    path.addRect(CGRect(
+                        x: origin.x + CGFloat(col) * module,
+                        y: origin.y + CGFloat(row) * module,
+                        width: module + 0.5,
+                        height: module + 0.5
+                    ))
+                }
+            }
+            context.fill(path, with: .color(.black))
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

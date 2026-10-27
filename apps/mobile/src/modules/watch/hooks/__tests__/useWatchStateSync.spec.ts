@@ -30,7 +30,6 @@ const watch = () =>
         pushState: ReturnType<typeof vi.fn>
         clearState: ReturnType<typeof vi.fn>
         syncQrCodes: ReturnType<typeof vi.fn>
-        syncImages: ReturnType<typeof vi.fn>
     }
 
 const input = (
@@ -49,7 +48,15 @@ const input = (
         total: new Decimal('10'),
         totalAlgo: new Decimal('50'),
         change: null,
-        accounts: [{ name: 'Main', value: new Decimal('10') }],
+        accounts: [
+            {
+                name: 'Main',
+                glyph: null,
+                value: new Decimal('10'),
+                totalAlgo: new Decimal('50'),
+                change: null,
+            },
+        ],
     },
     receive: [
         {
@@ -60,13 +67,6 @@ const input = (
         },
     ],
     favorites: [],
-    nfts: [
-        {
-            assetId: '7',
-            title: 'Seven',
-            imageUrl: 'https://example.test/7.png',
-        },
-    ],
     ...overrides,
 })
 
@@ -78,7 +78,6 @@ describe('useWatchStateSync', () => {
         watch().pushState.mockClear()
         watch().clearState.mockClear()
         watch().syncQrCodes.mockClear()
-        watch().syncImages.mockClear()
     })
 
     afterEach(() => {
@@ -147,19 +146,16 @@ describe('useWatchStateSync', () => {
         expect(watch().pushState).toHaveBeenCalledTimes(1)
     })
 
-    it('sends the QR codes and NFT images the state refers to', async () => {
+    it('sends the QR codes the state refers to', async () => {
         renderHook(() => useWatchStateSync())
         await act(async () => {})
 
         expect(watch().syncQrCodes).toHaveBeenCalledWith([
             { key: qrKeyOf('algorand://AAAA'), payload: 'algorand://AAAA' },
         ])
-        expect(watch().syncImages).toHaveBeenCalledWith([
-            { key: '7', url: 'https://example.test/7.png' },
-        ])
     })
 
-    it('syncs QR codes and images once for equal content in new arrays', async () => {
+    it('syncs QR codes once for equal content in new arrays', async () => {
         const { rerender } = renderHook(() => useWatchStateSync())
         await act(async () => {})
 
@@ -168,19 +164,16 @@ describe('useWatchStateSync', () => {
         await act(async () => {})
 
         expect(watch().syncQrCodes).toHaveBeenCalledTimes(1)
-        expect(watch().syncImages).toHaveBeenCalledTimes(1)
     })
 
-    it('sends no QR codes and no images in privacy mode', async () => {
+    it('sends no QR codes in privacy mode', async () => {
         sources.input = input({ isPrivacyMode: true })
 
         renderHook(() => useWatchStateSync())
         await act(async () => {})
 
         expect(watch().syncQrCodes).toHaveBeenCalledWith([])
-        expect(watch().syncImages).toHaveBeenCalledWith([])
         expect(watch().syncQrCodes).toHaveBeenCalledTimes(1)
-        expect(watch().syncImages).toHaveBeenCalledTimes(1)
     })
 
     it('re-sends the QR codes after the watch was cleared and an account returns', async () => {
@@ -191,7 +184,6 @@ describe('useWatchStateSync', () => {
         rerender()
         await act(async () => {})
         expect(watch().syncQrCodes).toHaveBeenLastCalledWith([])
-        expect(watch().syncImages).toHaveBeenLastCalledWith([])
 
         sources.input = input()
         rerender()
@@ -200,9 +192,6 @@ describe('useWatchStateSync', () => {
         expect(watch().syncQrCodes).toHaveBeenCalledTimes(3)
         expect(watch().syncQrCodes).toHaveBeenLastCalledWith([
             { key: qrKeyOf('algorand://AAAA'), payload: 'algorand://AAAA' },
-        ])
-        expect(watch().syncImages).toHaveBeenLastCalledWith([
-            { key: '7', url: 'https://example.test/7.png' },
         ])
     })
 

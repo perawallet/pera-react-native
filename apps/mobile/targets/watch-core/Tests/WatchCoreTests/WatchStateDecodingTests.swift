@@ -71,13 +71,20 @@ final class WatchStateDecodingTests: XCTestCase {
             WatchState.Portfolio.Change(formatted: "+$ 58.79", percent: "5.00%", isPositive: true)
         )
         XCTAssertEqual(portfolio.accounts, [
-            WatchState.Portfolio.Account(name: "Main", value: "$ 1,000.00"),
+            WatchState.Portfolio.Account(
+                name: "Main",
+                glyph: "accounts/glyph/ledger-account",
+                value: "$ 1,000.00",
+                totalAlgo: "5,200.10 ALGO",
+                change: WatchState.Portfolio.Change(formatted: "-$ 12.00", percent: "1.20%", isPositive: false)
+            ),
             WatchState.Portfolio.Account(name: "Savings", value: nil),
         ])
 
         XCTAssertEqual(state.receive, [
             WatchState.ReceiveItem(
                 qrKey: "6f180ad19e02c1c1556b1ee5485a60f3",
+                qr: WatchState.QrMatrix(size: 3, modules: "aa80"),
                 name: "Main",
                 shortAddress: "MAINA...ADDR1"
             ),
@@ -90,14 +97,6 @@ final class WatchStateDecodingTests: XCTestCase {
                 price: "$ 1.0000",
                 isPriceAlertEnabled: true,
                 canToggleAlert: true
-            ),
-        ])
-        XCTAssertEqual(state.nfts, [
-            WatchState.Nft(
-                assetId: "286018494",
-                title: "Example Cat #7",
-                collectionName: "Example Cats",
-                imageKey: "286018494"
             ),
         ])
     }
@@ -130,7 +129,40 @@ final class WatchStateDecodingTests: XCTestCase {
         XCTAssertEqual(state.locale, "en")
     }
 
-    func testFileKeysNameEveryQrAndNftImage() throws {
+    func testDecodesAnOlderPhonesAccountAndReceiveItemWithoutTheNewFields() throws {
+        let state = try XCTUnwrap(WatchState.decode("""
+        { "version": 1,
+          "portfolio": { "total": null, "totalAlgo": null, "change": null,
+                         "accounts": [{ "name": "Main", "value": "$ 1" }] },
+          "receive": [{ "qrKey": "qr1", "name": "A", "shortAddress": "A...A" }] }
+        """))
+
+        XCTAssertNil(state.portfolio?.accounts.first?.totalAlgo)
+        XCTAssertNil(state.portfolio?.accounts.first?.change)
+        XCTAssertNil(state.receive?.first?.qr)
+    }
+
+    func testQrMatrixReadsRowMajorBitsMostSignificantFirst() {
+        // 0xaa80 = 1010 1010 1000 0000: a 3x3 checkerboard, then padding.
+        let matrix = WatchState.QrMatrix(size: 3, modules: "aa80")
+
+        XCTAssertEqual(matrix.darkModules(), [true, false, true, false, true, false, true, false, true])
+    }
+
+    func testQrMatrixAcceptsUppercaseHex() {
+        XCTAssertEqual(WatchState.QrMatrix(size: 2, modules: "F0").darkModules(), [true, true, true, true])
+    }
+
+    func testQrMatrixRejectsWhatCannotBeDrawn() {
+        XCTAssertNil(WatchState.QrMatrix(size: 3, modules: "aa").darkModules(), "too short for 9 modules")
+        XCTAssertNil(WatchState.QrMatrix(size: 2, modules: "zz").darkModules(), "not hex")
+        XCTAssertNil(WatchState.QrMatrix(size: 2, modules: "f").darkModules(), "odd length")
+        XCTAssertNil(WatchState.QrMatrix(size: 0, modules: "").darkModules(), "empty")
+        XCTAssertNil(WatchState.QrMatrix(size: 178, modules: "").darkModules(), "larger than any QR version")
+    }
+
+    // An older phone build still sends NFTs; the watch has no page for them and holds no files for them.
+    func testFileKeysNameEveryReceiveQrAndIgnoreAnOlderPhonesNfts() throws {
         let state = try XCTUnwrap(WatchState.decode("""
         { "version": 1,
           "receive": [{ "qrKey": "qr1", "name": "A", "shortAddress": "A...A" },
@@ -138,11 +170,11 @@ final class WatchStateDecodingTests: XCTestCase {
           "nfts": [{ "assetId": "7", "title": "Ape", "imageKey": "7" }] }
         """))
 
-        XCTAssertEqual(state.fileKeys, ["qr1", "qr2", "7"])
+        XCTAssertEqual(state.fileKeys, ["qr1", "qr2"])
     }
 
-    func testFileKeysAreEmptyWithoutReceiveOrNfts() throws {
-        let state = try XCTUnwrap(WatchState.decode("{ \"version\": 1, \"receive\": [], \"nfts\": null }"))
+    func testFileKeysAreEmptyWithoutReceive() throws {
+        let state = try XCTUnwrap(WatchState.decode("{ \"version\": 1, \"receive\": [] }"))
 
         XCTAssertEqual(state.fileKeys, [])
     }
@@ -150,7 +182,7 @@ final class WatchStateDecodingTests: XCTestCase {
     func testDecodesPrivacyModeAsNilSectionsAndNilRequestDetails() throws {
         let state = try XCTUnwrap(WatchState.decode("""
         { "version": 1, "isPrivacyMode": true, "portfolio": null, "favorites": null,
-          "nfts": null, "receive": [],
+          "receive": [],
           "requests": [{ "id": "dapp:1", "source": "dapp", "createdAt": 1, "title": "Sign",
             "accountName": null, "dappName": null, "sharedAccountAddress": null,
             "amount": null, "approval": null }] }
@@ -159,7 +191,6 @@ final class WatchStateDecodingTests: XCTestCase {
         XCTAssertEqual(state.isPrivacyMode, true)
         XCTAssertNil(state.portfolio)
         XCTAssertNil(state.favorites)
-        XCTAssertNil(state.nfts)
         XCTAssertEqual(state.receive?.count, 0)
         XCTAssertEqual(state.requests?.first?.title, "Sign")
         XCTAssertNil(state.requests?.first?.accountName)

@@ -30,6 +30,12 @@ regexes = [
 ]
 
 [[allowlists]]
+description = "The watch's preview and test state names its receive QR by a hash of a dummy payment URI (qrKeyOf in apps/mobile/src/modules/watch/state.ts); the hex trips generic-api-key. Swift tests live under Tests/, which the __tests__ allowlist doesn't reach"
+regexes = [
+    '''6f180ad19e02c1c1556b1ee5485a60f3''',
+]
+
+[[allowlists]]
 description = "Lockfiles are hash digests, not secrets"
 paths = [
     '''.*\.lock$''',

@@ -29,7 +29,6 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useNetworkLabel } from '@hooks/useNetworkLabel'
 import type { BuildWatchStateInput } from '../state'
 import { useWatchFavoritesQuery } from './useWatchFavoritesQuery'
-import { useWatchNftsQuery } from './useWatchNftsQuery'
 import { useWatchPortfolio } from './useWatchPortfolio'
 import { useWatchRequestsQuery } from './useWatchRequestsQuery'
 
@@ -48,13 +47,10 @@ export const useWatchStateSources = (): BuildWatchStateInput => {
     // The capabilities can sit on different chains, so each section picks its own.
     const portfolioChainId = useCapableChainId('balanceHistory')
     const favoritesChainId = useCapableChainId('assetFavorites')
-    const nftChainId = useCapableChainId('nft')
     const portfolioScope = useSelectedScope(portfolioChainId)
     const favoritesScope = useSelectedScope(favoritesChainId)
-    const nftScope = useSelectedScope(nftChainId)
     const portfolioAccounts = useSigningAccounts(portfolioChainId)
     const favoritesAccounts = useSigningAccounts(favoritesChainId)
-    const nftAccounts = useSigningAccounts(nftChainId)
 
     // Privacy mode sends none of these, so nothing is read for them either.
     const isEnabled = !privacyMode
@@ -66,11 +62,6 @@ export const useWatchStateSources = (): BuildWatchStateInput => {
     const { favorites } = useWatchFavoritesQuery(
         addressesOf(favoritesAccounts, favoritesScope),
         favoritesScope,
-        isEnabled,
-    )
-    const { nfts } = useWatchNftsQuery(
-        addressesOf(nftAccounts, nftScope),
-        nftScope,
         isEnabled,
     )
     const { requests } = useWatchRequestsQuery(privacyMode)
@@ -108,8 +99,6 @@ export const useWatchStateSources = (): BuildWatchStateInput => {
             receive: t('watch.receive'),
             favorites: t('watch.favorites'),
             favoritesEmpty: t('watch.favorites_empty'),
-            nfts: t('watch.nfts'),
-            nftsEmpty: t('watch.nfts_empty'),
             privacy: t('watch.privacy'),
             priceAlert: t('watch.price_alert'),
             portfolio: t('portfolio.title'),
@@ -124,6 +113,5 @@ export const useWatchStateSources = (): BuildWatchStateInput => {
         portfolio,
         receive,
         favorites,
-        nfts,
     }
 }

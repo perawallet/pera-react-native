@@ -24,7 +24,6 @@ vi.mock('expo', () => ({
 }))
 
 const QR = { key: 'acct-1', payload: 'algorand://ADDR' }
-const IMAGE = { key: '286018494', url: 'https://example.com/a.png' }
 
 describe('RNWatchService', () => {
     beforeEach(() => {
@@ -45,7 +44,6 @@ describe('RNWatchService', () => {
         const native = {
             clearState: vi.fn().mockResolvedValue(undefined),
             syncQrCodes: vi.fn().mockResolvedValue(undefined),
-            syncImages: vi.fn().mockResolvedValue(undefined),
             respond: vi.fn().mockResolvedValue(undefined),
         }
         nativeWatchMock.current = native
@@ -53,12 +51,10 @@ describe('RNWatchService', () => {
 
         await service.clearState()
         await service.syncQrCodes([QR])
-        await service.syncImages([IMAGE])
         await service.respond('a1', '{"ok":true}')
 
         expect(native.clearState).toHaveBeenCalledOnce()
         expect(native.syncQrCodes).toHaveBeenCalledWith([QR])
-        expect(native.syncImages).toHaveBeenCalledWith([IMAGE])
         expect(native.respond).toHaveBeenCalledWith('a1', '{"ok":true}')
     })
 
@@ -109,7 +105,6 @@ describe('RNWatchService', () => {
         await expect(service.pushState('{}')).resolves.toBeUndefined()
         await expect(service.clearState()).resolves.toBeUndefined()
         await expect(service.syncQrCodes([QR])).resolves.toBeUndefined()
-        await expect(service.syncImages([IMAGE])).resolves.toBeUndefined()
         await expect(service.respond('a1', '{}')).resolves.toBeUndefined()
         const unsubscribe = service.onAction(vi.fn())
         expect(unsubscribe).toBeTypeOf('function')
@@ -121,7 +116,6 @@ describe('RNWatchService', () => {
             pushState: vi.fn().mockRejectedValue(new Error('boom')),
             clearState: vi.fn().mockRejectedValue(new Error('boom')),
             syncQrCodes: vi.fn().mockRejectedValue(new Error('boom')),
-            syncImages: vi.fn().mockRejectedValue(new Error('boom')),
             respond: vi.fn().mockRejectedValue(new Error('boom')),
         }
         const service = new RNWatchService()
@@ -129,7 +123,6 @@ describe('RNWatchService', () => {
         await expect(service.pushState('{}')).resolves.toBeUndefined()
         await expect(service.clearState()).resolves.toBeUndefined()
         await expect(service.syncQrCodes([QR])).resolves.toBeUndefined()
-        await expect(service.syncImages([IMAGE])).resolves.toBeUndefined()
         await expect(service.respond('a1', '{}')).resolves.toBeUndefined()
     })
 })

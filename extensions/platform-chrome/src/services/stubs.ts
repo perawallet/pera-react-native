@@ -167,7 +167,6 @@ export class ChromeWatchService implements WatchService {
     async pushState(): Promise<void> {}
     async clearState(): Promise<void> {}
     async syncQrCodes(): Promise<void> {}
-    async syncImages(): Promise<void> {}
     onAction(): () => void {
         return () => {}
     }

@@ -10,8 +10,6 @@
  limitations under the License
  */
 
-import type { WidgetImageRequest } from '../../widgets'
-
 export type WatchQrRequest = {
     /** Stable key the watch looks the QR up by. */
     key: string
@@ -36,8 +34,6 @@ export interface WatchService {
     clearState(): Promise<void>
     /** Renders each payload as a QR PNG on the phone and sends the ones the watch lacks. */
     syncQrCodes(items: WatchQrRequest[]): Promise<void>
-    /** https images only; downsampled on the phone, sent by key. */
-    syncImages(items: WidgetImageRequest[]): Promise<void>
     /** Calls `listener` for each action the watch sends. Returns an unsubscribe. */
     onAction(listener: (event: WatchActionEvent) => void): () => void
     respond(actionId: string, body: string): Promise<void>

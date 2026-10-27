@@ -51,10 +51,6 @@ public class PeraWatchModule: Module {
       WatchSessionBridge.shared.syncQrCodes(items)
     }
 
-    AsyncFunction("syncImages") { (items: [[String: String]]) async in
-      await WatchSessionBridge.shared.syncImages(items)
-    }
-
     AsyncFunction("respond") { (actionId: String, body: String) in
       WatchSessionBridge.shared.respond(actionId: actionId, body: body)
     }

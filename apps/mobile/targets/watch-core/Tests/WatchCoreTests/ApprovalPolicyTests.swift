@@ -48,7 +48,7 @@ final class ApprovalPolicyTests: XCTestCase {
     private func state(_ requests: [WatchState.Request]) -> WatchState {
         WatchState(
             version: 1, updatedAt: nil, locale: nil, network: nil, isPrivacyMode: false, strings: nil,
-            requests: requests, portfolio: nil, receive: nil, favorites: nil, nfts: nil
+            requests: requests, portfolio: nil, receive: nil, favorites: nil
         )
     }
 

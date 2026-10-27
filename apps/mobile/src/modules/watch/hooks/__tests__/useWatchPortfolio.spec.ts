@@ -22,10 +22,47 @@ const state = vi.hoisted(() => ({
     history: vi.fn(),
     totalsResult: {} as Record<string, unknown>,
     historyResult: {} as Record<string, unknown>,
+    accountQueries: vi.fn(),
+    accountHistories: {} as Record<string, { usdValue: unknown }[] | undefined>,
+    combined: undefined as { inputs: unknown[]; value: unknown } | undefined,
+}))
+
+type AccountQuery = { queryKey: unknown[]; enabled: boolean }
+
+// Returns the last result while the combine function and each account's data
+// are unchanged, as the real one does.
+vi.mock('@tanstack/react-query', () => ({
+    useQueries: ({
+        queries,
+        combine,
+    }: {
+        queries: AccountQuery[]
+        combine: (results: { data?: unknown }[]) => unknown
+    }) => {
+        state.accountQueries(queries)
+        const results = queries.map(query => ({
+            data: state.accountHistories[query.queryKey[3] as string],
+        }))
+        const inputs = [combine, ...results.map(result => result.data)]
+        const cached = state.combined
+        if (
+            cached?.inputs.length === inputs.length &&
+            cached.inputs.every((input, index) => input === inputs[index])
+        ) {
+            return cached.value
+        }
+        const value = combine(results)
+        state.combined = { inputs, value }
+        return value
+    },
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     addressOn: (account: { address?: string }) => account.address,
+    accountKindIdOf: (account: { kind?: string }) => account.kind ?? 'algo25',
+    accountKindGlyph: (kindId: string) =>
+        kindId === 'mystery' ? undefined : `accounts/glyph/${kindId}-account`,
+    fetchPortfolioHistory: vi.fn(),
     getAccountDisplayName: (account: { name: string }) => account.name,
     useAccountValueTotalsQuery: (...args: unknown[]) => {
         state.totals(...args)
@@ -62,8 +99,11 @@ const points = (...values: (number | null)[]): Point[] =>
 
 const loadedTotals = (overrides: Record<string, unknown> = {}) => ({
     accountValueTotals: new Map([
-        ['ADDR1', { fiatValue: new Decimal(30) }],
-        ['ADDR2', { fiatValue: null }],
+        [
+            'ADDR1',
+            { fiatValue: new Decimal(30), nativeValue: new Decimal(150) },
+        ],
+        ['ADDR2', { fiatValue: null, nativeValue: null }],
     ]),
     portfolioFiatValue: new Decimal(50),
     portfolioNativeValue: new Decimal(250),
@@ -89,6 +129,9 @@ describe('useWatchPortfolio', () => {
         state.history.mockReset()
         state.totalsResult = loadedTotals()
         state.historyResult = loadedHistory(points(100, 105))
+        state.accountQueries.mockReset()
+        state.accountHistories = {}
+        state.combined = undefined
     })
 
     it('reports the total in the preferred currency, then each account in order', () => {
@@ -196,10 +239,80 @@ describe('useWatchPortfolio', () => {
             totalAlgo: null,
             change: null,
             accounts: [
-                { name: 'Main', value: null },
-                { name: 'Savings', value: null },
+                {
+                    name: 'Main',
+                    glyph: 'accounts/glyph/algo25-account',
+                    value: null,
+                    totalAlgo: null,
+                    change: null,
+                },
+                {
+                    name: 'Savings',
+                    glyph: 'accounts/glyph/algo25-account',
+                    value: null,
+                    totalAlgo: null,
+                    change: null,
+                },
             ],
         })
+    })
+
+    it("names each account's kind icon, and none for a kind the app draws no icon for", () => {
+        const ledger = {
+            name: 'Cold',
+            address: 'ADDR3',
+            kind: 'ledger',
+        } as never
+        const mystery = {
+            name: 'Odd',
+            address: 'ADDR4',
+            kind: 'mystery',
+        } as never
+
+        const { result } = render([main, ledger, mystery])
+
+        expect(result.current?.accounts.map(a => a.glyph)).toEqual([
+            'accounts/glyph/algo25-account',
+            'accounts/glyph/ledger-account',
+            null,
+        ])
+    })
+
+    it('reports each account in ALGO', () => {
+        const { result } = render()
+
+        expect(result.current?.accounts.map(a => a.totalAlgo)).toEqual([
+            new Decimal(150),
+            null,
+        ])
+    })
+
+    it('reads one day of history per account', () => {
+        render()
+
+        const [queries] = state.accountQueries.mock.calls[0] as [AccountQuery[]]
+        expect(queries.map(query => query.queryKey)).toEqual([
+            ['watch', 'account-history', SCOPE, 'ADDR1'],
+            ['watch', 'account-history', SCOPE, 'ADDR2'],
+        ])
+        expect(queries.every(query => query.enabled)).toBe(true)
+    })
+
+    it('computes each account change in the preferred currency', () => {
+        state.accountHistories = {
+            ADDR1: [
+                { usdValue: new Decimal(50) },
+                { usdValue: new Decimal(40) },
+            ],
+        }
+
+        const { result } = render()
+
+        const [mainChange, savingsChange] =
+            result.current?.accounts.map(a => a.change) ?? []
+        expect(mainChange?.absolute).toEqual(new Decimal(-20))
+        expect(mainChange?.percent).toEqual(new Decimal(-20))
+        expect(savingsChange).toBeNull()
     })
 
     it('keeps showing the loaded totals when a later read fails', () => {

@@ -12,7 +12,6 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { selectWidgetNftImages } from '@modules/widgets'
 import type { WatchState } from '../protocol'
 import { buildWatchState, qrKeyOf, type BuildWatchStateInput } from '../state'
 import { useWatchStateSources } from './useWatchStateSources'
@@ -57,9 +56,6 @@ export const useWatchStateSync = (): void => {
               }))
             : [],
     )
-    const images = useStableByContent(
-        sendsFiles ? selectWidgetNftImages(sources.nfts ?? []) : [],
-    )
 
     // Spans loading gaps, so content the watch already has is not sent again.
     const lastSentRef = useRef<string | null>(null)
@@ -83,8 +79,4 @@ export const useWatchStateSync = (): void => {
     useEffect(() => {
         void getProvider().watch.syncQrCodes(qrCodes)
     }, [qrCodes])
-
-    useEffect(() => {
-        void getProvider().watch.syncImages(images)
-    }, [images])
 }

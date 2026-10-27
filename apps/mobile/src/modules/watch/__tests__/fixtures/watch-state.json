@@ -48,13 +48,30 @@
             "isPositive": true
         },
         "accounts": [
-            { "name": "Main", "value": "$ 1,000.00" },
-            { "name": "Savings", "value": null }
+            {
+                "name": "Main",
+                "glyph": "accounts/glyph/ledger-account",
+                "value": "$ 1,000.00",
+                "totalAlgo": "5,200.10 ALGO",
+                "change": {
+                    "formatted": "-$ 12.00",
+                    "percent": "1.20%",
+                    "isPositive": false
+                }
+            },
+            {
+                "name": "Savings",
+                "glyph": null,
+                "value": null,
+                "totalAlgo": null,
+                "change": null
+            }
         ]
     },
     "receive": [
         {
             "qrKey": "6f180ad19e02c1c1556b1ee5485a60f3",
+            "qr": { "size": 3, "modules": "aa80" },
             "name": "Main",
             "shortAddress": "MAINA...ADDR1"
         }
@@ -67,14 +84,6 @@
             "price": "$ 1.0000",
             "isPriceAlertEnabled": true,
             "canToggleAlert": true
-        }
-    ],
-    "nfts": [
-        {
-            "assetId": "286018494",
-            "title": "Example Cat #7",
-            "collectionName": "Example Cats",
-            "imageKey": "286018494"
         }
     ]
 }

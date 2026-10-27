@@ -1,0 +1,13 @@
+{
+    "Simulator Target Bundle": "com.algorandllc.perarn.staging.watchkitapp",
+    "aps": {
+        "alert": {
+            "title": "Signature request expired",
+            "body": "A transaction from your shared account expired before it got enough signatures."
+        },
+        "category": "pera.general",
+        "sound": "default"
+    },
+    "notification_type": "multisig-expired",
+    "multisig_account_address": "REPLACE_WITH_THE_SHARED_ACCOUNT_ADDRESS"
+}

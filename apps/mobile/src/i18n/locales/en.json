@@ -4486,8 +4486,6 @@
         "receive": "Receive",
         "favorites": "Favorites",
         "favorites_empty": "Star assets in Pera to see them here",
-        "nfts": "NFTs",
-        "nfts_empty": "Star NFTs in Pera to see them here",
         "privacy": "Hidden in privacy mode",
         "price_alert": "Price alert"
     },

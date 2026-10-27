@@ -4486,8 +4486,6 @@
         "receive": "Recibir",
         "favorites": "Favoritos",
         "favorites_empty": "Marca los activos con una estrella en Pera para verlos aquí",
-        "nfts": "NFT",
-        "nfts_empty": "Marca los NFT con una estrella en Pera para verlos aquí",
         "privacy": "Oculto en modo de privacidad",
         "price_alert": "Alerta de precio"
     },

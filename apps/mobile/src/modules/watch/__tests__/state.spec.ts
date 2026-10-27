@@ -17,8 +17,8 @@ import {
     truncateAlgorandAddress,
 } from '@perawallet/wallet-core-shared'
 import { watchStateSchema, type WatchRequestSummary } from '../protocol'
-import { MAX_WIDGET_NFTS } from '@modules/widgets'
 import { buildWatchState, qrKeyOf, type BuildWatchStateInput } from '../state'
+import { qrMatrixOf } from '../qr'
 import fixture from './fixtures/watch-state.json'
 
 const MULTISIG_ADDRESS = 'M'.repeat(58)
@@ -60,8 +60,23 @@ const baseInput = (): BuildWatchStateInput => ({
         totalAlgo: new Decimal('6500.12'),
         change: { absolute: new Decimal('58.79'), percent: new Decimal(5) },
         accounts: [
-            { name: 'Main', value: new Decimal('1000') },
-            { name: 'Savings', value: null },
+            {
+                name: 'Main',
+                glyph: 'accounts/glyph/ledger-account',
+                value: new Decimal('1000'),
+                totalAlgo: new Decimal('5000'),
+                change: {
+                    absolute: new Decimal('-12'),
+                    percent: new Decimal('-1.2'),
+                },
+            },
+            {
+                name: 'Savings',
+                glyph: null,
+                value: null,
+                totalAlgo: null,
+                change: null,
+            },
         ],
     },
     receive: [
@@ -82,14 +97,6 @@ const baseInput = (): BuildWatchStateInput => ({
             canToggleAlert: true,
         },
     ],
-    nfts: [
-        {
-            assetId: '286018494',
-            title: 'Cat #7',
-            collectionName: 'Cats',
-            imageUrl: 'https://example.test/cat.png',
-        },
-    ],
 })
 
 const build = (overrides: Partial<BuildWatchStateInput> = {}) => {
@@ -107,7 +114,7 @@ describe('buildWatchState', () => {
         expect(state.requests).toHaveLength(1)
     })
 
-    it('hides amounts, names, QR codes and NFTs in privacy mode', () => {
+    it('hides amounts, names and QR codes in privacy mode', () => {
         const state = build({
             isPrivacyMode: true,
             requests: [
@@ -124,7 +131,6 @@ describe('buildWatchState', () => {
         expect(state.portfolio).toBeNull()
         expect(state.favorites).toBeNull()
         expect(state.receive).toEqual([])
-        expect(state.nfts).toBeNull()
         // The exact shape: an extra key, like `futureField`, fails here.
         const hidden = (id: string, source: 'multisig' | 'dapp') => ({
             id,
@@ -158,7 +164,6 @@ describe('buildWatchState', () => {
         expect(buildWatchState({ ...input, favorites: undefined })).toBe(
             undefined,
         )
-        expect(buildWatchState({ ...input, nfts: undefined })).toBe(undefined)
         expect(buildWatchState({ ...input, portfolio: undefined })).toBe(
             undefined,
         )
@@ -173,7 +178,6 @@ describe('buildWatchState', () => {
             isPrivacyMode: true,
             portfolio: undefined,
             favorites: undefined,
-            nfts: undefined,
         })
 
         expect(state).toBeDefined()
@@ -195,14 +199,12 @@ describe('buildWatchState', () => {
             requests: undefined,
             portfolio: undefined,
             favorites: undefined,
-            nfts: undefined,
         })
 
         expect(state.requests).toEqual([])
         expect(state.portfolio).toBeNull()
         expect(state.receive).toEqual([])
         expect(state.favorites).toBeNull()
-        expect(state.nfts).toBeNull()
     })
 
     it('keys each receive QR by its payment URI', () => {
@@ -220,6 +222,12 @@ describe('buildWatchState', () => {
         expect(first.qrKey).toMatch(/^[0-9a-f]{32}$/)
         expect(second.qrKey).not.toBe(first.qrKey)
         expect(third.qrKey).toBe(first.qrKey)
+    })
+
+    it('carries each receive QR as the matrix of its payment URI', () => {
+        const [target] = build().receive
+
+        expect(target.qr).toEqual(qrMatrixOf('algorand://AAAA'))
     })
 
     it('shows a shortened address and never the full one', () => {
@@ -264,9 +272,22 @@ describe('buildWatchState', () => {
         expect(portfolio?.accounts).toEqual([
             {
                 name: 'Main',
+                glyph: 'accounts/glyph/ledger-account',
                 value: formatCurrency(new Decimal('1000'), 2, 'USD', 'en'),
+                totalAlgo: `${formatCurrency(new Decimal('5000'), 2, 'ALGO', 'en')} ALGO`,
+                change: {
+                    formatted: `-${formatCurrency(new Decimal(12), 2, 'USD', 'en')}`,
+                    percent: '1.20%',
+                    isPositive: false,
+                },
             },
-            { name: 'Savings', value: null },
+            {
+                name: 'Savings',
+                glyph: null,
+                value: null,
+                totalAlgo: null,
+                change: null,
+            },
         ])
     })
 
@@ -365,61 +386,6 @@ describe('buildWatchState', () => {
 
         expect(withoutPrice.favorites?.[0].price).toBeNull()
         expect(withoutRate.favorites?.[0].price).toBeNull()
-    })
-
-    it('keys each NFT image by its asset id and omits an empty collection', () => {
-        const [nft] = baseInput().nfts!
-        const state = build({
-            nfts: [nft, { ...nft, assetId: '1', collectionName: undefined }],
-        })
-
-        expect(state.nfts?.[0]).toEqual({
-            assetId: '286018494',
-            title: 'Cat #7',
-            collectionName: 'Cats',
-            imageKey: '286018494',
-        })
-        expect(state.nfts?.[1]).toEqual({
-            assetId: '1',
-            title: 'Cat #7',
-            imageKey: '1',
-        })
-        expect(state.nfts?.[1]).not.toHaveProperty('collectionName')
-    })
-})
-
-describe('buildWatchState nfts', () => {
-    const candidate = (assetId: string, imageUrl = 'https://x/img.png') => ({
-        assetId,
-        title: `NFT ${assetId}`,
-        imageUrl,
-    })
-
-    it('lists only NFTs whose image will be sent', () => {
-        const state = build({
-            nfts: [
-                candidate('../etc'),
-                candidate('1'),
-                candidate('2', 'http://x/img.png'),
-                candidate('3', 'ipfs://abc'),
-                candidate('4'),
-            ],
-        })
-
-        expect(state.nfts?.map(nft => nft.assetId)).toEqual(['1', '4'])
-        expect(state.nfts?.map(nft => nft.imageKey)).toEqual(['1', '4'])
-    })
-
-    it('caps the list at the widget limit, in order', () => {
-        const state = build({
-            nfts: Array.from({ length: MAX_WIDGET_NFTS + 5 }, (_, i) =>
-                candidate(String(i + 1)),
-            ),
-        })
-
-        expect(state.nfts).toHaveLength(MAX_WIDGET_NFTS)
-        expect(state.nfts?.[0].assetId).toBe('1')
-        expect(state.nfts?.at(-1)?.assetId).toBe(String(MAX_WIDGET_NFTS))
     })
 })
 

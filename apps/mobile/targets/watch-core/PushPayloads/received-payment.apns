@@ -1,0 +1,12 @@
+{
+    "Simulator Target Bundle": "com.algorandllc.perarn.staging.watchkitapp",
+    "aps": {
+        "alert": {
+            "title": "Payment received",
+            "body": "You received 25 ALGO in Main account."
+        },
+        "category": "pera.general",
+        "sound": "default"
+    },
+    "url": "perawallet://app/asset-detail/?address=REPLACE_WITH_YOUR_ACCOUNT_ADDRESS&assetId=0"
+}

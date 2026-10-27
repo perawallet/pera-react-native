@@ -4486,8 +4486,6 @@
         "receive": "Empfangen",
         "favorites": "Favoriten",
         "favorites_empty": "Markiere Assets in Pera mit einem Stern, damit sie hier erscheinen",
-        "nfts": "NFTs",
-        "nfts_empty": "Markiere NFTs in Pera mit einem Stern, damit sie hier erscheinen",
         "privacy": "Im Datenschutzmodus ausgeblendet",
         "price_alert": "Preisalarm"
     },

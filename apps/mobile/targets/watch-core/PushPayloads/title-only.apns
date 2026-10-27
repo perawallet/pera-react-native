@@ -1,0 +1,9 @@
+{
+    "Simulator Target Bundle": "com.algorandllc.perarn.staging.watchkitapp",
+    "aps": {
+        "alert": {
+            "title": "Pera"
+        },
+        "category": "pera.general"
+    }
+}

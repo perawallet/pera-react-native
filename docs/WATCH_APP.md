@@ -17,7 +17,7 @@ puts something real on a wrist for the team to judge before this becomes a featu
 - Approve or reject pending signature requests from the watch, with the **phone doing the signing**.
 - Show Pera's notifications on the watch, with Approve and Reject on signature requests.
 - Show a receive QR for any account.
-- Show a portfolio glance, the favorite assets with their price alerts, and the favorite NFTs.
+- Show a portfolio glance, and the favorite assets with their price alerts.
 - Look like Pera: black background (watch convention, saves battery on OLED), Pera's colour tokens,
   DM Sans, the Pera logo, and the app's language.
 - Leave a clear path to a Wear OS port.
@@ -56,7 +56,7 @@ puts something real on a wrist for the team to judge before this becomes a featu
 Top-level pages are swiped sideways; content within a page scrolls vertically with the Digital Crown.
 Mockups were reviewed and approved in the planning conversation.
 
-1. **Requests** (first screen). Pending multisig and dApp sign requests, newest first. A row shows the
+1. **Requests.** Pending multisig and dApp sign requests, newest first. A row shows the
    type, the account or dApp name, the amount and how long ago. "All caught up" when empty.
 2. **Request detail.** Large amount, asset, from and to (account names), dApp name, network fee.
    **Reject**, and **Approve by press and hold**. Anything outside "What the watch may approve" shows
@@ -67,15 +67,17 @@ Mockups were reviewed and approved in the planning conversation.
 4. **Receive.** Pick an account, then a full-screen QR with the account name and a shortened address;
    each account has its own QR. The QR encodes exactly what the app's Receive screen encodes
    (`receiveTargetOf` in `apps/mobile/src/utils`).
-5. **Portfolio glance.** Total value and 24h change, then each account with its value. Algorand only,
-   like the widgets. Hidden when the watch dims; absent in privacy mode.
-6. **Favorites.** The assets starred in Pera, with their price and their price-alert switch (the
-   bell), backed by the existing backend favorites and price alerts
+5. **Portfolio glance** (first screen: the everyday glance, while a request arrives with a notification
+   whose tap opens it). Total value, 24h change and ALGO total, then each account with its kind's
+   icon (the app's account glyphs) and its value; tapping an account shows the same three figures for
+   it. Rekeyed accounts show their own kind's icon: resolving who signs for each is more than a glance
+   needs. Algorand only, like the widgets. Hidden when
+   the watch dims; absent in privacy mode.
+6. **Favorites.** The assets starred in Pera, with their price and a bell showing the price alert;
+   tapping the row turns the alert on or off (the bell alone was too small a target). Backed by the existing backend favorites and price alerts
    (`useToggleAssetPriceAlertMutation` in `packages/assets`). The alerts themselves are the existing
    price-alert push notifications, which reach the watch like any Pera notification. The watch never
    polls prices: they are as fresh as the phone's last update.
-7. **NFTs.** The NFTs starred in Pera, full screen, one per Digital Crown step. Images are downsampled
-   on the phone and transferred. Hidden when the watch dims; absent in privacy mode.
 
 ### Architecture
 
@@ -88,11 +90,14 @@ Mockups were reviewed and approved in the planning conversation.
   module. The phone pushes state to the watch with `updateApplicationContext`; the watch sends actions
   (approve, reject, toggle alert) with `sendMessage` and gets a reply with the result.
 - **What the phone sends:** request summaries, account names, receive targets (address, name, payment
-  URI), portfolio values, favorites with their prices and alert states, favorite NFT images,
+  URI), portfolio values, favorites with their prices and alert states,
   translated labels and network. It keeps the widget snapshot's privacy rules and reuses its receive
-  targets, NFT selection and amount formatting, but the watch has a state of its own, built by
+  targets and amount formatting, but the watch has a state of its own, built by
   `buildWatchState` in `apps/mobile/src/modules/watch/state.ts`.
-- **QR images** are rendered on the phone and transferred: watchOS has no Core Image QR generator.
+- **QR codes** travel in the state as their module matrix (`qr.ts`), and the watch draws them: watchOS
+  has no Core Image QR generator, and file transfers never arrive in the simulator and can be lost on
+  a device, while the state cannot. The phone still transfers a rendered QR image, which the watch
+  shows only for a state from a phone build that sends no matrix.
 - **Approving:** the watch sends the request id; the phone re-fetches the request, checks it still
   matches what the watch showed, and approves through the same path the app uses (the multisig pending
   signatures flow in `modules/multisig`, and the dApp request flow in `modules/connections` and
@@ -202,12 +207,40 @@ own id with `.watchkitapp` appended, and with `.notification-service` appended.
 Until Pera has sent its first state, the watch shows only "Open Pera on your iPhone". The watch's
 Foundation-only logic has unit tests in `apps/mobile/targets/watch-core`: run `swift test` there.
 
-To try the notifications, press the watch's Digital Crown so the app is in the background (while it
-is open, pushes don't show), then drag a payload from `apps/mobile/targets/watch-core/PushPayloads/`
-onto the watch simulator. They live outside `targets/watch/` so they aren't bundled into the app,
-and target the dev variant's watch app. In `sign-request.apns`, first set `multisig_account_address`
-to a shared account with a pending request; a simulated push skips the phone's notification service
-extension, so its `aps.category` is set by hand.
+### Simulated pushes
+
+The payloads in `apps/mobile/targets/watch-core/PushPayloads/` stand in for Pera's pushes on the
+watch simulator. They live outside `targets/watch/` so they aren't bundled into the app, and
+target the dev variant's watch app. Press the Digital Crown first (while the app is open, pushes
+don't show), then drag a file onto the watch, or:
+
+```bash
+xcrun simctl push <watch udid> com.algorandllc.perarn.staging.watchkitapp <payload>.apns
+```
+
+Replace `REPLACE_WITH_THE_SHARED_ACCOUNT_ADDRESS` with a shared account that has a pending request,
+and `REPLACE_WITH_YOUR_ACCOUNT_ADDRESS` with one of your accounts. A simulated push skips the phone
+and its notification service extension, so each payload sets `aps.category` by hand. The field
+names are the ones the app reads from real pushes; the alert texts of the non-signing payloads are
+samples, not the backend's copy.
+
+| Payload                                                                                                                                                       | Scenario                                                | Expected on the watch                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------- |
+| `sign-request.apns`                                                                                                                                           | One pending, approvable request for that account        | Summary and Hold to approve, Approve, Reject, in that order   |
+| `sign-request-no-match.apns`                                                                                                                                  | No request in the watch's list for that account         | Asks the phone to refresh, then the push text with no buttons |
+| `sign-request-no-address.apns`                                                                                                                                | The push names no account                               | The push text, no buttons                                     |
+| `sign-request-rest-keys.apns`                                                                                                                                 | The account under `account_address`                     | Same as `sign-request.apns`                                   |
+| `sign-request-long-text.apns`                                                                                                                                 | A long Portuguese title and body                        | Wraps without clipping                                        |
+| `multisig-declined.apns`, `multisig-expired.apns`, `multisig-invite.apns`, `incoming-asset.apns`, `received-payment.apns`, `price-alert.apns`, `general.apns` | Pushes the watch can't act on                           | Pera styling, no buttons                                      |
+| `title-only.apns`                                                                                                                                             | No body                                                 | The title alone, laid out cleanly                             |
+| `no-category.apns`                                                                                                                                            | The phone's extension didn't run (no `mutable-content`) | watchOS's default look, no Pera styling or buttons            |
+
+`sign-request.apns` also covers the app's states: with Pera closed on the phone, Approve answers
+"Open Pera on your iPhone"; in privacy mode, and with two pending requests for the account, it
+shows the push text only; for a request the watch can't approve, only Review on iPhone.
+
+The real path (backend, Firebase, Apple's push service, the phone's extension) needs a QA or
+TestFlight build, since local builds can't receive pushes.
 
 ## Later
 
@@ -215,5 +248,6 @@ extension, so its `aps.category` is set by hand.
   notifications bridged from the phone, and Tiles once the security review allows.
 - Complications, after the lock-screen security review.
 - Approving with Pera closed on the phone (signing reachable from native code).
-- An NFT watch face. Apps can't set the watch face, but Pera could keep a Photos album of the favorite
-  NFTs that the user picks once for the Photos face; the art would then show without unlocking.
+- NFTs. Pera has no NFT starring to pick a few from, and their images would need file transfers, which
+  never arrive in the simulator. An NFT watch face has the same need: apps can't set the face, but
+  Pera could keep a Photos album the user picks once for the Photos face.

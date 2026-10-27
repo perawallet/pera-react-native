@@ -17,14 +17,12 @@ import WatchConnectivity
 //   watch -> phone       ["action": <WatchAction JSON>], answered with ["result": <reply JSON>]
 //                        ["missingFiles": [key]], handled here, answered with an empty reply; also
 //                        queued with transferUserInfo while the phone is unreachable
-//   transferFile         metadata ["key", "kind": "qr" | "nft", "fingerprint"]
+//   transferFile         metadata ["key", "kind": "qr", "fingerprint"]
 private let stateKey = "state"
 private let actionKey = "action"
 private let missingFilesKey = "missingFiles"
 private let ledgerStorageKey = "pera.watch.sentFiles"
 private let folderName = "pera-watch"
-private let maxImageBytes = 10 * 1024 * 1024
-private let downloadTimeout: TimeInterval = 15
 // The phone answers the watch "open the phone" `replyTimeout` after an action
 // arrives. JS counts its `jsOutcomeWait` (WATCH_ACTION_TIMEOUT_MS in
 // useWatchActionHandler.ts) from the arrival stamp the event carries, so its own
@@ -61,7 +59,6 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     private var latestState: String?
 
     private let qrCodes = Channel(kind: "qr", fileExtension: "png")
-    private let images = Channel(kind: "nft", fileExtension: "jpg")
     private let ledger = TransferLedger(defaults: .standard, storageKey: ledgerStorageKey)
     private let pendingReplies: PendingReplies
     private let actionInbox: ActionInbox
@@ -118,9 +115,8 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     func clearState() {
         stateLock.withLock { latestState = "" }
         let inFlight = transferLock.withLock { () -> [WCSessionFileTransfer] in
-            // Emptied first: a render or download that is still running must find nothing wanted.
+            // Emptied first: a render that is still running must find nothing wanted.
             qrCodes.wanted.clear()
-            images.wanted.clear()
             // The watch prunes its files when the state clears; forgetting what was sent
             // makes a later sync send them again instead of assuming they are still there.
             ledger.forgetAll()
@@ -142,12 +138,6 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate, @unchecked Sendable
         sendQrCodes(requests)
     }
 
-    func syncImages(_ items: [[String: String]]) async {
-        let requests = Self.requests(from: items, valueKey: "url", fingerprint: { $0 })
-        images.wanted.replace(with: requests)
-        await sendImages(requests)
-    }
-
     private func sendQrCodes(_ requests: [TransferRequest]) {
         guard canDeliver else { return }
         let pending = Set(ledger.pending(requests.map(\.item)).map(\.key))
@@ -157,22 +147,9 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate, @unchecked Sendable
         }
     }
 
-    private func sendImages(_ requests: [TransferRequest]) async {
-        // Not paired with an installed watch app: don't spend downloads on files nobody can take.
-        guard canDeliver else { return }
-        let pending = Set(ledger.pending(requests.map(\.item)).map(\.key))
-        for request in requests where pending.contains(request.item.key) {
-            guard let url = URL(string: request.value), url.scheme == "https",
-                  let data = await Self.download(url),
-                  let jpeg = ImageDownsampler.jpeg(from: data)
-            else { continue }
-            transfer(request.item, in: images, data: jpeg)
-        }
-    }
-
     private func transfer(_ item: TransferItem, in channel: Channel, data: Data) {
         transferLock.withLock {
-            // Rechecked: a render or download takes a while, and the session, the wanted
+            // Rechecked: a render takes a while, and the session, the wanted
             // list or the ledger can change, or a concurrent sync can win, meanwhile.
             guard canDeliver, channel.wanted.contains(item), !ledger.pending([item]).isEmpty else { return }
             let file = Self.folder.appendingPathComponent("\(UUID().uuidString).\(channel.fileExtension)")
@@ -191,8 +168,6 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate, @unchecked Sendable
 
     private func resendFiles() {
         sendQrCodes(qrCodes.wanted.requests)
-        let imageRequests = images.wanted.requests
-        Task { await sendImages(imageRequests) }
     }
 
     private static func requests(
@@ -206,17 +181,6 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate, @unchecked Sendable
             else { return nil }
             return TransferRequest(item: TransferItem(key: key, fingerprint: fingerprint(value)), value: value)
         }
-    }
-
-    // NFT metadata URLs are untrusted: cap the size before decoding anything.
-    private static func download(_ url: URL) async -> Data? {
-        var request = URLRequest(url: url)
-        request.timeoutInterval = downloadTimeout
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              data.count <= maxImageBytes
-        else { return nil }
-        return data
     }
 
     func respond(actionId: String, body: String) {
@@ -247,7 +211,13 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate, @unchecked Sendable
     private func forgetUnlessInFlight(_ keys: [String]) {
         transferLock.withLock {
             let outstanding = WCSession.isSupported() ? WCSession.default.outstandingFileTransfers : []
-            let inFlight = Set(outstanding.compactMap { $0.file.metadata?["key"] as? String })
+            // A transfer left over from an earlier launch can outlive its file and then never
+            // finishes, nor reports that it failed; only one whose file is still there is on its way.
+            let isLive = { (transfer: WCSessionFileTransfer) in
+                FileManager.default.fileExists(atPath: transfer.file.fileURL.path)
+            }
+            outstanding.filter { !isLive($0) }.forEach { $0.cancel() }
+            let inFlight = Set(outstanding.filter(isLive).compactMap { $0.file.metadata?["key"] as? String })
             ledger.forget(keys: keys.filter { !inFlight.contains($0) })
         }
     }

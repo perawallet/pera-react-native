@@ -57,8 +57,23 @@ module.exports = config => ({
     pink: '#ED93B1',
     pinkBg: '#4A2440',
     holdTrack: '#3A3A3E',
+    // The app's account icon backgrounds (accountIcon*Bg), the same in both themes.
+    accountTurquoiseBg: '#8BF4DB',
+    accountPurpleBg: '#8755D5',
+    accountMagentaBg: '#9B1F69',
+    accountPinkBg: '#F5B2C6',
+    accountNeutralBg: '#F1F1F2',
   },
   images: {
     peraLogo: '../../assets/images/widget-logo.png',
+    // The app's account glyphs (assets/icons/accounts/glyph), rasterized at 72 px:
+    // apple-targets only resizes images, and can't draw a non-symbol SVG.
+    accountAlgo25: '../../assets/images/watch/account-algo25.png',
+    accountHdwallet: '../../assets/images/watch/account-hdwallet.png',
+    accountLedger: '../../assets/images/watch/account-ledger.png',
+    accountMultisig: '../../assets/images/watch/account-multisig.png',
+    accountQuantum: '../../assets/images/watch/account-quantum.png',
+    accountWatch: '../../assets/images/watch/account-watch.png',
+    accountUnknown: '../../assets/images/watch/account-unknown.png',
   },
 })

@@ -186,7 +186,6 @@ const buildServices = (): PlatformServices => {
         pushState: async () => {},
         clearState: async () => {},
         syncQrCodes: async () => {},
-        syncImages: async () => {},
         onAction: () => () => {},
         respond: async () => {},
     }

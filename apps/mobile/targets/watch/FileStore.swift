@@ -15,7 +15,7 @@ enum FileStoreError: Error, Equatable {
     case invalidKey
 }
 
-/// The files the phone sent to the watch (QR codes, NFT art), one per key. The
+/// The files the phone sent to the watch (QR codes), one per key. The
 /// keys come from the received state and file metadata, so they are never
 /// trusted as paths: only `[A-Za-z0-9]+` names a file.
 final class FileStore {

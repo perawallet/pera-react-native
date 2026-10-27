@@ -45,6 +45,14 @@ export const watchRequestSchema = z.object({
         .nullable(),
 })
 
+const watchChangeSchema = z.object({
+    /** Signed amount in the preferred currency. */
+    formatted: z.string(),
+    /** Unsigned, e.g. `5.00%`; `isPositive` carries the direction. */
+    percent: z.string(),
+    isPositive: z.boolean(),
+})
+
 export const watchStateSchema = z.object({
     version: z.literal(WATCH_STATE_VERSION),
     /** Unix ms. */
@@ -61,17 +69,17 @@ export const watchStateSchema = z.object({
             /** Preferred currency; null where no rate is known. */
             total: z.string().nullable(),
             totalAlgo: z.string().nullable(),
-            change: z
-                .object({
-                    /** Signed amount in the preferred currency. */
-                    formatted: z.string(),
-                    /** Unsigned, e.g. `5.00%`; `isPositive` carries the direction. */
-                    percent: z.string(),
-                    isPositive: z.boolean(),
-                })
-                .nullable(),
+            change: watchChangeSchema.nullable(),
             accounts: z.array(
-                z.object({ name: z.string(), value: z.string().nullable() }),
+                z.object({
+                    name: z.string(),
+                    /** The app's account-kind glyph id; the watch shows a neutral icon for one it lacks. */
+                    glyph: z.string().nullable(),
+                    value: z.string().nullable(),
+                    /** The account's holdings in ALGO; null when unknown. */
+                    totalAlgo: z.string().nullable(),
+                    change: watchChangeSchema.nullable(),
+                }),
             ),
         })
         .nullable(),
@@ -80,6 +88,8 @@ export const watchStateSchema = z.object({
         z.object({
             /** Names the QR file the phone sends for this payment URI. */
             qrKey: z.string(),
+            /** Drawn by the watch; see qr.ts. */
+            qr: z.object({ size: z.number(), modules: z.string() }),
             name: z.string(),
             shortAddress: z.string(),
         }),
@@ -95,18 +105,6 @@ export const watchStateSchema = z.object({
                 price: z.string().nullable(),
                 isPriceAlertEnabled: z.boolean(),
                 canToggleAlert: z.boolean(),
-            }),
-        )
-        .nullable(),
-    // Null in privacy mode, and without accounts.
-    nfts: z
-        .array(
-            z.object({
-                assetId: z.string(),
-                title: z.string(),
-                collectionName: z.string().optional(),
-                /** Names the image file the phone sends for this NFT. */
-                imageKey: z.string(),
             }),
         )
         .nullable(),

@@ -4486,8 +4486,6 @@
         "receive": "Recevoir",
         "favorites": "Favoris",
         "favorites_empty": "Mettez des actifs en favori dans Pera pour les voir ici",
-        "nfts": "NFT",
-        "nfts_empty": "Mettez des NFT en favori dans Pera pour les voir ici",
         "privacy": "Masqué en mode confidentialité",
         "price_alert": "Alerte de prix"
     },

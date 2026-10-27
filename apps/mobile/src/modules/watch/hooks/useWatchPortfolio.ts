@@ -10,18 +10,35 @@
  limitations under the License
  */
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useQueries } from '@tanstack/react-query'
 import {
+    accountKindGlyph,
+    accountKindIdOf,
     addressOn,
+    fetchPortfolioHistory,
     getAccountDisplayName,
+    type PortfolioHistoryPoint,
     useAccountBalancesHistoryQuery,
     useAccountValueTotalsQuery,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
-import { percentChange } from '@perawallet/wallet-core-shared'
-import type { WatchPortfolioInput } from '../state'
+import { percentChange, type Nullable } from '@perawallet/wallet-core-shared'
+import type { Decimal } from 'decimal.js'
+import type { WatchChangeInput, WatchPortfolioInput } from '../state'
+
+// Values with no rate behind them are dropped: keeping them would invent a
+// swing from (or to) zero. One point is a price, not a change; reporting 0%
+// would be a number nobody measured.
+const changeOf = (values: Nullable<Decimal>[]): WatchChangeInput | null => {
+    const priced = values.filter((value): value is Decimal => !!value)
+    const first = priced.at(0)
+    const last = priced.at(-1)
+    if (priced.length < 2 || !first || !last) return null
+    return { absolute: last.minus(first), percent: percentChange(first, last) }
+}
 
 /**
  * `undefined` when disabled or until the first totals read lands. Values are
@@ -42,15 +59,25 @@ export const useWatchPortfolio = (
     const rowsKey = JSON.stringify(
         accounts.flatMap(account => {
             const address = addressOn(account, scope)
+            const glyph = accountKindGlyph(
+                accountKindIdOf(account, scope.chainId),
+                scope.chainId,
+            )
             return address
-                ? [[address, getAccountDisplayName(account, scope.chainId)]]
+                ? [
+                      [
+                          address,
+                          getAccountDisplayName(account, scope.chainId),
+                          glyph ?? null,
+                      ],
+                  ]
                 : []
         }),
     )
     const rows = useMemo(
         () =>
-            (JSON.parse(rowsKey) as [string, string][]).map(
-                ([address, name]) => ({ address, name }),
+            (JSON.parse(rowsKey) as [string, string, string | null][]).map(
+                ([address, name, glyph]) => ({ address, name, glyph }),
             ),
         [rowsKey],
     )
@@ -62,28 +89,37 @@ export const useWatchPortfolio = (
         isEnabled,
     )
 
-    // Points with no preferred value have no rate behind them; keeping them
-    // would invent a swing from (or to) zero. While the history is pending,
-    // paused offline or failed, `data` is empty and there is no change.
+    // While the history is pending, paused offline or failed, `data` is empty
+    // and there is no change.
     const priced = history.data.flatMap(point =>
         point.preferredValue ? [point.preferredValue] : [],
     )
-    const first = priced.at(0)
-    const last = priced.at(-1)
-    // One point is a price, not a change; reporting 0% would be a number
-    // nobody measured.
-    const hasChange = priced.length >= 2
     // Keyed on the endpoints, not the array, which is rebuilt every render.
+    const first = priced.length >= 2 ? priced.at(0) : undefined
+    const last = priced.at(-1)
     const change = useMemo(
-        () =>
-            hasChange && first && last
-                ? {
-                      absolute: last.minus(first),
-                      percent: percentChange(first, last),
-                  }
-                : null,
-        [hasChange, first, last],
+        () => (first && last ? changeOf([first, last]) : null),
+        [first, last],
     )
+
+    // One request per account: the history endpoint sums the addresses it is given.
+    const combineAccountChanges = useCallback(
+        (results: { data?: PortfolioHistoryPoint[] }[]) =>
+            results.map(({ data }) =>
+                changeOf(
+                    (data ?? []).map(point => usdToPreferred(point.usdValue)),
+                ),
+            ),
+        [usdToPreferred],
+    )
+    const accountChanges = useQueries({
+        queries: addresses.map(address => ({
+            queryKey: ['watch', 'account-history', scope, address],
+            queryFn: () => fetchPortfolioHistory([address], 'one-day', scope),
+            enabled: isEnabled,
+        })),
+        combine: combineAccountChanges,
+    })
 
     // A read that never succeeded sums as zero, which is not a value. Once one
     // has, a failed refetch leaves the query's data in place, so it is used.
@@ -99,7 +135,13 @@ export const useWatchPortfolio = (
                 total: null,
                 totalAlgo: null,
                 change: null,
-                accounts: rows.map(({ name }) => ({ name, value: null })),
+                accounts: rows.map(({ name, glyph }) => ({
+                    name,
+                    glyph,
+                    value: null,
+                    totalAlgo: null,
+                    change: null,
+                })),
             }
         }
         return {
@@ -108,12 +150,16 @@ export const useWatchPortfolio = (
                 : null,
             totalAlgo: totals.portfolioNativeValue,
             change,
-            accounts: rows.map(({ address, name }) => ({
-                name,
-                value: usdToPreferred(
-                    totals.accountValueTotals.get(address)?.fiatValue,
-                ),
-            })),
+            accounts: rows.map(({ address, name, glyph }, index) => {
+                const accountTotals = totals.accountValueTotals.get(address)
+                return {
+                    name,
+                    glyph,
+                    value: usdToPreferred(accountTotals?.fiatValue),
+                    totalAlgo: accountTotals?.nativeValue ?? null,
+                    change: accountChanges[index] ?? null,
+                }
+            }),
         }
-    }, [isEnabled, totals, usdToPreferred, change, rows])
+    }, [isEnabled, totals, usdToPreferred, change, rows, accountChanges])
 }

@@ -26,7 +26,6 @@ const state = vi.hoisted(() => ({
     rate: 2 as number | null,
     portfolio: vi.fn(),
     favorites: vi.fn(),
-    nfts: vi.fn(),
     requests: vi.fn(),
 }))
 
@@ -91,13 +90,6 @@ vi.mock('../useWatchFavoritesQuery', () => ({
     },
 }))
 
-vi.mock('../useWatchNftsQuery', () => ({
-    useWatchNftsQuery: (...args: unknown[]) => {
-        state.nfts(...args)
-        return { nfts: [] }
-    },
-}))
-
 vi.mock('../useWatchRequestsQuery', () => ({
     useWatchRequestsQuery: (...args: unknown[]) => {
         state.requests(...args)
@@ -120,14 +112,12 @@ describe('useWatchStateSources', () => {
                 // No address on this chain: skipped rather than sent as undefined.
                 account('b', {}),
             ],
-            'chain-of-nft': [account('a', { 'chain-of-nft': 'NFT1' })],
         }
         state.deployment = 'live'
         state.privacyMode = false
         state.rate = 2
         state.portfolio.mockClear()
         state.favorites.mockClear()
-        state.nfts.mockClear()
         state.requests.mockClear()
     })
 
@@ -156,11 +146,6 @@ describe('useWatchStateSources', () => {
             { chainId: 'chain-of-assetFavorites', networkId: 'testnet' },
             true,
         )
-        expect(state.nfts).toHaveBeenCalledWith(
-            ['NFT1'],
-            { chainId: 'chain-of-nft', networkId: 'testnet' },
-            true,
-        )
     })
 
     it('turns the holdings queries off in privacy mode', () => {
@@ -170,7 +155,6 @@ describe('useWatchStateSources', () => {
 
         expect(state.portfolio.mock.calls[0]![2]).toBe(false)
         expect(state.favorites.mock.calls[0]![2]).toBe(false)
-        expect(state.nfts.mock.calls[0]![2]).toBe(false)
         expect(result.current.isPrivacyMode).toBe(true)
     })
 
@@ -247,8 +231,6 @@ describe('useWatchStateSources', () => {
             receive: 'watch.receive',
             favorites: 'watch.favorites',
             favoritesEmpty: 'watch.favorites_empty',
-            nfts: 'watch.nfts',
-            nftsEmpty: 'watch.nfts_empty',
             privacy: 'watch.privacy',
             priceAlert: 'watch.price_alert',
             portfolio: 'portfolio.title',
