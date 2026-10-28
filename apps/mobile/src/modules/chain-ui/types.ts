@@ -14,6 +14,7 @@ import type {
     ChainFamily,
     I18nKey,
 } from '@perawallet/wallet-core-chain-contract'
+import type { WrongNetworkAddressCopy } from '@components/AddressSearchView'
 import type { AccountOptionsDisplay } from '@modules/accounts'
 import type {
     AssetDetailsDisplay,
@@ -39,6 +40,8 @@ export type ChainUi = {
     watchAccountCopy?: WatchAccountCopy
     /** The Apple Watch app's approvals; not the watch-only accounts above. */
     watch?: WatchChainUi
+    /** Unset, an address of this family entered elsewhere reads as a search miss. */
+    wrongNetworkAddress?: WrongNetworkAddressCopy
 }
 
 export type ChainUiRegistry = Partial<Record<ChainFamily, ChainUi>>

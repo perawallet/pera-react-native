@@ -5,6 +5,7 @@
 import { defineConfig } from 'lanekeep'
 
 import amountTypes from './lanekeep/rules/amount-types.js'
+import conformanceWorkflowPaths from './lanekeep/rules/conformance-workflow-paths.js'
 import copyrightHeader from './lanekeep/rules/copyright-header.js'
 import errorParamsMatchCopy from './lanekeep/rules/error-params-match-copy.js'
 import localeKeyParity from './lanekeep/rules/locale-key-parity.js'
@@ -18,7 +19,7 @@ import noChromeImportsOutsideWeb from './lanekeep/rules/no-chrome-imports-outsid
 import noCrossProtocolImports from './lanekeep/rules/no-cross-protocol-imports.js'
 import noDeepModuleImports from './lanekeep/rules/no-deep-module-imports.js'
 import noEmptyStyleObjects from './lanekeep/rules/no-empty-style-objects.js'
-import noErrorToastInCatch from './lanekeep/rules/no-error-toast-in-catch.js'
+import noRawErrorToast from './lanekeep/rules/no-raw-error-toast.js'
 import i18nKeyExists from './lanekeep/rules/i18n-key-exists.js'
 import noI18nIntegritySuppressions from './lanekeep/rules/no-i18n-integrity-suppressions.js'
 import noKeystoreMetaPackage from './lanekeep/rules/no-keystore-meta-package.js'
@@ -96,7 +97,7 @@ export default defineConfig({
         noTypographyInStyles,
         noEmptyStyleObjects,
         noNumericSizes,
-        noErrorToastInCatch,
+        noRawErrorToast,
         i18nKeyExists,
         errorParamsMatchCopy,
         noUnusedStyleKeys,
@@ -120,5 +121,6 @@ export default defineConfig({
         amountTypes,
         noSecretInLogs,
         secretBufferZeroed,
+        conformanceWorkflowPaths,
     ],
 })

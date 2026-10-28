@@ -100,7 +100,7 @@ const AssetListItemViewBase = ({
     }, [asset, holding.assetId, amount])
 
     if (!asset) {
-        return <AssetRowSkeleton />
+        return <AssetRowSkeleton style={style} />
     }
 
     if (collectibleItem) {
@@ -111,6 +111,8 @@ const AssetListItemViewBase = ({
             />
         )
     }
+
+    const fiatAssetId = displayCurrencyToAssetId(fiat.displayCurrency, chainId)
 
     const balance = (
         <PWView style={styles.amountContainer}>
@@ -133,10 +135,8 @@ const AssetListItemViewBase = ({
                 value). */}
             <CurrencyAmount
                 currency={fiat.displayCurrency}
-                assetId={displayCurrencyToAssetId(
-                    fiat.displayCurrency,
-                    chainId,
-                )}
+                assetId={fiatAssetId}
+                isFiat={fiatAssetId === null}
                 value={fiat.value}
                 precision='compact'
                 showSymbol

@@ -163,9 +163,9 @@ Widgets render in the app's language, which can differ from the device's.
 
 App-pushed snapshots go stale whenever the app is not opened, and iOS suspends the app's JavaScript
 seconds after it is backgrounded, so the price and portfolio widgets fetch for themselves every 30
-minutes. Their timelines also carry one entry per minute until the next fetch, so "Updated 5 min ago"
-advances by the minute without spending the reload budget; iOS's live relative text counts seconds
-and cannot be slowed.
+minutes. "Updated" shows the data's clock time ("Updated 14:05", plus the day once not today), as
+the Watch and Android do: Android can't cheaply redraw a relative age every minute. Timelines keep
+one entry per minute until the next fetch, so row ages ("6 hr. ago") and the day still advance.
 
 ### Price
 
@@ -234,8 +234,8 @@ Two controls are offered side by side so the team can compare them:
   costs a row of content.
 
 Only the small size switches pages: a medium Portfolio & Transactions or Inbox & Notifications
-widget has room for both, so it shows them side by side, each half its own tap where they differ. The plain Portfolio widget has neither; it and
-the Transactions widget can be stacked instead.
+shows both side by side, each half its own tap, so the tabs variant of Portfolio & Transactions is
+small only. The plain Portfolio widget has neither; it and Transactions can be stacked instead.
 
 ## Inbox widgets
 

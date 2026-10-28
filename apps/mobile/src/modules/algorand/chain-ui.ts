@@ -96,4 +96,12 @@ export const algorandChainUi: ChainUi = {
         invalidAddressKey: i18nKey('onboarding.watch_account.invalid_address'),
     },
     watch: { approvalOf },
+    wrongNetworkAddress: {
+        titleKey: i18nKey('address_entry.wrong_network.title.algorand'),
+        bodyKey: i18nKey('address_entry.wrong_network.body.algorand'),
+        sendBodyKey: i18nKey('address_entry.wrong_network.send_body.algorand'),
+        sendOnNetworkBodyKey: i18nKey(
+            'address_entry.wrong_network.send_body_on_network.algorand',
+        ),
+    },
 }
