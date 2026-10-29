@@ -11,6 +11,9 @@
  */
 
 import { useRef } from 'react'
+// The rows come from this module's summarizers over app strings and several
+// packages' state, so no domain package can own this query.
+// oxlint-disable-next-line no-restricted-imports
 import { useQuery } from '@tanstack/react-query'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useInboxQuery } from '@perawallet/wallet-core-messages'

@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useRef } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useToggleAssetPriceAlertMutation } from '@perawallet/wallet-core-assets'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { deploymentOf } from '@perawallet/wallet-core-config'
@@ -20,7 +20,7 @@ import {
     useInboxInvalidator,
     useInboxQueryOptions,
 } from '@perawallet/wallet-core-messages'
-import { addSignature } from '@perawallet/wallet-core-multisig'
+import { useDeclineSignRequestForAddressesMutation } from '@perawallet/wallet-core-multisig'
 import { useSettings } from '@perawallet/wallet-core-settings'
 import { logger } from '@perawallet/wallet-core-shared'
 import { useSigningRequest } from '@perawallet/wallet-core-signing'
@@ -30,7 +30,6 @@ import { useMultisigCosignDispatch } from '@modules/multisig'
 import { encodeWatchReply, type WatchOutcome } from '../protocol'
 import { resolveWatchAction } from '../resolveWatchAction'
 import type {
-    DeclineVariables,
     ReadWatchActionState,
     WatchActionState,
     WatchInFlight,
@@ -72,26 +71,9 @@ export const useWatchActionHandler = (): void => {
         rejectRequest,
     } = useSigningRequest()
     const dispatchCosign = useMultisigCosignDispatch()
-    const { mutateAsync: decline } = useMutation({
-        // TanStack swaps a pending mutation's options on every render, so the
-        // scope and device travel in the variables.
-        mutationFn: ({
-            scope: declineScope,
-            deviceId: declineDeviceId,
-            signRequestId,
-            addresses,
-        }: DeclineVariables) =>
-            addSignature(
-                declineScope,
-                signRequestId,
-                addresses.map(address => ({
-                    address,
-                    response: 'declined' as const,
-                    device_id: declineDeviceId,
-                })),
-            ),
-        onSuccess: () => invalidateInbox(),
-    })
+    const { declineAsync: decline } = useDeclineSignRequestForAddressesMutation(
+        { onSuccess: invalidateInbox },
+    )
 
     const priceAlertScope = useSelectedScope(useCapableChainId('priceAlerts'))
     const priceAlertDeviceId = useDeploymentDeviceID(

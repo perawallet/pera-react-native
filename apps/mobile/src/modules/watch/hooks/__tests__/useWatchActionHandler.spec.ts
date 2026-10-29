@@ -76,8 +76,36 @@ vi.mock('@perawallet/wallet-core-signing', async () => ({
 vi.mock('@perawallet/wallet-core-multisig', async () => ({
     ...(await vi.importActual<object>('@perawallet/wallet-core-multisig')),
     getSignRequestDetail: state.getSignRequestDetail,
-    addSignature: state.addSignature,
     mapSignRequest: (response: unknown) => response,
+    // Posts through `state.addSignature` so the specs see the payload the real
+    // mutation sends, and refreshes only on success, as it does.
+    useDeclineSignRequestForAddressesMutation: ({
+        onSuccess,
+    }: { onSuccess?: () => void } = {}) => ({
+        declineAsync: async ({
+            scope,
+            deviceId,
+            signRequestId,
+            addresses,
+        }: {
+            scope: unknown
+            deviceId: string
+            signRequestId: string
+            addresses: string[]
+        }) => {
+            const response = await state.addSignature(
+                scope,
+                signRequestId,
+                addresses.map(address => ({
+                    address,
+                    response: 'declined',
+                    device_id: deviceId,
+                })),
+            )
+            onSuccess?.()
+            return response
+        },
+    }),
 }))
 
 vi.mock('@perawallet/wallet-core-messages', () => ({

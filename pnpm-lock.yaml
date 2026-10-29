@@ -1669,6 +1669,9 @@ importers:
       '@perawallet/wallet-core-config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@perawallet/wallet-core-shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@perawallet/wallet-extension-platform':
         specifier: workspace:*
         version: link:../platform
@@ -1855,6 +1858,9 @@ importers:
       '@perawallet/wallet-core-chain-contract':
         specifier: workspace:*
         version: link:../../packages/chain-contract
+      '@perawallet/wallet-core-shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@perawallet/wallet-extension-connections':
         specifier: workspace:*
         version: link:../connections

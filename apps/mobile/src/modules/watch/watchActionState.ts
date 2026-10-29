@@ -16,6 +16,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     getSignRequestDetail,
     mapSignRequest,
+    type DeclineSignRequestForAddressesVariables,
     type MultisigSignRequest,
 } from '@perawallet/wallet-core-multisig'
 import type { Nullable } from '@perawallet/wallet-core-shared'
@@ -34,12 +35,7 @@ type PriceAlertToggle = ReturnType<
     typeof useToggleAssetPriceAlertMutation
 >['toggleAssetPriceAlertAsync']
 
-export type DeclineVariables = {
-    scope: ChainScope
-    deviceId: string
-    signRequestId: string
-    addresses: string[]
-}
+export type DeclineVariables = DeclineSignRequestForAddressesVariables
 
 export type WatchActionState = {
     queryClient: QueryClient

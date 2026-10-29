@@ -10,9 +10,7 @@
  limitations under the License
  */
 
-import { useQuery } from '@tanstack/react-query'
-import { getAccountCollectiblesLite } from '@perawallet/wallet-core-accounts'
-import { getAssetsByIds } from '@perawallet/wallet-core-assets'
+import { useHeldAssetDetailsQuery } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     MAX_WIDGET_NFTS,
@@ -28,46 +26,24 @@ export type UseWidgetNftCandidatesQueryResult = {
 // Some collectibles have no image (audio, 3D), so read past the cap to still fill it.
 const LOOKUP_HEADROOM = 3
 
-const loadCandidates = async (
-    addresses: string[],
-    scope: ChainScope,
-): Promise<WidgetNftCandidate[]> => {
-    const rows = await Promise.all(
-        addresses.map(address =>
-            getAccountCollectiblesLite({
-                sources: [{ address, scope }],
-                includeZeroBalance: false,
-            }),
-        ),
-    )
-    const assetIds = [...new Set(rows.flat().map(row => row.assetId))].slice(
-        0,
-        MAX_WIDGET_NFTS * LOOKUP_HEADROOM,
-    )
-    const assets = await getAssetsByIds({ assetIds, scope })
-    return assets
-        .map(toWidgetNftCandidate)
-        .filter((candidate): candidate is WidgetNftCandidate => !!candidate)
-        .slice(0, MAX_WIDGET_NFTS)
-}
-
 export const useWidgetNftCandidatesQuery = (
     addresses: string[],
     scope: ChainScope,
     enabled: boolean,
 ): UseWidgetNftCandidatesQueryResult => {
-    const sortedAddresses = [...addresses].sort()
-    const hasAddresses = addresses.length > 0
-    const { data, isError } = useQuery({
-        queryKey: ['widgets', 'nft-candidates', scope, sortedAddresses],
-        queryFn: () => loadCandidates(sortedAddresses, scope),
-        enabled: enabled && hasAddresses,
-        // Local SQLite reads; must not pause offline.
-        networkMode: 'always',
+    const { assets, isError } = useHeldAssetDetailsQuery(addresses, scope, {
+        kind: 'collectible',
+        maxAssetIds: MAX_WIDGET_NFTS * LOOKUP_HEADROOM,
+        enabled,
     })
     if (!enabled) return { candidates: undefined }
     // "Loading" holds back the whole snapshot, so a failed or empty read must
     // resolve to no NFTs rather than leave every widget waiting.
-    if (!hasAddresses || isError) return { candidates: [] }
-    return { candidates: data }
+    if (addresses.length === 0 || isError) return { candidates: [] }
+    return {
+        candidates: assets
+            ?.map(toWidgetNftCandidate)
+            .filter((candidate): candidate is WidgetNftCandidate => !!candidate)
+            .slice(0, MAX_WIDGET_NFTS),
+    }
 }

@@ -22,51 +22,40 @@ const state = vi.hoisted(() => ({
     history: vi.fn(),
     totalsResult: {} as Record<string, unknown>,
     historyResult: {} as Record<string, unknown>,
-    accountQueries: vi.fn(),
+    perAccountHistory: vi.fn(),
     accountHistories: {} as Record<string, { usdValue: unknown }[] | undefined>,
     combined: undefined as { inputs: unknown[]; value: unknown } | undefined,
 }))
 
-type AccountQuery = { queryKey: unknown[]; enabled: boolean }
-
-// Returns the last result while the combine function and each account's data
-// are unchanged, as the real one does.
-vi.mock('@tanstack/react-query', () => ({
-    useQueries: ({
-        queries,
-        combine,
-    }: {
-        queries: AccountQuery[]
-        combine: (results: { data?: unknown }[]) => unknown
-    }) => {
-        state.accountQueries(queries)
-        const results = queries.map(query => ({
-            data: state.accountHistories[query.queryKey[3] as string],
-        }))
-        const inputs = [combine, ...results.map(result => result.data)]
-        const cached = state.combined
-        if (
-            cached?.inputs.length === inputs.length &&
-            cached.inputs.every((input, index) => input === inputs[index])
-        ) {
-            return cached.value
-        }
-        const value = combine(results)
-        state.combined = { inputs, value }
-        return value
-    },
-}))
+// Returns the last result while each account's data is unchanged, as the
+// real one's combine does.
+const perAccountHistory = (addresses: string[]) => {
+    const inputs = addresses.map(address => state.accountHistories[address])
+    const cached = state.combined
+    if (
+        cached?.inputs.length === inputs.length &&
+        cached.inputs.every((input, index) => input === inputs[index])
+    ) {
+        return cached.value
+    }
+    const value = { histories: inputs.map(input => input ?? null) }
+    state.combined = { inputs, value }
+    return value
+}
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     addressOn: (account: { address?: string }) => account.address,
     accountKindIdOf: (account: { kind?: string }) => account.kind ?? 'algo25',
     accountKindGlyph: (kindId: string) =>
         kindId === 'mystery' ? undefined : `accounts/glyph/${kindId}-account`,
-    fetchPortfolioHistory: vi.fn(),
     getAccountDisplayName: (account: { name: string }) => account.name,
     useAccountValueTotalsQuery: (...args: unknown[]) => {
         state.totals(...args)
         return state.totalsResult
+    },
+    usePerAccountHistoryQuery: (...args: unknown[]) => {
+        state.perAccountHistory(...args)
+        return perAccountHistory(args[0] as string[])
     },
     useAccountBalancesHistoryQuery: (...args: unknown[]) => {
         state.history(...args)
@@ -129,7 +118,7 @@ describe('useWatchPortfolio', () => {
         state.history.mockReset()
         state.totalsResult = loadedTotals()
         state.historyResult = loadedHistory(points(100, 105))
-        state.accountQueries.mockReset()
+        state.perAccountHistory.mockReset()
         state.accountHistories = {}
         state.combined = undefined
     })
@@ -290,12 +279,12 @@ describe('useWatchPortfolio', () => {
     it('reads one day of history per account', () => {
         render()
 
-        const [queries] = state.accountQueries.mock.calls[0] as [AccountQuery[]]
-        expect(queries.map(query => query.queryKey)).toEqual([
-            ['watch', 'account-history', SCOPE, 'ADDR1'],
-            ['watch', 'account-history', SCOPE, 'ADDR2'],
-        ])
-        expect(queries.every(query => query.enabled)).toBe(true)
+        expect(state.perAccountHistory).toHaveBeenCalledWith(
+            ['ADDR1', 'ADDR2'],
+            'one-day',
+            SCOPE,
+            true,
+        )
     })
 
     it('computes each account change in the preferred currency', () => {

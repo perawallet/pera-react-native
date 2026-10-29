@@ -10,17 +10,15 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef } from 'react'
 import {
     accountKindGlyph,
     accountKindIdOf,
     addressOn,
-    fetchPortfolioHistory,
     getAccountDisplayName,
-    type PortfolioHistoryPoint,
     useAccountBalancesHistoryQuery,
     useAccountValueTotalsQuery,
+    usePerAccountHistoryQuery,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
@@ -102,24 +100,21 @@ export const useWatchPortfolio = (
         [first, last],
     )
 
-    // One request per account: the history endpoint sums the addresses it is given.
-    const combineAccountChanges = useCallback(
-        (results: { data?: PortfolioHistoryPoint[] }[]) =>
-            results.map(({ data }) =>
+    const { histories } = usePerAccountHistoryQuery(
+        addresses,
+        'one-day',
+        scope,
+        isEnabled,
+    )
+    const accountChanges = useMemo(
+        () =>
+            histories.map(points =>
                 changeOf(
-                    (data ?? []).map(point => usdToPreferred(point.usdValue)),
+                    (points ?? []).map(point => usdToPreferred(point.usdValue)),
                 ),
             ),
-        [usdToPreferred],
+        [histories, usdToPreferred],
     )
-    const accountChanges = useQueries({
-        queries: addresses.map(address => ({
-            queryKey: ['watch', 'account-history', scope, address],
-            queryFn: () => fetchPortfolioHistory([address], 'one-day', scope),
-            enabled: isEnabled,
-        })),
-        combine: combineAccountChanges,
-    })
 
     // A read that never succeeded sums as zero, which is not a value. Once one
     // has, a failed refetch leaves the query's data in place, so it is used.
