@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import {
     accountKindGlyph,
     accountKindIdOf,
+    accountValueKey,
     addressOn,
     getAccountDisplayName,
     useAccountBalancesHistoryQuery,
@@ -146,7 +147,9 @@ export const useWatchPortfolio = (
             totalAlgo: totals.portfolioNativeValue,
             change,
             accounts: rows.map(({ address, name, glyph }, index) => {
-                const accountTotals = totals.accountValueTotals.get(address)
+                const accountTotals = totals.accountValueTotals.get(
+                    accountValueKey(scope.chainId, address),
+                )
                 return {
                     name,
                     glyph,
@@ -156,5 +159,13 @@ export const useWatchPortfolio = (
                 }
             }),
         }
-    }, [isEnabled, totals, usdToPreferred, change, rows, accountChanges])
+    }, [
+        isEnabled,
+        totals,
+        usdToPreferred,
+        change,
+        rows,
+        accountChanges,
+        scope.chainId,
+    ])
 }

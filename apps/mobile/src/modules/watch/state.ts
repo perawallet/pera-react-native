@@ -94,7 +94,10 @@ export type BuildWatchStateInput = {
 export const qrKeyOf = (paymentUri: string): string =>
     bytesToHex(sha256(utf8ToBytes(paymentUri))).slice(0, QR_KEY_LENGTH)
 
-const signOf = (value: Decimal) => (value.gt(0) ? '+' : value.lt(0) ? '-' : '')
+const signOf = (value: Decimal) => {
+    if (value.gt(0)) return '+'
+    return value.lt(0) ? '-' : ''
+}
 
 // Lists the fields that survive: a field added to the schema later must be
 // carried here on purpose, never leak to the watch through a spread.

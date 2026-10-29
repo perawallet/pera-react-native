@@ -13,20 +13,8 @@
 import ErrorBoundary from 'react-native-error-boundary'
 import { logger } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { useWatchActionHandler } from '../../hooks/useWatchActionHandler'
-import { useWatchQueriesFollowUpstream } from '../../hooks/useWatchQueriesFollowUpstream'
-import { useWatchStateSync } from '../../hooks/useWatchStateSync'
-
-const WatchSync = () => {
-    useWatchStateSync()
-    useWatchQueriesFollowUpstream()
-    useWatchActionHandler()
-    return null
-}
-
-// The watch is a mirror: after a crash it stays quiet until the next launch,
-// with nothing on the phone's screen.
-const NoFallback = () => null
+import { NoFallback } from './NoFallback'
+import { WatchSync } from './WatchSync'
 
 const handleWatchError = (error: Error) => {
     logger.error('Watch: the watch host crashed', { error })

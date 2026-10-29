@@ -46,6 +46,8 @@ const perAccountHistory = (addresses: string[]) => {
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     addressOn: (account: { address?: string }) => account.address,
     accountKindIdOf: (account: { kind?: string }) => account.kind ?? 'algo25',
+    accountValueKey: (chainId: string, address: string) =>
+        `${chainId}|${address}`,
     accountKindGlyph: (kindId: string) =>
         kindId === 'mystery' ? undefined : `accounts/glyph/${kindId}-account`,
     getAccountDisplayName: (account: { name: string }) => account.name,
@@ -89,10 +91,10 @@ const points = (...values: (number | null)[]): Point[] =>
 const loadedTotals = (overrides: Record<string, unknown> = {}) => ({
     accountValueTotals: new Map([
         [
-            'ADDR1',
+            'algorand|ADDR1',
             { fiatValue: new Decimal(30), nativeValue: new Decimal(150) },
         ],
-        ['ADDR2', { fiatValue: null, nativeValue: null }],
+        ['algorand|ADDR2', { fiatValue: null, nativeValue: null }],
     ]),
     portfolioFiatValue: new Decimal(50),
     portfolioNativeValue: new Decimal(250),
