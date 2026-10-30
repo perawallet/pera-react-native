@@ -12,6 +12,7 @@
 
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import type { Optional } from '@perawallet/wallet-core-shared'
 
 // What the watch reads is derived from these: holdings, favorites and prices
 // live under `assets`, balances and collectibles under `accounts`.
@@ -28,7 +29,7 @@ export const useWatchQueriesFollowUpstream = (): void => {
     const queryClient = useQueryClient()
 
     useEffect(() => {
-        let timer: ReturnType<typeof setTimeout> | undefined
+        let timer: Optional<ReturnType<typeof setTimeout>>
         // Only upstream prefixes pass, so the watch's own refetches, which
         // also succeed, can't loop back here.
         const unsubscribe = queryClient.getQueryCache().subscribe(event => {

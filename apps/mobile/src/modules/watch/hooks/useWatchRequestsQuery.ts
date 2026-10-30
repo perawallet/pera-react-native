@@ -18,7 +18,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useInboxQuery } from '@perawallet/wallet-core-messages'
 import type { MultisigSignRequest } from '@perawallet/wallet-core-multisig'
-import { logger } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    type Optional,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import {
     isExternalCallbackSource,
     useSigningRequest,
@@ -36,16 +40,16 @@ import { useWatchSummaryContext } from './useWatchSummaryContext'
 
 export type UseWatchRequestsQueryResult = {
     /** Newest first; `undefined` until the first build lands. */
-    requests: WatchRequestSummary[] | undefined
+    requests: Optional<WatchRequestSummary[]>
 }
 
 // A request that fails to summarize still lists, bare, so the watch says
 // "Review on iPhone" instead of hiding it; failing the build instead would read
 // as "loading", which holds back the whole watch state.
 const settle = async (
-    summary: Promise<WatchRequestSummary | null>,
+    summary: Promise<Nullable<WatchRequestSummary>>,
     row: WatchRequestRow,
-): Promise<WatchRequestSummary | null> => {
+): Promise<Nullable<WatchRequestSummary>> => {
     try {
         return await summary
     } catch (error) {

@@ -18,6 +18,7 @@ import {
     formatPercentage,
     truncateAlgorandAddress,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { formatWidgetAmount, type WidgetReceiveTarget } from '@modules/widgets'
 import {
@@ -41,16 +42,16 @@ export type WatchPortfolioInput = {
     /** ALGO. */
     totalAlgo: Nullable<Decimal>
     /** Display units of the preferred currency; percent as 5 for +5%. */
-    change: WatchChangeInput | null
+    change: Nullable<WatchChangeInput>
     accounts: {
         name: string
         /** The app's account-kind glyph id, e.g. `accounts/glyph/ledger-account`; null for a kind with none. */
-        glyph: string | null
+        glyph: Nullable<string>
         /** Display units of the preferred currency. */
         value: Nullable<Decimal>
         /** ALGO. */
         totalAlgo: Nullable<Decimal>
-        change: WatchChangeInput | null
+        change: Nullable<WatchChangeInput>
     }[]
 }
 
@@ -83,10 +84,10 @@ export type BuildWatchStateInput = {
     currencyCode: string
     /** Multiplier from USD to `currencyCode`; null without a rate. */
     usdToPreferred: Nullable<Decimal>
-    requests: WatchRequestSummary[] | undefined
-    portfolio: WatchPortfolioInput | undefined
+    requests: Optional<WatchRequestSummary[]>
+    portfolio: Optional<WatchPortfolioInput>
     receive: WidgetReceiveTarget[]
-    favorites: WatchFavoriteInput[] | undefined
+    favorites: Optional<WatchFavoriteInput[]>
 }
 
 // Names the QR file on the watch: the same URI always gives the same key, so a
@@ -129,7 +130,7 @@ const buildPortfolio = (
         value === null
             ? null
             : formatWidgetAmount(value, FIAT_PRECISION, ALGO_ASSET_NAME, locale)
-    const changeOf = (change: WatchChangeInput | null) =>
+    const changeOf = (change: Nullable<WatchChangeInput>) =>
         change === null
             ? null
             : {
@@ -178,7 +179,7 @@ const buildFavorites = (
 
 export const buildWatchState = (
     input: BuildWatchStateInput,
-): WatchState | undefined => {
+): Optional<WatchState> => {
     const { locale, isPrivacyMode, currencyCode, requests } = input
 
     const base: Omit<WatchState, SectionKey> = {

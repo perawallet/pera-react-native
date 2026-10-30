@@ -20,6 +20,7 @@ import {
     baseUnitsToDisplayUnits,
     formatNumber,
     truncateAlgorandAddress,
+    type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
     resolveSignerCredential,
@@ -81,18 +82,18 @@ export const bareWatchRequestSummary = ({
 })
 
 export type WatchRequestSummaryInput = WatchRequestRow & {
-    accountName: string | null
-    dappName: string | null
-    sharedAccountAddress: string | null
+    accountName: Nullable<string>
+    dappName: Nullable<string>
+    sharedAccountAddress: Nullable<string>
     /** Null when no chain slot reads the request, or it isn't a transaction request. */
-    approval: WatchApprovalResult | null
+    approval: Nullable<WatchApprovalResult>
     isSignerApprovable: boolean
     /** The transfer's asset; null when its record isn't on the phone. */
-    asset: WatchAssetInfo | null
+    asset: Nullable<WatchAssetInfo>
     /** The chain's native asset, which pays the fee. */
     nativeAsset: WatchAssetInfo
     /** The local account name for an address, or null. */
-    names: (address: string) => string | null
+    names: (address: string) => Nullable<string>
     locale: string
     isPrivacyMode: boolean
 }

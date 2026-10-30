@@ -11,7 +11,7 @@
  */
 
 import { requireOptionalNativeModule } from 'expo'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import type {
     WatchActionEvent,
     WatchQrRequest,
@@ -31,7 +31,7 @@ interface NativePeraWatch {
     ): { remove(): void }
 }
 
-const getNativeModule = (): NativePeraWatch | null =>
+const getNativeModule = (): Nullable<NativePeraWatch> =>
     requireOptionalNativeModule<NativePeraWatch>('PeraWatch')
 
 // The watch is a best-effort mirror of app state: a failed push must never

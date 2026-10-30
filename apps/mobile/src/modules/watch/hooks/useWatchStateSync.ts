@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { WatchState } from '../protocol'
 import { buildWatchState, qrKeyOf, type BuildWatchStateInput } from '../state'
 import { useWatchStateSources } from './useWatchStateSources'
@@ -58,7 +59,7 @@ export const useWatchStateSync = (): void => {
     )
 
     // Spans loading gaps, so content the watch already has is not sent again.
-    const lastSentRef = useRef<string | null>(null)
+    const lastSentRef = useRef<Nullable<string>>(null)
 
     useEffect(() => {
         if (stableTarget.kind === 'loading') return

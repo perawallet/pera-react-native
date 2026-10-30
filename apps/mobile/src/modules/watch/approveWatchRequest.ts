@@ -11,7 +11,7 @@
  */
 
 import type { MultisigSignRequest } from '@perawallet/wallet-core-multisig'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { signingEventBus } from '@perawallet/wallet-core-signing'
 import { awaitSigningOutcome } from './awaitSigningOutcome'
 import {
@@ -30,7 +30,7 @@ import {
 // The watch's copy is never trusted: only a summary rebuilt from fresh data,
 // still approvable and carrying the same digest, lets a request be signed.
 const isUnchanged = async (
-    summarize: () => Promise<WatchRequestSummary | null>,
+    summarize: () => Promise<Nullable<WatchRequestSummary>>,
     digest: string,
 ): Promise<boolean> => {
     try {

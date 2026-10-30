@@ -14,11 +14,12 @@ import { useMemo } from 'react'
 import { useFavoritedHoldingsQuery } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import type { WatchFavoriteInput } from '../state'
 
 export type UseWatchFavoritesQueryResult = {
     /** `undefined` while loading or disabled. */
-    favorites: WatchFavoriteInput[] | undefined
+    favorites: Optional<WatchFavoriteInput[]>
 }
 
 // A wrist list is read at a glance, and every row is a line in the state sent

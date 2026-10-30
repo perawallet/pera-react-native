@@ -52,7 +52,8 @@ export const usePerAccountHistoryQuery = (
                 period,
                 scope,
             ),
-            queryFn: () => fetchPortfolioHistory([address], period, scope),
+            queryFn: (): Promise<Nullable<PortfolioHistoryPoint[]>> =>
+                fetchPortfolioHistory([address], period, scope),
             enabled: enabled && !isCapabilityOff,
         })),
         combine: combineHistories,

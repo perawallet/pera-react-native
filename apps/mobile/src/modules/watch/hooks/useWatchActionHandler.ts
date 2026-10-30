@@ -22,7 +22,7 @@ import {
 } from '@perawallet/wallet-core-messages'
 import { useDeclineSignRequestForAddressesMutation } from '@perawallet/wallet-core-multisig'
 import { useSettings } from '@perawallet/wallet-core-settings'
-import { logger } from '@perawallet/wallet-core-shared'
+import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import { useSigningRequest } from '@perawallet/wallet-core-signing'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { useCapableChainId } from '@hooks/useCapableChainIds'
@@ -42,7 +42,7 @@ const WATCH_ACTION_TIMEOUT_MS = 15_000
 
 // Falls back to now for a stamp that is missing, or ahead of the JS clock, which
 // would otherwise stretch the budget past the bridge's own timeout.
-const deadlineOf = (receivedAt: number | undefined): number => {
+const deadlineOf = (receivedAt: Optional<number>): number => {
     const now = Date.now()
     const arrivedAt =
         typeof receivedAt === 'number' && Number.isFinite(receivedAt)

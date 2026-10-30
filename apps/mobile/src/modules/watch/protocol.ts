@@ -11,6 +11,7 @@
  */
 
 import { z } from 'zod'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 // Mirrored by WatchState.swift. Bump only for a breaking shape change: every
 // field after `version` is optional on the Swift side, so additions are safe.
@@ -134,7 +135,7 @@ export const watchActionSchema = z.discriminatedUnion('type', [
 export type WatchAction = z.infer<typeof watchActionSchema>
 
 /** Null for anything that isn't JSON of a {@link WatchAction}. */
-export const parseWatchAction = (body: string): WatchAction | null => {
+export const parseWatchAction = (body: string): Nullable<WatchAction> => {
     try {
         const parsed = watchActionSchema.safeParse(JSON.parse(body))
         return parsed.success ? parsed.data : null
@@ -146,7 +147,7 @@ export const parseWatchAction = (body: string): WatchAction | null => {
 /** Splits a {@link WatchRequestSummary} id; null for any other shape. */
 export const watchRequestRefOf = (
     requestId: string,
-): { source: WatchRequestSummary['source']; id: string } | null => {
+): Nullable<{ source: WatchRequestSummary['source']; id: string }> => {
     const separator = requestId.indexOf(':')
     const source = requestId.slice(0, separator)
     const id = requestId.slice(separator + 1)

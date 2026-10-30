@@ -36,6 +36,8 @@ import {
 import {
     decodeFromBase64,
     truncateAlgorandAddress,
+    type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
     chainIdOfSignRequest,
@@ -76,7 +78,7 @@ export type SummaryContext = {
 
 const namesOn =
     (accounts: WalletAccount[], chainId: ChainId) =>
-    (address: string): string | null => {
+    (address: string): Nullable<string> => {
         const account = findAccountByAddressOn(accounts, chainId, address)
         return account ? getAccountDisplayName(account, chainId) : null
     }
@@ -89,15 +91,15 @@ const nativeAssetOf = (chainId: ChainId): WatchAssetInfo => {
 const approvalOf = (
     transactions: readonly UnsignedTransaction[],
     chainId: ChainId,
-): WatchApprovalResult | null =>
+): Nullable<WatchApprovalResult> =>
     chainUiFor(getChainDescriptor(chainId).family).watch?.approvalOf(
         transactions,
     ) ?? null
 
 const transferAssetOf = async (
-    approval: WatchApprovalResult | null,
+    approval: Nullable<WatchApprovalResult>,
     scope: ChainScope,
-): Promise<WatchAssetInfo | null> => {
+): Promise<Nullable<WatchAssetInfo>> => {
     if (!approval?.isApprovable) return null
     const { assetId } = approval.transfer
     if (assetId === NATIVE_ASSET_ID) return nativeAssetOf(scope.chainId)
@@ -117,7 +119,7 @@ const transferAssetOf = async (
 const cosignTransactionsOf = (
     signRequest: MultisigSignRequest,
     scope: ChainScope,
-): UnsignedTransaction[] | null => {
+): Nullable<UnsignedTransaction[]> => {
     const rawTransactions = signRequest.transactionLists[0]?.rawTransactions
     if (!rawTransactions) return null
     const { version, threshold, participantAddresses } =
@@ -157,7 +159,7 @@ const isCosignable = (
 export const summarizeMultisigRequest = async (
     ctx: SummaryContext,
     signRequest: MultisigSignRequest,
-): Promise<WatchRequestSummary | null> => {
+): Promise<Nullable<WatchRequestSummary>> => {
     if (!ACTIONABLE_SIGN_REQUEST_STATUSES.has(signRequest.status)) return null
     const { chainId, localKey, hasHardware } = localCosignersOf(
         signRequest,
@@ -204,7 +206,7 @@ export const summarizeMultisigRequest = async (
 
 const isDappSignerApprovable = (
     transfer: WatchTransfer,
-    signerOverrides: ReadonlyMap<number, string> | undefined,
+    signerOverrides: Optional<ReadonlyMap<number, string>>,
     accounts: WalletAccount[],
     chainId: ChainId,
 ): boolean => {
@@ -228,17 +230,17 @@ const isDappSignerApprovable = (
 }
 
 type DappTransfer = {
-    approval: WatchApprovalResult | null
+    approval: Nullable<WatchApprovalResult>
     isSignerApprovable: boolean
-    asset: WatchAssetInfo | null
-    senderName: string | null
+    asset: Nullable<WatchAssetInfo>
+    senderName: Nullable<string>
 }
 
 const dappTransferOf = async (
     request: UnsignedTransactionSignRequest,
     accounts: WalletAccount[],
     chainId: ChainId,
-    names: (address: string) => string | null,
+    names: (address: string) => Nullable<string>,
 ): Promise<DappTransfer> => {
     const { transactions, signerOverrides } = reviewGroupOf(request)
     const approval = approvalOf(transactions, chainId)

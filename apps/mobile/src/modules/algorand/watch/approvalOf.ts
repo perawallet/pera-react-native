@@ -20,6 +20,7 @@ import {
     readAlgorandTransaction,
 } from '@perawallet/wallet-core-chain-algorand/signing'
 import type { UnsignedTransaction } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     NATIVE_ASSET_ID,
     type WatchApprovalResult,
@@ -41,7 +42,7 @@ const refuse = (reason: WatchRefusalReason): WatchApprovalResult => ({
 
 const readTransaction = (
     unsigned: UnsignedTransaction,
-): ReadTransaction | null => {
+): Nullable<ReadTransaction> => {
     try {
         const { transaction, signer, multisig } =
             readAlgorandTransaction(unsigned)

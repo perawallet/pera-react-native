@@ -24,14 +24,18 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
-import { percentChange, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    percentChange,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import type { Decimal } from 'decimal.js'
 import type { WatchChangeInput, WatchPortfolioInput } from '../state'
 
 // Values with no rate behind them are dropped: keeping them would invent a
 // swing from (or to) zero. One point is a price, not a change; reporting 0%
 // would be a number nobody measured.
-const changeOf = (values: Nullable<Decimal>[]): WatchChangeInput | null => {
+const changeOf = (values: Nullable<Decimal>[]): Nullable<WatchChangeInput> => {
     const priced = values.filter((value): value is Decimal => !!value)
     const first = priced.at(0)
     const last = priced.at(-1)
@@ -49,7 +53,7 @@ export const useWatchPortfolio = (
     accounts: WalletAccount[],
     scope: ChainScope,
     isEnabled: boolean,
-): WatchPortfolioInput | undefined => {
+): Optional<WatchPortfolioInput> => {
     const { usdToPreferred } = useCurrency(scope)
     const totals = useAccountValueTotalsQuery(accounts, scope, isEnabled)
 
@@ -75,7 +79,7 @@ export const useWatchPortfolio = (
     )
     const rows = useMemo(
         () =>
-            (JSON.parse(rowsKey) as [string, string, string | null][]).map(
+            (JSON.parse(rowsKey) as [string, string, Nullable<string>][]).map(
                 ([address, name, glyph]) => ({ address, name, glyph }),
             ),
         [rowsKey],

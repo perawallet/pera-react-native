@@ -19,7 +19,7 @@ import {
     type DeclineSignRequestForAddressesVariables,
     type MultisigSignRequest,
 } from '@perawallet/wallet-core-multisig'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
     isExternalCallbackSource,
     type SignRequest,
@@ -71,7 +71,7 @@ export type WatchInFlight = {
 export const findDappRequest = (
     pendingSignRequests: SignRequest[],
     id: string,
-): SignRequest | undefined =>
+): Optional<SignRequest> =>
     pendingSignRequests.find(
         request =>
             request.id === id && isExternalCallbackSource(request.sourceType),
