@@ -234,7 +234,7 @@ describe('useWatchStateSources', () => {
             privacy: 'watch.privacy',
             priceAlert: 'watch.price_alert',
             portfolio: 'portfolio.title',
-            last24Hours: 'portfolio.last_24_hours',
+            last24Hours: 'watch.last_24_hours',
             updated: 'widgets.updated',
         })
     })

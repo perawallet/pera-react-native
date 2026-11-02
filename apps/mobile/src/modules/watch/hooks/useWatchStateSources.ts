@@ -102,7 +102,7 @@ export const useWatchStateSources = (): BuildWatchStateInput => {
             privacy: t('watch.privacy'),
             priceAlert: t('watch.price_alert'),
             portfolio: t('portfolio.title'),
-            last24Hours: t('portfolio.last_24_hours'),
+            last24Hours: t('watch.last_24_hours'),
             updated: t('widgets.updated'),
         },
         now: Date.now(),
