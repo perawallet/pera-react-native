@@ -15,6 +15,8 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import type { Decimal } from 'decimal.js'
 import {
     ALGO_ASSET_NAME,
+    ASSET_MAX_PRECISION,
+    DEFAULT_PRECISION,
     formatPercentage,
     truncateAlgorandAddress,
     type Nullable,
@@ -29,7 +31,6 @@ import {
 import { qrMatrixOf } from './qr'
 
 const FIAT_PRECISION = 2
-const PRICE_PRECISION = 4
 // Half of a SHA-256's 64 hex characters: plenty to tell QR codes apart.
 const QR_KEY_LENGTH = 32
 
@@ -164,14 +165,16 @@ const buildFavorites = (
         assetId: favorite.assetId,
         name: favorite.name,
         unitName: favorite.unitName,
+        // The app's unit-price rule, as the widgets' ALGO price uses.
         price:
             favorite.usdPrice === null || usdToPreferred === null
                 ? null
                 : formatWidgetAmount(
                       favorite.usdPrice.mul(usdToPreferred),
-                      PRICE_PRECISION,
+                      ASSET_MAX_PRECISION,
                       currencyCode,
                       locale,
+                      DEFAULT_PRECISION,
                   ),
         isPriceAlertEnabled: favorite.isPriceAlertEnabled,
         canToggleAlert: favorite.canToggleAlert,

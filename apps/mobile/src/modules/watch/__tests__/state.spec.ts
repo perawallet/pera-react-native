@@ -13,6 +13,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import {
+    ASSET_MAX_PRECISION,
+    DEFAULT_PRECISION,
     formatCurrency,
     truncateAlgorandAddress,
 } from '@perawallet/wallet-core-shared'
@@ -250,12 +252,18 @@ describe('buildWatchState', () => {
             2,
             'USD',
             'en',
+            true,
+            false,
+            undefined,
         )
         expect(formatCurrency).toHaveBeenCalledWith(
             new Decimal('58.79'),
             2,
             'USD',
             'en',
+            true,
+            false,
+            undefined,
         )
 
         expect(portfolio?.total).toBe(
@@ -362,15 +370,26 @@ describe('buildWatchState', () => {
 
         expect(formatCurrency).toHaveBeenCalledWith(
             new Decimal('1.8'),
-            4,
+            ASSET_MAX_PRECISION,
             'EUR',
             'en',
+            true,
+            false,
+            DEFAULT_PRECISION,
         )
         expect(state.favorites?.[0]).toEqual({
             assetId: '31566704',
             name: 'USDC',
             unitName: 'USDC',
-            price: formatCurrency(new Decimal('1.8'), 4, 'EUR', 'en'),
+            price: formatCurrency(
+                new Decimal('1.8'),
+                ASSET_MAX_PRECISION,
+                'EUR',
+                'en',
+                true,
+                false,
+                DEFAULT_PRECISION,
+            ),
             isPriceAlertEnabled: true,
             canToggleAlert: true,
         })

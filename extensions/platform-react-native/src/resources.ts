@@ -54,7 +54,7 @@ export const platformServices: PlatformServices = {
     walletProvisioning: new RNWalletProvisioningService(),
     cloudFileStorage: new RNCloudFileStorageService(),
     watch: new RNWatchService(),
-    widgets: new RNWidgetsService(),
+    widgets: new RNWidgetsService(firebaseService),
     monotonicClock: new RNMonotonicClockService(),
 }
 

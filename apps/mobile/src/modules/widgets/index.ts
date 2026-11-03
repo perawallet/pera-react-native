@@ -19,3 +19,4 @@ export {
     type WidgetNftCandidate,
     type WidgetReceiveTarget,
 } from './snapshot'
+export { useWidgetWipeStore } from './store'

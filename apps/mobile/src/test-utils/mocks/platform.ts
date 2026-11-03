@@ -79,6 +79,7 @@ vi.mock('@perawallet/wallet-extension-platform-driver', async () => {
                 syncImages: vi.fn().mockResolvedValue([]),
                 consumePendingScan: vi.fn().mockResolvedValue(false),
                 onScanRequested: vi.fn(() => vi.fn()),
+                backendPinning: vi.fn(() => null),
             },
             watch: {
                 isSupported: vi.fn(() => true),
@@ -246,6 +247,7 @@ vi.mock('@perawallet/wallet-extension-provider', async () => {
             syncImages: vi.fn().mockResolvedValue([]),
             consumePendingScan: vi.fn().mockResolvedValue(false),
             onScanRequested: vi.fn(() => vi.fn()),
+            backendPinning: vi.fn(() => null),
         },
         watch: {
             isSupported: vi.fn(() => true),
