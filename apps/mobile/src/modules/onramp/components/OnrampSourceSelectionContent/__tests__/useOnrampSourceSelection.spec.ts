@@ -13,12 +13,12 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-    useRampPairsQuery,
     useRampRegionQuery,
-    type RampPair,
+    useRampSourcesQuery,
     type RampToken,
 } from '@perawallet/wallet-core-onramp'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
+import { makeDepositToken, makeFiatToken } from '@test-utils/rampFixtures'
 
 import { useOnrampSourceSelection } from '../useOnrampSourceSelection'
 
@@ -31,7 +31,8 @@ vi.mock('@modules/onramp/hooks/useOnrampAccount', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-onramp', () => ({
-    useRampPairsQuery: vi.fn(),
+    useOnramp: () => ({ selectedDestinationTokenId: 'dest-1' }),
+    useRampSourcesQuery: vi.fn(),
     useRampRegionQuery: vi.fn(),
 }))
 
@@ -53,72 +54,27 @@ const mockRegion = (countryCode?: string) => {
     } as any)
 }
 
-const ALGO_TOKEN: RampToken = {
-    id: 'ALGO',
-    symbol: 'ALGO',
-    name: 'Algorand',
-    fractionDecimals: 6,
-    logo: null,
-    network: { id: 'ALGORAND', name: 'Algorand', logo: null },
-    priceInUsd: null,
-}
+const fiat = (symbol: string, name: string, countryCode: string): RampToken =>
+    makeFiatToken(symbol, { name, countryCode })
 
-const token = (overrides: Partial<RampToken> & { id: string }): RampToken => ({
-    ...ALGO_TOKEN,
-    ...overrides,
-})
-
-const pair = (source: RampToken): RampPair => ({
-    id: `pair-${source.id}`,
-    sourceToken: source,
-    destinationToken: ALGO_TOKEN,
-    provider: { id: 'xo', paymentTypes: [], limits: null },
-})
-
-// Three fiat (countryCode) + two crypto source tokens, plus a duplicate USD
-// pair to exercise dedupe.
-const PAIRS: RampPair[] = [
-    pair(
-        token({
-            id: 'USD',
-            symbol: 'USD',
-            name: 'US Dollar',
-            countryCode: 'US',
-        }),
-    ),
-    pair(token({ id: 'EUR', symbol: 'EUR', name: 'Euro', countryCode: 'EU' })),
-    pair(token({ id: 'GBP', symbol: 'GBP', name: 'Pound', countryCode: 'GB' })),
-    pair(token({ id: 'TRY', symbol: 'TRY', name: 'Lira', countryCode: 'TR' })),
-    pair(
-        token({
-            id: 'BTC',
-            symbol: 'BTC',
-            name: 'Bitcoin',
-            network: { id: 'BITCOIN', name: 'Bitcoin', logo: null },
-        }),
-    ),
-    pair(
-        token({
-            id: 'USDC',
-            symbol: 'USDC',
-            name: 'USD Coin',
-            network: { id: 'SOLANA', name: 'Solana', logo: null },
-        }),
-    ),
-    pair(
-        token({
-            id: 'USD',
-            symbol: 'USD',
-            name: 'US Dollar',
-            countryCode: 'US',
-        }),
-    ),
+// Four fiat + two deposit-coin sources.
+const SOURCES: RampToken[] = [
+    fiat('USD', 'US Dollar', 'US'),
+    fiat('EUR', 'Euro', 'EU'),
+    fiat('GBP', 'Pound', 'GB'),
+    fiat('TRY', 'Lira', 'TR'),
+    makeDepositToken('BTC', { id: 'btc', name: 'Bitcoin' }),
+    makeDepositToken('USDC', {
+        id: 'usdc-sol',
+        name: 'USD Coin',
+        network: { name: 'Solana', logo: null },
+    }),
 ]
 
 describe('useOnrampSourceSelection', () => {
     beforeEach(() => {
-        vi.mocked(useRampPairsQuery).mockReturnValue({
-            data: PAIRS,
+        vi.mocked(useRampSourcesQuery).mockReturnValue({
+            data: SOURCES,
             isLoading: false,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any)
@@ -126,12 +82,20 @@ describe('useOnrampSourceSelection', () => {
         mockRegion(undefined)
     })
 
-    it('splits distinct source tokens into fiat and crypto by countryCode', () => {
+    it("reads the selected destination's sources", () => {
+        renderHook(() => useOnrampSourceSelection())
+
+        expect(useRampSourcesQuery).toHaveBeenCalledWith(
+            expect.objectContaining({ destinationId: 'dest-1' }),
+        )
+    })
+
+    it('splits the source tokens into fiat and crypto by kind', () => {
         const { result } = renderHook(() => useOnrampSourceSelection())
 
-        // Crypto: BTC + USDC (no countryCode). Fiat collapses to the
+        // Crypto: BTC + USDC (deposit kind). Fiat collapses to the
         // meaningful currencies only (preferred USD + EUR here).
-        expect(result.current.cryptoTokens.map(t => t.id)).toEqual([
+        expect(result.current.cryptoTokens.map(t => t.symbol)).toEqual([
             'BTC',
             'USDC',
         ])
@@ -144,7 +108,7 @@ describe('useOnrampSourceSelection', () => {
         const { result } = renderHook(() => useOnrampSourceSelection())
 
         // User currency (GBP) first, then USD, then EUR.
-        expect(result.current.fiatTokens.map(t => t.id)).toEqual([
+        expect(result.current.fiatTokens.map(t => t.symbol)).toEqual([
             'GBP',
             'USD',
             'EUR',
@@ -157,7 +121,7 @@ describe('useOnrampSourceSelection', () => {
         mockRegion('GB')
         const { result } = renderHook(() => useOnrampSourceSelection())
 
-        expect(result.current.fiatTokens.map(t => t.id)).toEqual([
+        expect(result.current.fiatTokens.map(t => t.symbol)).toEqual([
             'GBP',
             'USD',
             'EUR',
@@ -168,7 +132,10 @@ describe('useOnrampSourceSelection', () => {
         // User currency USD → exactly USD + EUR, never a padded third row.
         const { result } = renderHook(() => useOnrampSourceSelection())
 
-        expect(result.current.fiatTokens.map(t => t.id)).toEqual(['USD', 'EUR'])
+        expect(result.current.fiatTokens.map(t => t.symbol)).toEqual([
+            'USD',
+            'EUR',
+        ])
         // The collapse still hides rows, so the "See all" toggle stays.
         expect(result.current.canExpandFiat).toBe(true)
     })
@@ -178,7 +145,7 @@ describe('useOnrampSourceSelection', () => {
 
         act(() => result.current.expandFiat())
 
-        expect(result.current.fiatTokens.map(t => t.id)).toEqual([
+        expect(result.current.fiatTokens.map(t => t.symbol)).toEqual([
             'USD',
             'EUR',
             'GBP',
@@ -193,9 +160,111 @@ describe('useOnrampSourceSelection', () => {
         act(() => result.current.setSearch('usd'))
 
         // "usd" matches the fiat "US Dollar" and the crypto "USD Coin".
-        expect(result.current.fiatTokens.map(t => t.id)).toEqual(['USD'])
-        expect(result.current.cryptoTokens.map(t => t.id)).toEqual(['USDC'])
+        expect(result.current.fiatTokens.map(t => t.symbol)).toEqual(['USD'])
+        expect(result.current.cryptoTokens.map(t => t.symbol)).toEqual(['USDC'])
         // Searching disables the fiat collapse.
         expect(result.current.canExpandFiat).toBe(false)
+    })
+
+    it('marks only fiat-kind tokens as fiat', () => {
+        const { result } = renderHook(() => useOnrampSourceSelection())
+
+        expect(result.current.isFiat(SOURCES[0])).toBe(true)
+        expect(result.current.isFiat(SOURCES[4])).toBe(false)
+    })
+
+    describe('source chains', () => {
+        const USDC_BASE = makeDepositToken('USDC', {
+            id: 'usdc-base',
+            name: 'USD Coin',
+            network: { name: 'Base Mainnet', logo: null },
+        })
+
+        const serve = (tokens: RampToken[]) =>
+            vi.mocked(useRampSourcesQuery).mockReturnValue({
+                data: tokens,
+                isLoading: false,
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any)
+
+        it('offers All, then one chip per source chain in listing order', () => {
+            serve([...SOURCES, USDC_BASE])
+            const { result } = renderHook(() => useOnrampSourceSelection())
+
+            expect(
+                result.current.chainOptions.map(option => [
+                    option.value,
+                    option.testID,
+                ]),
+            ).toEqual([
+                [null, 'onramp_source_chain_all'],
+                ['Bitcoin', 'onramp_source_chain_bitcoin'],
+                ['Solana', 'onramp_source_chain_solana'],
+                ['Base Mainnet', 'onramp_source_chain_base_mainnet'],
+            ])
+            expect(result.current.chainOptions[0].label).toBe(
+                'onramp.source_selection.chain_all',
+            )
+        })
+
+        it('shows the chips under the Crypto filter only', () => {
+            serve([...SOURCES, USDC_BASE])
+            const { result } = renderHook(() => useOnrampSourceSelection())
+            expect(result.current.isChainFilterVisible).toBe(false)
+
+            act(() => result.current.setFilter('crypto'))
+
+            expect(result.current.isChainFilterVisible).toBe(true)
+        })
+
+        it('offers no chips when crypto comes from a single chain', () => {
+            serve(SOURCES.filter(token => token.id !== 'usdc-sol'))
+            const { result } = renderHook(() => useOnrampSourceSelection())
+
+            expect(result.current.chainOptions).toEqual([])
+        })
+
+        it('narrows the crypto list to the chosen chain under the Crypto filter', () => {
+            const { result } = renderHook(() => useOnrampSourceSelection())
+
+            act(() => {
+                result.current.setFilter('crypto')
+                result.current.setChainFilter('Solana')
+            })
+
+            expect(result.current.cryptoTokens.map(t => t.id)).toEqual([
+                'usdc-sol',
+            ])
+        })
+
+        it('ignores a chosen chain outside the Crypto filter', () => {
+            const { result } = renderHook(() => useOnrampSourceSelection())
+
+            act(() => {
+                result.current.setFilter('crypto')
+                result.current.setChainFilter('Solana')
+            })
+            act(() => result.current.setFilter('all'))
+
+            expect(result.current.cryptoTokens.map(t => t.id)).toEqual([
+                'btc',
+                'usdc-sol',
+            ])
+        })
+
+        it('applies the search and the chain together', () => {
+            serve([...SOURCES, USDC_BASE])
+            const { result } = renderHook(() => useOnrampSourceSelection())
+
+            act(() => {
+                result.current.setFilter('crypto')
+                result.current.setChainFilter('Base Mainnet')
+                result.current.setSearch('usd')
+            })
+
+            expect(result.current.cryptoTokens.map(t => t.id)).toEqual([
+                'usdc-base',
+            ])
+        })
     })
 })

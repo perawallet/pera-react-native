@@ -28,13 +28,14 @@ import { fileURLToPath } from 'node:url'
 import {
     openApprovalSurface,
     expectApprovalSurfaceUrl,
-    selectAccountAndArmConnect,
+    selectEvmAccountAndArmConnect,
     standInForToolbarPopup,
     tapToConfirm,
     trackPageErrors,
 } from './approval-surface'
 import { settlePinPrompt } from './pin-prompt'
 import {
+    BALANCE_WEI,
     E2E_EVM_RPC_PORT,
     E2E_EVM_RPC_URL,
     createFakeEvmNode,
@@ -382,13 +383,22 @@ test.describe('signing from a connected dApp', () => {
         await startRequest('connect', { method: 'eth_requestAccounts' })
         const { approvalPage } = await openApproval()
         const connectButton = approvalPage.getByTestId('wc-connect-connect')
-        await selectAccountAndArmConnect(approvalPage, connectButton)
+        const row = await selectEvmAccountAndArmConnect(
+            approvalPage,
+            connectButton,
+        )
+        await expect(row.getByTestId('chain_icon_ethereum')).toBeVisible()
+        const rowText = (await row.textContent()) ?? ''
         await connectButton.click()
         const connected = await outcomeOf('connect')
         expect(connected.code, connected.message).toBeUndefined()
         const accounts = connected.result as string[]
         expect(accounts).toHaveLength(1)
         address = accounts[0]
+        // The EVM codec shows 6 leading and 4 trailing characters.
+        expect(rowText.toLowerCase()).toContain(
+            `${address.slice(0, 6)}...${address.slice(-4)}`.toLowerCase(),
+        )
         await approvalPage.close().catch(() => {})
 
         await startRequest('chainId', { method: 'eth_chainId' })
@@ -398,6 +408,18 @@ test.describe('signing from a connected dApp', () => {
 
     test.afterAll(async () => {
         await nodeServer?.close()
+    })
+
+    test('a connected dApp reads its balance from the node through window.ethereum', async () => {
+        await startRequest('balance', {
+            method: 'eth_getBalance',
+            params: [address, 'latest'],
+        })
+
+        const balance = await outcomeOf('balance')
+
+        expect(balance.code, balance.message).toBeUndefined()
+        expect(balance.result).toBe(`0x${BALANCE_WEI.toString(16)}`)
     })
 
     test('a connected dApp sends a transaction and gets the hash back', async () => {
@@ -415,11 +437,21 @@ test.describe('signing from a connected dApp', () => {
         await expect(
             approvalPage.getByTestId('signing_transaction_review'),
         ).toBeVisible({ timeout: 20_000 })
+        const confirm = approvalPage.getByTestId('signing-confirm-slide')
+        await expect(confirm).toBeVisible({ timeout: 20_000 })
+        await expect(confirm).toBeInViewport()
+        // Shrink so even a short review overflows and the body has to scroll.
+        await approvalPage.setViewportSize({ width: 360, height: 420 })
+        const viewDetails = approvalPage.getByTestId('ethereum_view_details')
+        // Guards the premise: if the review fits, scrolling proves nothing.
+        await expect(viewDetails).not.toBeInViewport()
+        await viewDetails.scrollIntoViewIfNeeded()
+        await expect(viewDetails).toBeInViewport()
+        // Only Confirm is pinned; the action, changes and fee scroll with the body.
+        await expect(confirm).toBeInViewport()
         await expect(
             approvalPage.getByTestId('ethereum_review_fee'),
         ).toBeVisible()
-        const confirm = approvalPage.getByTestId('signing-confirm-slide')
-        await expect(confirm).toBeVisible({ timeout: 20_000 })
         await tapToConfirm(approvalPage, confirm)
 
         const sent = await outcomeOf('send')

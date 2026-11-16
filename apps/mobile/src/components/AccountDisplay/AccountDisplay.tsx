@@ -28,6 +28,7 @@ import { useStyles } from './styles'
 import { useAccountDisplay } from './useAccountDisplay'
 
 import { AccountIcon, type AccountIconProps } from '@components/AccountIcon'
+import { AvatarBadge } from '@components/AvatarBadge'
 import { ChainAvatarBadge } from '@modules/chain-ui/icon'
 
 /** Pera Card identity rendered in place of an account (header trigger). */
@@ -53,12 +54,12 @@ export type AccountDisplayProps = {
     compact?: boolean
     /**
      * When set, accounts shown by their truncated address (no custom name or
-     * NFD) display the account type on the secondary line instead.
+     * name-service name) display the account type on the secondary line instead.
      */
     showAccountType?: boolean
-    /** Shows the account type on the secondary line even for a named account, in place of its address or NFD. */
+    /** Shows the account type on the secondary line even for a named account, in place of its address or name-service name. */
     alwaysShowAccountType?: boolean
-    /** The chain whose name and address to show; defaults to the legacy chain. */
+    /** The chain whose name and address to show; defaults to the account's first registered chain. */
     chainId?: ChainId
     /** Pins the displayed chain's icon to the avatar's bottom-left corner, clear of the backup badge. */
     showChainBadge?: boolean
@@ -66,9 +67,9 @@ export type AccountDisplayProps = {
     badges?: ReactNode
     /** Replaces the secondary label on the line under the name, e.g. with the network the account is on. */
     secondaryContent?: ReactNode
-    /** False drops the address, NFD or type under the name; `badges` and `secondaryContent` still show. */
+    /** False drops the address, name-service name or type under the name; `badges` and `secondaryContent` still show. */
     shouldShowSecondaryLabel?: boolean
-    /** Takes the avatar's corner; the backup warning is not shown with it. */
+    /** Content for the avatar's bottom-right corner, drawn in the shared AvatarBadge. The backup warning is not shown with it. */
     avatarBadge?: ReactNode
 } & PWViewProps
 
@@ -97,6 +98,7 @@ export const AccountDisplay = ({
     const {
         chainId: resolvedChainId,
         displayName,
+        isNameAddress,
         secondaryText,
         renderSecondary: hasSecondaryLabel,
         showTypeAsSecondary,
@@ -165,14 +167,20 @@ export const AccountDisplay = ({
                         {...iconProps}
                     />
                     {showChainBadge && (
-                        <ChainAvatarBadge chainId={resolvedChainId} />
+                        <ChainAvatarBadge
+                            chainId={resolvedChainId}
+                            corner='left'
+                        />
                     )}
                     {!!avatarBadge && (
                         <PWView
-                            style={styles.avatarBadge}
+                            style={[
+                                styles.avatarBadge,
+                                styles.customAvatarBadge,
+                            ]}
                             testID='account_avatar_badge'
                         >
-                            {avatarBadge}
+                            <AvatarBadge>{avatarBadge}</AvatarBadge>
                         </PWView>
                     )}
                     {!avatarBadge && showBackupBadge && (
@@ -196,7 +204,8 @@ export const AccountDisplay = ({
                         variant={textProps?.variant ?? 'bodyLarge'}
                         weight={textProps?.variant ? undefined : 500}
                         numberOfLines={1}
-                        ellipsizeMode='middle'
+                        // An address keeps both ends; a name keeps its start.
+                        ellipsizeMode={isNameAddress ? 'middle' : 'tail'}
                     >
                         {displayName}
                     </PWText>

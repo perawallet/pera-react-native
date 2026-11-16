@@ -78,12 +78,14 @@ import { useMultisigCosignDispatch } from '../useMultisigCosignDispatch'
 
 const local = (address: string): WalletAccount => ({
     id: `local-${address}`,
+    name: address,
     custody: { kind: 'local', seed: null },
     chains: { algorand: { address, keyPairId: `kp-${address}` } },
 })
 
 const ledger = (address: string): WalletAccount => ({
     id: `ledger-${address}`,
+    name: address,
     custody: {
         kind: 'hardware',
         device: {

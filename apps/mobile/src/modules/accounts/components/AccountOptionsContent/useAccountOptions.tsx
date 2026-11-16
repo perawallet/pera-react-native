@@ -12,6 +12,7 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import {
+    getAccountDisplayName,
     type WalletAccount,
     accountChainIdOf,
     addressOn,
@@ -45,8 +46,8 @@ import {
 import { getBackupSyncManager } from '@perawallet/wallet-core-backup'
 import { logger, toError, type Optional } from '@perawallet/wallet-core-shared'
 import type { SheetOption } from '@components/SheetOptionRow'
+import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
-import { useAccountName } from '@hooks/useAccountName'
 import { useToast } from '@hooks/useToast'
 import { useSingleFlight } from '@hooks/useSingleFlight'
 import { useAppNavigation } from '@hooks/useAppNavigation'
@@ -119,6 +120,7 @@ export const useAccountOptions = ({
     onShowAddress,
 }: UseAccountOptionsParams): UseAccountOptionsResult => {
     const { t } = useLanguage()
+    const haptics = useHaptics()
     const { showToast, errorToast } = useToast()
     const { isAccountEnabled } = useNotificationPreferences()
     const { toggleAccountNotification, isTogglePending } =
@@ -136,8 +138,7 @@ export const useAccountOptions = ({
     const scope = useSelectedScope(accountChainId)
     const notificationsChainOf = useNotificationsChainResolver()
     const canToggleNotifications = notificationsChainOf(account) !== undefined
-    const { getAccountName } = useAccountName()
-    const sheetTitle = getAccountName(account, accountChainId)
+    const sheetTitle = getAccountDisplayName(account, accountChainId)
     const address = addressOn(account, scope) ?? ''
     const isBackedUp = useIsAccountBackedUp(address)
 
@@ -348,6 +349,7 @@ export const useAccountOptions = ({
         trackEvent(AccountOptionsEvent.Remove, {
             [AnalyticsMetadataKey.ChainId]: accountChainId,
         })
+        haptics.warning()
         // Render confirmation inline inside the already-open AccountOptions sheet
         // instead of opening a second BottomSheetModal. gorhom's stackBehavior='push'
         // causes the second modal's window to sit behind the first on iOS, making the
@@ -357,7 +359,7 @@ export const useAccountOptions = ({
         } else {
             setRemoveConfirmView('remove-confirm')
         }
-    }, [account, accountChainId])
+    }, [account, accountChainId, haptics])
 
     const handleConfirmBackupWarning = useCallback(() => {
         setRemoveConfirmView('remove-confirm')

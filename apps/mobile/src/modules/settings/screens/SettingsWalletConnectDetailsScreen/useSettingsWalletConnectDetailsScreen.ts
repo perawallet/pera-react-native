@@ -19,6 +19,7 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
+    isEvmChainId,
     toScopeKey,
     type ChainId,
     type ChainNetwork,
@@ -26,6 +27,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import {
     generateOrderedUniqueId,
+    type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
@@ -43,10 +45,16 @@ import {
     getPreferredDappIcon,
     toConnectionPermissions,
     uniqueChainIds,
+    useChangeConnectionAccount,
     type ConnectionPermission,
 } from '@modules/walletconnect'
 import { useConnectionSettingsList } from '@modules/settings/hooks/useConnectionSettingsList'
 import type { ConnectionSettingsRow } from '@perawallet/wallet-core-connections'
+import {
+    connectionKindCopy,
+    isSiteConnectionKind,
+    type ConnectionKindCopy,
+} from '@modules/settings/utils/connectionKindCopy'
 
 // The analytics dimension is a string enum; the row carries the badge number.
 const wcVersionFor = (
@@ -137,6 +145,8 @@ const toConnectedAccountRows = (
 }
 
 export type UseSettingsWalletConnectDetailsScreenResult = {
+    isSite: boolean
+    copy: ConnectionKindCopy
     preferredIcon: Optional<string>
     connectedAccounts: ConnectedAccountRow[]
     permissions: ConnectionPermission[]
@@ -144,12 +154,23 @@ export type UseSettingsWalletConnectDetailsScreenResult = {
     deleteModalState: ReturnType<typeof useModalState>
     handleDelete: () => void
     handleOpenLink: () => void
+    /** The session's first EVM chain; absent when it holds none. */
+    evmChainId: Optional<ChainId>
+    /** The account of the first EVM address the session holds; `null` once it left the wallet. */
+    activeEvmAccount: Nullable<WalletAccount>
+    isChangingAccount: boolean
+    handleChangeAccount: () => Promise<void>
 }
 
 export const useSettingsWalletConnectDetailsScreen = (
-    connection: ConnectionSettingsRow,
+    routeConnection: ConnectionSettingsRow,
 ): UseSettingsWalletConnectDetailsScreenResult => {
-    const { revoke } = useConnectionSettingsList()
+    const { revoke, connections } = useConnectionSettingsList()
+    // The route param is a snapshot from when the screen opened; an account
+    // change lands in the store.
+    const connection =
+        connections.find(({ id }) => id === routeConnection.id) ??
+        routeConnection
     const { showError } = useErrorToast()
     const { t } = useLanguage()
     const deleteModalState = useModalState()
@@ -170,6 +191,8 @@ export const useSettingsWalletConnectDetailsScreen = (
         [connection.networks, connection.accounts, accounts],
     )
 
+    const isSite = isSiteConnectionKind(connection.kind)
+    const copy = connectionKindCopy(connection.kind)
     const preferredIcon = getPreferredDappIcon(connection.peer.icons)
     const permissions = useMemo(
         () => toConnectionPermissions(connection.permissions),
@@ -179,10 +202,14 @@ export const useSettingsWalletConnectDetailsScreen = (
     const handleDelete = () => {
         setIsLoading(true)
         // Firebase params are scalars, so a session spanning chains logs once per chain.
-        for (const chainId of uniqueChainIds(
-            connection.networks.map(network => network.chainId),
-            fallbackChainId,
-        )) {
+        // The event is WalletConnect's disconnect metric, so a site is not logged under it.
+        const chainIds = isSite
+            ? []
+            : uniqueChainIds(
+                  connection.networks.map(network => network.chainId),
+                  fallbackChainId,
+              )
+        for (const chainId of chainIds) {
             trackEvent(WalletConnectEvent.SessionDisconnected, {
                 [AnalyticsMetadataKey.DappName]: connection.peer.name,
                 [AnalyticsMetadataKey.DappUrl]: connection.peer.url ?? '',
@@ -212,6 +239,26 @@ export const useSettingsWalletConnectDetailsScreen = (
             })
     }
 
+    const evmChainIds = useMemo(
+        () =>
+            uniqueChainIds(
+                connection.networks
+                    .map(({ chainId }) => chainId)
+                    .filter(chainId => isEvmChainId(chainId)),
+            ),
+        [connection.networks],
+    )
+    const {
+        evmChainId,
+        activeEvmAccount,
+        isChanging: isChangingAccount,
+        handleChangeAccount,
+    } = useChangeConnectionAccount({
+        id: connection.id,
+        accounts: connection.accounts,
+        evmChainIds,
+    })
+
     const handleOpenLink = () => {
         // The peer url is dApp-asserted, never validated upstream; gate it to
         // https:// before it reaches the WebView.
@@ -224,6 +271,8 @@ export const useSettingsWalletConnectDetailsScreen = (
     }
 
     return {
+        isSite,
+        copy,
         preferredIcon,
         connectedAccounts,
         permissions,
@@ -231,5 +280,9 @@ export const useSettingsWalletConnectDetailsScreen = (
         deleteModalState,
         handleDelete,
         handleOpenLink,
+        evmChainId,
+        activeEvmAccount,
+        isChangingAccount,
+        handleChangeAccount,
     }
 }

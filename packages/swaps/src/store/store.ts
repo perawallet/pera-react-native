@@ -11,6 +11,10 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
+import type {
+    ChainId,
+    ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import type { SwapsState } from '../models'
 import {
     guardedPersist,
@@ -26,6 +30,10 @@ const STORE_NAME = 'swaps-store'
 const initialState = {
     fromAsset: null as Nullable<string>,
     toAsset: null as Nullable<string>,
+    toAssetScope: null as Nullable<ChainScope>,
+    receivingAccountId: null as Nullable<string>,
+    sourceChainId: null as Nullable<ChainId>,
+    pairAccountId: null as Nullable<string>,
     slippage: null as Nullable<string>,
     isLocalCurrencyInput: false,
 }
@@ -37,7 +45,45 @@ export const useSwapsStore: UseBoundStore<
         set => ({
             ...initialState,
             setFromAsset: (fromAsset: string) => set({ fromAsset }),
-            setToAsset: (toAsset: string) => set({ toAsset }),
+            setToAsset: (
+                toAsset: string,
+                toAssetScope: Nullable<ChainScope> = null,
+            ) => set({ toAsset, toAssetScope }),
+            setReceivingAccountId: (receivingAccountId: Nullable<string>) =>
+                set({ receivingAccountId }),
+            setSourceChainId: (sourceChainId: Nullable<ChainId>) =>
+                set({
+                    sourceChainId,
+                    fromAsset: null,
+                    toAsset: null,
+                    toAssetScope: null,
+                    receivingAccountId: null,
+                    pairAccountId: null,
+                }),
+            setSourceAsset: (sourceChainId: ChainId, fromAsset: string) =>
+                set({
+                    sourceChainId,
+                    fromAsset,
+                    toAsset: null,
+                    toAssetScope: null,
+                    receivingAccountId: null,
+                    pairAccountId: null,
+                }),
+            setAccountPair: ({
+                accountId,
+                chainId,
+                fromAsset,
+                toAsset,
+                toAssetScope,
+            }) =>
+                set({
+                    sourceChainId: chainId,
+                    fromAsset,
+                    toAsset: toAsset ?? null,
+                    toAssetScope: toAssetScope ?? null,
+                    receivingAccountId: null,
+                    pairAccountId: accountId,
+                }),
             setSlippage: (slippage: Nullable<string>) => set({ slippage }),
             setIsLocalCurrencyInput: (value: boolean) =>
                 set({ isLocalCurrencyInput: value }),

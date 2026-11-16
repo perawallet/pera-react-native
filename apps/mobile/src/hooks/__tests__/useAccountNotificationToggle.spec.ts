@@ -16,10 +16,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { onlineManager } from '@tanstack/react-query'
 import { assertOnline, NoConnectionError } from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
 import { algorandDescriptor } from '@perawallet/wallet-core-chain-algorand/descriptor'
 import { deviceChainAdapters } from '@perawallet/wallet-core-device'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import {
     registerAlgorandAccountsAdapter,
     registerAlgorandDeviceAdapter,
@@ -104,6 +104,7 @@ const toWalletAccount = ({
     ...account
 }: SeedAccount): WalletAccount => ({
     ...account,
+    name: '',
     chains: { algorand: { address, ...(keyPairId ? { keyPairId } : {}) } },
 })
 
@@ -117,7 +118,7 @@ describe('useAccountNotificationToggle', () => {
         registerAlgorandAccountsAdapter()
         registerAlgorandDeviceAdapter()
         const { chains } = getProvider()
-        if (!chains.has(LEGACY_CHAIN_ID)) {
+        if (!chains.has(ALGORAND_CHAIN_ID)) {
             chains.register(algorandDescriptor, allCapabilities(true))
         }
         mocks.registerDevice.mockResolvedValue({ createdNew: false })
@@ -639,6 +640,7 @@ describe('useAccountNotificationToggle', () => {
             mocks.accounts = [
                 {
                     id: 'eth-only',
+                    name: '',
                     custody: { kind: 'watch' },
                     chains: { ethereum: { address: '0xabc' } },
                 },
@@ -668,6 +670,7 @@ describe('useAccountNotificationToggle', () => {
             mocks.accounts = [
                 {
                     id: 'both',
+                    name: '',
                     custody: { kind: 'watch' },
                     chains: {
                         algorand: { address: 'ALGO_ADDR' },
@@ -714,11 +717,13 @@ describe('useAccountNotificationToggle', () => {
             mocks.accounts = [
                 {
                     id: 'watch',
+                    name: '',
                     custody: { kind: 'watch' },
                     chains: { algorand: { address: 'SHARED' } },
                 },
                 {
                     id: 'hd',
+                    name: '',
                     custody: { kind: 'watch' },
                     chains: {
                         algorand: { address: 'SHARED' },
@@ -751,6 +756,7 @@ describe('useAccountNotificationToggle', () => {
             mocks.accounts = [
                 {
                     id: 'both',
+                    name: '',
                     custody: { kind: 'watch' },
                     chains: {
                         algorand: { address: 'ALGO_ADDR' },

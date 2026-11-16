@@ -49,7 +49,7 @@ export const evmAddressFromPublicKey: AddressCodec['fromPublicKey'] = (
 export const areEvmAddressesEqual = (a: string, b: string): boolean =>
     a.toLowerCase() === b.toLowerCase()
 
-const truncateEvmAddress = (address: string): string =>
+export const truncateEvmAddress = (address: string): string =>
     address.length <= TRUNCATED_HEAD + TRUNCATED_TAIL
         ? address
         : `${address.slice(0, TRUNCATED_HEAD)}...${address.slice(-TRUNCATED_TAIL)}`
@@ -74,8 +74,10 @@ export const createEvmAddressCodec = (chain: EvmChain): AddressCodec => ({
         if (!result.ok || result.intent.kind !== 'payment') return undefined
         const { target, recipient, assetRef, amount } = result.intent
         if (target.chainId !== chain.row.id) return undefined
+        // A name is no address until it is resolved, so a form has none to read.
+        if (!('address' in recipient)) return undefined
 
-        const parsed: ParsedPaymentUri = { address: recipient }
+        const parsed: ParsedPaymentUri = { address: recipient.address }
         if (target.networkId) parsed.networkId = target.networkId
         if (assetRef && !isNativeAsset(assetRef, chain.descriptor)) {
             parsed.assetRef = assetRef

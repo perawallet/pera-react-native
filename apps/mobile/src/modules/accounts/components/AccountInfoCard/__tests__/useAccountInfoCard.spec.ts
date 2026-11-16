@@ -58,7 +58,6 @@ const mockUseLedgerDeviceGroups = vi.fn()
 const mockUseCanSignWith = vi.fn<() => boolean>()
 const mockUseDelegatedTransition = vi.fn<() => DelegateTransition | null>()
 const mockOptionsFor = vi.fn<(account: WalletAccount) => ChainOption[]>()
-let mockSwitchedOff: string[] = []
 
 let mockIsMultichain = true
 vi.mock('../../../hooks/useIsMultichain', () => ({
@@ -103,7 +102,6 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
     },
     chainDisplayNameOf: (chainId: string) =>
         ({ algorand: 'Algorand', ethereum: 'Ethereum', base: 'Base' })[chainId],
-    useSwitchedOffChainIds: () => mockSwitchedOff,
 }))
 
 vi.mock('@perawallet/wallet-core-chain-contract', async importOriginal => ({
@@ -125,12 +123,14 @@ vi.mock('@perawallet/wallet-core-chain-contract', async importOriginal => ({
 
 const hdAccount: LocalAccount = {
     id: 'hd-account',
+    name: 'Account #1',
     custody: { kind: 'local', seed: 'bip39', hd: { account: 0, keyIndex: 0 } },
     chains: { algorand: { address: 'HD_ADDR', keyPairId: 'key-1' } },
 }
 
 const ledgerAccount: HardwareWalletAccount = {
     id: 'ledger-account',
+    name: 'Ledger Account #1',
     custody: {
         kind: 'hardware',
         device: {
@@ -146,12 +146,14 @@ const ledgerAccount: HardwareWalletAccount = {
 
 const watchAccount: WalletAccount = {
     id: 'watch-account',
+    name: '',
     custody: { kind: 'watch' },
     chains: { algorand: { address: 'WATCH_ADDR' } },
 }
 
 const multisigAccount: MultiSigAccount = {
     id: 'multisig-account',
+    name: '',
     custody: { kind: 'multisig' },
     chains: {
         algorand: {
@@ -170,6 +172,7 @@ const multisigAccount: MultiSigAccount = {
 
 const quantumAccount: WalletAccount = {
     id: 'quantum-account',
+    name: '',
     custody: { kind: 'local', seed: 'quantum' },
     chains: { algorand: { address: 'QUANTUM_ADDR', keyPairId: 'key-1' } },
 }
@@ -181,7 +184,6 @@ describe('useAccountInfoCard', () => {
         vi.clearAllMocks()
         useAccountsStore.setState({ accounts: [] })
         mockOptionsFor.mockImplementation(enabledOptionsOf)
-        mockSwitchedOff = []
         mockIsMultichain = true
         mockUseHdSeedGroups.mockReturnValue({
             hdSeedGroups: [
@@ -236,8 +238,41 @@ describe('useAccountInfoCard', () => {
         ])
     })
 
+    test('Ledger account paired over USB with the Android device path as its name: headed and scanned as Ledger (USB)', () => {
+        const usbAccount: HardwareWalletAccount = {
+            ...ledgerAccount,
+            custody: {
+                ...ledgerAccount.custody,
+                device: {
+                    ...ledgerAccount.custody.device,
+                    deviceName: '/dev/bus/usb/001/002',
+                    transportType: 'usb',
+                },
+            },
+        }
+        const { result } = renderHook(() =>
+            useAccountInfoCard({ account: usbAccount, onClose: vi.fn() }),
+        )
+
+        expect(result.current.structureLabel).toBe(
+            'account_info.ledger_usb_device',
+        )
+        act(() => {
+            result.current.handleScanAddresses()
+        })
+        expect(mockNavigate).toHaveBeenCalledWith(
+            'AddAccount',
+            expect.objectContaining({
+                params: expect.objectContaining({
+                    deviceName: 'account_info.ledger_usb_device',
+                }),
+            }),
+        )
+    })
+
     test("Ledger account with sub-addresses: the device's first account is the main one", () => {
         const subLedgerAccount: HardwareWalletAccount = {
+            name: 'Ledger Account #2',
             id: 'ledger-sub-account',
             custody: {
                 kind: 'hardware',
@@ -272,8 +307,8 @@ describe('useAccountInfoCard', () => {
         expect(
             result.current.structureRows.map(row => [row.account, row.name]),
         ).toEqual([
-            [ledgerAccount, 'account_info.account_number #1'],
-            [subLedgerAccount, 'account_info.account_number #2'],
+            [ledgerAccount, ledgerAccount.name],
+            [subLedgerAccount, 'Ledger Account #2'],
         ])
     })
 
@@ -299,7 +334,7 @@ describe('useAccountInfoCard', () => {
                 hd: { account, keyIndex: 0 },
             },
             chains,
-            name,
+            name: name ?? '',
         })
 
         const withHdGroup = (accounts: WalletAccount[]) =>
@@ -364,17 +399,6 @@ describe('useAccountInfoCard', () => {
             ).toEqual([true, false])
         })
 
-        test('drops chains the user switched off', () => {
-            withHdGroup([hdAccount, sibling])
-            mockSwitchedOff = ['ethereum']
-
-            const { result } = render()
-
-            expect(
-                result.current.structureRows[1].chains.map(c => c.chainId),
-            ).toEqual(['algorand'])
-        })
-
         test('gives truncated and normalized addresses per chain', () => {
             withHdGroup([hdAccount, sibling])
 
@@ -401,13 +425,7 @@ describe('useAccountInfoCard', () => {
             )
         })
 
-        test('numbers unnamed accounts by their place in the seed', () => {
-            const unnamedMain = { ...hdAccount, name: undefined }
-            const namedAfterTruncation = hdSibling(
-                'truncated-name',
-                { ethereum: { address: '0xabc', keyPairId: 'key-3' } },
-                '0x...c',
-            )
+        test('shows each account by its stored name, an address name included', () => {
             const namedAfterAddress = hdSibling(
                 'full-name',
                 { algorand: { address: 'FULL_ADDR', keyPairId: 'key-4' } },
@@ -420,76 +438,14 @@ describe('useAccountInfoCard', () => {
                 'Savings',
                 3,
             )
-            withHdGroup([
-                unnamedMain,
-                namedAfterTruncation,
-                namedAfterAddress,
-                named,
-            ])
+            withHdGroup([hdAccount, namedAfterAddress, named])
 
-            const { result } = render(unnamedMain)
+            const { result } = render()
 
             expect(result.current.structureRows.map(row => row.name)).toEqual([
-                'account_info.account_number #1',
-                'account_info.account_number #2',
-                'account_info.account_number #3',
+                hdAccount.name,
+                'FULL_ADDR',
                 'Savings',
-            ])
-        })
-
-        test('treats a legacy auto-name cut from its own address as unnamed', () => {
-            const legacyNamed = hdSibling(
-                'legacy-name',
-                {
-                    algorand: {
-                        address: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-                        keyPairId: 'key-7',
-                    },
-                },
-                'ABCDEF...UVWXYZ',
-            )
-            withHdGroup([hdAccount, legacyNamed])
-
-            const { result } = render()
-
-            expect(result.current.structureRows[1].name).toBe(
-                'account_info.account_number #2',
-            )
-        })
-
-        test('treats a name cut from a switched-off chain address as unnamed', () => {
-            const ethereumNamed = hdSibling(
-                'switched-off-name',
-                {
-                    algorand: { address: 'SIB_ADDR', keyPairId: 'key-2' },
-                    ethereum: { address: '0xabc', keyPairId: 'key-3' },
-                },
-                '0xabc',
-            )
-            withHdGroup([hdAccount, ethereumNamed])
-            mockSwitchedOff = ['ethereum']
-
-            const { result } = render()
-
-            expect(result.current.structureRows[1].name).toBe(
-                'account_info.account_number #2',
-            )
-        })
-
-        test('keeps the remaining numbers when a middle account is removed', () => {
-            const third = hdSibling(
-                'hd-third',
-                { algorand: { address: 'THIRD_ADDR', keyPairId: 'key-6' } },
-                undefined,
-                2,
-            )
-            withHdGroup([hdAccount, third])
-
-            const { result } = render()
-
-            expect(result.current.structureRows.map(row => row.name)).toEqual([
-                'account_info.account_number #1',
-                'account_info.account_number #3',
             ])
         })
 
@@ -522,7 +478,9 @@ describe('useAccountInfoCard', () => {
 
         test('never opens a row with no chain shown', () => {
             withHdGroup([hdAccount, sibling])
-            mockSwitchedOff = ['algorand', 'ethereum']
+            mockOptionsFor.mockImplementation(account =>
+                account.id === 'hd-sibling' ? [] : enabledOptionsOf(account),
+            )
             const { result } = render()
 
             act(() => result.current.handleToggleRow('hd-sibling'))

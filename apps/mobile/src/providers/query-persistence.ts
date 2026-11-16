@@ -10,7 +10,8 @@
  limitations under the License
  */
 
-import type { Query } from '@tanstack/react-query'
+import { hashKey, type Query } from '@tanstack/react-query'
+import type { Persister } from '@tanstack/react-query-persist-client'
 
 // Caches written before the serializer tagged Decimals hold them as bare
 // strings, and consumers call Decimal methods on hydrated data during render.
@@ -47,8 +48,15 @@ export const QUERY_PREFIX_POLICY: Record<string, 'persist' | 'never'> = {
     // The proven-passkey sweep: credential metadata, and a cold start re-runs
     // it before any reader needs it.
     'cloud-backup': 'never',
+    // Keyed by the contracts dApps asked the user to call.
+    'evm-contracts': 'never',
+    // Calldata and the signer's address, valid for one block.
+    'evm-simulations': 'never',
     onramp: 'never',
     passkeys: 'never',
+    // Read fresh every launch: an old list would refuse a chain the backend
+    // has switched back on.
+    'pera-served-chains': 'never',
     // Keyed by the hosts of the sites the user connects to; the verdict is
     // recomputed on device from the stored lists in milliseconds.
     'site-safety': 'never',
@@ -64,19 +72,20 @@ export const QUERY_PREFIX_POLICY: Record<string, 'persist' | 'never'> = {
     banners: 'persist',
     currencies: 'persist',
     'delegation-transaction-fee': 'persist',
+    // Public news and catalog content, no PII.
+    discover: 'persist',
     multisig: 'persist',
-    nfd: 'persist',
+    names: 'persist',
     notifications: 'persist',
     projects: 'persist',
     staking: 'persist',
-    // `onramp` and `swaps` are mixed: their history keys carry an address, but
-    // their catalogs are the same global content as the block above. A longer
-    // entry overrides the module, so the catalog keeps persisting while the
-    // module stays closed by default.
-    'onramp/pairs': 'persist',
+    // `onramp` is mixed: its history keys carry an address, but its catalog is
+    // the same global content as the block above. A longer entry overrides the
+    // module, so the catalog keeps persisting while the module stays closed by
+    // default.
+    'onramp/destinations': 'persist',
+    'onramp/sources': 'persist',
     'onramp/region': 'persist',
-    'swaps/providers': 'persist',
-    'swaps/top-pairs': 'persist',
     // Chart snapshots live under otherwise-never modules. They are
     // network-only (no SQLite history table backs them) and carry no PII, so
     // persisting the last successful snapshot is what lets charts render
@@ -99,3 +108,27 @@ export const shouldDehydrateQuery = (query: Query): boolean => {
 
     return verdict === 'persist'
 }
+
+const LEGACY_NAME_PREFIX = 'nfd'
+const NAME_PREFIX = 'names'
+
+// Queries persisted as 'nfd' hydrate under a key nothing reads, so every
+// name row would start pending until the batch queue re-reads SQLite.
+export const withLegacyNameQueryKeys = (persister: Persister): Persister => ({
+    ...persister,
+    restoreClient: async () => {
+        const client = await persister.restoreClient()
+        if (!client) return client
+        return {
+            ...client,
+            clientState: {
+                ...client.clientState,
+                queries: client.clientState.queries.map(query => {
+                    if (query.queryKey[0] !== LEGACY_NAME_PREFIX) return query
+                    const queryKey = [NAME_PREFIX, ...query.queryKey.slice(1)]
+                    return { ...query, queryKey, queryHash: hashKey(queryKey) }
+                }),
+            },
+        }
+    },
+})

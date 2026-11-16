@@ -19,9 +19,9 @@ import {
 import { encodeAlgorandAddress } from '../blockchain'
 import { fetchNodeJson } from '../blockchain/utils/nodeHttp'
 import type {
-    NfdAddressVerification,
+    NameAddressVerification,
     VerifyForwardResolutionParams,
-} from '@perawallet/wallet-core-nfd'
+} from '@perawallet/wallet-core-names'
 import { fetchNfdAppId } from './registry'
 
 // NFD contract (v2) layout: the name and owner sit in global state; verified
@@ -79,7 +79,7 @@ export const verifyNfdAddress = async ({
     address,
     scope,
     signal,
-}: VerifyForwardResolutionParams): Promise<NfdAddressVerification> => {
+}: VerifyForwardResolutionParams): Promise<NameAddressVerification> => {
     const normalizedName = name.toLowerCase()
     try {
         const appId = await fetchNfdAppId({

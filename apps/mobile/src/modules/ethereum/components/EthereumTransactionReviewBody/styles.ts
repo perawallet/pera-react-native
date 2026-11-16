@@ -13,64 +13,10 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
-    header: {
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: theme.spacing.md,
-        flexGrow: 1,
-        marginTop: theme.spacing.md,
-    },
-    icon: {
-        marginTop: theme.spacing.md,
-    },
-    titleContainer: {
-        alignItems: 'center',
-        gap: theme.spacing.xs,
-    },
-    title: {
-        color: theme.colors.textGray,
-        flexWrap: 'nowrap',
-    },
-    address: {
-        gap: theme.spacing.md,
-    },
-    addressText: {
+    feePending: {
         color: theme.colors.textMain,
     },
-    amountContainer: {
-        marginTop: theme.spacing.md,
-        alignItems: 'center',
-    },
-    amount: {
+    feeAmount: {
         color: theme.colors.textMain,
-    },
-    secondaryAmount: {
-        color: theme.colors.textGray,
-    },
-    highFeeNotice: {
-        marginBottom: theme.spacing.md,
-    },
-    participants: {
-        gap: theme.spacing.xs,
-    },
-    caption: {
-        color: theme.colors.textGray,
-    },
-    signingAccount: {
-        backgroundColor: theme.colors.background,
-        borderWidth: 0,
-        padding: 0,
-    },
-    feeRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-    },
-    label: {
-        color: theme.colors.textGray,
-    },
-    transactionDetails: {
-        alignSelf: 'flex-start',
-        marginVertical: theme.spacing.sm,
     },
 }))

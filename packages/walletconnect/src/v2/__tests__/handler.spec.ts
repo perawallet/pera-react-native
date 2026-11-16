@@ -65,7 +65,6 @@ import {
     type FakeWalletKit,
     type RequestOverrides,
 } from './fakeWalletKit'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
 
 // Same stand-in as the v1 handler spec: the connections barrel reaches the
 // provider, whose keystore migration ledger imports react-native-mmkv at
@@ -121,6 +120,7 @@ const makeContext = (store = memoryStore()) => ({
     onMessage: vi.fn<ConnectionHandlerContext['onMessage']>(),
     onDisconnected: vi.fn<ConnectionHandlerContext['onDisconnected']>(),
     onRequestExpired: vi.fn<ConnectionHandlerContext['onRequestExpired']>(),
+    onRequestWithdrawn: vi.fn(),
     onError: vi.fn<ConnectionHandlerContext['onError']>(),
 })
 
@@ -938,7 +938,7 @@ describe('session requests', () => {
 describe('empty signatures', () => {
     const stubEmptySignatures = () => {
         const adapter = dappRequestAdapterFor({
-            chainId: LEGACY_CHAIN_ID,
+            chainId: 'algorand',
             networkId: 'mainnet',
         } as const)
         if (!adapter) throw new Error('no Algorand adapter registered')

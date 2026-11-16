@@ -32,12 +32,12 @@ import {
     isMultisigAccount,
     useAccountChainStateStore,
 } from '@perawallet/wallet-core-accounts'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
 import {
     multisigChainAdapters,
     type MultisigParameters,
 } from '@perawallet/wallet-core-multisig'
 import type { LegacyAccount } from '@perawallet/wallet-extension-platform'
+import { ALGORAND_CHAIN_ID } from '../../../chain-id'
 import { algorandMultisigOf } from '../../../accounts/multisig-participants'
 import {
     buildWatchAccount,
@@ -73,7 +73,7 @@ beforeEach(() => {
     deriveAddress.mockClear()
     multisigChainAdapters.reset()
     multisigChainAdapters.register({
-        chainId: LEGACY_CHAIN_ID,
+        chainId: ALGORAND_CHAIN_ID,
         deriveAddress,
         assembleSignedTransactions: vi.fn(),
         validateSignRequest: vi.fn(),
@@ -107,12 +107,12 @@ describe('buildWatchAccount', () => {
         })
     })
 
-    it('returns undefined name when legacy name is an empty string', () => {
+    it('leaves the name empty for the store to fill when the legacy name is empty', () => {
         const legacy = buildLegacyAccount({ name: '' })
 
         const account = buildWatchAccount(legacy)
 
-        expect(account.name).toBeUndefined()
+        expect(account.name).toBe('')
     })
 
     it('carries no authority on the account itself', () => {
@@ -192,7 +192,7 @@ describe('buildLedgerAccount', () => {
         expect(account.custody.device.deviceName).toBe('')
     })
 
-    it('returns undefined name when legacy name is empty', () => {
+    it('leaves the name empty for the store to fill when the legacy name is empty', () => {
         const legacy = buildLegacyAccount({
             type: 'ledger',
             name: '',
@@ -205,7 +205,7 @@ describe('buildLedgerAccount', () => {
 
         const account = buildLedgerAccount(legacy)
 
-        expect(account.name).toBeUndefined()
+        expect(account.name).toBe('')
     })
 })
 

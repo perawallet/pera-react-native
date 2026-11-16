@@ -115,6 +115,12 @@ const sendAccount = vi.hoisted(() => ({
     pick: vi.fn(),
 }))
 
+// An Algorand-only build, whose Discover tab is the web app; the native
+// Discover routing has its own cases in useDiscoverPathDeeplink.spec.
+vi.mock('@hooks/useIsNativeDiscover', () => ({
+    useIsNativeDiscover: () => false,
+}))
+
 vi.mock('@modules/multisig', () => ({
     usePendingSignaturesSheet: () => ({
         showSignRequest: mockShowSignRequest,
@@ -819,7 +825,10 @@ const cases: Case[] = [
         () => {
             expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
                 screen: 'Swap',
-                params: { assetInId: '0', assetOutId: ASSET_ID },
+                params: {
+                    assetIn: { chainId: 'algorand', assetId: '0' },
+                    assetOut: { chainId: 'algorand', assetId: ASSET_ID },
+                },
             })
         },
     ),

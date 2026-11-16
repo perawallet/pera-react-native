@@ -31,8 +31,8 @@ vi.mock('@perawallet/wallet-core-chain-algorand/blockchain', async () => ({
     useFetchSuggestedMinFee: vi.fn(() => async () => 1000n),
 }))
 
-vi.mock('@perawallet/wallet-core-nfd', () => ({
-    useNfdForAddressQuery: () => ({ data: undefined }),
+vi.mock('@perawallet/wallet-core-names', () => ({
+    useNameForAddressQuery: () => ({ data: undefined }),
 }))
 
 // lanekeep-ignore-next-line pera/no-module-component-specs reason: asserts what the user sees before signing, the security boundary of the review

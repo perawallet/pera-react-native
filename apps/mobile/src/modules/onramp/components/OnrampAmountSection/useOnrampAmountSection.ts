@@ -30,9 +30,8 @@ import {
     RemoteConfigKeys,
     useRemoteConfig,
 } from '@perawallet/wallet-core-remote-config'
-import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
 import { getCircleFlagUrl } from '@components/CircleFlag'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 
 // Receive amounts fall back to this many fraction digits when the token does
 // not declare its own.
@@ -65,6 +64,8 @@ type UseOnrampAmountSectionResult = {
     fiatBaseAmount: Decimal
     /** ALGO-preferred users see fiat values in USD, like the rest of the app. */
     shouldUseUsdFallback: boolean
+    /** The chain a crypto pay asset comes from; null otherwise. */
+    sourceNetworkName: Nullable<string>
     handleTextChange: (text: string) => void
 }
 
@@ -103,7 +104,7 @@ export const useOnrampAmountSection = ({
     isLoading = false,
     onAmountTextChange,
 }: UseOnrampAmountSectionParams): UseOnrampAmountSectionResult => {
-    const scope = useSelectedScope(LEGACY_CHAIN_ID)
+    const scope = useHomeChainScope()
     const nativeAsset = useNativeAsset(scope)
     const isPay = variant === 'pay'
 
@@ -121,6 +122,11 @@ export const useOnrampAmountSection = ({
     const hasReceiveValue = receiveValue !== ''
 
     const isReceiveLoading = !isPay && isLoading
+
+    const sourceNetworkName =
+        isPay && token?.kind === 'deposit' && token.network.name !== ''
+            ? token.network.name
+            : null
 
     const logoUrl = token?.countryCode
         ? getCircleFlagUrl(token.countryCode)
@@ -165,6 +171,7 @@ export const useOnrampAmountSection = ({
         logoUrl,
         fiatBaseAmount,
         shouldUseUsdFallback,
+        sourceNetworkName,
         handleTextChange,
     }
 }

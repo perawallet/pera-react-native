@@ -10,13 +10,14 @@
  limitations under the License
  */
 
-import type { NameServiceChainAdapter } from '@perawallet/wallet-core-nfd'
+import type { NameServiceChainAdapter } from '@perawallet/wallet-core-names'
 import { isValidAlgorandAddress } from '../blockchain/utils/addresses'
 import { ALGORAND_CHAIN_ID } from '../chain-id'
 import { verifyNfdAddress } from './verifyNfdAddress'
 
 export const algorandNameServiceAdapter: NameServiceChainAdapter = {
     chainId: ALGORAND_CHAIN_ID,
+    service: 'nfd',
     isValidAddress: isValidAlgorandAddress,
     verifyForwardResolution: verifyNfdAddress,
 }

@@ -30,7 +30,8 @@ export const ConnectionPermissionsPanel = ({
     return (
         <TitledExpandablePanel
             startExpanded
-            containerStyle={styles.permissionsContainer}
+            hasVerticalChevron
+            containerStyle={styles.panelContainer}
             title={
                 <PWText
                     variant='h4'
@@ -40,7 +41,7 @@ export const ConnectionPermissionsPanel = ({
                 </PWText>
             }
         >
-            <PWView style={styles.permissionsContent}>
+            <PWView style={styles.panelContent}>
                 {permissions.map(permission => (
                     <PermissionItem
                         key={permission}

@@ -21,10 +21,13 @@ import {
 } from '@test-utils/algorandAccountsAdapter'
 import { useTransactionProcessingScreen } from '../useTransactionProcessingScreen'
 import {
+    SubmissionError,
     UserRejectedSigningError,
     signingEventBus,
     type TransportResult,
 } from '@perawallet/wallet-core-signing'
+import { EvmError, EvmErrorCode } from '@perawallet/wallet-core-chain-ethereum'
+import { navigateToAccountHistory } from '@modules/deeplink/core'
 import {
     useAccountChainStateStore,
     useAllAccounts,
@@ -46,6 +49,16 @@ vi.mock('@react-navigation/native', () => ({
 }))
 
 vi.mock('@react-navigation/stack', () => ({}))
+
+const { mockHandleSubmitError } = vi.hoisted(() => ({
+    mockHandleSubmitError: vi.fn(),
+}))
+
+vi.mock('@hooks/useTransactionOutcomeHaptics', () => ({
+    useTransactionOutcomeHaptics: () => ({
+        handleSubmitError: mockHandleSubmitError,
+    }),
+}))
 vi.mock('@perawallet/wallet-core-hardware-wallet', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-hardware-wallet')
@@ -88,13 +101,25 @@ vi.mock('@analytics', async () => ({
     trackEvent: mockTrackEvent,
 }))
 
+vi.mock('@modules/deeplink/core', () => ({
+    navigateToAccountHistory: vi.fn(),
+}))
+
 vi.mock('@utils/tabResumeIntent', () => ({
     registerTabResumeIntent: mockRegisterTabResume,
     clearTabResumeIntent: mockClearTabResume,
     completeTabResume: mockCompleteTabResume,
 }))
 
-vi.mock('@hooks/useLanguage')
+// The shared mock drops interpolation; these specs assert which network the copy names.
+vi.mock('@hooks/useLanguage', () => ({
+    useLanguage: () => ({
+        t: (key: string, params?: Record<string, unknown>) =>
+            params ? `${key}|${JSON.stringify(params)}` : key,
+        currentLanguage: 'en',
+        changeLanguage: () => undefined,
+    }),
+}))
 
 vi.mock('@perawallet/wallet-core-transactions', () => ({
     useTransactionSendFlow: () => ({
@@ -238,6 +263,7 @@ describe('useTransactionProcessingScreen', () => {
 
         expect(mockRegisterTabResume).toHaveBeenCalledWith({
             flow: 'send',
+            chainId: 'algorand',
             accountAddress: 'test-address',
             assetId: '0',
             destination: 'dest-address',
@@ -259,7 +285,7 @@ describe('useTransactionProcessingScreen', () => {
         )
         expect(mockCompleteTabResume).toHaveBeenCalledWith({
             title: 'send_funds.success.title',
-            body: 'send_funds.success.subtitle',
+            body: 'send_funds.success.subtitle|{"network":"Algorand"}',
         })
     })
 
@@ -277,7 +303,7 @@ describe('useTransactionProcessingScreen', () => {
         })
         expect(mockCompleteTabResume).toHaveBeenCalledWith({
             title: 'send_funds.success.pending_title',
-            body: 'send_funds.success.pending_subtitle',
+            body: 'send_funds.success.pending_subtitle|{"network":"Ethereum"}',
         })
     })
 
@@ -302,6 +328,25 @@ describe('useTransactionProcessingScreen', () => {
         )
     })
 
+    it('hands a failed send to the submit-error haptic, but not a cancelled one', async () => {
+        const failure = new Error('Network error')
+        mockExecute.mockRejectedValueOnce(failure)
+
+        renderHook(() => useTransactionProcessingScreen())
+
+        await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
+        expect(mockHandleSubmitError).toHaveBeenCalledWith(failure)
+    })
+
+    it('plays no transaction haptic when the user cancels the signing overlay', async () => {
+        mockExecute.mockRejectedValueOnce(new UserRejectedSigningError())
+
+        renderHook(() => useTransactionProcessingScreen())
+
+        await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
+        expect(mockHandleSubmitError).not.toHaveBeenCalled()
+    })
+
     it('shows an error toast and navigates back when execution fails with a non-cancel error', async () => {
         mockExecute.mockRejectedValueOnce(new Error('Network error'))
 
@@ -312,6 +357,68 @@ describe('useTransactionProcessingScreen', () => {
             expect.objectContaining({ type: 'error' }),
             expect.anything(),
         )
+    })
+
+    it('closes the send and opens History when the broadcast got no answer, instead of returning to a Confirm that would send again', async () => {
+        sendScope.chainId = 'ethereum'
+        mockExecute.mockRejectedValueOnce(
+            new SubmissionError(
+                ['0xabc'],
+                'unknown-outcome',
+                new EvmError(EvmErrorCode.TIMEOUT),
+                { isUnanswered: true },
+            ),
+        )
+
+        renderHook(() => useTransactionProcessingScreen())
+
+        await waitFor(() => expect(navigateToAccountHistory).toHaveBeenCalled())
+        expect(mockOnFinished).toHaveBeenCalled()
+        expect(mockGoBack).not.toHaveBeenCalled()
+        // No bottom-sheet notifier: the sheet closes with the flow.
+        expect(mockShowToast).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'error' }),
+            undefined,
+        )
+        expect(mockTrackEvent).toHaveBeenCalledWith(
+            TransactionsEvent.Failed,
+            expect.objectContaining({
+                [AnalyticsMetadataKey.ErrorCode]: 'evm.timeout',
+                [AnalyticsMetadataKey.IsRetryable]: true,
+            }),
+        )
+    })
+
+    it('returns to Confirm when the outcome is unknown but a node did answer', async () => {
+        mockExecute.mockRejectedValueOnce(
+            new SubmissionError(
+                ['0xabc'],
+                'unknown-outcome',
+                new EvmError(EvmErrorCode.INSUFFICIENT_FUNDS),
+            ),
+        )
+
+        renderHook(() => useTransactionProcessingScreen())
+
+        await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
+        expect(navigateToAccountHistory).not.toHaveBeenCalled()
+        expect(mockOnFinished).not.toHaveBeenCalled()
+    })
+
+    it('returns to Confirm when the node rejected the send', async () => {
+        mockExecute.mockRejectedValueOnce(
+            new SubmissionError(
+                ['0xabc'],
+                'rejected-by-node',
+                new EvmError(EvmErrorCode.INSUFFICIENT_FUNDS),
+            ),
+        )
+
+        renderHook(() => useTransactionProcessingScreen())
+
+        await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
+        expect(navigateToAccountHistory).not.toHaveBeenCalled()
+        expect(mockOnFinished).not.toHaveBeenCalled()
     })
 
     it('records a failed send with its chain, declared code and retryability', async () => {

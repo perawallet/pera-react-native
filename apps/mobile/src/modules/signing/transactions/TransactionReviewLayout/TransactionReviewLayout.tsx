@@ -11,50 +11,107 @@
  */
 
 import type { ReactNode } from 'react'
-import { useTheme } from '@rneui/themed'
-import { PWDivider } from '@components/core'
+import { PWScreen, PWView } from '@components/core'
 import { RequestAddressWarning } from '@modules/signing/components/RequestAddressWarning'
 import { RequestSiteWarning } from '@modules/signing/components/RequestSiteWarning'
+import {
+    ReviewWarningsBanner,
+    type ReviewWarningItem,
+} from '@modules/signing/components/ReviewWarningsBanner'
+import {
+    ReviewScrollHint,
+    useReviewScrollHint,
+} from '@modules/signing/components/ReviewScrollHint'
 import { SigningWarnings } from '@modules/signing/components/SigningWarnings'
 import { useStyles } from './styles'
+import { useTransactionReviewLayout } from './useTransactionReviewLayout'
 
+/**
+ * One template for every transaction a chain reviews, slot by slot: who asked,
+ * the action and its target, what changes, cautions, details, then a way into
+ * the technical details. A chain fills the slots it has data for.
+ */
 export type TransactionReviewLayoutProps = {
-    header: ReactNode
-    participants: ReactNode
+    /** The requesting site; absent for a request the wallet started itself. */
+    requester?: ReactNode
+    /** What the transaction does and what it is aimed at. */
+    action?: ReactNode
+    /** What leaves and enters the wallet, or the permission it grants. */
+    changes?: ReactNode
+    /** The chain's cautions, one card each, most serious first. */
+    warnings?: readonly ReviewWarningItem[]
+    /** From, Network and Network fee. */
     details?: ReactNode
-    fee: ReactNode
+    /** Chain-specific facts after the details, such as a key registration's fields. */
+    extra?: ReactNode
+    /** The link into the technical details. */
+    technicalDetails?: ReactNode
+    /** The screen's Confirm and Cancel. */
+    actions: ReactNode
 }
 
-// A Fragment, not a view: the screen's container spaces these children with its gap.
 export const TransactionReviewLayout = ({
-    header,
-    participants,
+    requester,
+    action,
+    changes,
+    warnings,
     details,
-    fee,
+    extra,
+    technicalDetails,
+    actions,
 }: TransactionReviewLayoutProps) => {
     const styles = useStyles()
-    const { theme } = useTheme()
+    const { warningItems } = useTransactionReviewLayout(warnings)
+    const {
+        scrollRef,
+        isMoreBelow,
+        handleScroll,
+        handleBodyLayout,
+        handleContentSizeChange,
+        handleScrollToEnd,
+    } = useReviewScrollHint()
 
     return (
-        <>
-            {header}
+        <PWScreen
+            scrollRef={scrollRef}
+            onScroll={handleScroll}
+            onBodyLayout={handleBodyLayout}
+            onContentSizeChange={handleContentSizeChange}
+            footer={
+                <PWView style={styles.footer}>
+                    <ReviewScrollHint
+                        isVisible={isMoreBelow}
+                        onPress={handleScrollToEnd}
+                    />
+                    {actions}
+                </PWView>
+            }
+            testID='signing_transaction_review'
+        >
+            <PWView style={styles.content}>
+                {(!!requester || !!action) && (
+                    <PWView style={styles.header}>
+                        {requester}
+                        {action}
+                    </PWView>
+                )}
 
-            <SigningWarnings />
+                {changes}
 
-            <RequestSiteWarning />
+                <ReviewWarningsBanner items={warningItems} />
 
-            <RequestAddressWarning />
+                <SigningWarnings />
 
-            <PWDivider
-                color={theme.colors.layerGray}
-                style={styles.paddedDivider}
-            />
+                <RequestSiteWarning />
 
-            {participants}
+                <RequestAddressWarning />
 
-            {details}
+                {!!details && <PWView>{details}</PWView>}
 
-            {fee}
-        </>
+                {extra}
+
+                {technicalDetails}
+            </PWView>
+        </PWScreen>
     )
 }

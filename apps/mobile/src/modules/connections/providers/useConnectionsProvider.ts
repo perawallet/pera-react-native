@@ -13,7 +13,7 @@
 import { useEffect, useRef } from 'react'
 import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
-    LEGACY_CHAIN_ID,
+    addressCodecs,
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import { signingAccountAddressesOn } from '@perawallet/wallet-core-accounts'
@@ -29,10 +29,11 @@ import { createWalletConnectV1Handler } from '@perawallet/wallet-core-walletconn
 // lanekeep-ignore-next-line pera/no-wc-imports-in-connections-module reason: the composition root is the one place the app names a handler
 import { createWalletConnectV2Handler } from '@perawallet/wallet-core-walletconnect/v2'
 import { createEip1193ConnectionHandler } from '@perawallet/wallet-core-dapp'
-import { whenAppUnlocked } from '@perawallet/wallet-core-security'
+import { isAppLocked, whenAppUnlocked } from '@perawallet/wallet-core-security'
 import { assessSiteSafety } from '@perawallet/wallet-core-site-safety'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import {
     clearActiveWalletConnectV1Delivery,
     setActiveWalletConnectV1Delivery,
@@ -69,7 +70,7 @@ export const useConnectionsProvider = (): ConnectionRegistry => {
         // blockchain package into every importer's graph, `apps/browser`
         // included.
         const v1Handler = createWalletConnectV1Handler({
-            chainId: LEGACY_CHAIN_ID,
+            chainId: ALGORAND_CHAIN_ID,
             getNetworkId,
         })
         registry.register(v1Handler)
@@ -86,8 +87,18 @@ export const useConnectionsProvider = (): ConnectionRegistry => {
                 // Loading the v2 SDK holds the JS thread for seconds; at boot
                 // that delayed the PIN pad and the biometric prompt.
                 startWhen: whenAppUnlocked,
+                // The handler passes its codec's normalized form (EVM
+                // checksum case), which the store need not share.
+                canSignWith: (chainId, address) =>
+                    addressCodecs.has(chainId) &&
+                    signingAccountAddressesOn(chainId).some(held =>
+                        addressCodecs
+                            .get(chainId)
+                            .areEqual(held.address, address),
+                    ),
             }),
         )
+        webViewDappTransport.bindLockState(isAppLocked)
         registry.register(
             createEip1193ConnectionHandler({
                 transport: webViewDappTransport,
@@ -111,7 +122,7 @@ export const useConnectionsProvider = (): ConnectionRegistry => {
 
     const confirmNetworkSwitch = useNetworkSwitchPrompt()
     const showTransaction = useShowDappTransaction()
-    useConnectionSigningAdapter(registry, LEGACY_CHAIN_ID, {
+    useConnectionSigningAdapter(registry, ALGORAND_CHAIN_ID, {
         confirmNetworkSwitch,
         showTransaction,
     })

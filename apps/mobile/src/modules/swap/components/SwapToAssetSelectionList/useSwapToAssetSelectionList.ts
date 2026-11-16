@@ -14,8 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Decimal } from 'decimal.js'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-    addressOn,
-    useAccountBalancesQuery,
+    useAccountHoldingsAcrossChainsQuery,
     useSelectedAccount,
     type AssetWithAccountBalance,
 } from '@perawallet/wallet-core-accounts'
@@ -24,19 +23,33 @@ import {
     type PeraAssetVerificationTier,
     getAssetsQueryKey,
 } from '@perawallet/wallet-core-assets'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
-    useAvailableAssetsQuery,
-    type DexSwapAsset,
+    toScopeKey,
+    type ChainId,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import {
+    scopeOfSwapAsset,
+    useSwapPairsInfiniteQuery,
+    type SwapAsset,
 } from '@perawallet/wallet-core-swaps'
 import {
-    uint64IdToNumber,
     useDebouncedValue,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
+import type { FilterOption } from '@components/FilterSelection'
+import { useLanguage } from '@hooks/useLanguage'
+import { scopedAssetKey } from '@utils/scopedAssetKey'
+import { useSwapChainFilter } from '../../hooks/useSwapChainFilter'
+import { useSwapDestinationScopes } from '../../hooks/useSwapDestinationScopes'
+import { swapAssetSearchPlaceholderKey } from '../../utils/swapAssetSearchPlaceholderKey'
+import {
+    useSwapCrossNetworkEmptyState,
+    type UseSwapCrossNetworkEmptyStateResult,
+} from './useSwapCrossNetworkEmptyState'
 
 export type AvailableAssetWithBalance = {
-    dexAsset: DexSwapAsset
+    swapAsset: SwapAsset
     balance: Nullable<Decimal>
 }
 
@@ -45,16 +58,24 @@ type UseSwapToAssetSelectionListParams = {
     fromAssetId: string
     isVisible?: boolean
     excludeAssetId?: string
-    onAssetSelected: (asset: AssetWithAccountBalance) => void
+    onAssetSelected: (asset: AssetWithAccountBalance, scope: ChainScope) => void
+    onSwitchPayAsset: (assetId: string, scope: ChainScope) => void
 }
 
-type UseSwapToAssetSelectionListResult = {
+type UseSwapToAssetSelectionListResult = UseSwapCrossNetworkEmptyStateResult & {
     items: AvailableAssetWithBalance[]
     searchFilter: string
     setSearchFilter: (value: string) => void
     debouncedSearchFilter: string
+    chainOptions: FilterOption<Nullable<ChainId>>[]
+    selectedChainId: Nullable<ChainId>
+    handleSelectChain: (chainId: Nullable<ChainId>) => void
+    /** The list spans chains, so each row names its network. */
+    isChainShown: boolean
     isLoading: boolean
+    handleEndReached: () => void
     handleAssetSelected: (item: AvailableAssetWithBalance) => void
+    searchPlaceholder: string
 }
 
 export const useSwapToAssetSelectionList = ({
@@ -63,8 +84,10 @@ export const useSwapToAssetSelectionList = ({
     isVisible,
     excludeAssetId,
     onAssetSelected,
+    onSwitchPayAsset,
 }: UseSwapToAssetSelectionListParams): UseSwapToAssetSelectionListResult => {
     const queryClient = useQueryClient()
+    const { t } = useLanguage()
     const [searchFilter, setSearchFilter] = useState('')
     const debouncedSearchFilter = useDebouncedValue(searchFilter)
 
@@ -74,101 +97,174 @@ export const useSwapToAssetSelectionList = ({
         }
     }, [isVisible])
 
-    // uint64IdToNumber throws on ids above 2^53 - 1 (Number() would silently
-    // round to a different asset id); disable the query instead of crashing
-    // the render for such an id.
-    const fromAssetIdNumber = useMemo(() => {
-        try {
-            return uint64IdToNumber(fromAssetId)
-        } catch {
-            return null
-        }
-    }, [fromAssetId])
-
-    const { data: availableAssets, isLoading } = useAvailableAssetsQuery(
-        fromAssetIdNumber ?? 0,
-        scope,
-        debouncedSearchFilter || undefined,
-        Boolean(fromAssetId) && fromAssetIdNumber !== null,
+    const anchor = useMemo(
+        () =>
+            fromAssetId
+                ? {
+                      chainId: scope.chainId,
+                      networkId: scope.networkId,
+                      assetId: fromAssetId,
+                  }
+                : null,
+        [fromAssetId, scope.chainId, scope.networkId],
     )
-
     const selectedAccount = useSelectedAccount()
-    const { accountBalances } = useAccountBalancesQuery(
-        selectedAccount ? [selectedAccount] : [],
-        scope,
+    const destinationScopes = useSwapDestinationScopes(selectedAccount, scope)
+    const destinationChainIds = useMemo(
+        () => destinationScopes.map(({ chainId }) => chainId),
+        [destinationScopes],
     )
+    const {
+        chainOptions,
+        selectedChainId,
+        visibleChainIds,
+        handleSelectChain,
+    } = useSwapChainFilter({
+        chainIds: destinationChainIds,
+        scope,
+        variant: 'to',
+    })
+    const visibleScopes = useMemo(
+        () =>
+            destinationScopes.filter(({ chainId }) =>
+                visibleChainIds.includes(chainId),
+            ),
+        [destinationScopes, visibleChainIds],
+    )
+    const {
+        assets: availableAssets,
+        isLoading,
+        isSuccess: isPairsSuccess,
+        hasNextPage,
+        fetchNextPage,
+    } = useSwapPairsInfiniteQuery({
+        anchor,
+        scope,
+        destinationScopes: visibleScopes,
+        q: debouncedSearchFilter || undefined,
+    })
 
-    const selectedAddress = selectedAccount
-        ? addressOn(selectedAccount, scope)
-        : undefined
+    const handleEndReached = useCallback(() => {
+        if (hasNextPage) fetchNextPage()
+    }, [hasNextPage, fetchNextPage])
 
-    const balanceMap = useMemo((): Map<string, Decimal> => {
-        if (!selectedAddress) return new Map()
-        const assetBalances =
-            accountBalances.get(selectedAddress)?.assetBalances ?? []
-        return new Map(assetBalances.map(item => [item.assetId, item.amount]))
-    }, [accountBalances, selectedAddress])
+    const { assetBalances } =
+        useAccountHoldingsAcrossChainsQuery(selectedAccount)
+
+    const balanceMap = useMemo(
+        (): Map<string, Decimal> =>
+            new Map(
+                assetBalances.map(item => [
+                    scopedAssetKey(item.scope, item.assetId),
+                    item.amount,
+                ]),
+            ),
+        [assetBalances],
+    )
 
     const items = useMemo((): AvailableAssetWithBalance[] => {
-        const assets = availableAssets ?? []
-        return assets
+        const scopeKey = toScopeKey(scope)
+        return availableAssets
             .filter(
-                asset =>
-                    excludeAssetId === undefined ||
-                    asset.assetId !== excludeAssetId,
+                swapAsset =>
+                    toScopeKey(swapAsset.ref) !== scopeKey ||
+                    swapAsset.assetId !== excludeAssetId,
             )
-            .map(dexAsset => ({
-                dexAsset,
-                balance: balanceMap.get(dexAsset.assetId) ?? null,
+            .map(swapAsset => ({
+                swapAsset,
+                balance:
+                    balanceMap.get(
+                        scopedAssetKey(swapAsset.ref, swapAsset.assetId),
+                    ) ?? null,
             }))
-    }, [availableAssets, balanceMap, excludeAssetId])
+    }, [availableAssets, balanceMap, excludeAssetId, scope])
 
     const handleAssetSelected = useCallback(
         (item: AvailableAssetWithBalance) => {
-            const assetId = item.dexAsset.assetId
+            const assetId = item.swapAsset.assetId
+            const assetScope = scopeOfSwapAsset(item.swapAsset.ref)
             // Seed the AssetSelector's cache entry so the selection renders
             // without waiting on the network fetch for an unowned asset.
-            const queryKey = getAssetsQueryKey([assetId], scope, {
+            const queryKey = getAssetsQueryKey([assetId], assetScope, {
                 fetchMissing: true,
             })
             // An empty array counts as "not cached": the asset may be absent
             // on this network, and an [] entry never refetches (staleTime
             // Infinity).
-            const cached = queryClient.getQueryData<PeraAsset[]>(queryKey)
-            if (!cached || cached.length === 0) {
+            const [cachedAsset] =
+                queryClient.getQueryData<PeraAsset[]>(queryKey) ?? []
+            const { swapAsset } = item
+            const tier = swapAsset.verificationTier as PeraAssetVerificationTier
+            if (!cachedAsset) {
                 const peraAsset: PeraAsset = {
                     assetId,
-                    decimals: item.dexAsset.decimals ?? 0,
+                    decimals: swapAsset.decimals ?? 0,
                     creator: { address: '' },
                     totalSupply: new Decimal(0),
-                    name: item.dexAsset.name,
-                    unitName: item.dexAsset.unitName,
+                    name: swapAsset.name,
+                    unitName: swapAsset.unitName,
                     peraMetadata: {
                         isDeleted: false,
-                        verificationTier: item.dexAsset
-                            .verificationTier as PeraAssetVerificationTier,
-                        logo: item.dexAsset.logo,
+                        verificationTier: tier,
+                        logo: swapAsset.logo,
                     },
                 }
                 queryClient.setQueryData(queryKey, [peraAsset])
+            } else if (!cachedAsset.peraMetadata?.logo && swapAsset.logo) {
+                // A stored row can lack the logo the router has.
+                queryClient.setQueryData(queryKey, [
+                    {
+                        ...cachedAsset,
+                        peraMetadata: {
+                            isDeleted: false,
+                            verificationTier: tier,
+                            ...cachedAsset.peraMetadata,
+                            logo: swapAsset.logo,
+                        },
+                    },
+                ])
             }
-            onAssetSelected({
-                assetId,
-                amount: item.balance ?? new Decimal(0),
-                nativeValue: null,
-                fiatValue: null,
-                restriction: null,
-            })
+            onAssetSelected(
+                {
+                    assetId,
+                    amount: item.balance ?? new Decimal(0),
+                    nativeValue: null,
+                    fiatValue: null,
+                    restriction: null,
+                },
+                assetScope,
+            )
         },
-        [onAssetSelected, queryClient, scope],
+        [onAssetSelected, queryClient],
     )
+
+    const { crossNetworkEmptyState, handleSwapOnSelectedNetwork } =
+        useSwapCrossNetworkEmptyState({
+            scope,
+            fromAssetId,
+            destinationScopes,
+            selectedChainId,
+            isPairsSuccess,
+            hasNextPage,
+            isSearching: Boolean(searchFilter || debouncedSearchFilter),
+            hasItems: items.length > 0,
+            onSwitchPayAsset,
+        })
 
     return {
         items,
         searchFilter,
         setSearchFilter,
         debouncedSearchFilter,
+        chainOptions,
+        selectedChainId,
+        handleSelectChain,
+        isChainShown: selectedChainId === null && chainOptions.length > 0,
         isLoading,
+        handleEndReached,
         handleAssetSelected,
+        searchPlaceholder: t(swapAssetSearchPlaceholderKey(visibleChainIds)),
+        crossNetworkEmptyState,
+        handleSwapOnSelectedNetwork,
     }
 }

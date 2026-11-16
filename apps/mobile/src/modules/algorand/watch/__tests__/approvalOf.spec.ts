@@ -26,10 +26,9 @@ import {
     TransactionType,
 } from 'algosdk'
 import { Decimal } from 'decimal.js'
-import {
-    LEGACY_CHAIN_ID,
-    type ChainScope,
-    type UnsignedTransaction,
+import type {
+    ChainScope,
+    UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     decodeUnsignedAlgorandTransaction,
@@ -50,7 +49,7 @@ vi.mock('@perawallet/wallet-core-chain-algorand/blockchain', async () =>
     ),
 )
 
-const MAINNET: ChainScope = { chainId: LEGACY_CHAIN_ID, networkId: 'mainnet' }
+const MAINNET: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 
 const addressOf = (byte: number): string =>
     new Address(new Uint8Array(32).fill(byte)).toString()

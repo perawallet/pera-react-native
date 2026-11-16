@@ -11,145 +11,171 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { Decimal } from 'decimal.js'
 
-import { transformRampPair } from '../transformers'
-import type { RampPairApiResponse } from '../schema'
+import {
+    COIN_ID,
+    FIAT_ID,
+    NATIVE_ID,
+    STABLE_ID,
+    coinAsset,
+    fiatAsset,
+    pairRow,
+    stableAsset,
+} from '../../../__tests__/routerFixtures'
+import type { RampToken } from '../../../models'
+import { attachNetworkLogos, transformRampPairRow } from '../transformers'
 
-const buildPair = (
-    overrides?: Partial<RampPairApiResponse>,
-): RampPairApiResponse => ({
-    id: 'pair-1',
-    source_token: {
-        id: 'usd',
-        symbol: 'USD',
-        name: 'US Dollar',
-        fraction_decimals: 6,
-        logo: 'https://example.com/usd.png',
-        network: { id: 'fiat', name: 'Fiat', logo: null },
-        price_in_usd: '1',
-        extra: { country_code: 'US' },
-    },
-    destination_token: {
-        id: 'algo',
-        symbol: 'ALGO',
-        name: 'Algorand',
-        fraction_decimals: 6,
-        logo: null,
-        network: { id: 'algorand', name: 'Algorand', logo: null },
-        price_in_usd: null,
-        extra: {},
-    },
-    provider: {
-        id: 'meld',
-        payment_types: ['CARD', 'BANK'],
-        limits: { min_source_amount: '10', max_source_amount: '5000' },
-    },
+describe('transformRampPairRow', () => {
+    it('maps a token row', () => {
+        expect(transformRampPairRow(pairRow(stableAsset()))).toEqual({
+            id: STABLE_ID,
+            kind: 'token',
+            symbol: 'STB',
+            name: 'Stable',
+            fractionDecimals: 6,
+            logo: 'https://logo/stb.png',
+            network: { name: '', logo: null },
+        })
+    })
+
+    it("maps a deposit coin, taking its chain label as the network's name", () => {
+        const token = transformRampPairRow(
+            pairRow(coinAsset(), { kind: 'deposit' }),
+        )
+
+        expect(token).toMatchObject({
+            id: COIN_ID,
+            kind: 'deposit',
+            fractionDecimals: 8,
+            network: { name: 'Other Chain' },
+        })
+    })
+
+    it("derives a fiat's country code from the first two letters of its currency", () => {
+        const token = transformRampPairRow(
+            pairRow(fiatAsset(), { kind: 'fiat' }),
+        )
+
+        expect(token).toMatchObject({
+            id: FIAT_ID,
+            kind: 'fiat',
+            fractionDecimals: 2,
+            countryCode: 'EU',
+        })
+    })
+
+    it('reads the kind off the asset when the row names none', () => {
+        expect(
+            transformRampPairRow(pairRow(fiatAsset(), { kind: null }))?.kind,
+        ).toBe('fiat')
+        expect(
+            transformRampPairRow(pairRow(coinAsset(), { kind: undefined }))
+                ?.kind,
+        ).toBe('deposit')
+        expect(
+            transformRampPairRow(
+                pairRow({ asset_id: NATIVE_ID, decimals: 6 }, { kind: null }),
+            )?.kind,
+        ).toBe('token')
+    })
+
+    it('reads either spelling of the asset fields', () => {
+        const token = transformRampPairRow(
+            pairRow({
+                asset_id: STABLE_ID,
+                symbol: 'STB',
+                decimals: 3,
+                logo_url: 'https://logo/x.png',
+            }),
+        )
+
+        expect(token).toMatchObject({
+            symbol: 'STB',
+            name: 'STB',
+            fractionDecimals: 3,
+            logo: 'https://logo/x.png',
+        })
+    })
+
+    it('drops a non-fiat row that gives no decimals', () => {
+        expect(
+            transformRampPairRow(pairRow({ asset_id: NATIVE_ID })),
+        ).toBeNull()
+    })
+
+    it('drops a fiat row that gives no decimals rather than assuming two', () => {
+        expect(
+            transformRampPairRow(
+                pairRow(
+                    { asset_id: 'swift:0/iso4217:JPY', unit_name: 'JPY' },
+                    { kind: 'fiat' },
+                ),
+            ),
+        ).toBeNull()
+    })
+})
+
+const token = (id: string, overrides: Partial<RampToken> = {}): RampToken => ({
+    id,
+    kind: 'deposit',
+    symbol: 'C',
+    name: 'Coin',
+    fractionDecimals: 8,
+    logo: null,
+    network: { name: 'Chain', logo: null },
     ...overrides,
 })
 
-describe('pairs transformers', () => {
-    describe('transformRampPair', () => {
-        it('maps source token fraction_decimals to fractionDecimals', () => {
-            const result = transformRampPair(buildPair())
+const SOL_ID = 'solana:main/slip44:501'
+const USDC_SOL_ID = 'solana:main/token:usdc'
+const USDC_BASE_ID = 'eip155:8453/erc20:0xusdc'
 
-            expect(result.sourceToken.fractionDecimals).toBe(6)
+describe('attachNetworkLogos', () => {
+    it("gives a deposit coin its chain's native coin logo", () => {
+        const tokens = attachNetworkLogos([
+            token(USDC_SOL_ID, { logo: 'https://logo/usdc.png' }),
+            token(SOL_ID, { logo: 'https://logo/sol.png' }),
+        ])
+
+        expect(tokens.map(item => item.network.logo)).toEqual([
+            'https://logo/sol.png',
+            'https://logo/sol.png',
+        ])
+    })
+
+    it('leaves a coin whose chain has no native coin listed without a logo', () => {
+        const [usdcOnBase] = attachNetworkLogos([
+            token(USDC_BASE_ID),
+            token(SOL_ID, { logo: 'https://logo/sol.png' }),
+        ])
+
+        expect(usdcOnBase.network.logo).toBeNull()
+    })
+
+    it('leaves fiat alone and keeps a network logo the token already has', () => {
+        const fiat = token('swift:0/iso4217:EUR', { kind: 'fiat' })
+        const withLogo = token(USDC_SOL_ID, {
+            network: { name: 'Solana', logo: 'https://logo/own.png' },
         })
 
-        it('maps provider limit amounts to Decimal instances', () => {
-            const result = transformRampPair(buildPair())
+        const [fiatOut, withLogoOut] = attachNetworkLogos([
+            fiat,
+            withLogo,
+            token(SOL_ID, { logo: 'https://logo/sol.png' }),
+        ])
 
-            expect(result.provider.limits).not.toBeNull()
-            expect(result.provider.limits?.minSourceAmount).toBeInstanceOf(
-                Decimal,
-            )
-            expect(
-                result.provider.limits?.minSourceAmount.equals(
-                    new Decimal('10'),
-                ),
-            ).toBe(true)
-            expect(
-                result.provider.limits?.maxSourceAmount.equals(
-                    new Decimal('5000'),
-                ),
-            ).toBe(true)
-        })
+        expect(fiatOut).toBe(fiat)
+        expect(withLogoOut.network.logo).toBe('https://logo/own.png')
+    })
 
-        it('maps null limits to null', () => {
-            const result = transformRampPair(
-                buildPair({
-                    provider: {
-                        id: 'xo',
-                        payment_types: [],
-                        limits: null,
-                    },
-                }),
-            )
+    it('does not mutate its input', () => {
+        const usdc = token(USDC_SOL_ID)
 
-            expect(result.provider.limits).toBeNull()
-        })
+        attachNetworkLogos([
+            usdc,
+            token(SOL_ID, { logo: 'https://logo/sol.png' }),
+        ])
 
-        it('maps null price_in_usd to null priceInUsd', () => {
-            const result = transformRampPair(buildPair())
-
-            expect(result.destinationToken.priceInUsd).toBeNull()
-        })
-
-        it('maps non-null price_in_usd to a Decimal', () => {
-            const result = transformRampPair(buildPair())
-
-            expect(result.sourceToken.priceInUsd).toBeInstanceOf(Decimal)
-            expect(
-                result.sourceToken.priceInUsd?.equals(new Decimal('1')),
-            ).toBe(true)
-        })
-
-        it('maps extra.country_code to optional countryCode', () => {
-            const result = transformRampPair(buildPair())
-
-            expect(result.sourceToken.countryCode).toBe('US')
-            expect(result.destinationToken.countryCode).toBeUndefined()
-        })
-
-        it('maps caip19 when the backend sends it', () => {
-            const caip19 =
-                'algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k/slip44:283'
-            const pair = buildPair()
-            const result = transformRampPair({
-                ...pair,
-                destination_token: { ...pair.destination_token, caip19 },
-            })
-
-            expect(result.destinationToken.caip19).toBe(caip19)
-            expect(result.sourceToken.caip19).toBeUndefined()
-        })
-
-        it('treats a null caip19 as absent', () => {
-            const pair = buildPair()
-            const result = transformRampPair({
-                ...pair,
-                source_token: { ...pair.source_token, caip19: null },
-            })
-
-            expect(result.sourceToken.caip19).toBeUndefined()
-        })
-
-        it('maps network fields and preserves null logo', () => {
-            const result = transformRampPair(buildPair())
-
-            expect(result.destinationToken.network).toEqual({
-                id: 'algorand',
-                name: 'Algorand',
-                logo: null,
-            })
-        })
-
-        it('maps top-level pair fields and provider payment types', () => {
-            const result = transformRampPair(buildPair())
-
-            expect(result.id).toBe('pair-1')
-            expect(result.provider.id).toBe('meld')
-            expect(result.provider.paymentTypes).toEqual(['CARD', 'BANK'])
-        })
+        expect(usdc.network.logo).toBeNull()
     })
 })

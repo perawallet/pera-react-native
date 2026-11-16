@@ -17,14 +17,20 @@ import {
     useCreateRampQuoteMutation,
     toOnrampUserMessage,
     filterQuotesByPaymentMethod,
+    isSourceAmountTooHighError,
+    isQuotableRampAmount,
     isSourceAmountTooLowError,
     pickBestQuote,
+    RAMP_MAX_LIMIT_PROBE_AMOUNT,
     resolveRampQuoteLimits,
+    type RampPair,
     type RampQuote,
     type RampQuoteLimits,
 } from '@perawallet/wallet-core-onramp'
 import {
+    baseUnitsToDisplayUnits,
     isConnectivityError,
+    ZERO_DECIMAL,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
@@ -33,10 +39,13 @@ import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
 import { getExcludedPaymentMethodIds } from './onrampFormHelpers'
 
 type UseOnrampQuotesParams = {
-    pairId: Nullable<string>
-    isMeld: boolean
+    pair: Nullable<RampPair>
     /** Display units; null when no valid amount is entered. */
     sourceAmount: Nullable<Decimal>
+    /** Where a deposit is returned to; only a deposit source sends it. */
+    refundAddress: Nullable<string>
+    /** The user's region; narrows the router's offers. */
+    countryCode: Nullable<string>
 }
 
 type UseOnrampQuotesResult = {
@@ -45,9 +54,8 @@ type UseOnrampQuotesResult = {
     /** Fetch-side error (no payment methods / request failure); null otherwise. */
     quotesError: Nullable<string>
     /**
-     * Provider min/max parsed from a SourceAmountIsTooLow quote error. Sticky
-     * across later successes so the MIN/MAX pill stays usable; cleared on pair
-     * change.
+     * Source min/max from a refused amount. Sticky across later successes so
+     * the MIN/MAX pill stays usable; cleared on pair change.
      */
     quoteLimits: Nullable<RampQuoteLimits>
     /** Effective selected quote: the user's pick, else the auto-picked best. */
@@ -57,6 +65,12 @@ type UseOnrampQuotesResult = {
     selectPaymentMethod: (paymentMethodId: string) => void
     /** True when the effective selected quote is the highest-receive offer. */
     isBestOffer: boolean
+    /**
+     * The pair's source min or max in display units: the known one, else what
+     * one probe quote reveals. Null when the router names no such limit or the
+     * probe fails.
+     */
+    resolveQuoteLimit: (bound: 'min' | 'max') => Promise<Nullable<Decimal>>
 }
 
 /**
@@ -69,9 +83,10 @@ type UseOnrampQuotesResult = {
  * ref tags every fetch and only the latest tagged result is applied.
  */
 export const useOnrampQuotes = ({
-    pairId,
-    isMeld,
+    pair,
     sourceAmount,
+    refundAddress,
+    countryCode,
 }: UseOnrampQuotesParams): UseOnrampQuotesResult => {
     const { t } = useLanguage()
     const { scope, address: selectedAccountAddress } = useOnrampAccount()
@@ -89,38 +104,78 @@ export const useOnrampQuotes = ({
     const { mutateAsync: createQuote } = useCreateRampQuoteMutation()
     const requestIdRef = useRef(0)
 
-    // --- debounced fetch -------------------------------------------------
-    // Meld re-quotes on every amount change; XO quotes once per pair with a
-    // null source amount (the provider returns a fixed rate + limits), so the
-    // XO branch never reacts to amount edits.
-    // Keyed on the amount's value, not the Decimal's identity: a caller that
-    // re-parsed every render would otherwise refetch in a loop.
-    const meldAmountKey = isMeld ? (sourceAmount?.toFixed() ?? null) : null
-    useEffect(() => {
-        if (!pairId || !selectedAccountAddress || scope === null) {
-            return
-        }
-        // Empty or malformed (e.g. pasted) amount → no quote to fetch.
-        if (isMeld && meldAmountKey === null) {
-            setQuotes([])
-            return
-        }
-        const meldAmount =
-            meldAmountKey === null ? null : new Decimal(meldAmountKey)
+    // The effect keys on the pair's primitives, not the object: a caller that
+    // rebuilt the pair every render would otherwise refetch in a loop.
+    const pairId = pair?.id ?? null
+    const sourceId = pair?.sourceToken.id ?? null
+    const sourceKind = pair?.sourceToken.kind ?? null
+    const sourceDecimals = pair?.sourceToken.fractionDecimals ?? 0
+    const destinationId = pair?.destinationToken.id ?? null
+    const destinationDecimals = pair?.destinationToken.fractionDecimals ?? 0
 
+    // Keyed on the amount's value, not the Decimal's identity, for the same reason.
+    const amountKey = sourceAmount?.toFixed() ?? null
+
+    // Null until there is a pair, an account and a scope to quote for.
+    const quoteRequestFor = useCallback(
+        (amount: Decimal): Nullable<Parameters<typeof createQuote>[0]> =>
+            sourceId === null ||
+            sourceKind === null ||
+            destinationId === null ||
+            !selectedAccountAddress ||
+            scope === null
+                ? null
+                : {
+                      scope,
+                      sourceToken: {
+                          id: sourceId,
+                          kind: sourceKind,
+                          fractionDecimals: sourceDecimals,
+                      },
+                      destinationToken: {
+                          id: destinationId,
+                          fractionDecimals: destinationDecimals,
+                      },
+                      sourceAmount: amount,
+                      destinationAddress: selectedAccountAddress,
+                      countryCode,
+                      refundAddress,
+                  },
+        [
+            sourceId,
+            sourceKind,
+            sourceDecimals,
+            destinationId,
+            destinationDecimals,
+            selectedAccountAddress,
+            scope,
+            countryCode,
+            refundAddress,
+        ],
+    )
+
+    // --- debounced fetch -------------------------------------------------
+    // Every provider quotes per amount: the router prices a request, so a
+    // missing amount, or one under a single base unit, has nothing to ask.
+    useEffect(() => {
+        const amount = amountKey === null ? null : new Decimal(amountKey)
+        const request = quoteRequestFor(amount ?? ZERO_DECIMAL)
+        if (request === null) return
         const requestId = ++requestIdRef.current
+        if (amount === null || !isQuotableRampAmount(amount, sourceDecimals)) {
+            setQuotes([])
+            setQuotesError(null)
+            setIsQuoting(false)
+            return
+        }
+
         setIsQuoting(true)
         const excludedIds = getExcludedPaymentMethodIds(Platform.OS)
 
         const timeoutId = setTimeout(() => {
             void (async () => {
                 try {
-                    const result = await createQuote({
-                        scope,
-                        pair: pairId,
-                        destinationAddress: selectedAccountAddress,
-                        sourceAmount: meldAmount,
-                    })
+                    const result = await createQuote(request)
                     if (requestId !== requestIdRef.current) return
 
                     const filtered = result.filter(
@@ -142,6 +197,13 @@ export const useOnrampQuotes = ({
                         if (isConnectivityError(error)) {
                             return t('errors.network.no_connection.body')
                         }
+                        if (isSourceAmountTooHighError(error)) {
+                            return limits?.max
+                                ? t('onramp.form.amount_above_max', {
+                                      max: limits.max.toString(),
+                                  })
+                                : toOnrampUserMessage(error)
+                        }
                         if (limits?.min) {
                             return t('onramp.form.amount_below_min', {
                                 min: limits.min.toString(),
@@ -159,29 +221,55 @@ export const useOnrampQuotes = ({
         }, ONRAMP_QUOTE_DEBOUNCE_TIME)
 
         return () => clearTimeout(timeoutId)
-    }, [
-        pairId,
-        selectedAccountAddress,
-        scope,
-        isMeld,
-        meldAmountKey,
-        createQuote,
-        t,
-    ])
+    }, [quoteRequestFor, sourceDecimals, amountKey, createQuote, t])
+
+    // A probe answer for a pair the user has since left must not set limits.
+    const pairIdRef = useRef(pairId)
 
     // Reset quotes + selection when the pair changes.
     useEffect(() => {
+        pairIdRef.current = pairId
         setQuotes([])
         setSelectedQuoteId(null)
         setQuotesError(null)
         setQuoteLimits(null)
-    }, [pairId, isMeld])
+    }, [pairId])
+
+    // The router only names limits when it refuses an amount, so an unknown
+    // limit is asked for with an amount at the edge: one base unit for the
+    // minimum, a huge amount for the maximum. The probe stays off the quote
+    // state, since it isn't the amount the user entered.
+    const resolveQuoteLimit = useCallback(
+        async (bound: 'min' | 'max'): Promise<Nullable<Decimal>> => {
+            const known = quoteLimits?.[bound] ?? null
+            if (known !== null) return known
+            const probeAmount =
+                bound === 'min'
+                    ? baseUnitsToDisplayUnits(1, sourceDecimals)
+                    : RAMP_MAX_LIMIT_PROBE_AMOUNT
+            const request = quoteRequestFor(probeAmount)
+            if (request === null) return null
+            const probePairId = pairId
+            try {
+                await createQuote(request)
+                if (pairIdRef.current !== probePairId) return null
+                return bound === 'min' ? probeAmount : null
+            } catch (error) {
+                if (pairIdRef.current !== probePairId) return null
+                const limits = resolveRampQuoteLimits(error)
+                if (limits === null) return null
+                setQuoteLimits(previous => ({
+                    min: limits.min ?? previous?.min ?? null,
+                    max: limits.max ?? previous?.max ?? null,
+                }))
+                return limits[bound]
+            }
+        },
+        [quoteLimits, pairId, sourceDecimals, quoteRequestFor, createQuote],
+    )
 
     // --- selection -------------------------------------------------------
-    const bestQuote = useMemo(
-        () => pickBestQuote(quotes, sourceAmount),
-        [quotes, sourceAmount],
-    )
+    const bestQuote = useMemo(() => pickBestQuote(quotes), [quotes])
 
     const selectedQuote = useMemo<Nullable<RampQuote>>(() => {
         if (selectedQuoteId === null) return bestQuote
@@ -202,11 +290,8 @@ export const useOnrampQuotes = ({
             quotes,
             selectedQuote.paymentMethod.id,
         )
-        return (
-            pickBestQuote(sameMethod, sourceAmount)?.quoteId ===
-            selectedQuote.quoteId
-        )
-    }, [quotes, selectedQuote, sourceAmount])
+        return pickBestQuote(sameMethod)?.quoteId === selectedQuote.quoteId
+    }, [quotes, selectedQuote])
 
     // Choosing a payment method selects the best quote offering that method.
     const selectPaymentMethod = useCallback(
@@ -214,10 +299,10 @@ export const useOnrampQuotes = ({
             const candidates = quotes.filter(
                 quote => quote.paymentMethod.id === paymentMethodId,
             )
-            const best = pickBestQuote(candidates, sourceAmount)
+            const best = pickBestQuote(candidates)
             if (best) setSelectedQuoteId(best.quoteId)
         },
-        [quotes, sourceAmount],
+        [quotes],
     )
 
     return {
@@ -230,5 +315,6 @@ export const useOnrampQuotes = ({
         selectedPaymentMethodId: selectedQuote?.paymentMethod.id ?? null,
         selectPaymentMethod,
         isBestOffer,
+        resolveQuoteLimit,
     }
 }

@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { SignRequestSource } from '@perawallet/wallet-core-signing'
 import { PWText } from '@components/core'
 import { AssetAmount } from '@components/AssetAmount'
 import { KeyValueRow } from '@components/KeyValueRow'
@@ -18,19 +19,27 @@ import { TransactionDetailCard } from '@modules/signing'
 import type { EthereumTransactionPresentation } from '../../hooks/useEthereumTransactionPresentation'
 import { EthereumApprovalDetails } from '../EthereumApprovalDetails'
 import { EthereumContractActionDetails } from '../EthereumContractActionDetails'
-import { EthereumContractCallDetails } from '../EthereumContractCallDetails'
 import { EthereumTransferAssetRows } from '../EthereumTransferAssetRows'
+import { EthereumTechnicalSections } from '../EthereumTechnicalSections'
 
 type EthereumTransactionDetailSectionProps = {
     presentation: EthereumTransactionPresentation
     /** Whether the hero already carries the amount; the presentation's own when unset. */
     isAmountInHero?: boolean
+    /** A transfer's asset and amount are shown in their own card, so only its holder is listed here. */
+    isAssetInCard?: boolean
+    /** The request the transaction is under review in; a history record has none. */
+    source?: SignRequestSource
+    verifiedOrigin?: string
 }
 
-/** What only an EVM transaction has: the token or NFT moved, the call and approval it made, and the most it can cost before it is mined. */
+/** What only an EVM transaction has: the token or NFT moved, the approval or action a call makes and the most it can cost before it is mined, then the contract, function, raw call and gas below. */
 export const EthereumTransactionDetailSection = ({
     presentation,
     isAmountInHero = !!presentation.amount?.asset,
+    isAssetInCard = false,
+    source,
+    verifiedOrigin,
 }: EthereumTransactionDetailSectionProps) => {
     const { t } = useLanguage()
     const {
@@ -42,34 +51,38 @@ export const EthereumTransactionDetailSection = ({
         amount,
         isAmountLoading,
         maxFee,
+        sender,
     } = presentation
     const isMined = 'isMined' in view
+    const isAssetElsewhere = isTransfer && isAssetInCard
     // The hero carries a resolved amount, so a row repeats it only when it can't.
-    const hasAmountRow = !isAmountInHero && (isAmountLoading || !!amount)
+    const hasAmountRow =
+        !isAmountInHero && !isAssetElsewhere && (isAmountLoading || !!amount)
 
     if (view.kind === 'transfer' && isMined && !hasAmountRow) {
+        return null
+    }
+    if (isAssetElsewhere && isMined && !sender) {
         return null
     }
 
     let callDetails
     if (!isTransfer) {
-        // What the call was read as first, then the raw call it was read from.
+        // What the call was read as; the contract, function and raw call are in the sections below.
         callDetails = (
             <>
                 {!!standardCall && (
-                    <EthereumApprovalDetails presentation={presentation} />
+                    <EthereumApprovalDetails
+                        presentation={presentation}
+                        source={source}
+                        verifiedOrigin={verifiedOrigin}
+                    />
                 )}
-                {/* The detail screen is opened without the request, so it has no origin to match: the site match shows on the review only. */}
                 {!standardCall && !!contractAction && (
                     <EthereumContractActionDetails
                         presentation={presentation}
-                        variant='detail'
                     />
                 )}
-                <EthereumContractCallDetails
-                    presentation={presentation}
-                    variant='detail'
-                />
             </>
         )
     } else {
@@ -78,6 +91,7 @@ export const EthereumTransactionDetailSection = ({
                 <EthereumTransferAssetRows
                     presentation={presentation}
                     testIDPrefix='ethereum_detail'
+                    isAssetShown={!isAssetElsewhere}
                 />
                 {hasAmountRow && (
                     <KeyValueRow
@@ -98,28 +112,41 @@ export const EthereumTransactionDetailSection = ({
         )
     }
 
-    return (
-        <TransactionDetailCard>
-            {callDetails}
+    const hasCard = isTransfer || !!standardCall || !!contractAction || !isMined
 
-            {!isMined && (
-                <KeyValueRow
-                    testID='ethereum_max_fee'
-                    title={t('send_funds.fee.max_fee')}
-                >
-                    {maxFee ? (
-                        <AssetAmount
-                            chainId={scope.chainId}
-                            asset={maxFee.asset}
-                            value={maxFee.value}
-                            showSymbol
-                            ignorePrivacyMode
-                        />
-                    ) : (
-                        <PWText>{t('ethereum.batch.fee_when_reached')}</PWText>
+    return (
+        <>
+            {hasCard && (
+                <TransactionDetailCard>
+                    {callDetails}
+
+                    {!isMined && (
+                        <KeyValueRow
+                            testID='ethereum_max_fee'
+                            title={t('send_funds.fee.max_fee')}
+                        >
+                            {maxFee ? (
+                                <AssetAmount
+                                    chainId={scope.chainId}
+                                    asset={maxFee.asset}
+                                    value={maxFee.value}
+                                    showSymbol
+                                    ignorePrivacyMode
+                                />
+                            ) : (
+                                <PWText>
+                                    {t('ethereum.batch.fee_when_reached')}
+                                </PWText>
+                            )}
+                        </KeyValueRow>
                     )}
-                </KeyValueRow>
+                </TransactionDetailCard>
             )}
-        </TransactionDetailCard>
+            <EthereumTechnicalSections
+                presentation={presentation}
+                source={source}
+                verifiedOrigin={verifiedOrigin}
+            />
+        </>
     )
 }

@@ -36,15 +36,12 @@ vi.mock('../../store', () => ({
     },
 }))
 
-import {
-    type ChainScope,
-    LEGACY_CHAIN_ID,
-} from '@perawallet/wallet-core-chain-contract'
+import { type ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { CardUserUnavailableError } from '../../api/card-creation'
 import { useRestoreEscrowCardMutation } from '../useRestoreEscrowCardMutation'
 
 const SCOPES: ChainScope[] = [
-    { chainId: LEGACY_CHAIN_ID, networkId: 'mainnet' } as const,
+    { chainId: 'algorand', networkId: 'mainnet' } as const,
     { chainId: 'ethereum', networkId: 'sepolia' },
 ]
 
@@ -118,6 +115,22 @@ describe.each(SCOPES)('useRestoreEscrowCardMutation ($chainId)', SCOPE => {
         await expect(
             result.current.mutateAsync(['LINKED_NO_CARD', 'SOMEONE_ELSE']),
         ).resolves.toBeNull()
+        expect(mockRestoreEscrowCard).not.toHaveBeenCalled()
+    })
+
+    it('rejects when every lookup failed, so a network failure is not read as no card', async () => {
+        const failure = new Error('offline')
+        fetchFundingAddressLink.mockRejectedValue(failure)
+        const { result } = renderHook(
+            () => useRestoreEscrowCardMutation(SCOPE),
+            {
+                wrapper,
+            },
+        )
+
+        await expect(
+            result.current.mutateAsync(['OWNER', 'OTHER']),
+        ).rejects.toBe(failure)
         expect(mockRestoreEscrowCard).not.toHaveBeenCalled()
     })
 

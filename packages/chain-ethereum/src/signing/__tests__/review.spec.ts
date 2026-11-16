@@ -19,6 +19,7 @@ import {
     erc721Abi,
     getAddress,
     maxUint256,
+    parseAbi,
 } from 'viem'
 import type { Address, Hex, TransactionSerializableEIP1559 } from 'viem'
 import {
@@ -39,6 +40,7 @@ import {
     type CallRecogniser,
 } from '../review'
 import { readEthereumNative } from '../transaction-view'
+import { spendApprovalSummary, swapSummary } from '../../transfer/summary'
 import {
     ATTACKER,
     V2_PORTION_UNWRAP,
@@ -66,11 +68,12 @@ const RECIPIENT = getAddress(TRANSFER.to as Address)
 const STRANGER: Address = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC'
 const TOKEN_UNITS = 5_000_000n
 
+// Decoding off, as remote config can still set it: what every review must hold to without it.
 const CONTEXT: ReviewContext = {
     scope: MAINNET,
     heldAddresses: [SENDER],
     isWalletBuilt: false,
-    capabilities: evmCapabilityDefaults,
+    capabilities: { ...evmCapabilityDefaults, contractDecoding: false },
 }
 const WALLET_BUILT: ReviewContext = { ...CONTEXT, isWalletBuilt: true }
 
@@ -228,6 +231,59 @@ const reviewOne = async (
 }
 
 describe('ethereumReviewerAdapter', () => {
+    describe('a call whose gas estimate reverted', () => {
+        const withRevert = (
+            transaction: TransactionSerializableEIP1559,
+            revertedEstimate: unknown,
+        ): UnsignedTransaction => ({
+            ...unsigned(transaction),
+            payload: { from: SENDER, transaction, revertedEstimate },
+        })
+
+        it("carries the revert and the contract's reason onto the view of a contract call", async () => {
+            const { view } = await reviewOne(
+                withRevert(NON_STANDARD_CALL, { reason: 'EXPIRED' }),
+            )
+
+            expect(view).toMatchObject({
+                kind: 'contract-call',
+                revertedEstimate: { reason: 'EXPIRED' },
+            })
+        })
+
+        it('carries it onto a plain send too, which is never simulated', async () => {
+            const { view } = await reviewOne(withRevert(TRANSFER, {}))
+
+            expect(view.kind).toBe('transfer')
+            expect('revertedEstimate' in view && view.revertedEstimate).toEqual(
+                {},
+            )
+        })
+
+        it('never signs a plain send without review', async () => {
+            const { reviewed } = await reviewOne(withRevert(TRANSFER, {}))
+
+            expect(
+                ethereumReviewerAdapter.policy.autoApproveLocal(reviewed),
+            ).toBe(false)
+        })
+
+        it('refuses a malformed revert rather than dropping it', async () => {
+            await expect(
+                ethereumReviewerAdapter.decoder.decode(
+                    [withRevert(NON_STANDARD_CALL, { reason: 42 })],
+                    CONTEXT,
+                ),
+            ).rejects.toThrow('malformed')
+        })
+
+        it('leaves a call with no revert unflagged', async () => {
+            const { view } = await reviewOne(unsigned(NON_STANDARD_CALL))
+
+            expect('revertedEstimate' in view).toBe(false)
+        })
+    })
+
     describe('a native transfer', () => {
         it('is a send of its wei to its checksummed recipient', async () => {
             const { summary, view } = await reviewOne(unsigned(TRANSFER))
@@ -396,6 +452,82 @@ describe('ethereumReviewerAdapter', () => {
             )
             expect(summary.subtitle).toBeUndefined()
         })
+    })
+
+    describe("the wallet's own swap and spend approval", () => {
+        const APPROVAL_DATA = encodeFunctionData({
+            abi: erc20Abi,
+            functionName: 'approve',
+            args: [SPENDER, TOKEN_UNITS],
+        })
+        const SWAP_CALL = NON_STANDARD_CALL
+        const BOUNDED_APPROVE = { ...APPROVE, data: APPROVAL_DATA }
+        const AMOUNT = {
+            assetRef: { chainId: 'ethereum' as const, assetId: TOKEN },
+            value: new Decimal(TOKEN_UNITS.toString()),
+        }
+
+        it('auto-approves a swap the wallet wrote', async () => {
+            const { reviewed, view } = await reviewOne(
+                unsigned(SWAP_CALL, {
+                    summary: swapSummary(SENDER, TOKEN, AMOUNT),
+                }),
+                WALLET_BUILT,
+            )
+
+            expect(view.kind).toBe('swap-call')
+            expect(
+                ethereumReviewerAdapter.policy.autoApproveLocal(reviewed),
+            ).toBe(true)
+        })
+
+        it('auto-approves an approval whose calldata is one', async () => {
+            const { reviewed } = await reviewOne(
+                unsigned(BOUNDED_APPROVE, {
+                    summary: spendApprovalSummary(SENDER, SPENDER, AMOUNT),
+                }),
+                WALLET_BUILT,
+            )
+
+            expect(
+                ethereumReviewerAdapter.policy.autoApproveLocal(reviewed),
+            ).toBe(true)
+        })
+
+        it('does not take an approval summary over other calldata', async () => {
+            const { reviewed, view } = await reviewOne(
+                unsigned(SWAP_CALL, {
+                    summary: spendApprovalSummary(SENDER, SPENDER, AMOUNT),
+                }),
+                WALLET_BUILT,
+            )
+
+            expect(view.kind).toBe('contract-call')
+            expect(
+                ethereumReviewerAdapter.policy.autoApproveLocal(reviewed),
+            ).toBe(false)
+        })
+
+        it.each([
+            ['swap', SWAP_CALL, swapSummary(SENDER, TOKEN, AMOUNT)],
+            [
+                'approval',
+                BOUNDED_APPROVE,
+                spendApprovalSummary(SENDER, SPENDER, AMOUNT),
+            ],
+        ])(
+            'leaves a dApp request with a %s summary to the user',
+            async (_kind, transaction, summary) => {
+                const { reviewed } = await reviewOne(
+                    unsigned(transaction, { summary }),
+                    CONTEXT,
+                )
+
+                expect(
+                    ethereumReviewerAdapter.policy.autoApproveLocal(reviewed),
+                ).toBe(false)
+            },
+        )
     })
 
     // The claim is checked by re-encoding it with the ERC-20 encoder the wallet
@@ -757,7 +889,6 @@ describe('ethereumReviewerAdapter', () => {
                 await reviewer.decoder.decode([transaction], context)
             }
 
-            expect(evmCapabilityDefaults.contractDecoding).toBe(false)
             expect(recogniseCall).not.toHaveBeenCalled()
         })
 
@@ -871,7 +1002,84 @@ describe("a dApp's standard token calls", () => {
         })
     })
 
-    describe('under the shipped capability defaults', () => {
+    it('name a well-known spender on the view, on mainnet only', () => {
+        const toPermit2: TransactionSerializableEIP1559 = {
+            ...APPROVE,
+            data: encodeFunctionData({
+                abi: erc20Abi,
+                functionName: 'approve',
+                args: [
+                    '0x000000000022D473030F116dDEE9F6B43aC78BA3',
+                    maxUint256,
+                ],
+            }),
+        }
+
+        expect(
+            ethereumViewOf(unsigned(toPermit2), ETHEREUM)?.knownSpender,
+        ).toEqual({ name: 'Permit2', projectDomain: 'uniswap.org' })
+        expect(
+            ethereumViewOf(
+                unsigned(
+                    { ...toPermit2, chainId: 11155111 },
+                    { scope: SEPOLIA },
+                ),
+                ETHEREUM,
+            ),
+        ).not.toHaveProperty('knownSpender')
+        const toUnlisted: TransactionSerializableEIP1559 = {
+            ...APPROVE,
+            data: encodeFunctionData({
+                abi: erc20Abi,
+                functionName: 'approve',
+                args: [
+                    '0x1111111111111111111111111111111111111111',
+                    maxUint256,
+                ],
+            }),
+        }
+        expect(
+            ethereumViewOf(unsigned(toUnlisted), ETHEREUM),
+        ).not.toHaveProperty('knownSpender')
+    })
+
+    it('name the spender for an approve to a Uniswap position manager and to the Universal Router', () => {
+        const approveTo = (
+            spender: Address,
+        ): TransactionSerializableEIP1559 => ({
+            ...APPROVE,
+            data: encodeFunctionData({
+                abi: erc20Abi,
+                functionName: 'approve',
+                args: [spender, maxUint256],
+            }),
+        })
+
+        expect(
+            ethereumViewOf(
+                unsigned(
+                    approveTo('0xC36442b4a4522E871399CD717aBDD847Ab11FE88'),
+                ),
+                ETHEREUM,
+            )?.knownSpender,
+        ).toEqual({
+            name: 'Uniswap V3 Positions',
+            projectDomain: 'uniswap.org',
+        })
+        expect(
+            ethereumViewOf(
+                unsigned(
+                    approveTo('0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af'),
+                ),
+                ETHEREUM,
+            )?.knownSpender,
+        ).toEqual({
+            name: 'Uniswap Universal Router',
+            projectDomain: 'uniswap.org',
+        })
+    })
+
+    describe('with contractDecoding off', () => {
         it('reviews an unlimited approve as an approval with a danger warning, behind review', async () => {
             const { reviewed, summary } = await reviewOne(
                 unsigned(APPROVE),
@@ -1116,6 +1324,84 @@ describe('a call to a known contract', () => {
         )
     })
 
+    describe('a Uniswap V3 liquidity mint', () => {
+        const MANAGER: Address = '0xC36442b4a4522E871399CD717aBDD847Ab11FE88'
+        const managerAbi = parseAbi([
+            'struct MintParams { address token0; address token1; uint24 fee; int24 tickLower; int24 tickUpper; uint256 amount0Desired; uint256 amount1Desired; uint256 amount0Min; uint256 amount1Min; address recipient; uint256 deadline; }',
+            'function mint(MintParams params)',
+            'function refundETH()',
+            'function multicall(bytes[] data)',
+        ])
+        const mint = encodeFunctionData({
+            abi: managerAbi,
+            functionName: 'mint',
+            args: [
+                {
+                    token0: TOKEN,
+                    token1: WETH,
+                    fee: 500,
+                    tickLower: -887_270,
+                    tickUpper: 887_270,
+                    amount0Desired: 353_961n,
+                    amount1Desired: 168n * 10n ** 12n,
+                    amount0Min: 0n,
+                    amount1Min: 0n,
+                    recipient: SENDER,
+                    deadline: 1_800_000_000n,
+                },
+            ],
+        })
+        const add: RecordedCall = {
+            from: SENDER,
+            to: MANAGER,
+            value: 168n * 10n ** 12n,
+            data: encodeFunctionData({
+                abi: managerAbi,
+                functionName: 'multicall',
+                args: [
+                    [
+                        mint,
+                        encodeFunctionData({
+                            abi: managerAbi,
+                            functionName: 'refundETH',
+                        }),
+                    ],
+                ],
+            }),
+        }
+
+        it('is titled Add liquidity, with no unknown-contract warning, while contractDecoding is on', async () => {
+            const { reviewed, summary, view } = await reviewRecorded(
+                add,
+                DECODING,
+            )
+
+            expect(summary.title).toEqual({
+                key: 'transactions.list_item.add_liquidity',
+            })
+            expect(view.action).toMatchObject({
+                kind: 'add-liquidity',
+                position: { kind: 'new' },
+            })
+            expect(view.knownContract?.name).toBe('Uniswap V3 Positions')
+            expect(reviewed.warnings).toEqual([])
+            expect(
+                ethereumReviewerAdapter.policy.autoApproveLocal(reviewed),
+            ).toBe(false)
+        })
+
+        it('stays an unknown contract call while contractDecoding is off', async () => {
+            const { reviewed, summary } = await reviewRecorded(add)
+
+            expect(summary.title).toEqual({
+                key: 'transactions.list_item.contract_call',
+            })
+            expect(reviewed.warnings).toEqual([
+                expect.objectContaining({ type: 'unknown-contract' }),
+            ])
+        })
+    })
+
     it('labels a router call with a command it cannot read, without calling it a swap or dropping the warning', async () => {
         const { reviewed, summary, view } = await reviewRecorded(
             V4_SWAP,
@@ -1186,7 +1472,6 @@ describe('a call to a known contract', () => {
             V3_EXACT_IN_PERMIT_SWEEP,
         )
 
-        expect(evmCapabilityDefaults.contractDecoding).toBe(false)
         expect(summary).toEqual({
             kind: 'contract-call',
             title: { key: 'transactions.list_item.contract_call' },

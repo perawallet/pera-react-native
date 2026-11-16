@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useCallback, useRef } from 'react'
 import {
@@ -28,10 +27,12 @@ import {
     useSubmitDelegationMutation,
 } from '@perawallet/wallet-core-transactions'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useWebView } from '@modules/webview'
 import { trackEvent, OnboardingEvent, AnalyticsMetadataKey } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useHandleRekeyError } from './useHandleRekeyError'
 import { useRekeyProposeHandoff } from './useRekeyProposeHandoff'
@@ -88,7 +89,7 @@ export const useRekeyConfirmScreen = ({
 }: RekeyConfirmConfig): UseRekeyConfirmScreenResult => {
     const navigation = useAppNavigation()
 
-    const scope = useSelectedScope(LEGACY_CHAIN_ID)
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
     const source = useFindAccountByAddress(sourceAddress, scope)
     const target = useFindAccountByAddress(targetAddress, scope)
     const sourceAuthority = useAuthorityOf(source, scope)
@@ -106,6 +107,7 @@ export const useRekeyConfirmScreen = ({
     const handleRekeyError = useHandleRekeyError()
     const { pushWebView } = useWebView()
     const { request: requestBottomSheet } = useBottomSheet()
+    const haptics = useHaptics()
     const { submitAsync, isPending: isSubmitting } =
         useSubmitDelegationMutation({
             scope,
@@ -204,6 +206,7 @@ export const useRekeyConfirmScreen = ({
             const currentAuthName = currentAuth
                 ? getAccountDisplayName(currentAuth, scope.chainId)
                 : ''
+            haptics.warning()
             const confirmed = await requestBottomSheet<boolean>({
                 contents: (
                     <PreviousRekeyWarningSheet
@@ -227,6 +230,7 @@ export const useRekeyConfirmScreen = ({
             target &&
             isAuthorityDowngrade(source, target, accounts, scope.chainId)
         ) {
+            haptics.warning()
             const confirmed = await requestBottomSheet<boolean>({
                 contents: (
                     <QuantumDowngradeWarningSheet
@@ -254,6 +258,7 @@ export const useRekeyConfirmScreen = ({
         currentAuth,
         isUnderfunded,
         requestBottomSheet,
+        haptics,
         handleLearnMore,
         submit,
         warningCopy,

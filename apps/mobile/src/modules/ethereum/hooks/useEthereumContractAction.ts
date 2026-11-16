@@ -18,7 +18,7 @@ import type {
     EthereumTransactionView,
     EvmActionAsset,
     EvmContractAction,
-    EvmContractLabel,
+    EvmLiquidityPosition,
     EvmSwapLeg,
 } from '@perawallet/wallet-core-chain-ethereum'
 import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
@@ -28,6 +28,10 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { useBaseUnitsAmount } from '@hooks/useBaseUnitsAmount'
+import {
+    useEthereumContractLabel,
+    type EthereumContractLabel,
+} from './useEthereumContractLabel'
 import type { EthereumAmount } from './useEthereumStandardCall'
 
 export type EthereumActionAmount = EthereumAmount & {
@@ -63,10 +67,17 @@ export type EthereumContractActionPresentation =
           amount: EthereumActionAmount
           isEntireBalance: boolean
       }
+    | {
+          kind: 'add-liquidity'
+          /** Each is the most the position manager can take; empty on an increase, whose calldata doesn't name the tokens. */
+          deposits: EthereumBoundedAmount[]
+          position: EvmLiquidityPosition
+      }
+    | { kind: 'remove-liquidity'; tokenId: string; isClosing: boolean }
 
 export type UseEthereumContractActionResult = {
     contractAction: Nullable<EthereumContractActionPresentation>
-    knownContract: Nullable<EvmContractLabel>
+    knownContract: Nullable<EthereumContractLabel>
     isLoading: boolean
 }
 
@@ -78,7 +89,8 @@ const tokenOf = (asset: EvmActionAsset, baseUnits: Decimal): TokenSlot =>
     asset.kind === 'token' ? { assetId: asset.contract, baseUnits } : NO_TOKEN
 
 // The three token records an action needs, in the order `present` reads them;
-// the third is the swap's fee token, whose record sizes every fee.
+// the third is the swap's fee token, whose record sizes every fee, and a
+// liquidity add's two deposits take the first two.
 const tokenSlotsOf = (
     action: Optional<EvmContractAction>,
 ): [TokenSlot, TokenSlot, TokenSlot] => {
@@ -98,6 +110,14 @@ const tokenSlotsOf = (
             return [
                 { assetId: action.asset, baseUnits: action.amount },
                 NO_TOKEN,
+                NO_TOKEN,
+            ]
+        }
+        case 'add-liquidity': {
+            const [first, second] = action.deposits
+            return [
+                first ? tokenOf(first.asset, first.maxAmount) : NO_TOKEN,
+                second ? tokenOf(second.asset, second.maxAmount) : NO_TOKEN,
                 NO_TOKEN,
             ]
         }
@@ -199,6 +219,30 @@ const present = (
                 isEntireBalance: action.isEntireBalance,
             }
         }
+        case 'add-liquidity': {
+            return {
+                kind: 'add-liquidity',
+                deposits: action.deposits.map(
+                    ({ asset, maxAmount }, index) => ({
+                        ...(asset.kind === 'native'
+                            ? nativeAmountOf(nativeAsset, maxAmount)
+                            : tokenAmountOf(
+                                  index === 0 ? first : second,
+                                  maxAmount,
+                              )),
+                        bound: 'at-most' as const,
+                    }),
+                ),
+                position: action.position,
+            }
+        }
+        case 'remove-liquidity': {
+            return {
+                kind: 'remove-liquidity',
+                tokenId: action.tokenId,
+                isClosing: action.isClosing,
+            }
+        }
     }
 }
 
@@ -214,7 +258,13 @@ export const useEthereumContractAction = (
 ): UseEthereumContractActionResult => {
     const isDecoding = useChainCapability(scope.chainId, 'contractDecoding')
     const isActive = isDecoding && !!view && !view.call
-    const knownContract = (isActive && view.knownContract) || null
+    // Only a contract call's target is looked up: a send's is the recipient, never Pera's business.
+    const knownContract = useEthereumContractLabel(
+        scope,
+        view?.to,
+        view?.knownContract,
+        isActive && view.kind === 'contract-call',
+    )
     const action = isActive ? view.action : undefined
     const nativeAsset = useNativeAsset(scope)
 

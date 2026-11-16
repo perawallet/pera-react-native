@@ -12,6 +12,7 @@
 
 import {
     i18nKey,
+    isEvmChainId,
     type EvmChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
@@ -23,11 +24,16 @@ import {
     type AssetSupplyDisplay,
 } from '@modules/assets'
 import type { ChainUi, ChainUiOverride } from '@modules/chain-ui'
+import {
+    EthereumAccountSection,
+    useHasEthereumAccountSection,
+} from './components/EthereumAccountSection'
 import { EthereumRecordDetailBody } from './components/EthereumRecordDetailBody'
 import { EthereumTransactionDetailBody } from './components/EthereumTransactionDetailBody'
 import { EthereumTransactionPreviewRow } from './components/EthereumTransactionPreviewRow'
 import { EthereumTransactionReviewBody } from './components/EthereumTransactionReviewBody'
 import { EthereumSendFeeSection } from './components/EthereumSendFeeSection'
+import { EVM_NATIVE_COIN_ABOUT } from './native-coin-about'
 
 export const resolveEthereumAssetAbout = ({
     asset,
@@ -38,12 +44,18 @@ export const resolveEthereumAssetAbout = ({
     const url = isNativeAsset
         ? descriptor.explorer.homeUrl?.(scope.networkId)
         : descriptor.explorer.assetUrl(scope.networkId, asset.assetId)
+    const nativeCoin =
+        isNativeAsset && isEvmChainId(scope.chainId)
+            ? EVM_NATIVE_COIN_ABOUT[scope.chainId]
+            : undefined
     return {
         idLabelKey: isNativeAsset
             ? null
             : i18nKey('asset_details.collectible.contract'),
         urlLabelKey: i18nKey('asset_details.about.url'),
         explorerLink: url ? { url, label: extractDomain(url) } : null,
+        descriptionKey: nativeCoin?.descriptionKey,
+        websiteUrl: nativeCoin?.websiteUrl,
     }
 }
 
@@ -86,7 +98,14 @@ export const ethereumChainUi: Optional<ChainUi> = {
         resolveAbout: resolveEthereumAssetAbout,
         resolveSupply: resolveEthereumAssetSupply,
     },
+    accountOptions: {
+        ExpandedSection: EthereumAccountSection,
+        useHasExpandedSection: useHasEthereumAccountSection,
+    },
     addressSearchPlaceholder: i18nKey('address_entry.search_placeholder_evm'),
+    swapAssetSearchPlaceholder: i18nKey(
+        'swap.asset_selection.search_placeholder_evm',
+    ),
     wrongNetworkAddress: {
         titleKey: i18nKey('address_entry.wrong_network.title.evm'),
         bodyKey: i18nKey('address_entry.wrong_network.body.evm'),

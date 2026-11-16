@@ -20,7 +20,13 @@ import {
     it,
     vi,
 } from 'vitest'
-import { fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+    act,
+    fireEvent,
+    renderHook,
+    screen,
+    waitFor,
+} from '@testing-library/react'
 import { http, type RequestHandler } from 'msw'
 
 import {
@@ -189,11 +195,99 @@ const theOnlyAccount = (): WalletAccount => {
     return accounts[0]!
 }
 
+// A sheet header's close icon is an svg whose onPress jsdom never dispatches.
+const pressIcon = (testID: string): void => {
+    const icon = screen.getByTestId(testID) as unknown as Record<
+        string,
+        { onPress: () => void }
+    >
+    const propsKey = Object.keys(icon).find(key =>
+        key.startsWith('__reactProps'),
+    )!
+    act(() => icon[propsKey]!.onPress())
+}
+
+// Imports the recovery phrase active on Ethereum and Base, up to naming it,
+// once discovery has added Base.
+const importRecoveryPhraseUntilNaming = async (): Promise<void> => {
+    server.use(
+        ...handlersFor(['ethereum', 'base'], await firstHdEthereumAddress()),
+    )
+    renderWithNavigation(OnboardingScreen, 'Onboarding', {
+        additionalScreens: [
+            importAccountOptionsScreen,
+            { name: 'ImportInfo', component: ImportInfoScreen },
+            { name: 'ImportAccount', component: ImportAccountScreen },
+            { name: 'SearchAccounts', component: SearchAccountsScreen },
+            {
+                name: 'ImportSelectAddresses',
+                component: ImportSelectAddressesScreen,
+            },
+            {
+                name: 'ImportRekeyedAddresses',
+                component: ImportRekeyedAddressesScreen,
+            },
+            nameAccountScreen,
+        ],
+    })
+
+    fireEvent.click(screen.getByTestId('onboarding_import_account_button'))
+    fireEvent.click(
+        await waitFor(() =>
+            screen.getByTestId('import_account_options_recover_wallet_button'),
+        ),
+    )
+    fireEvent.click(
+        await waitFor(() =>
+            screen.getByTestId('import_options_hd_wallet_button'),
+        ),
+    )
+    fireEvent.click(
+        await waitFor(() => screen.getByTestId('import_info_recover_button')),
+    )
+    await waitFor(() => screen.getByTestId('import_account_word_input_0'))
+    HD_TEST_MNEMONIC_24_WORDS.forEach((word, index) => {
+        fireEvent.change(
+            screen.getByTestId(`import_account_word_input_${index}`),
+            { target: { value: word } },
+        )
+    })
+    await waitFor(() =>
+        expect(
+            isElementDisabled(
+                screen.getByTestId('import_account_import_button'),
+            ),
+        ).toBe(false),
+    )
+    fireEvent.click(screen.getByTestId('import_account_import_button'))
+    fireEvent.click(
+        await waitFor(
+            () => screen.getByTestId('import_select_addresses_continue_button'),
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
+        ),
+    )
+
+    await waitFor(
+        () =>
+            expect(
+                chainAccountOf(useAccountsStore.getState().accounts[0]!, 'base')
+                    ?.enabledBy,
+            ).toBe('discovery'),
+        { timeout: SLOW_WAIT_TIMEOUT_MS },
+    )
+}
+
 const finishNaming = async (): Promise<void> => {
     await waitFor(() => screen.getByTestId('name_account_finish_button'), {
         timeout: SLOW_WAIT_TIMEOUT_MS,
     })
     fireEvent.click(screen.getByTestId('name_account_finish_button'))
+    // Set only once the name is saved; an imported account is named on import.
+    await waitFor(
+        () =>
+            expect(useOnboardingStore.getState().shouldPlayConfetti).toBe(true),
+        { timeout: SLOW_WAIT_TIMEOUT_MS },
+    )
 }
 
 const importKeyThroughOptions = async (): Promise<void> => {
@@ -225,9 +319,6 @@ const importKeyThroughOptions = async (): Promise<void> => {
 
 const expectImportedKeyOnEthereumAlone = async (): Promise<void> => {
     await finishNaming()
-    await waitFor(() =>
-        expect(useAccountsStore.getState().accounts[0]?.name).toBeDefined(),
-    )
     const account = theOnlyAccount()
     expect(Object.keys(account.chains)).toEqual(['ethereum'])
     expect(chainAccountOf(account, 'ethereum')?.address.toLowerCase()).toBe(
@@ -259,19 +350,13 @@ describe('Flow: adding an account lands it on its default chains', () => {
         )
     })
 
-    it('Given Ethereum is registered, when the user creates a wallet, then one account holds Algorand and Ethereum, both shown while naming it', async () => {
+    it('Given Ethereum is registered, when the user creates a wallet, then one account holds Algorand and Ethereum', async () => {
         renderWithNavigation(OnboardingScreen, 'Onboarding', {
             additionalScreens: [nameAccountScreen],
         })
 
         fireEvent.click(screen.getByTestId('onboarding_create_wallet_button'))
 
-        await waitFor(() => screen.getByTestId('name_account_chain_icons'), {
-            timeout: SLOW_WAIT_TIMEOUT_MS,
-        })
-        expect(screen.getByTestId('chain_icon_algorand')).toBeTruthy()
-        expect(screen.getByTestId('chain_icon_ethereum')).toBeTruthy()
-        expect(screen.queryByTestId('chain_icon_base')).toBeNull()
         await finishNaming()
 
         await waitFor(() =>
@@ -283,84 +368,41 @@ describe('Flow: adding an account lands it on its default chains', () => {
         expect(chainAccountOf(account, 'ethereum')?.enabledBy).toBe('created')
     })
 
-    it('Given a recovery phrase active on Ethereum and Base, when it is imported, then one account holds Algorand and Ethereum, and Base joins through discovery', async () => {
-        server.use(
-            ...handlersFor(
-                ['ethereum', 'base'],
-                await firstHdEthereumAddress(),
-            ),
-        )
+    it('Given the user changes the networks while naming, when they create a wallet, then the account holds just the chosen networks', async () => {
         renderWithNavigation(OnboardingScreen, 'Onboarding', {
-            additionalScreens: [
-                importAccountOptionsScreen,
-                { name: 'ImportInfo', component: ImportInfoScreen },
-                { name: 'ImportAccount', component: ImportAccountScreen },
-                { name: 'SearchAccounts', component: SearchAccountsScreen },
-                {
-                    name: 'ImportSelectAddresses',
-                    component: ImportSelectAddressesScreen,
-                },
-                {
-                    name: 'ImportRekeyedAddresses',
-                    component: ImportRekeyedAddressesScreen,
-                },
-                nameAccountScreen,
-            ],
+            additionalScreens: [nameAccountScreen],
         })
 
-        fireEvent.click(screen.getByTestId('onboarding_import_account_button'))
-        fireEvent.click(
-            await waitFor(() =>
-                screen.getByTestId(
-                    'import_account_options_recover_wallet_button',
-                ),
-            ),
-        )
-        fireEvent.click(
-            await waitFor(() =>
-                screen.getByTestId('import_options_hd_wallet_button'),
-            ),
-        )
-        fireEvent.click(
-            await waitFor(() =>
-                screen.getByTestId('import_info_recover_button'),
-            ),
-        )
-        await waitFor(() => screen.getByTestId('import_account_word_input_0'))
-        HD_TEST_MNEMONIC_24_WORDS.forEach((word, index) => {
-            fireEvent.change(
-                screen.getByTestId(`import_account_word_input_${index}`),
-                { target: { value: word } },
-            )
-        })
-        await waitFor(() =>
-            expect(
-                isElementDisabled(
-                    screen.getByTestId('import_account_import_button'),
-                ),
-            ).toBe(false),
-        )
-        fireEvent.click(screen.getByTestId('import_account_import_button'))
-        fireEvent.click(
-            await waitFor(
-                () =>
-                    screen.getByTestId(
-                        'import_select_addresses_continue_button',
-                    ),
-                { timeout: SLOW_WAIT_TIMEOUT_MS },
-            ),
-        )
-
+        fireEvent.click(screen.getByTestId('onboarding_create_wallet_button'))
         await waitFor(
-            () =>
-                expect(
-                    chainAccountOf(
-                        useAccountsStore.getState().accounts[0]!,
-                        'base',
-                    )?.enabledBy,
-                ).toBe('discovery'),
-            { timeout: SLOW_WAIT_TIMEOUT_MS },
+            () => screen.getByTestId('name_account_network_ethereum'),
+            {
+                timeout: SLOW_WAIT_TIMEOUT_MS,
+            },
         )
+        fireEvent.click(screen.getByTestId('name_account_edit_networks_button'))
+        fireEvent.click(
+            await waitFor(() =>
+                screen.getByTestId('choose_networks_toggle_ethereum'),
+            ),
+        )
+        fireEvent.click(screen.getByTestId('choose_networks_toggle_base'))
+        fireEvent.click(screen.getByTestId('choose_networks_toggle_algorand'))
+        // The pills follow each toggle while the sheet is still open.
+        expect(screen.getByTestId('name_account_network_base')).toBeTruthy()
+        expect(screen.queryByTestId('name_account_network_ethereum')).toBeNull()
+        expect(screen.queryByTestId('name_account_network_algorand')).toBeNull()
+        pressIcon('choose_networks_header-close')
+
+        await finishNaming()
+
+        const account = theOnlyAccount()
+        expect(Object.keys(account.chains)).toEqual(['base'])
+        expect(chainAccountOf(account, 'base')?.enabledBy).toBe('created')
+    })
+
+    it('Given a recovery phrase active on Ethereum and Base, when it is imported, then one account holds Algorand and Ethereum, Ethereum is marked active, and Base joins through discovery', async () => {
+        await importRecoveryPhraseUntilNaming()
         await finishNaming()
         await waitFor(() =>
             expect(useOnboardingStore.getState().isOnboarding).toBe(false),
@@ -370,10 +412,43 @@ describe('Flow: adding an account lands it on its default chains', () => {
         expect(chainAccountOf(account, 'algorand')?.address).toBe(
             HD_TEST_ADDRESS,
         )
-        expect(chainAccountOf(account, 'ethereum')?.enabledBy).toBe('created')
+        expect(chainAccountOf(account, 'ethereum')?.enabledBy).toBe('discovery')
         expect(chainAccountOf(account, 'base')?.enabledBy).toBe('discovery')
         expect(Object.keys(account.chains).sort()).toEqual(
             ['algorand', 'base', 'ethereum'].sort(),
+        )
+    })
+
+    it('Given a recovery phrase active on Ethereum and Base, when the user turns off Algorand while naming, then the account keeps the active chains and drops Algorand', async () => {
+        await importRecoveryPhraseUntilNaming()
+
+        fireEvent.click(
+            await waitFor(() =>
+                screen.getByTestId('name_account_edit_networks_button'),
+            ),
+        )
+        fireEvent.click(
+            await waitFor(() =>
+                screen.getByTestId('choose_networks_toggle_algorand'),
+            ),
+        )
+        expect(
+            screen.queryByTestId('choose_networks_toggle_ethereum'),
+        ).toBeNull()
+        expect(screen.queryByTestId('choose_networks_toggle_base')).toBeNull()
+        pressIcon('choose_networks_header-close')
+        await waitFor(() =>
+            expect(
+                screen.queryByTestId('name_account_network_algorand'),
+            ).toBeNull(),
+        )
+        await finishNaming()
+
+        await waitFor(() =>
+            expect(Object.keys(theOnlyAccount().chains).sort()).toEqual([
+                'base',
+                'ethereum',
+            ]),
         )
     })
 
@@ -418,7 +493,7 @@ describe('Flow: adding an account lands it on its default chains', () => {
         expect(useAccountsStore.getState().accounts).toEqual([imported])
     })
 
-    it('Given a key active only on Polygon, when it is imported, then the account holds Polygon alone and is named from its Polygon address', async () => {
+    it('Given a key active only on Polygon, when it is imported, then the account holds Polygon alone and is offered the name it was stored with', async () => {
         server.use(...handlersFor(['polygon']))
         renderWithNavigation(
             ImportAccountOptionsScreen,
@@ -434,13 +509,9 @@ describe('Flow: adding an account lands it on its default chains', () => {
             () => screen.getByTestId('name_account_name_input'),
             { timeout: SLOW_WAIT_TIMEOUT_MS },
         )
-        expect((nameInput as HTMLInputElement).value).not.toBe(
-            'No Address Found',
-        )
-        expect((nameInput as HTMLInputElement).value.toLowerCase()).toContain(
-            TEST_PRIVATE_KEY_ADDRESS.slice(2, 6),
-        )
         const account = theOnlyAccount()
+        expect((nameInput as HTMLInputElement).value).toBe(account.name)
+        expect(account.name).toBe('Account #1')
         expect(Object.keys(account.chains)).toEqual(['polygon'])
         expect(chainAccountOf(account, 'polygon')?.enabledBy).toBe('discovery')
     })
@@ -462,6 +533,37 @@ describe('Flow: adding an account lands it on its default chains', () => {
         await importKeyThroughOptions()
 
         await expectImportedKeyOnEthereumAlone()
+    })
+
+    it('Given an 0x address active only on Optimism, when it is watched, then the account is on Optimism alone and never on Algorand', async () => {
+        server.use(...handlersFor(['optimism']))
+        renderWithNavigation(WatchAccountScreen, 'WatchAccount', {
+            additionalScreens: [nameAccountScreen],
+        })
+
+        fireEvent.change(
+            await waitFor(() =>
+                screen.getByTestId('watch_account_address_input'),
+            ),
+            { target: { value: WATCH_ADDRESS } },
+        )
+        await waitFor(() =>
+            expect(
+                isElementDisabled(
+                    screen.getByTestId('watch_account_submit_button'),
+                ),
+            ).toBe(false),
+        )
+        fireEvent.click(screen.getByTestId('watch_account_submit_button'))
+        await finishNaming()
+
+        await waitFor(() =>
+            expect(useAccountsStore.getState().accounts).toHaveLength(1),
+        )
+        const account = theOnlyAccount()
+        expect(account.custody).toEqual({ kind: 'watch' })
+        expect(Object.keys(account.chains)).toEqual(['optimism'])
+        expect(chainAccountOf(account, 'optimism')?.enabledBy).toBe('discovery')
     })
 
     it('Given an 0x address with no activity, when it is watched, then the account is on Ethereum alone and never on Algorand', async () => {

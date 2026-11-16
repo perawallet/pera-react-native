@@ -59,15 +59,15 @@ import { TransactionDetailsScreen } from '@modules/signing/routes'
 import { useAccountHistory } from '@modules/accounts/components/AccountHistory/useAccountHistory'
 import { useWebViewStore } from '@modules/webview'
 import { useContactsStore } from '@perawallet/wallet-core-contacts'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 import * as Clipboard from 'expo-clipboard'
 import { closestPressable, longPress } from '@test-utils/rnw'
 import { ALGO25_TEST_ADDRESS, HD_TEST_ADDRESS } from './__fixtures__/onboarding'
 import { addressOf } from './__fixtures__/accounts'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
 
 const MAINNET_SCOPE = {
-    chainId: LEGACY_CHAIN_ID,
+    chainId: ALGORAND_CHAIN_ID,
     networkId: 'mainnet',
 } as const
 
@@ -140,6 +140,28 @@ const TX_STATE_PROOF: TransactionHistoryItem = {
     balanceImpacts: [],
 }
 
+// An ASA whose unit name is the native ticker. Seeded per-test, like the state proof.
+const TX_SPOOF_TRANSFER: TransactionHistoryItem = {
+    id: 'TXSPOOFTRANSFER000000000000000000000000000000000000005',
+    txType: 'axfer',
+    sender: HD_TEST_ADDRESS,
+    receiver: ALGO25_TEST_ADDRESS,
+    assetSender: null,
+    confirmedRound: 96,
+    roundTime: 1_699_600_000,
+    chainData: null,
+    interpretedMeaning: null,
+    fee: new Decimal(1000),
+    amount: new Decimal(1_000_000_000),
+    asset: {
+        assetId: '999999999',
+        name: 'Spoof',
+        unitName: 'ALGO',
+        decimals: 6,
+    },
+    balanceImpacts: [],
+}
+
 const RECIPIENT_CONTACT_NAME = 'Landlord'
 
 const NOTE_BASE64 = 'UEVSQS00OTc0IG5vdGU='
@@ -192,15 +214,17 @@ describe('Flow: View transactions → tap into details', () => {
         await upsertTransactions({
             items: [TX_PAYMENT, TX_ASSET_TRANSFER],
             accountAddress: addressOf(ACCOUNT),
-            scope: { chainId: LEGACY_CHAIN_ID, networkId: 'mainnet' } as const,
+            scope: {
+                chainId: ALGORAND_CHAIN_ID,
+                networkId: 'mainnet',
+            } as const,
         })
     })
 
     it('Given an account with an empty history, the History tab shows its title and empty view', async () => {
         // Clear the transactions seeded in beforeEach so the selected
-        // account has an empty history — the brand-new "deposit ALGO to
-        // get started" state, which must render an empty view, not a blank
-        // History tab.
+        // account has an empty history — the brand-new "get started"
+        // state, which must render an empty view, not a blank History tab.
         await resetTestDatabase()
         await seedAlgoAsset('mainnet')
 
@@ -475,7 +499,10 @@ describe('Flow: View transactions → tap into details', () => {
         await upsertTransactions({
             items: [TX_APP_CALL],
             accountAddress: addressOf(ACCOUNT),
-            scope: { chainId: LEGACY_CHAIN_ID, networkId: 'mainnet' } as const,
+            scope: {
+                chainId: ALGORAND_CHAIN_ID,
+                networkId: 'mainnet',
+            } as const,
         })
         server.use(
             http.get(`*/v2/transactions/${TX_APP_CALL.id}`, () =>
@@ -568,6 +595,44 @@ describe('Flow: View transactions → tap into details', () => {
             truncateAlgorandAddress(HD_TEST_ADDRESS),
         )
         expect(transferRow.textContent).toMatch(/\+\s*2\.5\d*\s*USDC/)
+
+        expect(
+            screen.queryByTestId(
+                `transaction_row_imitated_currency_${TX_PAYMENT.id}`,
+            ),
+        ).toBeNull()
+        expect(
+            screen.queryByTestId(
+                `transaction_row_imitated_currency_${TX_ASSET_TRANSFER.id}`,
+            ),
+        ).toBeNull()
+    })
+
+    it('Given a received asset whose unit name is ALGO, its row warns that it is not ALGO and the real payment row does not', async () => {
+        await upsertTransactions({
+            items: [TX_SPOOF_TRANSFER],
+            accountAddress: addressOf(ACCOUNT),
+            scope: MAINNET_SCOPE,
+        })
+
+        renderWithNavigation(AccountHistory, 'AccountHistory')
+
+        const marker = await screen.findByTestId(
+            `transaction_row_imitated_currency_${TX_SPOOF_TRANSFER.id}`,
+            undefined,
+            { timeout: 5000 },
+        )
+        expect(marker.textContent).toContain('asset.imitated_currency.marker')
+        expect(
+            screen.queryByTestId(
+                `transaction_row_imitated_currency_${TX_PAYMENT.id}`,
+            ),
+        ).toBeNull()
+        expect(
+            screen.queryByTestId(
+                `transaction_row_imitated_currency_${TX_ASSET_TRANSFER.id}`,
+            ),
+        ).toBeNull()
     })
 
     it('Given a close-out payment ("send max"), the history list shows the swept amount and the details screen shows the close-remainder row', async () => {
@@ -589,7 +654,10 @@ describe('Flow: View transactions → tap into details', () => {
         await upsertTransactions({
             items: [closeOutTx],
             accountAddress: addressOf(ACCOUNT),
-            scope: { chainId: LEGACY_CHAIN_ID, networkId: 'mainnet' } as const,
+            scope: {
+                chainId: ALGORAND_CHAIN_ID,
+                networkId: 'mainnet',
+            } as const,
         })
 
         const lookupSpy = vi.fn(() =>
@@ -705,7 +773,10 @@ describe('Flow: View transactions → tap into details', () => {
         await upsertTransactions({
             items: fullPage,
             accountAddress: addressOf(ACCOUNT),
-            scope: { chainId: LEGACY_CHAIN_ID, networkId: 'mainnet' } as const,
+            scope: {
+                chainId: ALGORAND_CHAIN_ID,
+                networkId: 'mainnet',
+            } as const,
         })
 
         // Pera transaction-history endpoint. The endpoint URL is
@@ -813,7 +884,10 @@ describe('Flow: View transactions → tap into details', () => {
         await upsertTransactions({
             items: [TX_STATE_PROOF],
             accountAddress: addressOf(ACCOUNT),
-            scope: { chainId: LEGACY_CHAIN_ID, networkId: 'mainnet' } as const,
+            scope: {
+                chainId: ALGORAND_CHAIN_ID,
+                networkId: 'mainnet',
+            } as const,
         })
 
         const lookupSpy = vi.fn(() =>

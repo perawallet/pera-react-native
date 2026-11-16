@@ -19,12 +19,11 @@ import {
     type AccountSortMode,
     type ChainAccount,
     type EnableChainOptions,
+    type HardwareWalletAccount,
     type HardwareWalletDetails,
-    type HdIndex,
     type LaunchAccountMode,
     type RecordedAuthorities,
     type WalletAccount,
-    type WalletDiscoveryCoverage,
 } from '../models'
 import {
     gateWritesOnHydration,
@@ -72,6 +71,7 @@ import {
     findPathHolder,
     hardwareJoinCandidates,
     hdDiscoveryChains,
+    hdHolderAt,
     hdIndexOf,
     isKeyReferenced,
     seedMintableScheme,
@@ -84,16 +84,22 @@ import {
     AccountNotFoundError,
     AddressMismatchError,
     ChainNotEligibleError,
+    LastChainRemovalError,
     DeviceAddressRequiredError,
     DuplicateAccountError,
     InvalidChainAddressError,
     RawKeyImportUnsupportedError,
     WalletCannotDeriveError,
 } from '../errors'
+import { createWalletDiscoveryTracker } from '../discovery-progress'
+import {
+    DEFAULT_ACCOUNT_NAME_TEMPLATES,
+    isUnnamed,
+    withAccountNames,
+} from '../account-names'
 import {
     discoverWalletActivity,
     hdPathKey,
-    type HdProbeOutcome,
     type ProbedHdIndex,
 } from '../hd-walk'
 import { isKeyClaimed, isKeyClaimedByOthers, trackWalk } from '../key-claims'
@@ -107,7 +113,7 @@ import {
 const STORE_NAME = 'accounts-store'
 // Bumping this, or changing `migrateAccountsState`, adds the payload the
 // outgoing version wrote to conformance/src/suites/store-migration/fixtures.ts.
-const STORE_VERSION = 6
+const STORE_VERSION = 7
 
 type PersistedAccountsState = Pick<
     AccountsState,
@@ -139,9 +145,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null
 
 /** A record already held only as custody and chain entries, as one for a chain with no accounts adapter can be. */
-const currentShapeOf = (
-    raw: PersistedRecord,
-): Optional<DecodedAccountRecord> =>
+const currentShapeOf = (raw: PersistedRecord): Optional<DecodedAccountRecord> =>
     isObject(raw.custody) &&
     typeof raw.custody.kind === 'string' &&
     isObject(raw.chains) &&
@@ -245,7 +249,7 @@ const migrateRecords = (
                     typeof raw.address === 'string' ? raw.address : undefined,
                 account: {
                     id: persistedIdOf(raw) ?? uniqueId(derivedIdOf(decoded)),
-                    ...(typeof raw.name === 'string' ? { name: raw.name } : {}),
+                    name: typeof raw.name === 'string' ? raw.name : '',
                     ...decoded,
                 },
             },
@@ -354,11 +358,39 @@ const stampPreRecordEntries = (account: WalletAccount): WalletAccount => ({
     ),
 })
 
+const truncatedAddressOf = (account: WalletAccount): string => {
+    const chainId = CHAIN_IDS.find(id => account.chains[id])
+    const address = chainId && account.chains[chainId]?.address
+    if (!chainId || !address) return ''
+    return addressCodecs.has(chainId)
+        ? addressCodecs.get(chainId).truncate(address)
+        : address
+}
+
+// Before v7 an unnamed account showed "Account #N" when it had an HD or device
+// position, and its truncated address otherwise; each is stored as its name
+// now. In English: translations load after the store hydrates.
+const nameUnnamedAccounts = (
+    accounts: readonly WalletAccount[],
+): WalletAccount[] =>
+    withAccountNames(
+        accounts.map(account => {
+            const hasPosition =
+                hdIndexOf(account) !== undefined ||
+                isHardwareWalletAccount(account)
+            return isUnnamed(account) && !hasPosition
+                ? { ...account, name: truncatedAddressOf(account) }
+                : account
+        }),
+        DEFAULT_ACCOUNT_NAME_TEMPLATES,
+    )
+
 /**
  * Each record keeps only its custody and chain entries, the authority it
  * carried before v4 moving into the authority maps, and a record no chain
  * decodes is dropped. Selection moves from addresses to account ids. Every
- * entry persisted before v6 is recorded as enabled at creation.
+ * entry persisted before v6 is recorded as enabled at creation, and every
+ * account persisted before v7 without a name gets the one it showed.
  */
 export const migrateAccountsState = (
     persistedState: unknown,
@@ -371,9 +403,12 @@ export const migrateAccountsState = (
         version >= 5
             ? (persistedState as PersistedAccountsState)
             : migrateToV5(persistedState, version)
+    const accounts = state.accounts ?? []
     return {
         ...state,
-        accounts: (state.accounts ?? []).map(stampPreRecordEntries),
+        accounts: nameUnnamedAccounts(
+            version >= 6 ? accounts : accounts.map(stampPreRecordEntries),
+        ),
     }
 }
 
@@ -491,6 +526,25 @@ const rebindToHardware = (
     })
 }
 
+// The device that just proved the seed is the one a later connect can reach:
+// a web USB id names a model, so a joined account keeping another model's id
+// would not find it.
+const boundToDevice = (
+    holder: HardwareWalletAccount,
+    {
+        manufacturer,
+        deviceId,
+        deviceName,
+        transportType,
+    }: HardwareWalletDetails,
+): HardwareWalletAccount => ({
+    ...holder,
+    custody: {
+        ...holder.custody,
+        device: { manufacturer, deviceId, deviceName, transportType },
+    },
+})
+
 /** `holder` with `source`'s entries, keyless, on the chains it has none of. */
 const withEntriesOf = (
     holder: WalletAccount,
@@ -546,22 +600,6 @@ const holdsAddressOn = (
         const held = chainAccountOf(account, chainId)?.address
         return held !== undefined && isSameAddress(chainId, held, address)
     })
-
-const coverageOf = (
-    outcomes: ReadonlyMap<ChainId, Set<HdProbeOutcome>>,
-    failedChainIds: readonly ChainId[],
-    isWalkIncomplete: boolean,
-    hasCheckableChain: boolean,
-): WalletDiscoveryCoverage => {
-    const hasAnswer = [...outcomes.values()].some(
-        settled => settled.has('answered') || settled.has('partial'),
-    )
-    // With no chain left to ask (every one refused, or a retry of chains no
-    // longer offered), no answer is not a failure to get one.
-    if (!hasAnswer && hasCheckableChain) return 'unanswered'
-    if (isWalkIncomplete || failedChainIds.length > 0) return 'partial'
-    return 'complete'
-}
 
 const scopeOn = (chainId: ChainId): ChainScope => ({
     chainId,
@@ -773,12 +811,49 @@ export const removeUnclaimedKeys = (
  * eligible for and lacks. A chain whose entry can't be resolved, or whose
  * address another account holds, is left off; the draft is never written.
  */
-export const withDefaultChains = async <A extends WalletAccount>(
+export const withDefaultChains = <A extends WalletAccount>(
     draft: A,
+): Promise<A> => withCreatedChains(draft, defaultChains(draft))
+
+/**
+ * `draft` on just the listed chains it is eligible for: one it lacks is added
+ * as `withDefaultChains` adds it, and an entry not listed is dropped, its key
+ * removed unless an account still signs with it. The draft is never written.
+ */
+export const withSelectedChains = async <A extends WalletAccount>(
+    draft: A,
+    chainIds: readonly ChainId[],
 ): Promise<A> => {
-    const missing = defaultChains(draft).filter(
-        chainId => !chainAccountOf(draft, chainId),
+    const eligible = new Set(eligibleChains(draft))
+    // Added before dropping: EVM chains share a key, so dropping first would
+    // remove a key a kept chain is about to derive again.
+    const added = await withCreatedChains(
+        draft,
+        chainIds.filter(chainId => eligible.has(chainId)),
     )
+    const chains: AccountChains = {}
+    const droppedKeys: string[] = []
+    for (const [chainId, entry] of Object.entries(added.chains)) {
+        if (!entry) continue
+        if (chainIds.includes(chainId as ChainId)) {
+            chains[chainId as ChainId] = entry
+        } else if (entry.keyPairId !== undefined) {
+            droppedKeys.push(entry.keyPairId)
+        }
+    }
+    const account = { ...added, chains }
+    await removeUnreferencedKeys(
+        [...useAccountsStore.getState().accounts, account],
+        droppedKeys,
+    )
+    return account
+}
+
+const withCreatedChains = async <A extends WalletAccount>(
+    draft: A,
+    chainIds: readonly ChainId[],
+): Promise<A> => {
+    const missing = chainIds.filter(chainId => !chainAccountOf(draft, chainId))
     if (missing.length === 0) return draft
     const chains: AccountChains = { ...draft.chains }
     const unusedKeys: string[] = []
@@ -808,11 +883,12 @@ export const withDefaultChains = async <A extends WalletAccount>(
 
 /**
  * Binds `current` to the device at `details`. Its entries join the hardware
- * account `joinId` when that account sits at the Bluetooth device position on
- * none of `current`'s chains, and `current` goes, so one device position stays
- * one account. Otherwise `current` rebinds in place, as it always does over
- * USB: passphrase seeds share a device id, so only a caller that read the
- * joined account's address off the device may name it.
+ * account `joinId` when that account is a join candidate at `details`'
+ * position on none of `current`'s chains, that account binds to `details`'
+ * device, and `current` goes, so one device position stays one account.
+ * Otherwise `current` rebinds in place: a position
+ * can hold several seeds, so only a caller that read the joined account's
+ * address off the device may name it.
  */
 const moveToHardware = (
     get: StoreApi<AccountsState>['getState'],
@@ -833,7 +909,7 @@ const moveToHardware = (
                   Object.keys(current.chains) as ChainId[],
               ).find(account => account.id === joinId)
     if (holder) {
-        const merged = withEntriesOf(holder, current)
+        const merged = withEntriesOf(boundToDevice(holder, details), current)
         get().setAccounts(
             accounts.flatMap(account =>
                 account.id === current.id
@@ -855,35 +931,6 @@ const moveToHardware = (
     })
     return true
 }
-
-/**
- * The local HD account at `index`: the one `walletId` holds there, or, when the
- * same seed was imported again under another id, the one at that index that
- * holds an address derived there.
- */
-const hdHolderAt = (
-    accounts: readonly WalletAccount[],
-    walletId: string,
-    index: HdIndex,
-    derived: AccountChains,
-): Optional<WalletAccount> =>
-    findPathHolder(accounts, walletId, index) ??
-    accounts.find(account => {
-        const held = hdIndexOf(account)
-        return (
-            held?.account === index.account &&
-            held.keyIndex === index.keyIndex &&
-            (Object.entries(derived) as [ChainId, ChainAccount][]).some(
-                ([chainId, entry]) => {
-                    const address = chainAccountOf(account, chainId)?.address
-                    return (
-                        address !== undefined &&
-                        isSameAddress(chainId, address, entry.address)
-                    )
-                },
-            )
-        )
-    })
 
 const accountQueues = new Map<string, Promise<unknown>>()
 
@@ -959,8 +1006,9 @@ export const useAccountsStore: UseBoundStore<
                 // (`duplicateRank`) rather than whichever happened to come
                 // first. Callers that need to surface duplicates to the user
                 // use addAccount or throw DuplicateAccountError before
-                // reaching here; this is the structural safety net.
-                accounts = resolveDuplicateAccounts(accounts)
+                // reaching here; this is the structural safety net. Every
+                // account leaves with a name.
+                accounts = withAccountNames(resolveDuplicateAccounts(accounts))
 
                 const currentSelected = get().selectedAccountId
                 const currentManualOrder = get().manualAccountOrder
@@ -1011,6 +1059,7 @@ export const useAccountsStore: UseBoundStore<
                     }
                 }
                 get().setAccounts([...accounts, account])
+                return findAccountById(get().accounts, account.id)
             },
             importAccountFromPrivateKey: async (
                 chainId: ChainId,
@@ -1072,9 +1121,9 @@ export const useAccountsStore: UseBoundStore<
                                   chainId,
                               )
                             : { account: draft, unusedKeys: [] }
-                        get().addAccount(account)
+                        const stored = get().addAccount(account)
                         await removeUnreferencedKeys(get().accounts, unusedKeys)
-                        return account
+                        return stored
                     } catch (error) {
                         await removeUnreferencedKey(get().accounts, keyPairId)
                         throw error
@@ -1120,8 +1169,7 @@ export const useAccountsStore: UseBoundStore<
                     accounts,
                     chainId,
                 )
-                get().addAccount(account)
-                return account
+                return get().addAccount(account)
             },
             enableChain: (accountId, chainId, enabledBy, options) =>
                 queuedFor(accountId, async () => {
@@ -1170,6 +1218,34 @@ export const useAccountsStore: UseBoundStore<
                         }
                         throw error
                     }
+                }),
+            disableChains: (accountId, chainIds) =>
+                queuedFor(accountId, async () => {
+                    const { accounts } = get()
+                    const account = findAccountById(accounts, accountId)
+                    const chains: AccountChains = {}
+                    const droppedKeys: string[] = []
+                    for (const [chainId, entry] of Object.entries(
+                        account.chains,
+                    )) {
+                        if (!entry) continue
+                        if (!chainIds.includes(chainId as ChainId)) {
+                            chains[chainId as ChainId] = entry
+                        } else if (entry.keyPairId !== undefined) {
+                            droppedKeys.push(entry.keyPairId)
+                        }
+                    }
+                    if (Object.keys(chains).length === 0) {
+                        throw new LastChainRemovalError(accountId)
+                    }
+                    const next = { ...account, chains }
+                    get().setAccounts(
+                        accounts.map(held =>
+                            held.id === accountId ? next : held,
+                        ),
+                    )
+                    await removeUnreferencedKeys(get().accounts, droppedKeys)
+                    return next
                 }),
             discoverChains: (accountId: string) =>
                 queuedFor(accountId, async () => {
@@ -1238,25 +1314,17 @@ export const useAccountsStore: UseBoundStore<
                                   options.chainIds?.includes(chainId),
                               )
                             : eligible
-                        const outcomes = new Map<ChainId, Set<HdProbeOutcome>>()
-                        const failedSoFar = new Set<ChainId>()
-                        // Switched off on the backend: not a network the user
-                        // can scan, so it leaves the progress rows.
-                        const refused = new Set<ChainId>()
-                        const found = new Set<string>()
-                        let checkedAccountCount = 0
-                        const reportProgress = () =>
-                            options.onProgress?.({
-                                chainIds: chainIds.filter(
-                                    chainId => !refused.has(chainId),
-                                ),
-                                failedChainIds: chainIds.filter(chainId =>
-                                    failedSoFar.has(chainId),
-                                ),
-                                checkedAccountCount,
-                                foundCount: found.size,
-                            })
-                        reportProgress()
+                        const tracker = createWalletDiscoveryTracker({
+                            chainIds,
+                            onProgress: options.onProgress,
+                            isHeld: ({ index, derived }) =>
+                                hdHolderAt(
+                                    get().accounts,
+                                    walletId,
+                                    index,
+                                    derived,
+                                ) !== undefined,
+                        })
                         let isWalkIncomplete = false
                         // Only the probes read the root key; the adds derive
                         // through the keystore, so it is zeroed before them.
@@ -1265,49 +1333,9 @@ export const useAccountsStore: UseBoundStore<
                                 walletId,
                                 chainIds,
                                 onUnusedKeys: removeUnclaimedKeys,
-                                onProbeSettled: (chainId, outcome) => {
-                                    const settled =
-                                        outcomes.get(chainId) ?? new Set()
-                                    settled.add(outcome)
-                                    outcomes.set(chainId, settled)
-                                    // Partial counts too: the result names
-                                    // the chain as unchecked either way.
-                                    if (
-                                        outcome === 'failed' ||
-                                        outcome === 'partial'
-                                    ) {
-                                        failedSoFar.add(chainId)
-                                        reportProgress()
-                                    } else if (outcome === 'refused') {
-                                        refused.add(chainId)
-                                        reportProgress()
-                                    }
-                                },
-                                onBatchProbed: batch => {
-                                    checkedAccountCount = Math.max(
-                                        checkedAccountCount,
-                                        ...batch.map(
-                                            ({ account }) => account + 1,
-                                        ),
-                                    )
-                                    reportProgress()
-                                },
-                                onFound: entries => {
-                                    const held = get().accounts
-                                    for (const { index, derived } of entries) {
-                                        if (
-                                            !hdHolderAt(
-                                                held,
-                                                walletId,
-                                                index,
-                                                derived,
-                                            )
-                                        ) {
-                                            found.add(hdPathKey(index))
-                                        }
-                                    }
-                                    reportProgress()
-                                },
+                                onProbeSettled: tracker.onProbeSettled,
+                                onBatchProbed: tracker.onBatchProbed,
+                                onFound: tracker.onFound,
                                 signal: options.signal,
                                 rootKey: options.rootKey,
                                 heldIndexes: get().accounts.flatMap(account =>
@@ -1345,7 +1373,25 @@ export const useAccountsStore: UseBoundStore<
                                     index,
                                     derived,
                                 )
-                                if (holder && chainAccountOf(holder, chainId)) {
+                                const own =
+                                    holder && chainAccountOf(holder, chainId)
+                                if (holder && own) {
+                                    // Marks the activity, so a later choice of
+                                    // chains keeps this one.
+                                    if (own.enabledBy !== 'discovery') {
+                                        get().setAccounts(
+                                            withChainEntry(
+                                                get().accounts,
+                                                holder.id,
+                                                {
+                                                    [chainId]: {
+                                                        ...own,
+                                                        enabledBy: 'discovery',
+                                                    },
+                                                },
+                                            ),
+                                        )
+                                    }
                                     continue
                                 }
                                 try {
@@ -1410,25 +1456,15 @@ export const useAccountsStore: UseBoundStore<
                                 ),
                             )
                         }
-                        // A chain the walk never reached because it threw is
-                        // unchecked, so it counts as failed; one a cancel
-                        // stopped first is just unfinished.
-                        const failedChainIds = chainIds.filter(chainId => {
-                            const settled = outcomes.get(chainId)
-                            if (!settled) return !isCancelled
-                            return (
-                                settled.has('failed') || settled.has('partial')
-                            )
-                        })
+                        const failedChainIds =
+                            tracker.failedChainIds(isCancelled)
                         return {
                             accounts: get().accounts.filter(account =>
                                 changedIds.has(account.id),
                             ),
-                            coverage: coverageOf(
-                                outcomes,
+                            coverage: tracker.coverage(
                                 failedChainIds,
                                 isWalkIncomplete,
-                                chainIds.some(chainId => !refused.has(chainId)),
                             ),
                             createdAccountIds: [...createdIds],
                             failedChainIds,
@@ -1493,8 +1529,7 @@ export const useAccountsStore: UseBoundStore<
                         chainId,
                         chains: { [chainId]: entry },
                     })
-                    get().addAccount(account)
-                    return account
+                    return get().addAccount(account)
                 }
                 const existing = chainAccountOf(holder, chainId)
                 if (existing) {
@@ -1558,11 +1593,10 @@ export const useAccountsStore: UseBoundStore<
                         chainId,
                         chains: { [chainId]: entry },
                     })
-                    get().addAccount(account)
-                    return account
+                    return get().addAccount(account)
                 }
                 const updated = {
-                    ...holder,
+                    ...boundToDevice(holder, details),
                     chains: { ...holder.chains, [chainId]: entry },
                 }
                 get().setAccounts(

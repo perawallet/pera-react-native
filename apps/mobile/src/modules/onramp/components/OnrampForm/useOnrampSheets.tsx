@@ -11,14 +11,17 @@
  */
 
 import { useCallback } from 'react'
-import type { Decimal } from 'decimal.js'
-import type { RampQuote } from '@perawallet/wallet-core-onramp'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { RampQuote, RampToken } from '@perawallet/wallet-core-onramp'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { OnrampEvent } from '@analytics'
+import { AnalyticsMetadataKey, OnrampEvent } from '@analytics'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
 import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
-import { OnrampPairSelectionContent } from '../OnrampPairSelectionContent'
+import {
+    OnrampPairSelectionContent,
+    type OnrampDestinationPick,
+} from '../OnrampPairSelectionContent'
 import { OnrampSourceSelectionContent } from '../OnrampSourceSelectionContent'
 import { OnrampProviderContent } from '../OnrampProviderContent'
 import { OnrampPaymentMethodContent } from '../OnrampPaymentMethodContent'
@@ -26,17 +29,18 @@ import { OnrampSenderAddressContent } from '../OnrampSenderAddressContent'
 
 type UseOnrampSheetsParams = {
     quotes: RampQuote[]
-    /** Display units; the provider sheet ranks XO quotes with it. */
-    sourceAmount: Nullable<Decimal>
     selectedQuoteId: Nullable<string>
     selectQuote: (quoteId: string) => void
     selectedPaymentMethodId: Nullable<string>
     selectPaymentMethod: (paymentMethodId: string) => void
-    /** Destination token price in USD, for the provider rows' fiat value line. */
-    destinationPriceInUsd: Nullable<Decimal>
+    /** The receive asset's symbol, which the provider rows show their amounts in. */
+    destinationSymbol: string
     senderAddress: string
+    /** The current pay asset; the sender address belongs to its chain. */
+    sourceToken: Nullable<RampToken>
     setSelectedSourceTokenId: (id: string) => void
     setSelectedDestinationTokenId: (id: string) => void
+    setSelectedChainId: (chainId: ChainId) => void
     setSenderAddress: (address: string) => void
 }
 
@@ -53,21 +57,22 @@ type UseOnrampSheetsResult = {
  * content and applies the resolved value back through the form's setters. Split
  * out of `useOnrampForm` to keep that hook under the max-lines threshold.
  *
- * The selection sheets resolve a TOKEN id (source or destination), which the
- * handler commits directly to the store; source and destination are now
- * independent (no pair is resolved here).
+ * The source sheet resolves a token and the destination sheet a destination
+ * pick (chain and token id); the handler commits either directly to the store,
+ * with no pair resolved here.
  */
 export const useOnrampSheets = ({
     quotes,
-    sourceAmount,
     selectedQuoteId,
     selectQuote,
     selectedPaymentMethodId,
     selectPaymentMethod,
-    destinationPriceInUsd,
+    destinationSymbol,
     senderAddress,
+    sourceToken,
     setSelectedSourceTokenId,
     setSelectedDestinationTokenId,
+    setSelectedChainId,
     setSenderAddress,
 }: UseOnrampSheetsParams): UseOnrampSheetsResult => {
     const { request: requestBottomSheet } = useBottomSheet()
@@ -75,7 +80,7 @@ export const useOnrampSheets = ({
     const trackOnrampEvent = useTrackOnrampEvent()
 
     const handleOpenSourceSelection = useCallback(async () => {
-        const sourceTokenId = await requestBottomSheet<string>({
+        const picked = await requestBottomSheet<RampToken>({
             contents: <OnrampSourceSelectionContent />,
             options: {
                 size: 'modal',
@@ -83,28 +88,45 @@ export const useOnrampSheets = ({
                 autoCreateContainer: false,
             },
         })
-        if (!sourceTokenId) return
-        setSelectedSourceTokenId(sourceTokenId)
-    }, [requestBottomSheet, setSelectedSourceTokenId])
+        if (!picked) return
+        // An address on the old source's chain is wrong for the new one.
+        if (picked.id !== sourceToken?.id) setSenderAddress('')
+        setSelectedSourceTokenId(picked.id)
+        trackOnrampEvent(
+            OnrampEvent.SourceSelect,
+            picked.network.name === ''
+                ? undefined
+                : { [AnalyticsMetadataKey.SourceChain]: picked.network.name },
+        )
+    }, [
+        requestBottomSheet,
+        setSelectedSourceTokenId,
+        setSenderAddress,
+        sourceToken?.id,
+        trackOnrampEvent,
+    ])
 
     const handleOpenDestinationSelection = useCallback(async () => {
         if (scope === null) return
-        const destinationTokenId = await requestBottomSheet<string>({
-            contents: (
-                <OnrampPairSelectionContent
-                    variant='destination'
-                    scope={scope}
-                />
-            ),
+        const pick = await requestBottomSheet<OnrampDestinationPick>({
+            contents: <OnrampPairSelectionContent scope={scope} />,
             options: {
                 size: 'modal',
                 enablePanDownToClose: true,
                 autoCreateContainer: false,
             },
         })
-        if (!destinationTokenId) return
-        setSelectedDestinationTokenId(destinationTokenId)
-    }, [requestBottomSheet, setSelectedDestinationTokenId, scope])
+        if (!pick) return
+        setSelectedChainId(pick.chainId)
+        setSelectedDestinationTokenId(pick.tokenId)
+        trackOnrampEvent(OnrampEvent.DestinationSelect)
+    }, [
+        requestBottomSheet,
+        setSelectedChainId,
+        setSelectedDestinationTokenId,
+        scope,
+        trackOnrampEvent,
+    ])
 
     const handleOpenProvider = useCallback(async () => {
         trackOnrampEvent(OnrampEvent.ProviderTap)
@@ -112,10 +134,9 @@ export const useOnrampSheets = ({
             contents: (
                 <OnrampProviderContent
                     quotes={quotes}
-                    sourceAmount={sourceAmount}
                     selectedQuoteId={selectedQuoteId}
                     selectedPaymentMethodId={selectedPaymentMethodId}
-                    destinationPriceInUsd={destinationPriceInUsd}
+                    destinationSymbol={destinationSymbol}
                 />
             ),
             options: {
@@ -131,10 +152,9 @@ export const useOnrampSheets = ({
     }, [
         requestBottomSheet,
         quotes,
-        sourceAmount,
         selectedQuoteId,
         selectedPaymentMethodId,
-        destinationPriceInUsd,
+        destinationSymbol,
         selectQuote,
         trackOnrampEvent,
     ])
@@ -165,10 +185,14 @@ export const useOnrampSheets = ({
 
     const handleOpenSenderAddress = useCallback(async () => {
         // XO-only: choose the source (sender) address for the swap order.
+        if (sourceToken === null) return
         trackOnrampEvent(OnrampEvent.SenderAddressOpen)
         const resolvedAddress = await requestBottomSheet<string>({
             contents: (
-                <OnrampSenderAddressContent initialAddress={senderAddress} />
+                <OnrampSenderAddressContent
+                    initialAddress={senderAddress}
+                    sourceToken={sourceToken}
+                />
             ),
             options: {
                 // Auto sheet: the content renders inline (SheetHeader + body +
@@ -178,11 +202,19 @@ export const useOnrampSheets = ({
                 enablePanDownToClose: true,
             },
         })
-        if (resolvedAddress) {
+        // Undefined is a dismissal; an empty string clears the address.
+        if (resolvedAddress === undefined) return
+        if (resolvedAddress !== '') {
             trackOnrampEvent(OnrampEvent.SenderAddressApply)
-            setSenderAddress(resolvedAddress)
         }
-    }, [requestBottomSheet, senderAddress, setSenderAddress, trackOnrampEvent])
+        setSenderAddress(resolvedAddress)
+    }, [
+        requestBottomSheet,
+        senderAddress,
+        setSenderAddress,
+        sourceToken,
+        trackOnrampEvent,
+    ])
 
     return {
         handleOpenSourceSelection,

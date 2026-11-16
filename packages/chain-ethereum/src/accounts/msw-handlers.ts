@@ -18,9 +18,21 @@ import {
     type PeraEvmAssetFixtures,
 } from '../assets/api/msw-handlers'
 import {
+    peraEvmApprovalHandlers,
+    type PeraEvmApprovalFixtures,
+} from '../approvals/api/msw-handlers'
+import {
     peraEvmHistoryHandlers,
     type PeraEvmHistoryFixtures,
 } from '../history/api/msw-handlers'
+import {
+    peraEvmContractHandlers,
+    type PeraEvmContractFixtures,
+} from '../contracts/api/msw-handlers'
+import {
+    peraEvmSimulationHandlers,
+    type PeraEvmSimulationFixtures,
+} from '../simulation/api/msw-handlers'
 import {
     balanceHistoryPath,
     type BalanceHistoryRequest,
@@ -37,7 +49,10 @@ export type ShouldRefreshRequest = {
 }
 
 export type PeraEvmFixtures = PeraEvmAssetFixtures &
-    PeraEvmHistoryFixtures & {
+    PeraEvmHistoryFixtures &
+    PeraEvmContractFixtures &
+    PeraEvmSimulationFixtures &
+    PeraEvmApprovalFixtures & {
         /**
          * A number is the HTTP status the endpoint fails with. Defaults to the
          * backend's quiet chain: a refresh at block 1 on a null cursor (it always
@@ -118,4 +133,7 @@ export const peraEvmHandlers = ({
     ),
     ...peraEvmAssetHandlers(fixtures),
     ...peraEvmHistoryHandlers(fixtures),
+    ...peraEvmContractHandlers(fixtures),
+    ...peraEvmSimulationHandlers(fixtures),
+    ...peraEvmApprovalHandlers(fixtures),
 ]

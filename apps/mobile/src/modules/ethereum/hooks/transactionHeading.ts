@@ -18,6 +18,10 @@ import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { IconName } from '@components/core'
 import { transactionIconName } from '@components/TransactionIcon'
+import {
+    CONTRACT_CALL_TITLE_KEY,
+    REVOKE_APPROVAL_TITLE_KEY,
+} from '../utils/recordTitleKeys'
 import type { EthereumContractActionPresentation } from './useEthereumContractAction'
 import type { EthereumStandardCallPresentation } from './useEthereumStandardCall'
 
@@ -42,15 +46,30 @@ export const titleKeyOf = (
 ): I18nKey => {
     if (standardCall && isApproval(standardCall)) {
         return isRevocation(standardCall)
-            ? i18nKey('transactions.list_item.revoke_approval')
+            ? REVOKE_APPROVAL_TITLE_KEY
             : i18nKey('transactions.list_item.approval')
     }
     if (!standardCall && contractAction && view.action) {
         return contractActionTitleKeyOf(view.action)
     }
     return view.kind === 'contract-call' && !standardCall
-        ? i18nKey('transactions.list_item.contract_call')
+        ? CONTRACT_CALL_TITLE_KEY
         : i18nKey('transactions.list_item.send')
+}
+
+const ACTION_ICON_NAMES: Record<
+    EthereumContractActionPresentation['kind'],
+    IconName
+> = {
+    swap: transactionIconName('swap'),
+    wrap: transactionIconName('swap'),
+    unwrap: transactionIconName('swap'),
+    supply: 'fund',
+    withdraw: 'inflow',
+    borrow: 'inflow',
+    repay: 'outflow',
+    'add-liquidity': 'plus',
+    'remove-liquidity': 'minus',
 }
 
 export const iconNameOf = (
@@ -58,17 +77,13 @@ export const iconNameOf = (
     standardCall: Nullable<EthereumStandardCallPresentation>,
     contractAction: Nullable<EthereumContractActionPresentation>,
 ): IconName => {
-    if (isApproval(standardCall)) return transactionIconName('approval')
+    if (isApproval(standardCall)) return 'key'
     if (!standardCall && contractAction) {
-        return transactionIconName(
-            contractAction.kind === 'swap' ? 'swap' : 'contract-call',
-        )
+        return ACTION_ICON_NAMES[contractAction.kind]
     }
-    return transactionIconName(
-        view.kind === 'contract-call' && !standardCall
-            ? 'contract-call'
-            : 'send',
-    )
+    return view.kind === 'contract-call' && !standardCall
+        ? 'code'
+        : transactionIconName('send')
 }
 
 /** Who a standard call is with: a transfer's recipient, an approval's spender or operator. */

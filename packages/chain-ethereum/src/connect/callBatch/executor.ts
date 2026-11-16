@@ -24,6 +24,7 @@ import {
 import { whenAppUnlocked } from '@perawallet/wallet-core-security'
 import {
     logger,
+    withLockIfFree,
     type Optional,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
@@ -33,6 +34,7 @@ import {
     getSubmissionAttemptsByTxIds,
     getTransactionBatch,
     recordTransactionBatch,
+    OPEN_SUBMISSION_STATUSES,
     REVIEW_APPROVAL_TTL_MS,
     retireReviewApproval,
     signTransactionsInBackground,
@@ -88,10 +90,8 @@ const BATCH_SIGNING_SOURCE = {
     description: 'The next transaction of a batch you approved',
 }
 
-const OPEN_STATUSES: readonly SubmissionStatus[] = ['submitted', 'unknown']
-
 const ALL_SUBMISSION_STATUSES: readonly SubmissionStatus[] = [
-    ...OPEN_STATUSES,
+    ...OPEN_SUBMISSION_STATUSES,
     'confirmed',
     'failed',
     'replaced',
@@ -109,9 +109,11 @@ const signInBackground = async (
     return signed
 }
 
-// Batches this app instance is running, so a sync tick never starts a second
-// run of one the approval already started.
+// Per JS realm only: a sync tick never stacks a second run of one batch. Other
+// extension contexts are kept apart by the conditional row write and sign lock.
 const runningBatches = new Set<string>()
+
+const SIGN_LOCK_PREFIX = 'pera-call-batch-sign:'
 
 const toPayload = ({
     calls,
@@ -162,7 +164,7 @@ type Unsent = {
 const historyEntryOf = (
     unsigned: UnsignedTransaction,
 ): SubmissionHistoryEntry => ({
-    summary: unsigned.summary,
+    summary: unsigned.historySummary ?? unsigned.summary,
     chainData: unsigned.chainData,
 })
 
@@ -224,8 +226,9 @@ export const startEthereumCallBatch = async (
  * Runs a batch from the position it reached until it settles or a receipt
  * outlasts the wait. Each call's hash and signed bytes are recorded before it
  * is sent, so a restart rebroadcasts the same bytes rather than signing a
- * second transaction. Resolves with the row as it was left; a batch already
- * running here, or no longer running, is returned untouched.
+ * second transaction. Resolves with the row as this run left it; a batch already
+ * running here, or no longer running, is returned untouched. A run whose write
+ * another context beat stops there, leaving the row to that context.
  */
 export const runEthereumCallBatch = async (
     ctx: ChainContext,
@@ -267,19 +270,24 @@ const run = async (
     // device, and resending or rebuilding it would only fail the same way.
     const attempted = new Set<string>()
 
+    // True also when another context already wrote this identical state, so a
+    // stale run is not always caught here: signing is guarded by the sign lock
+    // and the re-save in `signNext`, never by this return value alone.
     const save = async (
         txIds: string[],
         position: number,
         outcome: TransactionBatchOutcome,
         signedRaw: Nullable<string> = null,
-    ): Promise<void> => {
-        await updateTransactionBatch({
+    ): Promise<boolean> => {
+        const didLand = await updateTransactionBatch({
             id: batch.id,
+            expected: current,
             txIds,
             signedRaw,
             position,
             outcome,
         })
+        if (!didLand) return false
         current = { ...current, txIds, signedRaw, position, outcome }
         // A settled batch signs nothing more, so its review vouches for nothing.
         if (outcome !== 'running') {
@@ -292,6 +300,62 @@ const run = async (
                 },
             )
         }
+        return true
+    }
+
+    // Runs under the batch's sign lock. Saving the row as it stands first lands only
+    // while no other context has moved it, so a context that waited out an
+    // unlock or the lock cannot sign a call another one already signed.
+    const signNext = async (
+        position: number,
+        reached: string[],
+    ): Promise<Optional<Unsent>> => {
+        if (
+            !(await save(current.txIds, position, 'running', current.signedRaw))
+        ) {
+            return undefined
+        }
+        let unsigned: UnsignedTransaction
+        let signed: SignedTransaction
+        try {
+            unsigned = await buildEthereumSendTransaction(
+                batchCtx,
+                chain,
+                calls[position],
+            )
+            const { maxFeePerGas } = readEvmTransaction(
+                unsigned,
+                chain,
+            ).transaction
+            if (maxFeePerGas > ceilingOf(batch)) {
+                throw new Error(
+                    'The network fee rose past what the batch review allows',
+                )
+            }
+            // The review listed the batch's calls in order, so a call's
+            // position in the batch is its place on the review.
+            signed = await signTransaction(unsigned, {
+                token: batch.approvalToken,
+                positions: [position],
+            })
+        } catch (error) {
+            logger.warn('[ethereum] a batched call could not be signed', {
+                batchId: batch.batchId,
+                position,
+                error,
+            })
+            await save(reached, position, 'failed')
+            return undefined
+        }
+        const isSaved = await save(
+            [...reached, signed.id],
+            position,
+            'running',
+            bytesToHex(signed.bytes),
+        )
+        return isSaved
+            ? { signed, entry: historyEntryOf(unsigned), isRecorded: false }
+            : undefined
     }
 
     // `deferred`: refused before the node saw it for a wallet-side reason
@@ -337,7 +401,7 @@ const run = async (
         })
         if (!(await isTransactionKnownToNode(client, hash))) {
             const isOpen = attempts.some(({ status }) =>
-                OPEN_STATUSES.includes(status),
+                OPEN_SUBMISSION_STATUSES.includes(status),
             )
             // The reconciler wrote it off as dropped or replaced.
             if (attempts.length > 0 && !isOpen) return 'failed'
@@ -379,49 +443,14 @@ const run = async (
                 break
             }
             await whenUnlocked()
-            let unsigned: UnsignedTransaction
-            let signed: SignedTransaction
-            try {
-                unsigned = await buildEthereumSendTransaction(
-                    batchCtx,
-                    chain,
-                    calls[position],
-                )
-                const { maxFeePerGas } = readEvmTransaction(
-                    unsigned,
-                    chain,
-                ).transaction
-                if (maxFeePerGas > ceilingOf(batch)) {
-                    throw new Error(
-                        'The network fee rose past what the batch review allows',
-                    )
-                }
-                // The review listed the batch's calls in order, so a call's
-                // position in the batch is its place on the review.
-                signed = await signTransaction(unsigned, {
-                    token: batch.approvalToken,
-                    positions: [position],
-                })
-            } catch (error) {
-                logger.warn('[ethereum] a batched call could not be signed', {
-                    batchId: batch.batchId,
-                    position,
-                    error,
-                })
-                await save(reached, position, 'failed')
-                break
-            }
-            await save(
-                [...reached, signed.id],
-                position,
-                'running',
-                bytesToHex(signed.bytes),
+            // Not held across the unlock above: the offscreen document never
+            // unlocks, and would pin the lock for every context.
+            const next = await withLockIfFree(
+                `${SIGN_LOCK_PREFIX}${batch.id}`,
+                () => signNext(position, reached),
             )
-            unsent = {
-                signed,
-                entry: historyEntryOf(unsigned),
-                isRecorded: false,
-            }
+            if (next === undefined) break
+            unsent = next
             continue
         }
 
@@ -475,7 +504,7 @@ const run = async (
                 await save(current.txIds, position, 'failed')
                 break
             }
-            await save(reached, position, 'running')
+            if (!(await save(reached, position, 'running'))) break
             continue
         }
         if (verdict === 'reverted' || verdict === 'failed') {
@@ -483,11 +512,12 @@ const run = async (
             break
         }
         const isLast = position === calls.length - 1
-        await save(
+        const isAdvanced = await save(
             current.txIds,
             isLast ? position : position + 1,
             isLast ? 'confirmed' : 'running',
         )
+        if (!isAdvanced) break
     }
     return current
 }

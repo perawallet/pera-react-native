@@ -30,6 +30,7 @@ import {
     type SignableAnalysis,
     type SignableGroup,
 } from '@perawallet/wallet-core-signing'
+import { ALGORAND_CHAIN_ID } from '../../chain-id'
 
 // The genesis check runs unmocked in the contract spec; these fixtures share
 // one test genesis.
@@ -57,7 +58,6 @@ import {
     makeTestPaymentTx,
     payloadTransactionOf,
 } from './transactions'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
 
 const WALLET = makeTestAddress(1)
 const SECOND = makeTestAddress(3)
@@ -65,7 +65,7 @@ const OTHER = makeTestAddress(2)
 const TARGET = makeTestAddress(9)
 
 const context: AnalysisContext = {
-    scope: { chainId: LEGACY_CHAIN_ID, networkId: 'mainnet' } as const,
+    scope: { chainId: ALGORAND_CHAIN_ID, networkId: 'mainnet' } as const,
     accounts: [WALLET, SECOND].map(address =>
         standaloneAccount(address.toString()),
     ),
@@ -417,6 +417,24 @@ describe('algorandReviewerAdapter review parts', () => {
         await expect(review(neutral)).rejects.toBeInstanceOf(
             InvalidSignableDataError,
         )
+    })
+
+    // ARC-0001: a dApp-named authAddr signs even when the wallet's records
+    // say the sender isn't rekeyed to it, as a transaction earlier in the
+    // group may rekey it.
+    it('reviews a dApp-named signer the wallet sender is not yet rekeyed to', async () => {
+        const neutral = chainNeutralGroup({
+            transaction: KINDS.payment,
+            authorizer: SECOND.toString(),
+        })
+        const named = {
+            ...neutral,
+            data: { ...neutral.data, isKeyedBySigner: true },
+        } as SignableGroup
+
+        const analysis = await review(named)
+
+        expect(analysis.signableAddresses).toEqual([SECOND.toString()])
     })
 
     it("refuses for good a chain-neutral payload the planner can't read", async () => {

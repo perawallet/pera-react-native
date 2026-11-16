@@ -22,7 +22,10 @@ import {
 } from 'vitest'
 import { setupServer } from 'msw/node'
 import {
+    encodeFunctionData,
+    erc20Abi,
     getAddress,
+    maxUint256,
     parseGwei,
     parseTransaction,
     serializeTransaction,
@@ -31,6 +34,7 @@ import {
 } from 'viem'
 import type { ReviewContext } from '@perawallet/wallet-core-chain-contract'
 import { getOpenSubmissionAttempts } from '@perawallet/wallet-core-signing'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import { EvmErrorCode, isEvmError } from '../../blockchain/errors'
 import {
     EvmRpcErrorFixture,
@@ -42,10 +46,16 @@ import {
     readEvmTransaction,
     type EthereumTransactionPayload,
 } from '../../signing/adapter'
-import { createEthereumReviewer, ethereumViewOf } from '../../signing/review'
+import { ETH_IN_V3_EXACT_IN } from '../../signing/__tests__/contract-action-fixtures'
+import {
+    createEthereumReviewer,
+    ethereumCallSummary,
+    ethereumViewOf,
+} from '../../signing/review'
 import { ETHEREUM, POLYGON } from '../../__tests__/evm-chains'
 import { TEST_RPC_URL, testChainContext } from '../../__tests__/context'
 import {
+    DAPP_HIGH_FEE_MULTIPLIER,
     buildEthereumSendTransaction,
     validateEthereumSendTransaction,
     type EthereumSendTransactionRequest,
@@ -63,6 +73,7 @@ vi.mock('@perawallet/wallet-core-signing', async importOriginal => ({
 
 const FROM = getAddress('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed')
 const TO = getAddress('0x2c7536E3605D9C16a7a3D7b1898e529396a65c23')
+const TOKEN = getAddress('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48')
 const STORAGE_KEY = `0x${'11'.repeat(32)}` as const
 const session = { authorizedAccounts: [FROM], eip155ChainId: 1 }
 
@@ -338,7 +349,10 @@ const feeHistory = (): RpcFeeHistory => ({
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+    server.resetHandlers()
+    vi.restoreAllMocks()
+})
 afterAll(() => server.close())
 
 const ctx = testChainContext()
@@ -594,6 +608,10 @@ describe('buildEthereumSendTransaction', () => {
         })
     })
 
+    it('flags a fee above twice the wallet pricing, the figure the mobile high-fee copy states', () => {
+        expect(DAPP_HIGH_FEE_MULTIPLIER).toBe(2n)
+    })
+
     it('flags a dApp gas limit far above the estimate for review', async () => {
         useRpc()
 
@@ -608,7 +626,7 @@ describe('buildEthereumSendTransaction', () => {
         expect(view).toMatchObject({ hasHighFee: true })
     })
 
-    it('flags a legacy gasPrice just under twice the preset max fee, which would still cost several times the normal price', async () => {
+    it('flags a legacy gasPrice just under twice the Fast max fee, which would still cost over twice the Fast price', async () => {
         useRpc()
         const params = validate({
             ...ok,
@@ -623,7 +641,7 @@ describe('buildEthereumSendTransaction', () => {
             params.request,
         )
 
-        // 9.5 gwei against a 3 gwei normal price: under twice the 5 gwei cap, over three times the cost.
+        // 9.5 gwei against a 4 gwei Fast price: under twice the 6 gwei cap, over twice the cost.
         expect(payloadOf(built).maxFeePerGas).toBe(parseGwei('9.5'))
         expect(built.payload).toMatchObject({ hasHighFee: true })
     })
@@ -638,6 +656,70 @@ describe('buildEthereumSendTransaction', () => {
         )
 
         expect(built.payload).toMatchObject({ hasHighFee: true })
+    })
+
+    describe('on a quiet network where Fast tips far above Normal', () => {
+        // Base 0.13 gwei; slow, normal and fast tips 0.01, 0.05 and 1.5 gwei.
+        const useQuietRpc = () =>
+            useRpc({
+                eth_estimateGas: '0xfde8',
+                eth_feeHistory: {
+                    oldestBlock: '0x1',
+                    baseFeePerGas: [
+                        toHex(parseGwei('0.13')),
+                        toHex(parseGwei('0.13')),
+                    ],
+                    gasUsedRatio: [0.5],
+                    reward: [
+                        [
+                            parseGwei('0.01'),
+                            parseGwei('0.05'),
+                            parseGwei('1.5'),
+                        ].map(tip => toHex(tip)),
+                    ],
+                },
+            })
+        const build = (fields: Partial<EthereumSendTransactionRequest>) =>
+            buildEthereumSendTransaction(
+                ctx,
+                ETHEREUM,
+                request({ data: '0xa9059cbb', ...fields }),
+            )
+
+        it('flags nothing on a dApp that tips 1 gwei and caps at 1.257 gwei with the estimated gas', async () => {
+            useQuietRpc()
+
+            const built = await build({
+                maxFeePerGas: parseGwei('1.257'),
+                maxPriorityFeePerGas: parseGwei('1'),
+            })
+
+            expect(payloadOf(built).gas).toBe(78_000n)
+            expect(built.payload).not.toHaveProperty('hasHighFee')
+        })
+
+        it('flags fees above twice the Fast preset', async () => {
+            useQuietRpc()
+
+            const built = await build({
+                maxFeePerGas: parseGwei('4'),
+                maxPriorityFeePerGas: parseGwei('1'),
+            })
+
+            expect(built.payload).toMatchObject({ hasHighFee: true })
+        })
+
+        it('flags a gas limit above twice the estimate at Fast prices', async () => {
+            useQuietRpc()
+
+            const built = await build({
+                gas: 200_000n,
+                maxFeePerGas: parseGwei('1.76'),
+                maxPriorityFeePerGas: parseGwei('1.5'),
+            })
+
+            expect(built.payload).toMatchObject({ hasHighFee: true })
+        })
     })
 
     it("flags nothing on a request at the wallet's own pricing, or one modestly above it", async () => {
@@ -726,6 +808,71 @@ describe('buildEthereumSendTransaction', () => {
         ])
     })
 
+    it("keeps the dApp's plain claim as the summary and names an unlimited approval only in its History summary", async () => {
+        useRpc({ eth_estimateGas: '0xfde8' })
+        const data = encodeFunctionData({
+            abi: erc20Abi,
+            functionName: 'approve',
+            args: [TO, maxUint256],
+        })
+
+        const built = await buildEthereumSendTransaction(
+            ctx,
+            ETHEREUM,
+            request({ to: TOKEN, value: 0n, data }),
+        )
+        const decoded = await ethereumReviewerAdapter.decoder.decode(
+            [built],
+            reviewContext,
+        )
+
+        expect(built.summary).toEqual(
+            ethereumCallSummary(
+                { from: FROM, to: TOKEN, value: 0n, data },
+                ETHEREUM,
+            ),
+        )
+        expect(built.historySummary).toMatchObject({
+            kind: 'approval',
+            counterparty: TO,
+            title: { key: 'transactions.list_item.approve_asset' },
+            titleAssets: { asset: { chainId: 'ethereum', assetId: TOKEN } },
+        })
+        expect(decoded.transactions[0].summary.kind).toBe('approval')
+    })
+
+    it("Given contract decoding is on, when a router swap that pays ETH is built, then only its History summary names the swap and the wallet's own review still asks", async () => {
+        useRpc({ eth_estimateGas: '0x30d40' })
+        vi.spyOn(getProvider().chains, 'capabilities').mockReturnValue({
+            ...ethereumCapabilityDefaults,
+            contractDecoding: true,
+        })
+        const { from, to, value, data } = ETH_IN_V3_EXACT_IN
+
+        const built = await buildEthereumSendTransaction(
+            ctx,
+            ETHEREUM,
+            request({ from, to, value, data }),
+        )
+        const decoded = await ethereumReviewerAdapter.decoder.decode([built], {
+            ...reviewContext,
+            heldAddresses: [from],
+            isWalletBuilt: true,
+            capabilities: getProvider().chains.capabilities('ethereum'),
+        })
+
+        expect(built.summary).toEqual(
+            ethereumCallSummary({ from, to, value, data }, ETHEREUM),
+        )
+        expect(built.historySummary?.kind).toBe('swap')
+        expect(
+            ethereumReviewerAdapter.policy.autoApproveLocal({
+                ...decoded,
+                warnings: [],
+            }),
+        ).toBe(false)
+    })
+
     it("refuses a call the node says would revert, even when the dApp gave its own gas, with the revert's reason", async () => {
         useRpc({
             eth_estimateGas: new EvmRpcErrorFixture(
@@ -758,6 +905,127 @@ describe('buildEthereumSendTransaction', () => {
         ).catch((e: unknown) => e)
 
         expect(isEvmError(error)).toBe(true)
+    })
+
+    describe('allowRevertedEstimate', () => {
+        const allowRevert = { allowRevertedEstimate: true }
+
+        it('queues a call whose estimate reverts with a fallback gas limit', async () => {
+            useRpc({
+                eth_estimateGas: new EvmRpcErrorFixture(
+                    3,
+                    'execution reverted: UniswapV2Router: EXPIRED',
+                ),
+            })
+
+            const built = await buildEthereumSendTransaction(
+                ctx,
+                ETHEREUM,
+                request({ data: '0xa9059cbb' }),
+                allowRevert,
+            )
+
+            expect(payloadOf(built)).toMatchObject({ gas: 500_000n })
+            // The review warns from this, whatever the simulation says.
+            expect(built.payload).toMatchObject({
+                revertedEstimate: { reason: 'UniswapV2Router: EXPIRED' },
+            })
+        })
+
+        it('carries a revert with no reason as a bare flag', async () => {
+            useRpc({
+                eth_estimateGas: new EvmRpcErrorFixture(
+                    3,
+                    'execution reverted',
+                ),
+            })
+
+            const built = await buildEthereumSendTransaction(
+                ctx,
+                ETHEREUM,
+                request({ data: '0xa9059cbb' }),
+                allowRevert,
+            )
+
+            expect(
+                (built.payload as { revertedEstimate?: unknown })
+                    .revertedEstimate,
+            ).toEqual({})
+        })
+
+        it('flags nothing on a call whose estimate succeeds', async () => {
+            useRpc()
+
+            const built = await buildEthereumSendTransaction(
+                ctx,
+                ETHEREUM,
+                request({ data: '0xa9059cbb' }),
+                allowRevert,
+            )
+
+            expect(built.payload).not.toHaveProperty('revertedEstimate')
+        })
+
+        it("signs a larger gas limit from the dApp over the fallback's", async () => {
+            useRpc({
+                eth_estimateGas: new EvmRpcErrorFixture(
+                    3,
+                    'execution reverted',
+                ),
+            })
+
+            const built = await buildEthereumSendTransaction(
+                ctx,
+                ETHEREUM,
+                request({ data: '0xa9059cbb', gas: 900_000n }),
+                allowRevert,
+            )
+
+            expect(payloadOf(built)).toMatchObject({ gas: 900_000n })
+        })
+
+        it('still refuses a revert without the option', async () => {
+            useRpc({
+                eth_estimateGas: new EvmRpcErrorFixture(
+                    3,
+                    'execution reverted',
+                ),
+            })
+
+            const error = await buildEthereumSendTransaction(
+                ctx,
+                ETHEREUM,
+                request({ data: '0xa9059cbb' }),
+            ).catch((e: unknown) => e)
+
+            expect(error).toMatchObject({ code: EvmErrorCode.REVERTED })
+        })
+
+        it.each([
+            [
+                'a sender that cannot cover gas',
+                -32_000,
+                'insufficient funds for gas * price + value',
+                EvmErrorCode.INSUFFICIENT_FUNDS,
+            ],
+            [
+                'a call that runs out of gas',
+                3,
+                'execution reverted: gas required exceeds allowance (30000000)',
+                EvmErrorCode.OUT_OF_GAS,
+            ],
+        ])('still refuses %s', async (_name, code, message, expected) => {
+            useRpc({ eth_estimateGas: new EvmRpcErrorFixture(code, message) })
+
+            const error = await buildEthereumSendTransaction(
+                ctx,
+                ETHEREUM,
+                request(),
+                allowRevert,
+            ).catch((e: unknown) => e)
+
+            expect(error).toMatchObject({ code: expected })
+        })
     })
 
     it('rejects with an insufficient-funds EvmError when the sender cannot cover gas', async () => {

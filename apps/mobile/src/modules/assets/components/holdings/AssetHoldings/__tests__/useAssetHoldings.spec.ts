@@ -25,6 +25,7 @@ import { usePreferences, useSettings } from '@perawallet/wallet-core-settings'
 import { usePreferredAmount } from '@components/PreferredAmount'
 import { useCapability } from '@hooks/useCapability'
 import { UserPreferences } from '@constants/user-preferences'
+import { unvettedTierOf } from '@modules/assets/utils/verification'
 import { useAssetHoldings } from '../useAssetHoldings'
 
 const { mockCopyToClipboard, preferences } = vi.hoisted(() => ({
@@ -43,6 +44,10 @@ vi.mock('@perawallet/wallet-core-settings', () => ({
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAccountAssetBalanceQuery: vi.fn(),
+}))
+
+vi.mock('@modules/assets/utils/verification', () => ({
+    unvettedTierOf: vi.fn(),
 }))
 
 vi.mock('@components/PreferredAmount', () => ({
@@ -90,8 +95,28 @@ describe('useAssetHoldings', () => {
                 preferences.set(key, value),
         } as unknown as ReturnType<typeof usePreferences>)
         vi.mocked(useCapability).mockReturnValue(true)
+        vi.mocked(unvettedTierOf).mockReturnValue(null)
         holding('1.5')
         price(new Decimal('3000'))
+    })
+
+    it('warns about a suspicious token', () => {
+        vi.mocked(unvettedTierOf).mockReturnValue('suspicious')
+
+        expect(render().result.current.tokenWarning).toEqual({
+            title: 'asset_details.token_warning.suspicious_title',
+            body: 'asset_details.token_warning.body',
+        })
+    })
+
+    it('has no warning for an unverified token', () => {
+        vi.mocked(unvettedTierOf).mockReturnValue('unverified')
+
+        expect(render().result.current.tokenWarning).toBeNull()
+    })
+
+    it('has no warning for a token Pera vetted or one the user opted in to', () => {
+        expect(render().result.current.tokenWarning).toBeNull()
     })
 
     it('leads with the fiat value of a priced holding and keeps the token amount', () => {
@@ -128,6 +153,41 @@ describe('useAssetHoldings', () => {
 
         expect(result.current.holdingAmount.isZero()).toBe(true)
         expect(result.current.isPriced).toBe(true)
+    })
+
+    it('shows the value of a priced holding, then the token amount once toggled, then the value again', () => {
+        const { result } = render()
+
+        expect(result.current.isValueShown).toBe(true)
+        act(() => result.current.toggleAmount())
+        expect(result.current.isValueShown).toBe(false)
+        act(() => result.current.toggleAmount())
+        expect(result.current.isValueShown).toBe(true)
+    })
+
+    it('shows only the token amount of an unpriced holding, and hints at no toggle', () => {
+        price(null)
+        const { result } = render()
+
+        act(() => result.current.toggleAmount())
+
+        expect(result.current.isValueShown).toBe(false)
+        expect(result.current.amountHint).toBe(
+            'asset_details.copy_full_amount_hint',
+        )
+    })
+
+    it('hints at the toggle and the copy, but not the copy in privacy mode', () => {
+        expect(render().result.current.amountHint).toBe(
+            'asset_details.toggle_amount_hint. asset_details.copy_full_amount_hint',
+        )
+
+        vi.mocked(useSettings).mockReturnValue({
+            privacyMode: true,
+        } as ReturnType<typeof useSettings>)
+        expect(render().result.current.amountHint).toBe(
+            'asset_details.toggle_amount_hint',
+        )
     })
 
     it('updates the period the chart and the change line share', () => {

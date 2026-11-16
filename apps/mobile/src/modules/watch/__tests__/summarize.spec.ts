@@ -185,6 +185,7 @@ const watched = (address: string): WalletAccount => ({
 
 const ledger = (address: string): WalletAccount => ({
     id: `ledger-${address}`,
+    name: address,
     custody: {
         kind: 'hardware',
         device: {

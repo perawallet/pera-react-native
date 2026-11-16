@@ -41,28 +41,26 @@ export const OnrampForm = ({
         sourceAmountText,
         setSourceAmountText,
         destinationAmount,
+        sourceUsdPrice,
+        destinationUsdPrice,
         selectedQuote,
         isQuoting,
         errorMessage,
-        limits,
+        hasPair,
         isBestOffer,
         isMeld,
         senderAddress,
         isConfirming,
+        canConfirm,
         handleOpenSourceSelection,
         handleOpenDestinationSelection,
         handleOpenProvider,
         handleOpenPaymentMethod,
         handleOpenSenderAddress,
         handleConfirm,
+        handleMinPress,
+        handleMaxPress,
     } = useOnrampForm(selectedPair, onNavigateToHistory)
-
-    const hasValidQuote = selectedQuote !== null && sourceAmountText !== ''
-    const canConfirm =
-        hasValidQuote &&
-        destinationAmount !== null &&
-        errorMessage === null &&
-        !isConfirming
 
     const trackOnrampEvent = useTrackOnrampEvent()
 
@@ -83,10 +81,13 @@ export const OnrampForm = ({
                 destinationToken={destinationToken}
                 sourceAmountText={sourceAmountText}
                 destinationAmount={destinationAmount}
-                limits={limits}
+                sourceUsdPrice={sourceUsdPrice}
+                destinationUsdPrice={destinationUsdPrice}
+                hasPair={hasPair}
                 isReceiveLoading={isQuoting}
                 onSourceAmountTextChange={setSourceAmountText}
-                onSetSourceAmountText={setSourceAmountText}
+                onMinPress={() => void handleMinPress()}
+                onMaxPress={() => void handleMaxPress()}
                 onOpenSource={handleOpenSource}
                 onOpenDestination={handleOpenDestination}
             />

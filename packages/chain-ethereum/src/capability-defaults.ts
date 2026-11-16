@@ -14,6 +14,7 @@ import {
     CHAIN_CAPABILITIES,
     type ChainCapabilities,
     type ChainCapability,
+    type ChainCapabilityRestrictions,
 } from '@perawallet/wallet-core-chain-contract'
 import type { EvmChainRow } from './chains/types'
 
@@ -33,13 +34,21 @@ const ENABLED: ReadonlySet<ChainCapability> = new Set<ChainCapability>([
     'messageSigning',
     'ledger',
     'nft',
+    'nameService',
+    // Fail-safe on every chain: a contract neither the bundled registry nor
+    // the backend knows is shown as an unrecognised call.
+    'contractDecoding',
     // Still behind the app-wide enable_cloud_backup flag, as for Algorand.
     'cloudBackup',
+    'discover',
+    // Its candidate pairs come from the approvals service, so a scope without it shows the list's error, never a wrong one.
+    'tokenApprovals',
 ])
 
 // Off by default but safe for remote config to switch on: no Algorand-only code,
-// and no Pera endpoint outside config's EVM_PERA_SERVICES. Anything else stays off.
-const SWITCHABLE: readonly ChainCapability[] = ['contractDecoding', 'discover']
+// and no Pera endpoint a scope without a deployment could reach. A chain row turns
+// these on where its routes and providers exist. Anything else stays off.
+const SWITCHABLE: readonly ChainCapability[] = ['onramp', 'swap']
 
 const SUPPORTED: readonly ChainCapability[] = [...ENABLED, ...SWITCHABLE]
 
@@ -66,3 +75,11 @@ export const evmSupportedCapabilitiesOf = (
     )
     return rowOnly.length > 0 ? [...SUPPORTED, ...rowOnly] : SUPPORTED
 }
+
+// onramp buys real tokens, so a test network never offers it, whatever remote config says.
+export const evmCapabilityRestrictionsOf = (
+    row: EvmChainRow,
+): ChainCapabilityRestrictions => ({
+    onramp: ['developer', 'developer-override'],
+    ...row.restrictions,
+})

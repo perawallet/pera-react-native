@@ -12,15 +12,18 @@
 
 import React, { useCallback, useMemo, useState } from 'react'
 import { useErrorToast } from '@hooks/useErrorToast'
+import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useQuantumDappWarning } from '@hooks/useQuantumDappWarning'
 import { useAllAccounts } from '@perawallet/wallet-core-accounts'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import {
     chainIdOfSignRequest,
     getDelegatedUnsignableReason,
     isExternalCallbackSource,
     isSignRequestMultisigUnsignable,
-    resolveAllSignerAddresses,
+    resolveSigningAccounts,
+    type DelegatedUnsignableReason,
     type SignRequest,
     type SigningPipelineEvent,
     useSigningPipeline,
@@ -40,6 +43,7 @@ import { useBottomSheet } from '@modules/bottom-sheet'
 import { usePreferences } from '@perawallet/wallet-core-settings'
 import { UserPreferences } from '@constants/user-preferences'
 import { useRequestAddressSafety } from '../../hooks/useRequestAddressSafety'
+import { useReviewRiskGate } from '../../hooks/useReviewRiskGate'
 import { useRequestSiteSafety } from '../../hooks/useRequestSiteSafety'
 import {
     SecurityGuardContent,
@@ -62,8 +66,17 @@ export type UseSigningActionButtonsResult = {
      */
     cannotSignNotice: Optional<{ title: string; body: string }>
     cosignSignerAddress: string
-    /** A flagged address or site still waits on the user's acknowledgement. */
+    /** A flagged address or site, or a high-risk review warning, still waits on the user's acknowledgement. */
     isConfirmBlocked: boolean
+}
+
+const DELEGATED_REASON_BODY: Record<
+    DelegatedUnsignableReason['kind'],
+    I18nKey
+> = {
+    authMissing: i18nKey('signing.cannot_sign.rekeyed_auth_missing_body'),
+    authIsWatch: i18nKey('signing.cannot_sign.rekeyed_auth_watch_body'),
+    authKeyMissing: i18nKey('signing.cannot_sign.signer_key_missing_body'),
 }
 
 const preferenceKeyMap: Record<GuardedWarningType, string> = {
@@ -74,6 +87,7 @@ const preferenceKeyMap: Record<GuardedWarningType, string> = {
 export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
     const { showError } = useErrorToast()
     const { t } = useLanguage()
+    const haptics = useHaptics()
     const { currentRequest } = useSigningRequest()
     const allAccounts = useAllAccounts()
 
@@ -81,13 +95,15 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
         useNavigation<StackNavigationProp<SigningStackParamList>>()
     const { getPreference } = usePreferences()
     const { request: requestBottomSheet } = useBottomSheet()
-    const { confirmQuantumDappUsage } = useQuantumDappWarning()
+    const { confirmQuantumDappSigners } = useQuantumDappWarning()
     const {
         isListedAddressBlocking,
         isConfirmBlocked: isAddressConfirmBlocked,
     } = useRequestAddressSafety()
     const { isConfirmBlocked: isSiteConfirmBlocked } = useRequestSiteSafety()
-    const isConfirmBlocked = isAddressConfirmBlocked || isSiteConfirmBlocked
+    const { isConfirmBlocked: isRiskConfirmBlocked } = useReviewRiskGate()
+    const isConfirmBlocked =
+        isAddressConfirmBlocked || isSiteConfirmBlocked || isRiskConfirmBlocked
 
     // Bumped to remount the slide-to-confirm slider so it resets as needed
     const [slideResetKey, setSlideResetKey] = useState(0)
@@ -177,12 +193,9 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
         if (delegatedReason) {
             return {
                 title: t('signing.cannot_sign.title'),
-                body: t(
-                    delegatedReason.kind === 'authMissing'
-                        ? 'signing.cannot_sign.rekeyed_auth_missing_body'
-                        : 'signing.cannot_sign.rekeyed_auth_watch_body',
-                    { authAddress: delegatedReason.authAddress },
-                ),
+                body: t(DELEGATED_REASON_BODY[delegatedReason.kind], {
+                    authAddress: delegatedReason.authAddress,
+                }),
             }
         }
         return undefined
@@ -222,12 +235,14 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
                 currentRequest &&
                 isExternalCallbackSource(currentRequest.sourceType)
             ) {
-                const decision = await confirmQuantumDappUsage(
-                    resolveAllSignerAddresses(
-                        chainIdOfSignRequest(currentRequest),
+                const chainId = chainIdOfSignRequest(currentRequest)
+                const decision = await confirmQuantumDappSigners(
+                    resolveSigningAccounts(
+                        chainId,
                         currentRequest,
+                        allAccounts,
                     ),
-                    chainIdOfSignRequest(currentRequest),
+                    chainId,
                 )
                 if (decision === 'cancel') {
                     if (walletConnectTxPayload) {
@@ -236,6 +251,7 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
                             walletConnectTxPayload,
                         )
                     }
+                    haptics.light()
                     pipeline.fail()
                     return
                 }
@@ -271,13 +287,16 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
                     walletConnectTxPayload,
                 )
             }
+            haptics.medium()
             pipeline.next()
         })()
     }, [
+        haptics,
         cannotSignNotice,
         isConfirmBlocked,
         currentRequest,
-        confirmQuantumDappUsage,
+        confirmQuantumDappSigners,
+        allAccounts,
         guardedWarningType,
         pipeline,
         requestBottomSheet,
@@ -292,8 +311,9 @@ export const useSigningActionButtons = (): UseSigningActionButtonsResult => {
                 walletConnectTxPayload,
             )
         }
+        haptics.light()
         pipeline.fail()
-    }, [pipeline, walletConnectTxPayload])
+    }, [haptics, pipeline, walletConnectTxPayload])
 
     const cosignKind =
         pipeline.resolved?.kind.type === 'transactions'

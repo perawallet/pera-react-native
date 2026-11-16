@@ -10,9 +10,10 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { createQueryClientWrapper } from '@test-utils/render'
+import { imitatedCurrencyOf } from '@perawallet/wallet-core-currencies'
 import { Decimal } from 'decimal.js'
 import { useAssetsQuery, type PeraAsset } from '@perawallet/wallet-core-assets'
 import {
@@ -39,6 +40,8 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     useSelectedAccount: vi.fn(),
     chainAccountOf: (account: WalletAccount, chainId: 'algorand') =>
         account.chains[chainId],
+    isSameAddress: (_chainId: string, a: string, b: string) =>
+        a.toLowerCase() === b.toLowerCase(),
 }))
 
 vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
@@ -46,6 +49,10 @@ vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
         typeof import('@perawallet/wallet-core-assets')
     >()),
     useAssetsQuery: vi.fn(),
+    useNativeAsset: ({ chainId }: { chainId: string }) =>
+        chainId === 'ethereum'
+            ? { assetId: '0x0', decimals: 18, unitName: 'ETH' }
+            : { assetId: '0', decimals: 6, unitName: 'ALGO' },
 }))
 
 vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
@@ -113,7 +120,12 @@ const renderRow = (
         chains: { algorand: { address: account } },
     } as unknown as ReturnType<typeof useSelectedAccount>)
     return renderHook(
-        () => useTransactionListItem({ transaction: item, onPress }),
+        () =>
+            useTransactionListItem({
+                transaction: item,
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+                onPress,
+            }),
         { wrapper },
     ).result.current
 }
@@ -124,6 +136,14 @@ describe('useTransactionListItem', () => {
         historyChainAdapters.reset()
         historyChainAdapters.register(algorandHistoryAdapter)
         stored([])
+    })
+
+    describe('fee', () => {
+        it('Given an Algorand history item, then fee is null', () => {
+            const row = renderRow(golden('payment sent'))
+
+            expect(row.fee).toBeNull()
+        })
     })
 
     describe('transfers', () => {
@@ -273,6 +293,47 @@ describe('useTransactionListItem', () => {
         })
     })
 
+    describe('imitated currency', () => {
+        beforeEach(() => {
+            vi.mocked(imitatedCurrencyOf).mockImplementation((_ref, name) =>
+                name === 'ALGO' ? 'ALGO' : null,
+            )
+        })
+
+        afterEach(() => {
+            vi.mocked(imitatedCurrencyOf).mockReset()
+            vi.mocked(imitatedCurrencyOf).mockReturnValue(null)
+        })
+
+        it('flags a received asset whose stored unit name imitates a currency', () => {
+            stored([{ assetId: '31566704', unitName: 'ALGO', decimals: 6 }])
+
+            const row = renderRow(golden('asset transfer received'))
+
+            expect(row.imitatedCurrency).toBe('ALGO')
+            expect(imitatedCurrencyOf).toHaveBeenCalledWith(
+                { chainId: 'algorand', assetId: '31566704' },
+                'ALGO',
+            )
+        })
+
+        it('has no imitated currency on an ordinary row', () => {
+            const row = renderRow(golden('asset transfer received'))
+
+            expect(row.imitatedCurrency).toBeNull()
+        })
+
+        it('names the leg that imitates when only one of two does', () => {
+            vi.mocked(imitatedCurrencyOf).mockImplementation(ref =>
+                ref.assetId === '0' ? 'USD' : null,
+            )
+
+            const row = renderRow(golden('swap'))
+
+            expect(row.imitatedCurrency).toBe('USD')
+        })
+    })
+
     describe('interactions', () => {
         it('passes the transaction to onPress', () => {
             const onPress = vi.fn()
@@ -319,14 +380,108 @@ describe('useTransactionListItem with a record', () => {
 
     const renderRecord = (
         params: { suspectedPoisoning?: typeof suspectedPoisoning } = {},
+        row: TransactionRecord = record,
     ) => {
         vi.mocked(useSelectedAccount).mockReturnValue({
             chains: { ethereum: { address: '0xalice' } },
         } as unknown as ReturnType<typeof useSelectedAccount>)
-        return renderHook(() => useTransactionListItem({ record, ...params }), {
-            wrapper,
-        }).result.current
+        return renderHook(
+            () => useTransactionListItem({ record: row, ...params }),
+            { wrapper },
+        ).result.current
     }
+
+    const noAmountRecord: TransactionRecord = {
+        ...record,
+        summary: {
+            kind: 'approval',
+            title: { key: i18nKey('transactions.list_item.approval') },
+            direction: 'none',
+            balanceChanges: [],
+            icon: 'approval',
+        } as TransactionRecord['summary'],
+        fee: new Decimal('6200000000000'),
+        initiator: '0xALICE',
+    }
+
+    describe('fee', () => {
+        it('Given an own record with a fee and no amounts, then fee is the native fee', () => {
+            const row = renderRecord({}, noAmountRecord)
+
+            expect(row.fee?.value).toEqual(new Decimal('0.0000062'))
+            expect(row.fee?.prefix).toBeUndefined()
+            expect(row.fee?.currency).toBe('ETH')
+        })
+
+        it('Given a record with balance changes, then fee is null', () => {
+            const row = renderRecord({}, { ...record, fee: noAmountRecord.fee })
+
+            expect(row.fee).toBeNull()
+        })
+
+        it('Given a record another address initiated, then fee is null', () => {
+            const row = renderRecord(
+                {},
+                { ...noAmountRecord, initiator: '0xcarol' },
+            )
+
+            expect(row.fee).toBeNull()
+        })
+
+        it('Given a record with no fee, then fee is null', () => {
+            const row = renderRecord({}, { ...noAmountRecord, fee: undefined })
+
+            expect(row.fee).toBeNull()
+        })
+
+        it('Given an attempt the wallet replaced, then fee is null, since it never landed', () => {
+            const row = renderRecord(
+                {},
+                { ...noAmountRecord, status: 'replaced', initiator: undefined },
+            )
+
+            expect(row.fee).toBeNull()
+        })
+
+        it('Given an attempt the wallet broadcast that failed, which names no signer, then fee is null', () => {
+            const row = renderRecord(
+                {},
+                { ...noAmountRecord, status: 'failed', initiator: undefined },
+            )
+
+            expect(row.fee).toBeNull()
+        })
+
+        it('Given a mined call of the account that reverted, then fee is the native fee', () => {
+            const row = renderRecord(
+                {},
+                { ...noAmountRecord, status: 'failed' },
+            )
+
+            expect(row.fee?.value).toEqual(new Decimal('0.0000062'))
+        })
+
+        it('Given a mined record, then the fee is labelled as the fee paid', () => {
+            const row = renderRecord({}, noAmountRecord)
+
+            expect(row.feeLabel).toBe('transactions.common.fee')
+        })
+
+        it('Given a send whose fee is the most it can be charged, then the fee is labelled Max fee', () => {
+            const row = renderRecord(
+                {},
+                {
+                    ...noAmountRecord,
+                    status: 'pending',
+                    initiator: undefined,
+                    isFeeMaximum: true,
+                },
+            )
+
+            expect(row.fee?.value).toEqual(new Decimal('0.0000062'))
+            expect(row.feeLabel).toBe('send_funds.fee.max_fee')
+        })
+    })
 
     beforeEach(() => {
         vi.clearAllMocks()
@@ -352,6 +507,79 @@ describe('useTransactionListItem with a record', () => {
         expect(row.title).toBe('transactions.list_item.send')
         expect(row.subtitle).toBe('Counterparty')
         expect(useCounterpartyName).toHaveBeenCalledWith('0xbob', 'ethereum')
+    })
+
+    it('truncates a counterparty name in the middle', () => {
+        expect(renderRecord().subtitleEllipsizeMode).toBe('middle')
+    })
+
+    it('truncates a subtitle at the end when the summary asks for it', () => {
+        const row = renderRecord(
+            {},
+            {
+                ...record,
+                summary: {
+                    ...record.summary,
+                    subtitle: {
+                        key: i18nKey(
+                            'transactions.list_item.interpreted_title',
+                        ),
+                        params: { title: 'Uniswap' },
+                    },
+                    subtitleEllipsis: 'tail',
+                },
+            },
+        )
+
+        expect(row.subtitleEllipsizeMode).toBe('tail')
+    })
+
+    it('truncates an NFT subtitle in the middle, keeping its token id', () => {
+        const row = renderRecord(
+            {},
+            {
+                ...record,
+                summary: {
+                    ...record.summary,
+                    kind: 'nft-transfer',
+                    subtitle: {
+                        key: i18nKey('transactions.list_item.nft_subtitle'),
+                        params: {
+                            collection:
+                                '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D',
+                            tokenId: '1234',
+                        },
+                    },
+                },
+            },
+        )
+
+        expect(row.subtitleEllipsizeMode).toBe('middle')
+    })
+
+    it("names an approval's token by its stored unit name", () => {
+        stored([{ assetId: '0xusdt', unitName: 'USDT' }])
+
+        const row = renderRecord(
+            {},
+            {
+                ...noAmountRecord,
+                summary: {
+                    ...noAmountRecord.summary,
+                    title: {
+                        key: i18nKey('transactions.list_item.approve_asset'),
+                        params: { asset: '0xdAC1…1ec7' },
+                    },
+                    titleAssets: {
+                        asset: { chainId: 'ethereum', assetId: '0xusdt' },
+                    },
+                },
+            },
+        )
+
+        expect(row.title).toBe(
+            'transactions.list_item.approve_asset {"asset":"USDT"}',
+        )
     })
 
     it("looks its amounts' assets up on the record's own scope", () => {

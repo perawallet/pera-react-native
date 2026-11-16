@@ -13,7 +13,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { type WalletAccount } from '@perawallet/wallet-core-accounts'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 const mockUseAllAccounts = vi.fn<() => WalletAccount[]>()
 const mockUseAnyDelegatedAddressesQuery = vi.fn()
@@ -53,12 +53,14 @@ import { useLegacyQuantumPrompt } from '../useLegacyQuantumPrompt'
 
 const legacyAccount = (id: string, address: string): WalletAccount => ({
     id,
+    name: '',
     custody: { kind: 'local', seed: 'quantum' },
     chains: { algorand: { address, keyPairId: `${id}-quantum` } },
 })
 
 const canonicalAccount = (id: string, address: string): WalletAccount => ({
     id,
+    name: '',
     custody: { kind: 'local', seed: 'quantum' },
     chains: { algorand: { address, keyPairId: `${id}-quantum-pqk1` } },
 })
@@ -114,7 +116,7 @@ describe('useLegacyQuantumPrompt', () => {
         expect(result.current.isDue).toBe(true)
         expect(mockUseAnyDelegatedAddressesQuery).toHaveBeenCalledWith(
             ['ADDR1'],
-            expect.objectContaining({ chainId: LEGACY_CHAIN_ID }),
+            expect.objectContaining({ chainId: ALGORAND_CHAIN_ID }),
         )
     })
 

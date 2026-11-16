@@ -33,6 +33,81 @@
             "requester_verified_a11y_origin": "Verificado: esta solicitação veio da aba do seu navegador em {{origin}}"
         }
     },
+    "discover": {
+        "home": {
+            "title": "Explorar",
+            "top_dapps": "dApps em destaque",
+            "news": "Notícias",
+            "dapps_error": "Falha ao carregar os dApps em destaque",
+            "dapps_empty": "Ainda não há dApps em {{chain}}"
+        },
+        "dapp_row": {
+            "favorite": "Adicionar aos favoritos",
+            "unfavorite": "Remover dos favoritos"
+        },
+        "search": {
+            "placeholder": "Pesquisar ou digitar URL",
+            "recent_title": "Pesquisas recentes",
+            "clear_all": "Limpar tudo",
+            "no_recent": "Nenhuma pesquisa recente",
+            "filter_all": "Tudo",
+            "filter_markets": "Mercados",
+            "filter_dapps": "dApps",
+            "search_web": "Pesquisar na web",
+            "no_results": "Nenhum resultado",
+            "assets_unavailable": "A pesquisa de ativos está indisponível no momento",
+            "dapps_unavailable": "A pesquisa de dApps está indisponível no momento"
+        },
+        "news": {
+            "title": "Notícias",
+            "read": "Ler",
+            "load_failure": "Falha ao carregar os detalhes da notícia.",
+            "list_failure": "Falha ao carregar as notícias"
+        },
+        "dapps": {
+            "title": "dApps",
+            "list_title": "dApps na Pera",
+            "sort_popular": "Popular",
+            "sort_alphabetical": "Alfabético (A-Z)",
+            "apply_prompt": "Quer adicionar seu projeto ao Discover?",
+            "apply_cta": "Inscrever-se no Discover",
+            "load_failure": "Falha ao carregar os dApps",
+            "details": "Detalhes",
+            "about": "Sobre",
+            "website": "Site",
+            "open": "Abrir"
+        },
+        "folders": {
+            "name_sheet": {
+                "title_new": "Nova pasta",
+                "title_rename": "Renomear pasta",
+                "placeholder": "Nome da pasta",
+                "create": "Criar",
+                "save": "Salvar"
+            },
+            "empty": "Ainda não há dApps nesta pasta"
+        },
+        "favorites": {
+            "title": "Favoritos",
+            "new_folder": "Nova pasta",
+            "all_favorites": "Todos os favoritos",
+            "dapp_count": "{{count}} dApps",
+            "dapp_count_one": "{{count}} dApp",
+            "see_all": "Ver tudo",
+            "empty_title": "Nenhum favorito ainda",
+            "empty_body": "Comece a explorar os dApps",
+            "all_folders_title": "Todas as pastas",
+            "added_toast": {
+                "title": "Adicionado aos favoritos",
+                "body": "Toque para adicioná-lo a uma pasta"
+            }
+        },
+        "add_to_folder": {
+            "title": "Adicionar a uma pasta",
+            "new_folder": "Nova pasta",
+            "done": "Concluído"
+        }
+    },
     "account_menu": {
         "title": "Contas",
         "sort": "Ordenar",
@@ -52,7 +127,8 @@
         "title": "Gerenciar ativos",
         "sort": "Ordenar",
         "filter": "Filtrar",
-        "remove_assets": "Remover ativos"
+        "hide_tokens": "Ocultar tokens",
+        "remove_assets": "Remover ativos Algorand"
     },
     "age_gate": {
         "loading": {
@@ -73,11 +149,11 @@
     "app": {
         "initialization_failed": {
             "title": "Falha ao iniciar o app",
-            "body": "Ocorreu um erro ao inicializar o app. Tente reiniciá-lo. Se o problema persistir, entre em contato com o suporte.\n\nSeus fundos estão seguros na blockchain da Algorand.",
+            "body": "Ocorreu um erro ao inicializar o app. Tente reiniciá-lo. Se o problema persistir, entre em contato com o suporte.\n\nSeus fundos estão seguros na blockchain.",
             "retry": "Tentar novamente",
             "keystore": {
                 "title": "Erro nos dados da wallet",
-                "body": "A Pera não conseguiu ler parte dos dados da wallet armazenados neste dispositivo e por isso não pode iniciar com segurança. Entre em contato com o suporte antes de reinstalar o app: a reinstalação pode remover contas que existem apenas neste dispositivo.\n\nSeus fundos estão seguros na blockchain da Algorand."
+                "body": "A Pera não conseguiu ler parte dos dados da wallet armazenados neste dispositivo e por isso não pode iniciar com segurança. Entre em contato com o suporte antes de reinstalar o app: a reinstalação pode remover contas que existem apenas neste dispositivo.\n\nSeus fundos estão seguros na blockchain."
             }
         }
     },
@@ -95,7 +171,9 @@
         "display_nfts": "Exibir NFTs na lista de ativos",
         "display_nfts_description": "Os NFTs serão exibidos na lista de ativos da sua conta",
         "display_opted_in_nfts": "Exibir NFTs adicionados",
-        "display_opted_in_nfts_description": "Você pode exibir ou ocultar NFTs que foram adicionados, mas que você não possui"
+        "display_opted_in_nfts_description": "Você pode exibir ou ocultar NFTs que foram adicionados, mas que você não possui",
+        "show_suspicious": "Exibir ativos suspeitos",
+        "show_suspicious_description": "Exibe os tokens que a Pera marcou como possível spam ou golpe. Eles nunca entram no seu saldo"
     },
     "add_asset": {
         "title": "Adicionar um ativo",
@@ -128,14 +206,13 @@
         },
         "collectible_title": "Adicionar NFT",
         "collectible_note": "Você precisa fazer opt-in no ASA ID do NFT para poder transferi-lo para a sua wallet. Cole o ASA ID na barra de busca.",
+        "collectible_note_multichain": "NFTs da Algorand precisam de opt-in antes de poderem ser enviados para você. Cole o ASA ID do NFT na barra de busca. Cada opt-in custa uma taxa de transação e aumenta o saldo mínimo da sua conta em 0,1 ALGO. NFTs de outras redes, como a Ethereum, não precisam de opt-in.",
         "collectible_search_placeholder": "Buscar ID do ativo ou nome do NFT",
         "token": {
             "added_title": "Token adicionado",
             "added_body": "{{assetName}} adicionado em {{chain}}",
             "add_failed_title": "Não foi possível adicionar o token",
-            "unverified_title": "Token não verificado",
-            "unverified_body": "A Pera não verificou {{assetName}}. Qualquer pessoa pode criar um token com qualquer nome ou logo, então confira se o endereço do contrato, {{address}}, é o que você espera antes de adicioná-lo.",
-            "unverified_confirm": "Adicionar mesmo assim",
+            "suspicious_confirm": "Adicionar mesmo assim",
             "suspicious_title": "Token suspeito",
             "suspicious_body": "A Pera marcou {{assetName}} ({{address}}) como suspeito. Ele pode imitar outro token ou fazer parte de um golpe. Adicione-o só se você confiar na origem dele.",
             "remove_title": "Remover {{assetName}}?",
@@ -170,11 +247,42 @@
         "opt_out_cta": "Remover"
     },
     "remove_assets": {
-        "title": "Remover ativos",
+        "title": "Remover ativos Algorand",
         "select_all": "Selecionar todos",
         "deselect_all": "Desmarcar todos",
         "empty_title": "Nenhum ativo removível",
-        "empty_body": "Somente ativos com saldo zero que não foram criados por você podem ser removidos."
+        "empty_body": "Somente ativos Algorand com saldo zero que não foram criados por você podem ser removidos. Ao remover um, sua conta deixa de aceitá-lo por meio de uma transação."
+    },
+    "hide_tokens": {
+        "title": "Ocultar tokens",
+        "tokens_section": "Tokens",
+        "hidden_section": "Tokens ocultos",
+        "empty_title": "Nenhum token para ocultar",
+        "empty_body": "Esta conta não tem tokens que possam ser ocultados."
+    },
+    "token_approvals": {
+        "title": "Aprovações de tokens",
+        "unlimited": "Ilimitado",
+        "all_items": "Todos os itens de {{collection}}",
+        "revoke": "Revogar",
+        "revoke_unavailable": "Não foi possível carregar os dados do token, então ele não pode ser revogado aqui.",
+        "empty_title": "Nenhuma aprovação em aberto",
+        "empty_body": "Nenhuma aprovação aberta de token ou de coleção foi encontrada para esta conta.",
+        "error_title": "Não foi possível carregar as aprovações",
+        "error_body": "Verifique sua conexão e tente novamente.",
+        "revoke_error_title": "Revogação não confirmada",
+        "revoke_error_body": "Confira na lista o status da aprovação antes de tentar novamente."
+    },
+    "token_visibility": {
+        "hide": "Ocultar token",
+        "unhide": "Mostrar token",
+        "hide_action": "Ocultar",
+        "unhide_action": "Mostrar",
+        "hidden_toast_title": "{{assetName}} oculto",
+        "hidden_toast_body": "Ele não aparecerá mais nos seus ativos nem contará no seu saldo. Mostre-o de novo em Gerenciar ativos > Ocultar tokens.",
+        "hidden_swipe_toast_body": "Toque para desfazer. Ele não aparecerá mais nos seus ativos nem contará no seu saldo.",
+        "shown_toast_title": "{{assetName}} exibido",
+        "filtered_note": "A Pera sinalizou este token como suspeito, então ele fica fora dos seus ativos. Mostre-o com “Exibir ativos suspeitos” nos filtros de ativos."
     },
     "deeplink": {
         "error": {
@@ -193,6 +301,8 @@
             "body_network_mismatch": "Troque para {{network}} para abrir este link.",
             "title_no_account": "Nenhuma conta para este link",
             "body_no_account": "Você não tem uma conta {{chain}}.",
+            "title_name_not_found": "Nome não encontrado",
+            "body_name_not_found": "{{name}} não tem um endereço em {{chain}}.",
             "title_unsupported": "Link não suportado",
             "body_unsupported_on_chain": "A Pera não consegue abrir este link em {{chain}}.",
             "title_recover": "Não foi possível importar a conta",
@@ -208,7 +318,7 @@
     "address_actions": {
         "title": "Endereço de conta escaneado",
         "send_transaction": "Enviar transação",
-        "send_transaction_subtitle": "Envie ALGO ou ativos para este endereço",
+        "send_transaction_subtitle": "Envie ativos para este endereço",
         "watch_address": "Observar um endereço",
         "watch_address_subtitle": "Adicionar como conta de observação",
         "add_contact": "Adicionar novo contato",
@@ -228,11 +338,12 @@
         "no_accounts_found": "Nenhuma conta encontrada",
         "no_accounts_body": "Não há contas correspondentes",
         "search_placeholder": "Endereço da conta, nome NFD ou nome curto",
-        "search_placeholder_evm": "Endereço 0x ou nome da conta",
+        "search_placeholder_evm": "Endereço 0x, nome ENS ou nome da conta",
         "search_placeholder_neutral": "Endereço ou nome da conta",
         "nfd_results": "NFDomains",
-        "nfd_resolving": "Resolvendo NFD...",
-        "nfd_resolved": "Resolvido de {{name}}",
+        "ens_results": "ENS",
+        "name_resolving": "Resolvendo nome...",
+        "name_resolved": "Resolvido de {{name}}",
         "wrong_network": {
             "title": {
                 "algorand": "Este é um endereço Algorand",
@@ -265,7 +376,12 @@
         }
     },
     "asset": {
-        "deleted_label": "(Excluído)"
+        "deleted_label": "(Excluído)",
+        "imitated_currency": {
+            "marker": "Não é {{code}} real",
+            "title": "Este ativo não é {{code}}",
+            "body": "O nome da unidade dele é {{code}}, mas é um ativo diferente que qualquer pessoa pode ter criado. Recebê-lo não dá a você nenhum {{code}}."
+        }
     },
     "asset_details": {
         "about": {
@@ -276,7 +392,13 @@
             "asa_url": "URL do ASA",
             "show_on": "Ver em",
             "project_website": "Site do projeto",
-            "open_browser": "Abrir no navegador"
+            "open_browser": "Abrir no navegador",
+            "native_description": {
+                "ether": "Ether (ETH) é a moeda nativa do Ethereum. Ele paga as taxas de transação e protege a rede por meio de staking. Redes de camada 2 como Base e Arbitrum também usam ETH.",
+                "bnb": "BNB é a moeda nativa da BNB Chain. Ele paga as taxas de transação e protege a rede por meio de staking.",
+                "avax": "AVAX é a moeda nativa da Avalanche. Ele paga as taxas de transação e protege a rede por meio de staking.",
+                "pol": "POL é a moeda nativa da Polygon. Ele paga as taxas de transação e protege a rede por meio de staking."
+            }
         },
         "main_screen": {
             "holdings_tab": "Posições",
@@ -352,7 +474,12 @@
             "suspicious_description": "Este ASA foi sinalizado como suspeito pelo programa de verificação de ASA da Pera.",
             "learn_more": "Saiba mais sobre a verificação de ASA"
         },
-        "copy_full_amount_hint": "Toque e segure para copiar o valor completo"
+        "token_warning": {
+            "suspicious_title": "Token suspeito",
+            "body": "A Pera marcou este token como suspeito. Você não o solicitou e ele pode ser um golpe. Não interaja com sites ou links relacionados a ele."
+        },
+        "copy_full_amount_hint": "Toque e segure para copiar o valor completo",
+        "toggle_amount_hint": "Toque para alternar entre o valor e a quantidade do ativo"
     },
     "accounts": {
         "legacyQuantum": {
@@ -376,6 +503,7 @@
             "nomatch_body": "Nenhum ativo corresponde à sua busca",
             "funding_title": "Comece em {{network}}",
             "funding_body": "Deposite fundos para começar a usar esta rede. Você vai precisar de um pouco de {{nativeSymbol}} em {{network}} para pagar as taxas de rede.",
+            "funding_swap_for": "Converter para {{symbol}}",
             "network_filter_all": "Todas",
             "see_networks": "Ver redes",
             "hide_networks": "Ocultar redes",
@@ -385,9 +513,15 @@
             "search_placeholder": "Buscar NFTs",
             "empty_title": "NFTs",
             "empty_body": "Boas-vindas à sua galeria de NFTs! Você ainda não tem nenhum NFT. Todos os NFTs disponíveis na sua wallet aparecerão aqui.",
+            "empty_body_multichain": "Boas-vindas à sua galeria de NFTs!\nVocê ainda não tem nenhum NFT. Os NFTs que você receber em redes como a Ethereum aparecem aqui automaticamente. NFTs da Algorand precisam de opt-in primeiro.",
             "empty_optin": "Adicionar NFT",
+            "empty_optin_algorand": "Adicionar NFT da Algorand",
             "nomatch_title": "Nenhum NFT encontrado",
             "nomatch_body": "Nenhum NFT corresponde à sua busca",
+            "network_empty_title": "Nenhum NFT",
+            "network_empty_body": "Você não tem nenhum NFT na rede {{chain}}.",
+            "suspicious_hidden_title": "NFTs suspeitos ocultos",
+            "suspicious_hidden_body": "A Pera marcou estes NFTs como possível spam ou golpe. Para vê-los, ative Exibir NFTs suspeitos em Gerenciar > Filtrar.",
             "count": "{{count}} NFTs",
             "count_one": "{{count}} NFT",
             "manage": "Gerenciar",
@@ -399,6 +533,8 @@
             "filter_opted_in_description": "Você pode exibir ou ocultar NFTs que foram adicionados mas não pertencem a você",
             "filter_watch_accounts": "Exibir NFTs de contas de observação",
             "filter_watch_accounts_description": "Isso exibe os NFTs das suas contas de observação e também das suas próprias contas",
+            "filter_suspicious": "Exibir NFTs suspeitos",
+            "filter_suspicious_description": "Isso exibe os NFTs que a Pera marcou como possível spam ou golpe",
             "sort_title_asc": "Nome (A-Z)",
             "sort_title_desc": "Nome (Z-A)",
             "sort_newest_first": "Mais recentes primeiro",
@@ -425,7 +561,7 @@
         },
         "no_balance": {
             "welcome": "Boas-vindas à Pera!",
-            "get_started": "Para começar, deposite ALGO",
+            "get_started": "Para começar, deposite cripto",
             "buy": "Comprar cripto",
             "receive": "Receber",
             "more": "Mais"
@@ -438,6 +574,7 @@
         "undo_rekey": "Desfazer rekey",
         "rekeyed_to": "Rekey feito para",
         "rekey_account": "Fazer rekey da conta",
+        "token_approvals": "Aprovações de tokens",
         "rekey_option_ledger_title": "Para uma conta Ledger",
         "rekey_option_ledger_description": "As transações serão autorizadas no seu dispositivo Ledger.",
         "rekey_option_standard_title": "Para uma conta padrão",
@@ -471,9 +608,9 @@
         "remove_rekey_error_message": "Você não pode remover esta conta antes de remover as {{count}} contas com rekey vinculadas a ela",
         "view_private_key": "Ver chave privada",
         "networks_title": "Redes",
-        "add_network": "Adicionar",
-        "add_network_error": "Não foi possível adicionar esta rede",
-        "add_network_success": "Rede {{network}} adicionada",
+        "enable_network": "Ativar",
+        "enable_network_error": "Não foi possível ativar esta rede",
+        "enable_network_success": "Rede {{network}} ativada",
         "see_all_networks": "Ver todas as redes",
         "view_passphrase": "Ver passphrase",
         "network_options": "Mais opções"
@@ -489,11 +626,16 @@
         "viewing": "Atual",
         "wallet_label": "Wallet nº {{number}}",
         "account_number": "Conta nº {{number}}",
+        "shared_account_number": "Conta compartilhada nº {{number}}",
+        "ledger_account_number": "Conta Ledger nº {{number}}",
+        "name_taken": "Você já tem uma conta com este nome. Escolha outro nome para poder diferenciá-las.",
         "type_universal_wallet": "Universal Wallet",
         "type_algo25": "Conta Algo25",
         "type_watch": "Conta de observação",
         "type_ledger": "Conta Ledger",
+        "ledger_usb_device": "Ledger (USB)",
         "type_multisig": "Conta compartilhada",
+        "type_multisig_signers": "Compartilhada · {{threshold}} de {{total}} signatários",
         "type_quantum": "Conta Quantum",
         "type_rekeyed": "Conta com rekey",
         "type_rekeyed_signer": "Rekey (Assinada por {{to}})",
@@ -558,6 +700,7 @@
             "title": "Usar esta passphrase em outras wallets",
             "evm": "Redes compatíveis com Ethereum: wallets BIP39 padrão, como MetaMask, Uniswap ou Rabby, podem importar estas palavras, e o endereço da sua primeira conta será o mesmo. Depois da importação, talvez você veja apenas esse primeiro endereço. Algumas wallets mostram seus outros endereços assim que eles são usados; em outras, você precisará adicioná-los manualmente. Eles aparecem na ordem em que você os criou na Pera.",
             "algorand": "Algorand: funciona na Pera e em outras wallets compatíveis com wallets HD de Algorand de 24 palavras. Wallets de Algorand antigas, de 25 palavras, não conseguem importá-la.",
+            "algorand_twelve_word": "Algorand: funciona na Pera. Outras wallets de Algorand podem aceitar apenas passphrases de 24 palavras, então confirme que uma wallet aceita 12 palavras antes de depender dela. Wallets de Algorand antigas, de 25 palavras, não conseguem importá-la.",
             "warning": "Qualquer pessoa que tenha estas palavras controla seus fundos em todas as redes. Nunca as digite em um site nem as compartilhe com ninguém."
         }
     },
@@ -1056,15 +1199,19 @@
         "wealth_chart": {
             "empty_body": "Você verá um gráfico aqui quando tiver histórico de saldo",
             "asset_empty_body": "Você verá um gráfico aqui quando tiver histórico de saldo deste ativo nesta conta",
-            "excludes_networks": "Este gráfico ainda não inclui os ativos de {{networks}}"
+            "excludes_networks": "Este gráfico ainda não inclui os ativos de {{networks}}",
+            "currency_unavailable_body": "Este gráfico não está disponível em {{currency}} no momento"
         },
         "webview": {
             "failed_title": "Falha ao carregar a página",
             "reload": "Recarregar",
             "failed_body": "Ocorreu um erro ao carregar esta página. Verifique sua conexão com a internet e tente novamente.",
+            "unavailable_title": "Esta página não está disponível no momento",
+            "unavailable_body": "Tente novamente em instantes.",
             "offline_title": "Você está offline",
             "offline_body": "Esta página não pode ser carregada sem conexão com a internet. Ela será recarregada automaticamente quando você voltar a ficar online.",
-            "unknown_host": "Site desconhecido"
+            "unknown_host": "Site desconhecido",
+            "connected_account_a11y": "Conta conectada, toque para trocar"
         },
         "done": "Pronto",
         "save": "Salvar",
@@ -1072,7 +1219,13 @@
         "copy": "Copiar",
         "send": "Enviar",
         "show_more": "Mostrar mais",
-        "show_less": "Mostrar menos"
+        "show_less": "Mostrar menos",
+        "amount_abbreviation": {
+            "thousand": "{{amount}} mil",
+            "million": "{{amount}} mi",
+            "billion": "{{amount}} bi",
+            "trillion": "{{amount}} tri"
+        }
     },
     "contacts": {
         "edit_contact": {
@@ -1105,6 +1258,7 @@
             "no_contact_title": "Nenhum contato encontrado",
             "no_contact_body": "Parece que algo deu errado. Não foi possível encontrar o contato indicado",
             "nfd_label": "NFDomain",
+            "ens_label": "ENS",
             "view_in_explorer": "Ver no explorer",
             "copy": "Copiar endereço",
             "show_qr": "Mostrar código QR",
@@ -1212,6 +1366,14 @@
             "rate_limited": {
                 "title": "Rede congestionada",
                 "body": "A rede está recebendo muitas solicitações no momento. Aguarde um instante e tente novamente."
+            },
+            "timeout": {
+                "title": "A rede não respondeu",
+                "body": "A rede não respondeu a tempo. Tente novamente."
+            },
+            "network_unreachable": {
+                "title": "Não foi possível acessar a rede",
+                "body": "Não conseguimos nos conectar à rede. Verifique sua conexão ou tente novamente em instantes."
             },
             "invalid_private_key": "Insira uma chave privada válida: 64 caracteres hexadecimais, com ou sem 0x.",
             "replaced_transaction_confirmed": {
@@ -1377,6 +1539,11 @@
         }
     },
     "peraCard": {
+        "service_unavailable": {
+            "title": "O Pera Card está temporariamente indisponível",
+            "body": "Tente novamente em alguns minutos.",
+            "body_with_reference": "Tente novamente em alguns minutos. Referência: {{reference}}"
+        },
         "account": {
             "navigation_title": "Pera Card",
             "linked_to": "Vinculado a {{name}}",
@@ -1914,6 +2081,14 @@
             "error_body": "Não conseguimos iniciar a verificação. Tente novamente.",
             "open_link_error_body": "Não conseguimos abrir a página de verificação. Tente novamente."
         },
+        "card_on_other_account": {
+            "title": "Seu Pera Card está vinculado a outra conta",
+            "body": "A conta que financia seu cartão não está nesta wallet. Adicione essa conta à Pera e verifique novamente.",
+            "body_with_address": "Seu cartão é financiado por {{address}}, que não está nesta wallet. Adicione essa conta à Pera e verifique novamente.",
+            "check_again": "Verificar novamente",
+            "not_found_title": "Conta não encontrada",
+            "not_found_body": "Nenhuma das contas desta wallet está vinculada ao seu Pera Card."
+        },
         "setup_status": {
             "title": "Conclua a configuração e comece a gastar on-chain",
             "documents_title": "Envie seus documentos",
@@ -1996,7 +2171,8 @@
         "empty_title": "Nenhuma notificação no momento",
         "empty_body": "Suas transações recentes, solicitações de ativos e outras transações aparecerão aqui",
         "unavailable_title": "Notificações indisponíveis",
-        "unavailable_body": "Não foi possível configurar as notificações neste dispositivo. Verifique suas permissões e sua conexão e tente novamente."
+        "unavailable_body": "Não foi possível configurar as notificações neste dispositivo. Verifique suas permissões e sua conexão e tente novamente.",
+        "mark_all_read": "Marcar tudo como lido"
     },
     "messages": {
         "tabs": {
@@ -2094,11 +2270,9 @@
         "name": {
             "title": "Dê um nome à sua conta",
             "description": "Dê um nome à sua conta para identificá-la facilmente ao usar a Pera Wallet. Esses nomes são armazenados localmente e só podem ser vistos por você.",
-            "default_name": "Conta compartilhada",
             "finish_button": "Concluir criação da conta",
             "creating": "Criando conta compartilhada...",
             "error_title": "Não foi possível criar a conta",
-            "error_name_taken": "Já existe uma conta com este nome.",
             "duplicate_account_title": "Conta já adicionada",
             "duplicate_account_body": "Uma conta compartilhada com estes participantes e este limiar já está na sua wallet."
         },
@@ -2152,7 +2326,6 @@
                 "screen_title": "Conta compartilhada",
                 "title": "Dê um nome à sua conta compartilhada",
                 "description": "Dê um nome à sua conta para identificá-la facilmente ao usar a Pera Wallet. Esses nomes são armazenados localmente e só podem ser vistos por você.",
-                "default_name": "Conta compartilhada",
                 "finish_button": "Concluir",
                 "saving": "Salvando conta compartilhada..."
             }
@@ -2246,6 +2419,10 @@
             "quantum": {
                 "title": "Conta Quantum",
                 "description": "Assinaturas Falcon-1024, protegidas nativamente na Algorand"
+            },
+            "twelve_word": {
+                "title": "Passphrase de 12 palavras",
+                "description": "Importe de outra wallet que usa uma passphrase de recuperação de 12 palavras"
             }
         },
         "import_info": {
@@ -2257,10 +2434,12 @@
             "title": "Digite sua passphrase de recuperação",
             "quantum_title": "Digite sua passphrase Quantum",
             "quantum_info_note": "Uma passphrase de 25 palavras de uma conta Algorand comum não é uma conta Quantum e não pode ser importada aqui.",
+            "twelve_word_info_note": "Uma chave de recuperação do Algorand Secure Backup não é uma passphrase de recuperação e não recupera contas aqui. Para restaurar um backup, use “Recuperar do Algorand Secure Backup”.",
             "importing": "Importando wallet...",
             "button": "Recuperar",
             "failed_title": "Falha na importação",
             "failed_body": "Ocorreu um erro ao tentar importar sua wallet",
+            "failed_networks_body": "Não foi possível verificar: {{networks}}. Verifique sua conexão e tente novamente.",
             "duplicate_account_title": "Conta já adicionada",
             "duplicate_account_body": "Esta conta já está na sua wallet.",
             "invalid_mnemonic_title": "Passphrase inválida",
@@ -2289,6 +2468,7 @@
             "cancel": "Cancelar",
             "network_checking": "Verificando",
             "network_failed": "Não verificada",
+            "network_unavailable": "Indisponível",
             "checked_accounts_one": "{{count}} conta verificada",
             "checked_accounts_other": "{{count}} contas verificadas",
             "new_found_one": "{{count}} conta nova encontrada",
@@ -2337,8 +2517,13 @@
         "name_account": {
             "title": "Dê um nome à sua conta",
             "description": "Dê um nome à sua conta para identificá-la facilmente ao usar a Pera Wallet. Esses nomes são armazenados localmente e só podem ser vistos por você.",
-            "wallet_label": "Wallet nº {{count}}",
-            "finish_button": "Concluir criação da conta"
+            "finish_button": "Concluir criação da conta",
+            "setup_title": "Configure sua conta",
+            "setup_description": "Escolha um nome e as redes que você quer usar com esta conta.",
+            "name_label": "Nome",
+            "name_hint": "Só você pode ver este nome",
+            "networks_label": "Redes",
+            "edit_networks": "Editar redes"
         },
         "import_select_addresses": {
             "title": "Selecione os endereços a adicionar",
@@ -2351,14 +2536,21 @@
             "select_all": "Selecionar todos",
             "already_imported": "já importado",
             "import_button": "Importar contas",
+            "go_to_wallet": "Ir para a wallet",
             "total_value": "<0/> no total",
             "all_imported_title": "Já está na sua wallet",
-            "all_imported_body": "Todos os endereços que esta wallet deriva já estão na Pera, incluindo os que você apenas observa. Remova um endereço para adicioná-lo novamente com a chave privada dele."
+            "all_imported_body": "Todas as contas desta wallet já estão na Pera. Se alguma foi adicionada como conta de observação, remova-a primeiro e importe novamente para adicioná-la com acesso completo.",
+            "unchecked_networks_title": "Não foi possível verificar: {{networks}}",
+            "unchecked_networks_body": "As contas das outras redes estão listadas. Você pode buscar novas contas novamente mais tarde.",
+            "retry_networks": "Verificar novamente: {{networks}}"
         },
         "import_rekeyed_addresses": {
-            "title": "{{count}} contas com rekey encontradas",
-            "description_line_1": "Você tem {{count}} contas com rekey. Isso significa que você pode assinar as transações dessas contas com a conta que acabou de adicionar",
-            "description_line_2": "Selecione as contas com rekey que você quer adicionar à sua wallet:",
+            "title_one": "{{count}} conta com rekey encontrada",
+            "title_other": "{{count}} contas com rekey encontradas",
+            "description_line_1_one": "Você tem {{count}} conta com rekey. Isso significa que você pode assinar as transações dessa conta com a conta que acabou de adicionar",
+            "description_line_1_other": "Você tem {{count}} contas com rekey. Isso significa que você pode assinar as transações dessas contas com a conta que acabou de adicionar",
+            "description_line_2_one": "Selecione a conta com rekey que você quer adicionar à sua wallet:",
+            "description_line_2_other": "Selecione as contas com rekey que você quer adicionar à sua wallet:",
             "already_imported": "já importada",
             "continue": "Escolher contas para adicionar",
             "skip": "Pular por agora",
@@ -2374,7 +2566,7 @@
         "add_account": {
             "title": "Adicionar conta",
             "add_account_option_title": "Adicionar conta",
-            "add_account_option_description": "Adicione uma nova conta à sua Universal Wallet existente",
+            "add_account_option_description": "Adicione uma conta à sua Pera Wallet",
             "import_account_option_title": "Importar conta",
             "import_account_option_description": "Importe uma conta existente ou conecte seu Ledger",
             "qr_scan_invalid_title": "Código QR inválido",
@@ -2395,7 +2587,7 @@
             "quantum_creating_title": "Criando sua conta Quantum…",
             "terms_and_privacy": "Ao adicionar uma wallet, você concorda com os <0>Termos e Condições</0> e a <1>Política de Privacidade</1> da Pera Wallet",
             "create_multisig_option_title": "Conta compartilhada Algorand",
-            "create_multisig_option_description": "Crie uma nova conta multisig com segurança reforçada, que exige vários signatários",
+            "create_multisig_option_description": "Crie uma nova conta multisig da Algorand com segurança reforçada, que exige vários signatários",
             "pera_card_option_title": "Adicionar conta Pera Card",
             "pera_card_option_description": "Gaste suas criptomoedas no mundo real com o Pera Card",
             "see_other_options": "Ver outras opções"
@@ -2422,7 +2614,7 @@
             "recover_passphrase_title": "Recuperar com passphrase",
             "recover_passphrase_description": "Recupere uma wallet usando a passphrase",
             "recover_qr_title": "Recuperar com código QR",
-            "recover_qr_description": "Recupere uma wallet Algorand usando um código QR",
+            "recover_qr_description": "Recupere uma wallet usando um código QR",
             "private_key_title": "Importar uma chave privada",
             "private_key_description": "Adicione uma conta a partir da chave privada",
             "pair_ledger_title": "Parear com Ledger",
@@ -2860,7 +3052,9 @@
     },
     "chain_selection": {
         "title": "Escolher rede",
-        "add_action": "Adicionar"
+        "enable_action": "Ativar",
+        "disable_action": "Desativar",
+        "required": "Obrigatória"
     },
     "receive_funds": {
         "account_selection": {
@@ -2909,7 +3103,7 @@
         "empty_prompt_body": "Busque em suas contas, contatos e ativos",
         "show_more": "Mostrar {{count}} mais",
         "no_results_title": "Nenhum resultado",
-        "no_results_body": "Tente outro termo de busca",
+        "no_results_body": "Tente buscar por nome da conta, endereço ou rede",
         "sections": {
             "accounts": "Contas",
             "contacts": "Contatos",
@@ -2919,7 +3113,8 @@
             "title": "Opções de busca",
             "accounts": "Incluir contas",
             "contacts": "Incluir contatos",
-            "assets": "Incluir ativos"
+            "assets": "Incluir ativos",
+            "network": "Rede"
         }
     },
     "security": {
@@ -3029,6 +3224,10 @@
             "nfd_mismatch_body": "O contrato NFD de {{name}} não lista este endereço. Cole o endereço diretamente se confiar nele.",
             "nfd_unavailable_title": "Não foi possível verificar {{name}}",
             "nfd_unavailable_body": "O registro NFD não pôde ser acessado para checar este nome. Tente novamente ou cole o endereço diretamente.",
+            "ens_mismatch_title": "O nome não corresponde na cadeia",
+            "ens_mismatch_body": "O ENS não aponta {{name}} para este endereço nesta rede. Cole o endereço diretamente se confiar nele.",
+            "ens_unavailable_title": "Não foi possível verificar {{name}}",
+            "ens_unavailable_body": "O ENS não pôde ser acessado para checar este nome. Tente novamente ou cole o endereço diretamente.",
             "invalid_address_title": "Endereço inválido",
             "invalid_address_body": "Este não é um endereço válido de {{chain}}."
         },
@@ -3050,7 +3249,8 @@
             "max_fee_for_preset": "Taxa máxima ({{preset}})",
             "max_fee_info": "O máximo que você vai pagar se as taxas da rede subirem. Normalmente você paga menos.",
             "wait_seconds": "~{{seconds}} s",
-            "wait_minutes": "~{{minutes}} min"
+            "wait_minutes": "~{{minutes}} min",
+            "show_options": "Mostra as opções de taxa"
         },
         "confirmation": {
             "add_to_contacts": "+ Adicionar aos contatos",
@@ -3080,7 +3280,7 @@
         },
         "processing": {
             "title": "Enviando a transação",
-            "subtitle": "Sua transação está sendo processada pela rede Algorand.",
+            "subtitle": "Sua transação está sendo processada pela rede {{network}}.",
             "title_hardware": "Conectando ao seu dispositivo Ledger",
             "subtitle_hardware": "Tentando conectar a {{deviceName}}. Verifique se está desbloqueado, dentro do alcance e com o app {{appName}} aberto.",
             "subtitle_hardware_noDevice": "Tentando conectar ao seu dispositivo Ledger. Verifique se está desbloqueado, dentro do alcance e com o app {{appName}} aberto.",
@@ -3089,7 +3289,7 @@
         "success": {
             "title": "Transação processada",
             "asset_transferred_title": "Ativo transferido",
-            "subtitle": "Sua transação foi recebida com sucesso pela rede Algorand",
+            "subtitle": "Sua transação foi recebida com sucesso pela rede {{network}}",
             "pending_title": "Transação enviada",
             "pending_subtitle": "Sua transação foi enviada para a rede {{network}} e está aguardando confirmação.",
             "view_in_explorer": "Ver detalhes da transação no Pera Explorer",
@@ -3190,7 +3390,8 @@
         },
         "advanced": {
             "launch_label": "Configuração de inicialização",
-            "confirmation_label": "Ação de confirmação"
+            "confirmation_label": "Ação de confirmação",
+            "haptics_label": "Feedback tátil"
         },
         "launch": {
             "synopsis": "Escolha em qual conta a Pera abre ao iniciar o app.",
@@ -3383,10 +3584,7 @@
     "signing": {
         "view_details": "Ver detalhes da transação",
         "balance_impact": {
-            "receive_title": "Você vai receber",
-            "spend_title": "Você vai gastar",
             "analyzing": "Analisando transação…",
-            "unavailable": "Não foi possível prever o impacto no saldo — revise os detalhes da transação com atenção antes de assinar.",
             "entire_balance": "Todo o saldo de {{unit}}",
             "closes_balance": "Todo o seu saldo restante será enviado",
             "new_asset": "Novo ativo criado por esta transação"
@@ -3405,6 +3603,7 @@
         },
         "spend_approval": {
             "spend_warning": "Esta assinatura permite que outro endereço movimente tokens da sua conta sem pedir sua confirmação de novo.",
+            "spend_warning_transaction": "Esta transação permite que outro endereço movimente tokens da sua conta sem pedir sua confirmação de novo.",
             "nft_spend_warning": "Esta assinatura permite que outro endereço movimente este NFT da sua conta sem pedir sua confirmação de novo.",
             "spend_warning_bold": "Assine somente se você confia neste aplicativo.",
             "spender_caption": "Endereço autorizado: {{address}}",
@@ -3414,7 +3613,18 @@
             "spender_label": "Endereço autorizado",
             "unlimited": "Ilimitado",
             "deadline_label": "Prazo",
-            "never": "Nunca"
+            "never": "Nunca",
+            "known_title": "Sobre esta autorização",
+            "known_description": "{{name}} é um contrato conhecido",
+            "known_spend_note": "{{name}} é um contrato conhecido. Ele só pode movimentar este token como parte de uma transação ou assinatura que você aprovar.",
+            "known_unlimited_note": "O valor é ilimitado, então você não vai precisar autorizar este token para {{name}} de novo.",
+            "known_site_mismatch": "{{name}} pertence a {{domain}}, mas esta solicitação vem de {{site}}.",
+            "unlimited_limit_note": "A Pera não pode reduzir este valor. Para aprovar só o necessário, recuse e defina um valor menor no aplicativo, se ele permitir.",
+            "balance_label": "Seu saldo",
+            "allow_title": "Permitir que {{spender}} use seus {{asset}}",
+            "allow_title_assets": "Permitir que {{spender}} use seus ativos",
+            "allow_title_unknown": "Permitir que outro endereço use seus {{asset}}",
+            "allow_title_unknown_assets": "Permitir que outro endereço use seus ativos"
         },
         "collection_approval": {
             "warning": "Isso permite que o operador transfira todos os itens que você tem nesta coleção, inclusive os que receber depois, até você revogar.",
@@ -3449,8 +3659,7 @@
             "transactions_count_zero": "{{count}} transações",
             "transactions_count_one": "{{count}} transação",
             "transactions_count_other": "{{count}} transações",
-            "details": "Detalhes da transação",
-            "signing_with": "Conta de assinatura"
+            "details": "Detalhes da transação"
         },
         "external_transaction": {
             "pill_label": "Assinada",
@@ -3479,6 +3688,7 @@
             "body": "Esta é uma conta compartilhada e nenhuma das contas signatárias está na sua wallet. Adicione uma conta signatária para assinar transações por ela.",
             "rekeyed_auth_missing_body": "Esta conta passou por rekey para {{authAddress}}, que não está nesta wallet, então ela não pode assinar transações. Importe a conta de autorização para assinar por ela.",
             "rekeyed_auth_watch_body": "Esta conta passou por rekey para uma conta de observação, que não possui chave de assinatura. Importe a chave da conta de autorização para assinar por ela.",
+            "signer_key_missing_body": "Esta transação precisa ser assinada com a chave própria de {{authAddress}}, que não está nesta wallet.",
             "signer_missing_body": "Esta solicitação precisa da assinatura de uma conta que não está na sua wallet, então não pode ser assinada aqui."
         },
         "transaction_request_faq": {
@@ -3527,6 +3737,61 @@
                 "spender": "Endereço autorizado",
                 "operator": "Operador"
             }
+        },
+        "predicted_failure": {
+            "title": "Esta transação provavelmente vai falhar",
+            "body": "O Pera a executou no bloco mais recente e ela falhou. Se você assinar mesmo assim, ainda poderá pagar a taxa de rede.",
+            "reason": "Motivo do contrato: “{{reason}}”"
+        },
+        "review_warnings": {
+            "acknowledge": "Entendo os riscos e quero assinar mesmo assim"
+        },
+        "review": {
+            "caution_title": "Confira esta com atenção",
+            "changes_note": "Os valores podem mudar um pouco antes de a sua transação ser concluída.",
+            "changes_title": "Mudanças estimadas na sua carteira",
+            "fee_max": "Até <0/> · pago em {{symbol}}",
+            "network_fee": "Taxa de rede",
+            "nothing": "Nada",
+            "nothing_back_body": "Ativos saem da sua carteira e nada volta. Continue só se você esperava isso.",
+            "nothing_back_title": "Você não recebe nada em troca",
+            "permission_collection": "Todos os seus NFTs de {{collection}}",
+            "permission_collection_note": "Ele poderá mover todos os NFTs desta coleção que você tem, agora e depois, até você remover esta permissão.",
+            "permission_no_change": "Nenhum token sai da sua carteira com esta transação.",
+            "permission_revoke": "{{spender}} não poderá mais gastar",
+            "permission_spender": "{{spender}} poderá gastar",
+            "permission_title": "Permissão que você está dando",
+            "permission_token": "{{collection}} #{{tokenId}}",
+            "permission_unlimited": "{{symbol}} ilimitado",
+            "permission_unlimited_note": "Ilimitado significa que ele poderá mover todo o seu {{symbol}}, agora e depois, até você remover esta permissão.",
+            "preview_unavailable_body": "Normalmente mostramos exatamente o que sai e o que entra na sua carteira. Desta vez não conseguimos, então confira a solicitação com atenção.",
+            "preview_unavailable_tip": "Continue só se você mesmo iniciou isto em {{host}}.",
+            "preview_unavailable_tip_generic": "Continue só se você mesmo iniciou isto.",
+            "preview_unavailable_title": "Não foi possível prever isto",
+            "technical_details": "Detalhes técnicos",
+            "technical_details_evm": "Contrato, função e detalhamento da taxa",
+            "title_approve": "Aprovar",
+            "title_clawback": "Recuperação",
+            "title_contract_interaction": "Interação com contrato",
+            "token_contract": "Contrato do token {{symbol}}",
+            "unverified": "Não verificado",
+            "you_receive": "Você recebe",
+            "you_send": "Você envia",
+            "scroll_hint": "Role para ver mais",
+            "analyzing": "Analisando a solicitação…",
+            "holder": "Retirado de",
+            "technical_details_generic": "Dados da transação e detalhamento da taxa",
+            "net_change": "Variação líquida",
+            "net_change_same": "Aproximadamente o mesmo valor"
+        },
+        "technical": {
+            "interacting_with": "Com o que você está interagindo",
+            "contract": "Contrato",
+            "contract_help": "O código para o qual você está enviando esta transação.",
+            "not_decoded": "A Pera não conseguiu decodificar esta função, então mostra o seletor bruto.",
+            "known_match": "Contrato conhecido · corresponde a {{domain}}",
+            "amount_sent": "Valor enviado",
+            "transaction": "Transação"
         }
     },
     "site_safety": {
@@ -3579,6 +3844,7 @@
             "raw_transaction": "Transação bruta"
         },
         "notice": {
+            "confirming": "Confirmando",
             "pending": "Pendente desde {{since}}",
             "failed": "Falhou",
             "replaced": "Substituída por outra transação",
@@ -3601,6 +3867,11 @@
             "asset_freeze": "Congelamento de ativo",
             "app_call": "Chamada de app",
             "contract_call": "Chamada de contrato",
+            "approve_asset": "Aprovar {{asset}}",
+            "swap_pair": "Converter {{from}} → {{to}}",
+            "add_liquidity": "Adicionar liquidez",
+            "remove_liquidity": "Remover liquidez",
+            "contract_interaction": "Interação com contrato",
             "approval": "Aprovação",
             "revoke_approval": "Revogar aprovação",
             "key_registration": "Registro de chave",
@@ -3616,13 +3887,19 @@
         },
         "record_detail": {
             "read_failed": "Não foi possível ler da rede os detalhes da chamada desta transação.",
-            "transaction_id": "ID da transação"
+            "inferred_notice": "Nome deduzido das variações de saldo. A Pera não conseguiu ler a chamada em si.",
+            "transaction_id": "ID da transação",
+            "quantity": "Quantidade",
+            "nft_collection": "{{collection}} · {{standard}}",
+            "nft_fallback": "{{collection}} · ID do token {{tokenId}}"
         },
         "contract_call": {
             "warning": "Não foi possível identificar o que esta chamada de contrato faz.",
             "function_selector": "Seletor de função",
             "call_data": "Dados da chamada",
-            "advanced": "Avançado",
+            "function": "Função",
+            "argument_index": "Argumento {{index}}",
+            "implementation": "Implementação",
             "unchecked_warning": "O Pera não conseguiu verificar o que esta transação faz. Continue só se você confiar em {{domain}}.",
             "unchecked_warning_no_source": "O Pera não conseguiu verificar o que esta transação faz. Continue só se você confiar no app que a enviou."
         },
@@ -3751,11 +4028,6 @@
             "transactions_count_other": "{{count}} transações"
         },
         "summary": {
-            "payment_to": "Pagamento para",
-            "opt_in": "Opt-in do ativo {{asset}} para",
-            "opt_out": "Opt-out do ativo {{asset}} de",
-            "transfer": "Transferência do ativo {{asset}} para",
-            "clawback": "Clawback do ativo {{asset}} de",
             "app_id": "ID do aplicativo: {{id}}"
         },
         "filter": {
@@ -3801,9 +4073,11 @@
         },
         "request": {
             "title": "{{name}} quer se conectar à sua conta",
-            "title_network": "{{name}} quer se conectar à sua conta {{network}}",
-            "title_networks": "{{name}} quer se conectar às suas contas {{network}} e {{otherNetwork}}",
-            "network_not_added": "Não adicionada",
+            "title_connect": "{{name}} quer se conectar",
+            "networks_heading": "Redes",
+            "networks_more": "+{{count}}",
+            "networks_optional_note": "Opcional. {{name}} também funciona nestas redes.",
+            "network_enabled": "Ativada",
             "origin_verified": "Verificado pelo WalletConnect",
             "accounts_title": "SELECIONAR CONTAS",
             "no_accounts": "Nenhuma das suas contas pode se conectar nesta rede.",
@@ -3821,10 +4095,13 @@
             "error_delivery_failed": "A Pera não conseguiu contatar o aplicativo para entregar sua resposta, então ele pode continuar aguardando. Tente novamente pelo aplicativo.",
             "quantum_fee_delivery_failed": "Não foi possível concluir a solicitação. Este app pode não suportar as taxas de rede mais altas exigidas por contas Quantum.",
             "origin_scam": "Este app foi sinalizado como um risco de segurança. Não se conecte, a menos que você confie nele.",
-            "origin_unverified": "A Pera não conseguiu verificar o site deste app."
+            "origin_unverified": "A Pera não conseguiu verificar o site deste app.",
+            "connect_account": "Conectar conta",
+            "choose_account": "Escolha uma conta",
+            "account_picker_title": "Selecionar conta"
         },
         "permissions": {
-            "heading": "Este app poderá",
+            "heading": "Este app pode",
             "view_accounts": "Ver seu endereço e saldos",
             "approve_transactions": "Pedir que você aprove transações",
             "sign_messages": "Pedir que você assine mensagens",
@@ -3857,7 +4134,9 @@
             "network_label": "{{chain}} {{network}}",
             "permissions": "Permissões avançadas",
             "permissions_info_title": "Permissões avançadas",
-            "permissions_info_body": "O WalletConnect é um protocolo de comunicação para web3 que permite que wallets e dApps se conectem e interajam com segurança. Em cada nova versão, o WalletConnect traz novas formas de tratar, assinar e/ou exibir solicitações de transação vindas de projetos de terceiros."
+            "permissions_info_body": "O WalletConnect é um protocolo de comunicação para web3 que permite que wallets e dApps se conectem e interajam com segurança. Em cada nova versão, o WalletConnect traz novas formas de tratar, assinar e/ou exibir solicitações de transação vindas de projetos de terceiros.",
+            "change_account": "Trocar conta",
+            "change_account_failed": "Não foi possível trocar a conta. Tente novamente."
         }
     },
     "staking": {
@@ -3925,8 +4204,15 @@
             "swap_from_title": "Converter de",
             "swap_to_title": "Converter para",
             "search_placeholder": "Buscar por nome ou ID",
+            "search_placeholder_evm": "Buscar por nome, símbolo ou endereço do contrato",
+            "search_placeholder_all": "Buscar por nome, símbolo, ID ou endereço do contrato",
             "no_results_title": "Nenhum ativo encontrado",
-            "no_results_body": "Nenhum ativo corresponde à sua busca"
+            "no_results_body": "Nenhum ativo corresponde à sua busca",
+            "no_chain_results_body": "Nenhum ativo disponível nesta rede",
+            "cross_network_empty_title": "Não é possível converter {{asset}} para {{network}}",
+            "cross_network_empty_body": "{{asset}} em {{payNetwork}} ainda não pode ser convertido em ativos em {{network}}. Para obtê-los, pague com um ativo em {{network}}.",
+            "cross_network_empty_body_other_account": "{{asset}} em {{payNetwork}} ainda não pode ser convertido em ativos em {{network}}. Para obtê-los, troque para uma conta em {{network}} e pague com um dos ativos dela.",
+            "cross_network_empty_action": "Converter em {{network}}"
         },
         "configuration": {
             "title": "Configurações de conversão",
@@ -3949,12 +4235,31 @@
             "price_impact": "Impacto no preço",
             "slippage_tolerance": "Tolerância de slippage",
             "pera_fee": "Taxa da Pera",
+            "network_fee": "Taxa de rede",
+            "provider_fee": "Taxa do provedor",
+            "route": "Rota",
+            "cross_chain_note": "Seu {{asset}} chega em {{network}} assim que o provedor concluir a conversão. Acompanhe na tela Converter.",
+            "spend_approval_note": "Primeiro você vai assinar uma aprovação para o valor desta conversão e, depois, a conversão.",
+            "insufficient_network_fee": "{{symbol}} insuficiente para pagar a taxa de rede.",
             "provider": "Provedor",
             "minimum_received": "Mínimo recebido",
             "confirm_swap": "Confirmar conversão",
             "slide_to_confirm": "Arraste para confirmar",
             "high_price_impact_warning": "Esta conversão tem um impacto alto no preço. Você pode receber bem menos tokens do que o esperado.",
-            "quote_error": "Não foi possível obter cotações. Tente novamente."
+            "high_network_fee_warning": "A taxa de rede (~{{fee}}) é {{percent}}% desta conversão. Você ainda pode continuar.",
+            "quote_error": "Não foi possível obter cotações. Tente novamente.",
+            "amount_too_low": "Valor pequeno demais para converter na {{network}}. O mínimo é {{amount}} {{unit}}.",
+            "amount_too_low_fiat": "Valor pequeno demais para converter na {{network}}. O mínimo é {{amount}} {{unit}} (~{{fiat}}).",
+            "use_minimum": "Usar mínimo",
+            "amount_too_low_unknown": "Valor pequeno demais para converter na {{network}}. Tente um valor maior ou uma rede com taxas menores.",
+            "amount_too_high": "Valor grande demais para converter. O máximo é {{amount}} {{unit}}.",
+            "amount_too_high_unknown": "Valor grande demais para converter. Tente um valor menor.",
+            "amount_invalid": "Este valor não pode ser convertido. Tente outro valor.",
+            "no_route": "Nenhuma rota de conversão encontrada para {{from}} → {{to}}. Tente outro token ou outro valor.",
+            "unsupported": "Este token não pode ser convertido na Pera. Escolha outro token.",
+            "restricted": "Esta conversão não está disponível na sua região.",
+            "network_unavailable": "As conversões não estão disponíveis na rede {{network}} no momento.",
+            "retry": "Tentar novamente"
         },
         "execution": {
             "error_title": "Falha na conversão",
@@ -4009,10 +4314,23 @@
                 }
             }
         },
-        "top_pairs": {
-            "title": "Top 5 conversões",
-            "volume_24h": "Volume (24h)",
-            "error": "Não foi possível carregar as principais conversões"
+        "tracking": {
+            "started": "Conversão entre redes enviada",
+            "in_progress": "Em andamento. Seus fundos estão a caminho.",
+            "completed": "Concluída. Seu {{toAsset}} chegou.",
+            "failed": "A conversão não pôde ser concluída. Se seus fundos foram enviados, o provedor vai devolvê-los para sua conta.",
+            "refunded": "A conversão foi reembolsada. Seu {{fromAsset}} voltou para sua conta.",
+            "expired": "A conversão expirou antes de começar. Se seus fundos saíram da sua conta, o status ainda pode mudar por até 7 dias.",
+            "cancelled": "A conversão foi cancelada antes de começar. Se seus fundos saíram da sua conta, o status ainda pode mudar por até 7 dias.",
+            "dismiss": "Dispensar"
+        },
+        "receiving_account": {
+            "title": "Conta de recebimento",
+            "label": "Receber em"
+        },
+        "source_account": {
+            "title": "Selecione uma conta",
+            "subtitle": "Você tem <0>{{accounts}} contas</0> com este ativo. Escolha uma para continuar."
         }
     },
     "onramp": {
@@ -4049,6 +4367,7 @@
             "you_receive": "Você recebe",
             "sender_address_optional": "Endereço do remetente (opcional)",
             "enter_sender_address": "Digite seu endereço {{name}}",
+            "network_line": "Rede {{network}}",
             "provider": "Provedor",
             "payment_method": "Método de pagamento",
             "choose_asset": "Escolha um ativo",
@@ -4061,7 +4380,6 @@
         },
         "pair_selection": {
             "title_to": "Para",
-            "title_from": "De",
             "search": "Buscar",
             "empty": "Nenhum token disponível"
         },
@@ -4071,10 +4389,11 @@
             "filter_all": "Todos",
             "filter_fiat": "Fiat",
             "filter_crypto": "Cripto",
+            "chain_all": "Todos",
             "fiat_section": "Fiat",
             "crypto_section": "Cripto",
             "see_all_fiat": "Ver todas as moedas fiat",
-            "network_suffix": "{{symbol}} · rede {{network}}",
+            "network_suffix": "{{symbol}} · {{network}}",
             "empty": "Nenhum ativo disponível"
         },
         "provider": {
@@ -4088,7 +4407,7 @@
         "sender_address": {
             "title": "Endereço do remetente",
             "body": "Este é o endereço que será usado para enviar os fundos ao destinatário. É opcional, mas pode agilizar o processo e ajudar em caso de dúvidas de suporte relacionadas a esta compra.",
-            "placeholder": "Digite seu endereço de remetente",
+            "invalid": "Este não é um endereço {{network}} válido",
             "confirm": "Confirmar"
         },
         "order_review": {
@@ -4112,7 +4431,6 @@
             "source_amount": "Valor de origem",
             "destination_amount": "Valor de destino",
             "network": "Rede",
-            "payment_method": "Método de pagamento",
             "created_at": "Criado em",
             "exchange_rate": "Taxa de câmbio efetiva",
             "to_address": "Endereço de destino"
@@ -4129,7 +4447,9 @@
             "in_progress": "Em andamento",
             "completed": "Concluído",
             "failed": "Falhou",
-            "cancelled": "Cancelado"
+            "cancelled": "Cancelado",
+            "expired": "Expirado",
+            "refunded": "Reembolsado"
         },
         "history": {
             "filter_all": "Todos",
@@ -4256,8 +4576,9 @@
             "upgrade_watch_body_other": "{{count}} desses endereços já estão na sua wallet como contas de observação. Ao importá-los, eles serão atualizados para contas Ledger capazes de assinar transações. Os nomes e as configurações serão mantidos.",
             "upgrade_watch_confirm": "Atualizar",
             "same_wallet_title": "Adicionar à sua conta Ledger existente?",
-            "same_wallet_body": "Uma conta deste Ledger já está na sua wallet. Abra o app {{appName}} no seu Ledger para que a Pera confirme que os dois endereços vêm do mesmo Ledger e depois continue. Ou adicione este endereço como uma conta separada.",
-            "same_wallet_confirm": "Continuar",
+            "same_wallet_body": "Uma conta deste Ledger já está na sua wallet. Para adicionar este endereço a ela, abra o app {{appName}} no seu Ledger para que a Pera confirme que os dois endereços vêm do mesmo Ledger. Adicionar à conta existente mantém os dois endereços juntos. Uma conta separada aparece como uma entrada própria na sua lista de contas.",
+            "same_wallet_body_separate_only": "Uma conta deste Ledger já está na sua wallet. Você pode adicionar este endereço como uma conta separada, que aparece como uma entrada própria na sua lista de contas.",
+            "same_wallet_confirm": "Adicionar à conta existente",
             "same_wallet_separate": "Adicionar como conta separada"
         },
         "signing": {
@@ -4361,7 +4682,6 @@
         "scan_header": {
             "having_issues": "Com problemas?"
         },
-        "default_account_name": "Ledger {{number}}",
         "handoff_added": {
             "title": "Conta Ledger adicionada",
             "body": "Agora você pode usá-la na extensão da Pera."
@@ -4865,12 +5185,27 @@
             "fee": "Taxa",
             "fee_share": "{{percent}} do resultado da conversão",
             "fee_recipient": "Paga para",
-            "base_units": "unidades base"
+            "base_units": "unidades base",
+            "deposit_at_most": "Você deposita no máximo",
+            "position": "Posição",
+            "new_position": "NFT da nova posição",
+            "closes_position": "Fecha a posição e queima o NFT dela"
+        },
+        "pricing": {
+            "gwei": "Gwei",
+            "nonce": "Nonce",
+            "gas_limit": "Limite de gas",
+            "max_fee_per_gas": "Taxa máxima por gas",
+            "max_priority_fee_per_gas": "Taxa de prioridade máxima por gas"
         },
         "known_contract": {
-            "title": "Contrato",
-            "verified": "Contrato verificado",
-            "matches_site": "Corresponde a {{domain}}"
-        }
+            "badge": "Contrato conhecido"
+        },
+        "review_warnings": {
+            "high_fee_title": "Taxa de rede muito acima do normal",
+            "high_fee_body": "{{domain}} definiu a taxa desta transação em mais do dobro do que o Pera usaria na configuração Rápida. Você pagará no máximo <0/> (taxa máxima), geralmente menos.",
+            "high_fee_body_no_source": "O app que enviou isto definiu a taxa em mais do dobro do que o Pera usaria na configuração Rápida. Você pagará no máximo <0/> (taxa máxima), geralmente menos."
+        },
+        "simulation": {}
     }
 }

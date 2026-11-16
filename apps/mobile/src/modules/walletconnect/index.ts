@@ -13,9 +13,27 @@
 // The approval sheets and the pairing overlay are mounted by the
 // app shell and ConnectionsProvider: `@modules/walletconnect/shell`.
 export { WalletConnectErrorBoundary } from './components/BaseErrorBoundary'
+export {
+    ConnectionApprovalAccountRow,
+    type ConnectionApprovalAccountRowProps,
+} from './components/ConnectionApprovalAccountRow'
+export {
+    ConnectAccountRow,
+    type ConnectAccountRowProps,
+} from './components/ConnectAccountRow'
 export { ConnectionPermissionsPanel } from './components/ConnectionPermissionsPanel'
 export { PermissionItem } from './components/PermissionItem'
 export { WalletConnectErrorContent } from './components/WalletConnectErrorContent'
+export {
+    useChangeConnectionAccount,
+    type ChangeableConnection,
+    type UseChangeConnectionAccountResult,
+} from './hooks/useChangeConnectionAccount'
+export {
+    useConnectAccountPicker,
+    type PickAccountArgs,
+    type UseConnectAccountPickerResult,
+} from './hooks/useConnectAccountPicker'
 export { useReturnToDapp } from './hooks/useReturnToDapp'
 export { usePairingProgressStore } from './stores/usePairingProgressStore'
 export {

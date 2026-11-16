@@ -18,6 +18,7 @@ import {
 } from '@perawallet/wallet-core-assets'
 import type {
     ChainScope,
+    KnownSpender,
     SpendApproval,
 } from '@perawallet/wallet-core-chain-contract'
 import {
@@ -31,6 +32,7 @@ import {
 import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { useBaseUnitsAmount } from '@hooks/useBaseUnitsAmount'
+import { useEthereumContractLabel } from './useEthereumContractLabel'
 
 export type EthereumAmount = {
     /** Null only when a token's record can't be read; `value` is then in base units. */
@@ -130,8 +132,10 @@ const collectionNameOf = (asset: Nullable<PeraAsset>): Optional<string> =>
 const zeroGrantOf = (
     call: Extract<EvmStandardCall, { kind: 'approve' | 'increase-allowance' }>,
     chainId: ChainScope['chainId'],
+    knownSpender: Optional<KnownSpender>,
 ): SpendApproval => ({
     spender: call.spender,
+    ...(knownSpender && { knownSpender }),
     allowances: [
         {
             assetRef: { chainId, assetId: call.contract },
@@ -146,6 +150,7 @@ const present = (
     chainId: ChainScope['chainId'],
     token: EthereumAmount,
     nft: Nullable<PeraAsset>,
+    knownSpender: Optional<KnownSpender>,
 ): EthereumStandardCallPresentation => {
     switch (call.kind) {
         case 'transfer':
@@ -208,8 +213,8 @@ const present = (
                 spender: call.spender,
                 ...(!isRevocation && {
                     spendApproval:
-                        spendApprovalOfCall(call, chainId) ??
-                        zeroGrantOf(call, chainId),
+                        spendApprovalOfCall(call, chainId, knownSpender) ??
+                        zeroGrantOf(call, chainId, knownSpender),
                 }),
             }
         }
@@ -219,8 +224,8 @@ const present = (
                 contract: call.contract,
                 spender: call.spender,
                 spendApproval:
-                    spendApprovalOfCall(call, chainId) ??
-                    zeroGrantOf(call, chainId),
+                    spendApprovalOfCall(call, chainId, knownSpender) ??
+                    zeroGrantOf(call, chainId, knownSpender),
             }
         }
         case 'set-approval-for-all': {
@@ -264,6 +269,16 @@ export const useEthereumStandardCall = (
         useSingleAssetDetailsQuery(nftAssetId, scope)
     // A disabled query reports pending too.
     const isNftLoading = !!nftAssetId && isNftPending
+    const spender =
+        call?.kind === 'approve' || call?.kind === 'increase-allowance'
+            ? call.spender
+            : undefined
+    const knownSpender = useEthereumContractLabel(
+        scope,
+        spender,
+        view?.knownSpender,
+        !!spender,
+    )
 
     return useMemo(() => {
         if (!call) return { standardCall: null, isLoading: false }
@@ -274,11 +289,18 @@ export const useEthereumStandardCall = (
         }
         const nft = nftAssetId ? (nftData ?? null) : null
         return {
-            standardCall: present(call, scope.chainId, token, nft),
+            standardCall: present(
+                call,
+                scope.chainId,
+                token,
+                nft,
+                knownSpender ?? undefined,
+            ),
             isLoading: fungible.isLoading || isNftLoading,
         }
     }, [
         call,
+        knownSpender,
         scope.chainId,
         fungible.asset,
         fungible.value,

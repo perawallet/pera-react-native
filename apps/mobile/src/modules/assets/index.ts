@@ -28,6 +28,7 @@ export { AssetTierChip } from './components/AssetTierChip'
 export { AssetTitle } from './components/AssetTitle'
 export { CollectibleGridItem } from './components/CollectibleGridItem'
 export { CollectibleListItem } from './components/CollectibleListItem'
+export { CollectibleThumbnail } from './components/CollectibleThumbnail'
 export { OptInAccountSelectionContent } from './components/OptInAccountSelectionContent'
 export { OptInConfirmationContent } from './components/OptInConfirmationContent'
 export {
@@ -50,6 +51,7 @@ export {
     type GroupedHoldingItem,
     type GroupedHoldingMember,
 } from './utils/groupedHoldings'
+export { groupIconMemberOf } from './utils/groupIconMember'
 export { toChainFilterOptions } from './utils/toChainFilterOptions'
 export { extractDomain } from './utils/extractDomain'
 export { resolveTotalSupply } from './utils/resolveTotalSupply'

@@ -3,7 +3,7 @@
  */
 
 import { defineRule } from 'lanekeep'
-import { withoutTests } from '../shared/scope.js'
+import { TEST_SUPPORT, withoutTests } from '../shared/scope.js'
 import { resolveRelative } from '../shared/paths.js'
 
 const MODULES_DIR = 'apps/mobile/src/modules/'
@@ -21,14 +21,16 @@ const ENTRIES = new Set(['', 'index', 'routes', 'shell', 'web'])
 // chain-UI registry only each chain's per-feature UI, so neither goes through
 // the barrel. Chain icons get their own pair (each chain's logos, and the
 // ChainIcon that draws them) because the assets barrel renders them and must
-// not load the registry.
+// not load the registry. The chain picker's list draws chain rows, so it stays
+// off the transactions barrel for the same reason.
 const EXTRA_ENTRIES: Record<string, readonly string[]> = {
-    algorand: ['icons', 'chain-ui', 'chain-icons'],
+    algorand: ['icons', 'chain-ui', 'chain-icons', 'chain-id'],
     banners: ['carousel'],
     'chain-ui': ['icon'],
     deeplink: ['core'],
     ethereum: ['chain-ui', 'chain-icons'],
     'locale-tour': ['register', 'registry'],
+    transactions: ['chain-selection'],
     webview: ['browser'],
 }
 
@@ -82,7 +84,11 @@ export default defineRule({
             good: "// in src/modules/card/...\nimport { AccountPicker } from '@modules/accounts'",
         },
     },
-    gates: withoutTests({ pathMatches: ['**/apps/mobile/src/**'] }),
+    // The integration harness mounts module screens directly, like the specs it serves.
+    gates: withoutTests({
+        pathMatches: ['**/apps/mobile/src/**'],
+        pathNotMatches: [...TEST_SUPPORT],
+    }),
     // Every form that creates the dependency: static, `export … from`, and a
     // deferred `import()`.
     query: `

@@ -11,9 +11,12 @@
  */
 
 import { useCallback, useMemo } from 'react'
-import { useAllAccounts } from '@perawallet/wallet-core-accounts'
+import {
+    getAccountDisplayName,
+    useAllAccounts,
+} from '@perawallet/wallet-core-accounts'
 import { useCardIssuance, useCardStore } from '@perawallet/wallet-core-card'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import type { AccountDisplayCard } from '@components/AccountDisplay'
 import {
     useAccountDrawerPickerKind,
@@ -22,7 +25,6 @@ import {
 } from '@modules/accounts'
 import { trackEvent, HomeEvent } from '@analytics'
 import { useLanguage } from '@hooks/useLanguage'
-import { useAccountName } from '@hooks/useAccountName'
 import { useModalState } from '@hooks/useModalState'
 import { useCardScope } from '../../hooks/useCardScope'
 import { useCardSessionGuard } from '../../hooks/useCardSessionGuard'
@@ -41,7 +43,6 @@ type UsePeraCardAccountScreenResult = {
 export const usePeraCardAccountScreen = (): UsePeraCardAccountScreenResult => {
     const scope = useCardScope()
     const { t } = useLanguage()
-    const { getAccountName } = useAccountName()
     const accounts = useAllAccounts()
     const connectedAddress = useCardStore(
         state => state.connectedFundingSourceAddress,
@@ -60,7 +61,7 @@ export const usePeraCardAccountScreen = (): UsePeraCardAccountScreenResult => {
         const account = findCardAccount(
             accounts,
             connectedAddress,
-            LEGACY_CHAIN_ID,
+            ALGORAND_CHAIN_ID,
         )
         // "Linked" is the on-chain binding (escrow card), not the locally
         // selected funding account: without the card nothing is linked yet.
@@ -74,11 +75,11 @@ export const usePeraCardAccountScreen = (): UsePeraCardAccountScreenResult => {
             title: t('peraCard.account.navigation_title'),
             subtitle: account
                 ? t('peraCard.account.linked_to', {
-                      name: getAccountName(account, LEGACY_CHAIN_ID),
+                      name: getAccountDisplayName(account, ALGORAND_CHAIN_ID),
                   })
                 : t('peraCard.account.linked_to_fallback'),
         }
-    }, [accounts, connectedAddress, escrowCardAddress, t, getAccountName])
+    }, [accounts, connectedAddress, escrowCardAddress, t])
 
     // The switcher here is the shared drawer, which reads its behaviour from the
     // published kind rather than from props on the trigger. Publishing is what

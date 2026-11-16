@@ -10,10 +10,8 @@
  limitations under the License
  */
 
-import {
-    LEGACY_CHAIN_ID,
-    type ChainId,
-} from '@perawallet/wallet-core-chain-contract'
+import type { ReactNode } from 'react'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     PWButton,
     PWIcon,
@@ -30,11 +28,12 @@ import {
     useProjectByUrlQuery,
 } from '@perawallet/wallet-core-projects'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { ProjectVerificationIcon } from '@modules/projects'
 import type { ConnectionPermission } from '../../utils/connectionPermissions'
 import { getPreferredDappIcon } from '../../utils/dapp-icon'
 import { ConnectionPermissionsPanel } from '../ConnectionPermissionsPanel'
-import { RequestedNetworkChip } from './RequestedNetworkChip'
+import { RequestedNetworksPanel } from './RequestedNetworksPanel'
 import {
     toOriginWarningMessage,
     type ConnectionOriginWarning,
@@ -43,8 +42,10 @@ import {
 
 export type ConnectionApprovalViewHeaderProps = {
     peer: ConnectionPeer
-    /** The headline, already naming the networks the dApp asked for. */
+    /** Names the dApp alone; the networks show in the row under it. */
     title: string
+    /** Cleaned dApp name; the networks panel's optional note names it. */
+    peerName: string
     requestedNetworks: RequestedNetwork[]
     onAddNetwork: (chainId: ChainId) => void
     permissions: ConnectionPermission[]
@@ -58,11 +59,16 @@ export type ConnectionApprovalViewHeaderProps = {
     verifiedOriginLabel?: string
     /** A phishing-list or look-alike hit on any of the proposal's origins. */
     hasSiteWarning?: boolean
+    /** The single EVM account row, shown above the account list. */
+    evmAccountRow?: ReactNode
+    /** False when every requested chain is an EVM chain, so no checkbox list follows. */
+    hasAccountList: boolean
 }
 
 export const ConnectionApprovalViewHeader = ({
     peer,
     title,
+    peerName,
     requestedNetworks,
     onAddNetwork,
     permissions,
@@ -73,8 +79,10 @@ export const ConnectionApprovalViewHeader = ({
     originWarning,
     verifiedOriginLabel,
     hasSiteWarning = false,
+    evmAccountRow,
+    hasAccountList,
 }: ConnectionApprovalViewHeaderProps) => {
-    const scope = useSelectedScope(LEGACY_CHAIN_ID)
+    const scope = useSelectedScope(ALGORAND_CHAIN_ID)
     const styles = useStyles()
     const { t } = useLanguage()
 
@@ -107,15 +115,6 @@ export const ConnectionApprovalViewHeader = ({
 
     return (
         <PWView style={styles.headerContainer}>
-            <PWView style={styles.networksContainer}>
-                {requestedNetworks.map(network => (
-                    <RequestedNetworkChip
-                        key={network.chainId}
-                        network={network}
-                        onAdd={onAddNetwork}
-                    />
-                ))}
-            </PWView>
             {preferredIcon ? (
                 <PWImage
                     source={{ uri: preferredIcon }}
@@ -126,7 +125,7 @@ export const ConnectionApprovalViewHeader = ({
                     <PWIcon
                         name='wallet-connect'
                         variant='secondary'
-                        size='xl'
+                        size='lg'
                     />
                 </PWView>
             )}
@@ -216,16 +215,28 @@ export const ConnectionApprovalViewHeader = ({
                 )}
             </PWView>
 
+            {requestedNetworks.length > 0 && (
+                <RequestedNetworksPanel
+                    requestedNetworks={requestedNetworks}
+                    peerName={peerName}
+                    onAddNetwork={onAddNetwork}
+                />
+            )}
+
             <ConnectionPermissionsPanel permissions={permissions} />
 
-            <PWView style={styles.accountSelectionContainer}>
-                <PWText
-                    variant='h4'
-                    style={styles.permissionsTitle}
-                >
-                    {t('walletconnect.request.accounts_title')}
-                </PWText>
-            </PWView>
+            {evmAccountRow}
+
+            {hasAccountList && (
+                <PWView style={styles.accountSelectionContainer}>
+                    <PWText
+                        variant='h4'
+                        style={styles.permissionsTitle}
+                    >
+                        {t('walletconnect.request.accounts_title')}
+                    </PWText>
+                </PWView>
+            )}
         </PWView>
     )
 }

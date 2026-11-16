@@ -26,12 +26,14 @@ import {
     vi,
 } from 'vitest'
 import React from 'react'
+import { Decimal } from 'decimal.js'
 import {
     act,
     fireEvent,
     renderHook,
     screen,
     waitFor,
+    within,
 } from '@testing-library/react'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { EvmHistoryItemResponse } from '@perawallet/wallet-core-chain-ethereum/test-handlers'
@@ -47,6 +49,9 @@ vi.mock('@modules/signing/hooks/useTransactionHeroTitle', () => ({
             key,
 }))
 
+// Whether the Pera backend serves Ethereum NFT metadata, set per test.
+const nftService = vi.hoisted(() => ({ isServed: false }))
+
 vi.mock('@perawallet/wallet-core-config', async importOriginal => {
     const withBackend = await (
         await import('@packages/chain-ethereum/src/__tests__/pera-backend')
@@ -60,6 +65,24 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
             chainId === 'ethereum'
                 ? { mainnet: ['https://mainnet.rpc.test/'] }
                 : withBackend.chainEndpointsFor(chainId),
+        // The chain context reads its services here and the request layer from
+        // `hasPeraService`, so both follow the switch.
+        hasPeraService: (
+            scope: Parameters<typeof withBackend.hasPeraService>[0],
+            service: Parameters<typeof withBackend.hasPeraService>[1],
+        ) =>
+            (scope.chainId === 'ethereum' &&
+                service === 'nfts' &&
+                nftService.isServed) ||
+            withBackend.hasPeraService(scope, service),
+        peraServicesFor: (
+            scope: Parameters<typeof withBackend.peraServicesFor>[0],
+        ) => {
+            const services = withBackend.peraServicesFor(scope)
+            return scope.chainId === 'ethereum' && nftService.isServed
+                ? new Set([...services, 'nfts' as const])
+                : services
+        },
         config: {
             ...withBackend.config,
             chains: { enabled: ['algorand', 'ethereum'], capabilities: {} },
@@ -88,17 +111,27 @@ setTestTheme(getTheme('light'))
 const { useAccountsStore } = await import('@perawallet/wallet-core-accounts')
 const { evmHistoryItem, evmNftTransferLeg, evmRpcHandlers, evmRpcTransaction } =
     await import('@perawallet/wallet-core-chain-ethereum/test-handlers')
-const { nativeAssetFor, upsertAssets } =
-    await import('@perawallet/wallet-core-assets')
+const {
+    nativeAssetFor,
+    PeraAssetType,
+    PeraAssetVerificationTier,
+    upsertAssets,
+} = await import('@perawallet/wallet-core-assets')
 const { useRemoteConfigStore } =
     await import('@perawallet/wallet-core-remote-config')
 const { setCapabilityOverrides } =
     await import('@test-utils/capability-overrides')
 const { TransactionDetailsScreen } = await import('@modules/signing/routes')
 const { useWebViewStore } = await import('@modules/webview')
+const { recordSubmissionAttempt } =
+    await import('@perawallet/wallet-core-signing')
+const { i18nKey } = await import('@perawallet/wallet-core-chain-contract')
 const { closestPressable } = await import('@test-utils/rnw')
+const { useRoute } = await import('@react-navigation/native')
 const { peraEvmHistoryHandlers } =
     await import('@packages/chain-ethereum/src/history/api/msw-handlers')
+const { evmNftItem, peraEvmAssetHandlers } =
+    await import('@packages/chain-ethereum/src/assets/api/msw-handlers')
 const { renderWithNavigation } =
     await import('@test-utils/renderWithNavigation')
 const { createTestQueryClient, getTestTheme } =
@@ -188,6 +221,37 @@ describe('Flow: History on an Ethereum account', () => {
         expect(
             screen.queryByText('asset_details.transaction_list.empty_body'),
         ).toBeNull()
+    })
+
+    it('Given a receive of more than a million, when History lists it, then its amount reads in millions', async () => {
+        server.use(
+            ...peraEvmHistoryHandlers({
+                history: {
+                    [ETH_ADDRESS]: [
+                        [
+                            evmHistoryItem({
+                                hash: hashOf(4),
+                                block_time: '2026-01-04T00:00:00Z',
+                                from: COUNTERPARTY,
+                                to: ETH_ADDRESS,
+                                value: '2500000000000000000000000',
+                            }),
+                        ],
+                    ],
+                },
+            }),
+        )
+
+        renderWithNavigation(AccountHistory, 'AccountHistory')
+
+        await waitFor(
+            () =>
+                expect(
+                    screen.getByTestId(`transaction_row_${hashOf(4)}`)
+                        .textContent,
+                ).toContain('common.amount_abbreviation.million'),
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
+        )
     })
 
     it('Given a second page, when the list reaches its end, then the older page follows', async () => {
@@ -314,7 +378,10 @@ describe('Flow: History on an Ethereum account', () => {
 
         const SWAP_HASH = hashOf(14)
         const UNKNOWN_TOKEN = '0x1111111111111111111111111111111111111112'
-        const swapRow = () =>
+        const OTHER_TOKEN = '0x1111111111111111111111111111111111111113'
+        const swapRow = (
+            overrides: Parameters<typeof evmHistoryItem>[0] = {},
+        ) =>
             evmHistoryItem({
                 hash: SWAP_HASH,
                 block_time: '2026-01-08T00:00:00Z',
@@ -354,14 +421,15 @@ describe('Flow: History on an Ethereum account', () => {
                         amount: '9',
                     },
                 ],
+                ...overrides,
             })
         const rpcRequests: string[] = []
-        const serveSwap = (input: `0x${string}`) => {
+        const serveSwap = (input: `0x${string}`, row = swapRow()) => {
             nodeReads.length = 0
             rpcRequests.length = 0
             server.use(
                 ...peraEvmHistoryHandlers({
-                    history: { [ETH_ADDRESS]: [[swapRow()]] },
+                    history: { [ETH_ADDRESS]: [[row]] },
                 }),
                 ...evmRpcHandlers({
                     responses: {
@@ -386,13 +454,34 @@ describe('Flow: History on an Ethereum account', () => {
         beforeEach(() => server.events.on('request:start', trackRpc))
         afterEach(() => server.events.removeListener('request:start', trackRpc))
 
+        // A row opened late in a test leaves its node read running past the
+        // assertions; drain it here, or it lands in the next test's rpcRequests.
+        let queryClient = createTestQueryClient()
+        beforeEach(() => {
+            queryClient = createTestQueryClient()
+        })
+        afterEach(async () => {
+            await waitFor(() => expect(queryClient.isFetching()).toBe(0), {
+                timeout: SLOW_WAIT_TIMEOUT_MS,
+            })
+        })
+
+        // Stands in for the tab bar, so the route an NFT opens can be read.
+        const TabBarProbe = () => (
+            <div data-testid='tab_bar_route'>
+                {JSON.stringify(useRoute().params)}
+            </div>
+        )
+
         const renderHistory = () =>
             renderWithNavigation(AccountHistory, 'AccountHistory', {
+                queryClient,
                 additionalScreens: [
                     {
                         name: 'TransactionDetails',
                         component: TransactionDetailsScreen,
                     },
+                    { name: 'TabBar', component: TabBarProbe },
                 ],
             })
 
@@ -425,14 +514,158 @@ describe('Flow: History on an Ethereum account', () => {
 
         afterEach(() => {
             useRemoteConfigStore.getState().resetState()
+            nftService.isServed = false
         })
+
+        const USDT = '0xdac17f958d2ee523a2206206994597c13d831ec7'
+        const AUSDT = '0x23878914efe38d27c4d67ab83ed1b93a74d4086a'
+        const ROUTER = '0x66a9893cc07d91d95644aedd05d03f95e1dba8af'
+        const AAVE_POOL = '0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2'
+        const POOL = '0x00000000000000000000000000000000000000ee'
+        const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
+        const ROUTER_SWAP_HASH = hashOf(31)
+        const USDT_APPROVE_HASH = hashOf(32)
+        const SUPPLY_HASH = hashOf(33)
+        const GAS = '21000000000000'
+        const ETH_ASSET_ID = 'eip155:1/slip44:60'
+        const erc20Leg = (
+            token: string,
+            symbol: string,
+            from: string,
+            to: string,
+        ) => ({
+            asset_id: `eip155:1/erc20:${token}`,
+            contract: token,
+            from,
+            to,
+            value: '2230000',
+            token_name: symbol,
+            token_symbol: symbol,
+            token_decimals: 6,
+        })
+        // The QA account's rows: a router swap, a USDT approve and an Aave supply.
+        const serveActionRows = () => {
+            nodeReads.length = 0
+            rpcRequests.length = 0
+            server.use(
+                ...peraEvmHistoryHandlers({
+                    history: {
+                        [ETH_ADDRESS]: [
+                            [
+                                evmHistoryItem({
+                                    hash: SUPPLY_HASH,
+                                    block_time: '2026-01-11T00:00:00Z',
+                                    from: ETH_ADDRESS,
+                                    to: AAVE_POOL,
+                                    value: '0',
+                                    method: 'supply',
+                                    fee: GAS,
+                                    token_transfers: [
+                                        erc20Leg(
+                                            USDT,
+                                            'USDT',
+                                            ETH_ADDRESS,
+                                            AUSDT,
+                                        ),
+                                        erc20Leg(
+                                            AUSDT,
+                                            'aEthUSDT',
+                                            ZERO_ADDRESS,
+                                            ETH_ADDRESS,
+                                        ),
+                                    ],
+                                    balance_impacts: [
+                                        {
+                                            asset_id: ETH_ASSET_ID,
+                                            amount: `-${GAS}`,
+                                        },
+                                        {
+                                            asset_id: `eip155:1/erc20:${USDT}`,
+                                            amount: '-2230000',
+                                        },
+                                        {
+                                            asset_id: `eip155:1/erc20:${AUSDT}`,
+                                            amount: '2230000',
+                                        },
+                                    ],
+                                }),
+                                evmHistoryItem({
+                                    hash: USDT_APPROVE_HASH,
+                                    block_time: '2026-01-10T00:00:00Z',
+                                    from: ETH_ADDRESS,
+                                    to: USDT,
+                                    value: '0',
+                                    method: 'approve',
+                                    fee: GAS,
+                                    balance_impacts: [
+                                        {
+                                            asset_id: ETH_ASSET_ID,
+                                            amount: `-${GAS}`,
+                                        },
+                                    ],
+                                }),
+                                evmHistoryItem({
+                                    hash: ROUTER_SWAP_HASH,
+                                    block_time: '2026-01-09T00:00:00Z',
+                                    from: ETH_ADDRESS,
+                                    to: ROUTER,
+                                    value: '1143000000000000',
+                                    method: 'execute',
+                                    fee: GAS,
+                                    token_transfers: [
+                                        erc20Leg(
+                                            USDT,
+                                            'USDT',
+                                            POOL,
+                                            ETH_ADDRESS,
+                                        ),
+                                    ],
+                                    balance_impacts: [
+                                        {
+                                            asset_id: ETH_ASSET_ID,
+                                            amount: '-1164000000000000',
+                                        },
+                                        {
+                                            asset_id: `eip155:1/erc20:${USDT}`,
+                                            amount: '2230000',
+                                        },
+                                    ],
+                                }),
+                            ],
+                        ],
+                    },
+                }),
+                ...evmRpcHandlers({
+                    responses: {
+                        eth_getTransactionByHash: params => {
+                            nodeReads.push(String(params[0]))
+                            return null
+                        },
+                    },
+                }),
+            )
+        }
+        // The stored asset facts resolve after the row mounts, so wait for the amount too.
+        const rowText = async (hash: string, settled: RegExp = /./) => {
+            await waitFor(
+                () =>
+                    expect(
+                        screen.getByTestId(`transaction_row_${hash}`)
+                            .textContent,
+                    ).toMatch(settled),
+                { timeout: SLOW_WAIT_TIMEOUT_MS },
+            )
+            return (
+                screen.getByTestId(`transaction_row_${hash}`).textContent ?? ''
+            )
+        }
 
         describe('with contractDecoding on', () => {
             beforeEach(() => {
                 setCapabilityOverrides({ contractDecoding: true }, 'ethereum')
             })
 
-            it('Given approvals in History, when it lists, then each is named by its function and the node is not asked', async () => {
+            it('Given approvals in History, when it lists, then each is named as an approval of its token and the node is not asked', async () => {
                 serveApprovals()
 
                 renderHistory()
@@ -446,9 +679,7 @@ describe('Flow: History on an Ethereum account', () => {
                     { timeout: SLOW_WAIT_TIMEOUT_MS },
                 )
                 expect(
-                    screen.getAllByText(
-                        'transactions.list_item.interpreted_title',
-                    ),
+                    screen.getAllByText('transactions.list_item.approve_asset'),
                 ).toHaveLength(2)
                 expect(nodeReads).toEqual([])
             })
@@ -469,19 +700,31 @@ describe('Flow: History on an Ethereum account', () => {
                     { timeout: SLOW_WAIT_TIMEOUT_MS },
                 )
                 expect(
-                    screen.getAllByText('transactions.list_item.approval'),
+                    screen.getAllByText('transactions.list_item.approve_asset'),
                 ).not.toHaveLength(0)
                 expect(
                     screen.getAllByText('signing.spend_approval.unlimited'),
                 ).not.toHaveLength(0)
                 expect(
-                    screen.getByTestId('ethereum_record_amount_0'),
+                    screen.getByTestId('transaction_detail_fee'),
                 ).toBeTruthy()
                 expect(nodeReads).toEqual([APPROVE_HASH])
             })
 
-            it('Given a swap the decoder does not know, when its row is opened, then it keeps the function name and balance changes and says the call is not decoded', async () => {
-                serveSwap('0x38ed1739')
+            it('Given a call neither the decoder nor History can name, when its row is opened, then it keeps the function name and balance changes and says the call is not decoded', async () => {
+                // Two tokens out and one in: no swap shape for History to name.
+                serveSwap(
+                    '0x38ed1739',
+                    swapRow({
+                        balance_impacts: [
+                            ...swapRow().balance_impacts,
+                            {
+                                asset_id: `eip155:1/erc20:${OTHER_TOKEN}`,
+                                amount: '-3',
+                            },
+                        ],
+                    }),
+                )
                 renderHistory()
 
                 await openRow(SWAP_HASH)
@@ -500,15 +743,95 @@ describe('Flow: History on an Ethereum account', () => {
                     ),
                 ).toBeTruthy()
                 expect(
-                    screen.queryByText('transactions.list_item.contract_call'),
+                    screen.queryByText(
+                        'transactions.list_item.contract_interaction',
+                    ),
                 ).toBeNull()
                 expect(
                     screen.getByTestId('ethereum_record_amount_1'),
                 ).toBeTruthy()
             })
 
-            it('Given an NFT received, when its row is opened, then it still reads as a receive from the sender and the node is not asked', async () => {
-                const RECEIVE_HASH = hashOf(13)
+            it('Given a swap History could only guess from its balance changes, when its row is opened, then the page says the name was guessed, not that the call is unknown', async () => {
+                serveSwap('0x38ed1739')
+                renderHistory()
+
+                await openRow(SWAP_HASH)
+
+                await screen.findByTestId(
+                    'ethereum_record_inferred_notice',
+                    undefined,
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+                expect(nodeReads).toEqual([SWAP_HASH])
+                expect(
+                    screen.getAllByText('transactions.list_item.swap').length,
+                ).toBeGreaterThan(0)
+                expect(
+                    screen.queryByTestId('ethereum_record_undecoded_warning'),
+                ).toBeNull()
+            })
+
+            it("Given the QA account's rows, when History lists them, then each says what it did with its own amounts and the approval carries a fee instead of a red ETH line", async () => {
+                serveActionRows()
+
+                renderHistory()
+
+                const swap = await rowText(ROUTER_SWAP_HASH, /ETH/)
+                expect(swap).toContain('transactions.list_item.swap_pair')
+                expect(swap).toContain(
+                    'transactions.list_item.interpreted_title',
+                )
+                expect(swap).toMatch(/-.*0\.001143.*ETH/)
+                expect(swap).toMatch(/\+.*2\.23.*USDT/)
+                expect(swap).not.toContain('transactions.common.fee')
+
+                const approve = await rowText(USDT_APPROVE_HASH)
+                expect(approve).toContain(
+                    'transactions.list_item.approve_asset',
+                )
+                expect(approve).toContain('transactions.common.fee')
+                expect(approve).not.toContain('-')
+                expect(
+                    within(
+                        screen.getByTestId(
+                            `transaction_row_${USDT_APPROVE_HASH}`,
+                        ),
+                    ).queryByText(/ETH/),
+                ).not.toBeNull()
+
+                const supply = await rowText(SUPPLY_HASH)
+                expect(supply).toContain('transactions.list_item.supply')
+                expect(supply).toMatch(/-.*2\.23.*USDT/)
+                expect(supply).toMatch(/\+.*2\.23.*aEthUSDT/)
+                expect(supply).not.toContain(
+                    'transactions.list_item.more_impacts',
+                )
+                expect(supply).not.toContain('transactions.common.fee')
+            })
+
+            it('Given a named swap row, when it is opened, then the page carries the same title', async () => {
+                serveActionRows()
+                renderHistory()
+                await rowText(ROUTER_SWAP_HASH)
+
+                await openRow(ROUTER_SWAP_HASH)
+
+                await screen.findByTestId('transaction_detail_fee', undefined, {
+                    timeout: SLOW_WAIT_TIMEOUT_MS,
+                })
+                expect(
+                    screen.getAllByText('transactions.list_item.swap_pair')
+                        .length,
+                ).toBeGreaterThan(0)
+                expect(
+                    screen.queryByText('transactions.list_item.contract_call'),
+                ).toBeNull()
+                expect(screen.queryByTestId('ethereum_record_asset')).toBeNull()
+            })
+
+            // A received NFT as the backend sends it: transfer log only, sender's gas still reported.
+            const serveNftReceive = (hash: string) => {
                 nodeReads.length = 0
                 server.use(
                     ...peraEvmHistoryHandlers({
@@ -516,12 +839,9 @@ describe('Flow: History on an Ethereum account', () => {
                             [ETH_ADDRESS]: [
                                 [
                                     evmHistoryItem({
-                                        hash: RECEIVE_HASH,
+                                        hash,
                                         block_time: '2026-01-07T00:00:00Z',
-                                        from: COUNTERPARTY,
-                                        to: '0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d',
-                                        value: '0',
-                                        method: 'safeTransferFrom',
+                                        fee: '1950509299200',
                                         nft_transfers: [
                                             evmNftTransferLeg({
                                                 from: COUNTERPARTY,
@@ -542,6 +862,48 @@ describe('Flow: History on an Ethereum account', () => {
                         },
                     }),
                 )
+            }
+
+            it('Given an NFT received that the wallet has stored, when its row is opened, then it reads as a receive from the sender, named and pictured by its metadata, with no fee and no node read', async () => {
+                const RECEIVE_HASH = hashOf(13)
+                serveNftReceive(RECEIVE_HASH)
+                await upsertAssets({
+                    items: [
+                        {
+                            assetId:
+                                '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D/1234',
+                            name: 'Bored Ape #1234',
+                            unitName: 'BAYC',
+                            decimals: 0,
+                            totalSupply: new Decimal(0),
+                            creator: {
+                                address:
+                                    '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D',
+                            },
+                            peraMetadata: {
+                                isDeleted: false,
+                                verificationTier:
+                                    PeraAssetVerificationTier.verified,
+                                type: PeraAssetType.collectible,
+                                isUnique: true,
+                                logo: null,
+                                collectible: {
+                                    title: 'Bored Ape #1234',
+                                    standard: 'erc721',
+                                    primaryImage:
+                                        'https://nft.pera.test/bayc/1234-preview.png',
+                                    mediaType: 'image',
+                                    collection: {
+                                        name: 'Bored Ape Yacht Club',
+                                    },
+                                    traits: [],
+                                    media: [],
+                                },
+                            },
+                        },
+                    ],
+                    scope: SCOPE,
+                })
                 renderHistory()
 
                 await openRow(RECEIVE_HASH)
@@ -559,6 +921,137 @@ describe('Flow: History on an Ethereum account', () => {
                 expect(
                     screen.queryByText('transactions.list_item.send'),
                 ).toBeNull()
+
+                const title = await screen.findByText(
+                    'Bored Ape #1234',
+                    undefined,
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+                expect(title.getAttribute('data-testid')).toBe(
+                    'ethereum_record_nft_title',
+                )
+                const card = screen.getByTestId('ethereum_record_nft')
+                expect(
+                    card
+                        .querySelector('[data-testid="expo-image"]')
+                        ?.getAttribute('recyclingkey'),
+                ).toContain('bayc/1234-preview.png')
+                const quantity = screen.getByTestId(
+                    'ethereum_record_nft_quantity',
+                ).textContent
+                expect(quantity).toContain('1')
+                expect(quantity).not.toContain('BAYC')
+                expect(
+                    screen.getByTestId('ethereum_record_nft_token_id'),
+                ).toBeTruthy()
+                expect(
+                    screen.getByTestId('ethereum_record_nft_contract'),
+                ).toBeTruthy()
+                expect(screen.queryByTestId('ethereum_record_asset')).toBeNull()
+                expect(
+                    screen.queryByTestId('ethereum_record_amount_0'),
+                ).toBeNull()
+                expect(
+                    screen.queryByTestId('transaction_detail_fee'),
+                ).toBeNull()
+                expect(nodeReads).toEqual([])
+            })
+
+            const expectFallbackCard = async () => {
+                const title = await screen.findByTestId(
+                    'ethereum_record_nft_title',
+                    undefined,
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+                expect(title.textContent).toBe(
+                    'transactions.record_detail.nft_fallback',
+                )
+                expect(
+                    screen
+                        .getByTestId('ethereum_record_nft')
+                        .querySelector('[data-testid="expo-image"]'),
+                ).toBeNull()
+                expect(
+                    screen.queryByTestId('ethereum_record_nft_subtitle'),
+                ).toBeNull()
+            }
+
+            it('Given an NFT received that the wallet has not stored, when its row is opened, then the NFT service names and pictures it', async () => {
+                const RECEIVE_HASH = hashOf(16)
+                nftService.isServed = true
+                serveNftReceive(RECEIVE_HASH)
+                server.use(
+                    ...peraEvmAssetHandlers({
+                        nfts: {
+                            'eip155:1/erc721:0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d/1234':
+                                evmNftItem(),
+                        },
+                    }),
+                )
+                renderHistory()
+
+                await openRow(RECEIVE_HASH)
+
+                await screen.findByText('Bored Ape #1234', undefined, {
+                    timeout: SLOW_WAIT_TIMEOUT_MS,
+                })
+                expect(
+                    screen
+                        .getByTestId('ethereum_record_nft')
+                        .querySelector('[data-testid="expo-image"]')
+                        ?.getAttribute('recyclingkey'),
+                ).toContain('bayc/1234-preview.png')
+                expect(nodeReads).toEqual([])
+
+                const card = screen.getByTestId('ethereum_record_nft_open')
+                fireEvent.click(closestPressable(card) ?? card)
+
+                const route = await screen.findByTestId('tab_bar_route')
+                expect(JSON.parse(route.textContent ?? '{}')).toEqual({
+                    screen: 'Home',
+                    params: {
+                        screen: 'CollectibleDetails',
+                        params: {
+                            assetId:
+                                '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D/1234',
+                            chainId: 'ethereum',
+                        },
+                    },
+                })
+            })
+
+            it('Given an NFT the NFT service does not know, when its row is opened, then it reads by its collection and token id with a placeholder image', async () => {
+                const RECEIVE_HASH = hashOf(17)
+                nftService.isServed = true
+                serveNftReceive(RECEIVE_HASH)
+                server.use(...peraEvmAssetHandlers({ nfts: {} }))
+                renderHistory()
+
+                await openRow(RECEIVE_HASH)
+
+                await expectFallbackCard()
+            })
+
+            it('Given no NFT service and nothing stored, when an NFT row is opened, then it reads by its collection and token id and nothing is fetched', async () => {
+                const RECEIVE_HASH = hashOf(15)
+                serveNftReceive(RECEIVE_HASH)
+                const nftReads: string[] = []
+                const trackNftReads = ({ request }: { request: Request }) => {
+                    if (request.url.includes('/nfts')) {
+                        nftReads.push(request.url)
+                    }
+                }
+                server.events.on('request:start', trackNftReads)
+                try {
+                    renderHistory()
+
+                    await openRow(RECEIVE_HASH)
+
+                    await expectFallbackCard()
+                } finally {
+                    server.events.removeListener('request:start', trackNftReads)
+                }
+                expect(nftReads).toEqual([])
                 expect(nodeReads).toEqual([])
             })
 
@@ -603,12 +1096,16 @@ describe('Flow: History on an Ethereum account', () => {
                     },
                 )
                 expect(
-                    screen.getByTestId('ethereum_record_amount_0'),
+                    screen.getByTestId('transaction_detail_fee'),
                 ).toBeTruthy()
             })
         })
 
         describe('with contractDecoding off', () => {
+            beforeEach(() => {
+                setCapabilityOverrides({ contractDecoding: false }, 'ethereum')
+            })
+
             it('Given a swap of a token the wallet has never held, when its row is opened, then the page names the balance changes without asking the node anything', async () => {
                 serveSwap('0x38ed1739')
                 renderHistory()
@@ -631,28 +1128,49 @@ describe('Flow: History on an Ethereum account', () => {
                 expect(rpcRequests).toEqual([])
             })
 
-            it('Given an approval, when its row is opened, then the page shows what the history gave with a notice that the call is not decoded, and the node is not asked', async () => {
+            it("Given the QA account's rows, when History lists them, then the approval is still named and the router call reads Contract interaction", async () => {
+                serveActionRows()
+
+                renderHistory()
+
+                const approve = await rowText(USDT_APPROVE_HASH)
+                expect(approve).toContain(
+                    'transactions.list_item.approve_asset',
+                )
+                expect(approve).toContain('transactions.common.fee')
+
+                const swap = await rowText(ROUTER_SWAP_HASH)
+                expect(swap).toContain(
+                    'transactions.list_item.contract_interaction',
+                )
+                expect(swap).not.toContain('transactions.list_item.swap_pair')
+                expect(swap).not.toContain(
+                    'transactions.list_item.interpreted_title',
+                )
+                expect(rpcRequests).toEqual([])
+            })
+
+            it('Given an approval, when its row is opened, then the page shows the approval the history gave with its fee, no notice that the call is not decoded, and the node is not asked', async () => {
                 serveApprovals()
                 renderHistory()
 
                 await openRow(APPROVE_HASH)
 
-                await screen.findByTestId(
-                    'ethereum_record_undecoded_warning',
-                    undefined,
-                    {
-                        timeout: SLOW_WAIT_TIMEOUT_MS,
-                    },
-                )
+                await screen.findByTestId('transaction_detail_fee', undefined, {
+                    timeout: SLOW_WAIT_TIMEOUT_MS,
+                })
                 expect(
-                    screen.getByTestId('ethereum_record_amount_0'),
-                ).toBeTruthy()
+                    screen.queryByTestId('ethereum_record_undecoded_warning'),
+                ).toBeNull()
                 expect(
                     screen.queryByTestId(
                         'message-signing-spend-approval-warning',
                     ),
                 ).toBeNull()
-                expect(nodeReads).toEqual([])
+                // Only this row's hash counts: teardown resets remote config, so
+                // decoding (shipped on) switches back on under the previous
+                // test's still-mounted page, whose late read can land here.
+                expect(nodeReads).not.toContain(APPROVE_HASH)
             })
 
             it('Given a sent transfer, when its row is opened, then it reads as the shared hero and cards on Ethereum, with its fee in ETH and its own explorer', async () => {
@@ -734,6 +1252,55 @@ describe('Flow: History on an Ethereum account', () => {
                     useWebViewStore.getState().openWebViews.map(v => v.url),
                 ).toEqual([`https://etherscan.io/tx/${SENT_HASH}`])
                 expect(nodeReads).toEqual([])
+            })
+        })
+
+        describe('a send the chain has not listed yet', () => {
+            const PENDING_HASH = hashOf(41)
+
+            it('Given an approval the wallet broadcast, when History lists it and its row is opened, then its fee reads as the most it can be charged', async () => {
+                server.use(
+                    ...peraEvmHistoryHandlers({
+                        history: {
+                            [ETH_ADDRESS]: [
+                                [received(1, '2026-01-01T00:00:00Z')],
+                            ],
+                        },
+                    }),
+                )
+                await recordSubmissionAttempt({
+                    scope: SCOPE,
+                    txIds: [PENDING_HASH],
+                    flow: 'pipeline',
+                    sender: ETH_ADDRESS,
+                    historyEntry: {
+                        summary: {
+                            kind: 'approval',
+                            title: {
+                                key: i18nKey('transactions.list_item.approval'),
+                            },
+                            direction: 'none',
+                            icon: 'approval',
+                        },
+                        chainData: { family: 'evm' },
+                        fee: new Decimal('46000000000000'),
+                    },
+                })
+                renderHistory()
+
+                const row = await rowText(PENDING_HASH, /ETH/)
+                expect(row).toContain('send_funds.fee.max_fee')
+                expect(row).not.toContain('transactions.common.fee')
+
+                await openRow(PENDING_HASH)
+
+                const fee = await screen.findByTestId(
+                    'transaction_detail_fee',
+                    undefined,
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+                expect(fee.textContent).toContain('send_funds.fee.max_fee')
+                expect(fee.textContent).not.toContain('transactions.common.fee')
             })
         })
     })

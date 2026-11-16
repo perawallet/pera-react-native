@@ -19,13 +19,16 @@ import { useAssetsQuery, useNativeAsset } from '@perawallet/wallet-core-assets'
 import {
     i18nKey,
     type BalanceChange,
+    type I18nKey,
     type TransactionRecord,
+    type TransactionSummary,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     baseUnitsToDisplayUnits,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import { isFeePaidByAccount } from '@perawallet/wallet-core-transactions'
 import { transactionIconName } from '@components/TransactionIcon'
 import { useLanguage } from '@hooks/useLanguage'
 import {
@@ -34,9 +37,14 @@ import {
     type TransactionDetailStatus,
     type TransactionDetailSummary,
 } from '@modules/signing'
+import { useResolvedSummaryTitle } from '@modules/transactions'
 import { isEvmTransactionHash } from '../utils/isEvmTransactionHash'
 import { recordAmountsOf } from '../utils/recordAmountsOf'
 import { recordPartiesOf } from '../utils/recordPartiesOf'
+import {
+    CONTRACT_CALL_TITLE_KEY,
+    REVOKE_APPROVAL_TITLE_KEY,
+} from '../utils/recordTitleKeys'
 import type { EthereumTransactionPresentation } from './useEthereumTransactionPresentation'
 
 export type UseEthereumRecordLayoutResult = {
@@ -68,6 +76,15 @@ const RECIPIENT_KINDS: readonly TransactionRecord['summary']['kind'][] = [
     'nft-transfer',
 ]
 
+// The row's title stands unless the node read knows more: a revocation, or
+// an action for a call the history named none for.
+const isReadTitleBetter = (
+    row: TransactionSummary,
+    readKey: I18nKey,
+): boolean =>
+    readKey === REVOKE_APPROVAL_TITLE_KEY ||
+    (!!row.isActionUnknown && readKey !== CONTRACT_CALL_TITLE_KEY)
+
 export const useEthereumRecordLayout = (
     record: TransactionRecord,
     presentation?: Nullable<EthereumTransactionPresentation>,
@@ -75,6 +92,7 @@ export const useEthereumRecordLayout = (
     const { t } = useLanguage()
     const heroTitle = useTransactionHeroTitle()
     const { scope, summary: recordSummary } = record
+    const summaryTitle = useResolvedSummaryTitle(recordSummary, scope)
     const nativeAsset = useNativeAsset(scope)
     const account = useSelectedAccount()
     const ownAddress = account
@@ -129,9 +147,10 @@ export const useEthereumRecordLayout = (
                     presentation?.iconName ??
                     transactionIconName(recordSummary.icon),
                 title: heroTitle(
-                    presentation
+                    presentation &&
+                        isReadTitleBetter(recordSummary, presentation.titleKey)
                         ? { key: presentation.titleKey }
-                        : recordSummary.title,
+                        : summaryTitle,
                 ),
                 status: STATUS[record.status],
                 amount,
@@ -151,22 +170,28 @@ export const useEthereumRecordLayout = (
                 to: RECIPIENT_KINDS.includes(recordSummary.kind)
                     ? parties.to
                     : undefined,
-                fee: record.fee
-                    ? {
-                          asset: nativeAsset,
-                          value: baseUnitsToDisplayUnits(
-                              record.fee,
-                              nativeAsset.decimals,
-                          ),
-                      }
-                    : undefined,
+                fee:
+                    record.fee && isFeePaidByAccount(record, ownAddress)
+                        ? {
+                              asset: nativeAsset,
+                              value: baseUnitsToDisplayUnits(
+                                  record.fee,
+                                  nativeAsset.decimals,
+                              ),
+                          }
+                        : undefined,
+                isFeeMaximum: record.isFeeMaximum,
             },
             // Keyed off what the hero resolved, so a leg it couldn't name still shows.
             amountRows:
                 amount || isAmountLoading ? [] : recordAmountsOf(recordSummary),
-            assetLabel: recordSummary.subtitle
-                ? t(recordSummary.subtitle.key, recordSummary.subtitle.params)
-                : undefined,
+            assetLabel:
+                recordSummary.kind === 'nft-transfer' && recordSummary.subtitle
+                    ? t(
+                          recordSummary.subtitle.key,
+                          recordSummary.subtitle.params,
+                      )
+                    : undefined,
         }
     }, [
         record,
@@ -178,6 +203,7 @@ export const useEthereumRecordLayout = (
         storedAssets,
         isAssetsPending,
         presentation,
+        summaryTitle,
         heroTitle,
         t,
     ])

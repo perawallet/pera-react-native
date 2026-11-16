@@ -24,7 +24,6 @@ import {
 import {
     addressCodecs,
     type AddressCodec,
-    LEGACY_CHAIN_ID,
 } from '@perawallet/wallet-core-chain-contract'
 import { dappRequestAdapterFor } from '../../shared/chainSupport'
 import type { WalletKitFactory } from '../client'
@@ -68,7 +67,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 }))
 
 const algorandAdapter = dappRequestAdapterFor({
-    chainId: LEGACY_CHAIN_ID,
+    chainId: 'algorand',
     networkId: 'mainnet',
 } as const)
 if (!algorandAdapter) {
@@ -146,6 +145,7 @@ const approveProposal = async (
         onMessage: vi.fn<ConnectionHandlerContext['onMessage']>(),
         onDisconnected: vi.fn<ConnectionHandlerContext['onDisconnected']>(),
         onRequestExpired: vi.fn<ConnectionHandlerContext['onRequestExpired']>(),
+        onRequestWithdrawn: vi.fn(),
         onError: vi.fn<ConnectionHandlerContext['onError']>(),
     })
     walletKit.emit('session_proposal', makeProposal(overrides))

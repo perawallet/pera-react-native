@@ -15,7 +15,8 @@ import type {
     ChainScope,
     SpendApproval,
 } from '@perawallet/wallet-core-chain-contract'
-import { PWText, PWView } from '@components/core'
+import type { SignRequestSource } from '@perawallet/wallet-core-signing'
+import { PWIcon, PWText, PWView } from '@components/core'
 import { AddressDisplay } from '@components/AddressDisplay'
 import { KeyValueRow } from '@components/KeyValueRow'
 import { PanelButton } from '@components/PanelButton'
@@ -24,45 +25,81 @@ import { useBottomSheet } from '@modules/bottom-sheet'
 import { SpendAllowanceRow } from './SpendAllowanceRow'
 import { SpendApprovalWarningContent } from './SpendApprovalWarningContent'
 import { useStyles } from './styles'
-import { useSpendApprovalWarning } from './useSpendApprovalWarning'
+import {
+    useSpendApprovalWarning,
+    type SpendApprovalRequestKind,
+} from './useSpendApprovalWarning'
 
 export type SpendApprovalWarningProps = {
     approval: SpendApproval
     scope: ChainScope
+    requestKind: SpendApprovalRequestKind
+    source?: SignRequestSource
+    /** Origin the platform observed (never dApp-asserted). */
+    verifiedOrigin?: string
 }
 
 export const SpendApprovalWarning = ({
     approval,
     scope,
+    requestKind,
+    source,
+    verifiedOrigin,
 }: SpendApprovalWarningProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { rows, deadlineText } = useSpendApprovalWarning(approval)
+    const {
+        rows,
+        deadlineText,
+        knownSpenderName,
+        isTrusted,
+        showsDeadline,
+        isUnlimited,
+    } = useSpendApprovalWarning(approval, {
+        requestKind,
+        source,
+        verifiedOrigin,
+    })
     const { request: requestBottomSheet } = useBottomSheet()
+
+    const title = isTrusted
+        ? t('signing.spend_approval.known_title')
+        : t('transactions.warning.title')
 
     const handleOpen = useCallback(() => {
         void requestBottomSheet({
-            contents: <SpendApprovalWarningContent rows={rows} />,
+            contents: (
+                <SpendApprovalWarningContent
+                    title={title}
+                    rows={rows}
+                />
+            ),
             options: {
                 size: 'auto',
                 enablePanDownToClose: true,
                 autoCreateContainer: false,
             },
         })
-    }, [requestBottomSheet, rows])
+    }, [requestBottomSheet, rows, title])
 
     return (
         <PWView style={styles.container}>
             <PanelButton
                 onPress={handleOpen}
-                title={t('transactions.warning.title')}
+                title={title}
                 titleWeight='h4'
-                description={t('transactions.warning.title_cta', {
-                    count: rows.length,
-                })}
+                description={
+                    isTrusted && knownSpenderName
+                        ? t('signing.spend_approval.known_description', {
+                              name: knownSpenderName,
+                          })
+                        : t('transactions.warning.title_cta', {
+                              count: rows.length,
+                          })
+                }
                 leftIcon='info'
                 rightIcon='chevron-right'
-                variant='error'
+                variant={isTrusted ? 'default' : 'error'}
                 paddingStyle='dense'
                 style={styles.panelButton}
                 testID='message-signing-spend-approval-warning'
@@ -70,11 +107,29 @@ export const SpendApprovalWarning = ({
             <KeyValueRow
                 testID='message-signing-spend-approval-spender'
                 title={t('signing.spend_approval.spender_label')}
+                verticalAlignment={knownSpenderName ? 'top' : undefined}
             >
-                <AddressDisplay
-                    address={approval.spender}
-                    displayType='address-only'
-                />
+                <PWView style={styles.spender}>
+                    {!!knownSpenderName && (
+                        <PWView style={styles.spenderName}>
+                            <PWText>{knownSpenderName}</PWText>
+                            <PWIcon
+                                testID='message-signing-spend-approval-spender-verified'
+                                name='check'
+                                size='sm'
+                                variant='positive'
+                                accessibilityLabel={t(
+                                    'ethereum.known_contract.badge',
+                                )}
+                            />
+                        </PWView>
+                    )}
+                    <AddressDisplay
+                        address={approval.spender}
+                        displayType='address-only'
+                        scope={scope}
+                    />
+                </PWView>
             </KeyValueRow>
             {approval.allowances.map((allowance, index) => (
                 <SpendAllowanceRow
@@ -84,12 +139,23 @@ export const SpendApprovalWarning = ({
                     index={index}
                 />
             ))}
-            <KeyValueRow
-                testID='message-signing-spend-approval-deadline'
-                title={t('signing.spend_approval.deadline_label')}
-            >
-                <PWText>{deadlineText}</PWText>
-            </KeyValueRow>
+            {isUnlimited && (
+                <PWText
+                    testID='message-signing-spend-approval-unlimited-note'
+                    variant='caption'
+                    style={styles.note}
+                >
+                    {t('signing.spend_approval.unlimited_limit_note')}
+                </PWText>
+            )}
+            {showsDeadline && (
+                <KeyValueRow
+                    testID='message-signing-spend-approval-deadline'
+                    title={t('signing.spend_approval.deadline_label')}
+                >
+                    <PWText>{deadlineText}</PWText>
+                </KeyValueRow>
+            )}
         </PWView>
     )
 }

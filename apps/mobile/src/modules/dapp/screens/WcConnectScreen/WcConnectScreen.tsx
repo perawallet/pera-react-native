@@ -16,21 +16,19 @@
 import React from 'react'
 import {
     PWButton,
-    PWCheckbox,
     PWFlatList,
     PWScreen,
     PWText,
-    PWTouchableOpacity,
     PWView,
 } from '@components/core'
 import { FullScreenLoadingView } from '@components/FullScreenLoadingView'
-import {
-    chainAccountOf,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
-import { AccountDisplay } from '@components/AccountDisplay'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { useLanguage } from '@hooks/useLanguage'
 import { SiteSafetyGate } from '@modules/site-safety'
+import {
+    ConnectAccountRow,
+    ConnectionApprovalAccountRow,
+} from '@modules/walletconnect'
 import { useStyles } from '@components/ConnectionApproval/styles'
 import { useStyles as useLocalStyles } from './styles'
 import { WcConnectHeader } from './WcConnectHeader'
@@ -52,6 +50,10 @@ export const WcConnectScreen = (): React.JSX.Element => {
         accounts,
         selected,
         toggle,
+        isEvm,
+        evmAccount,
+        handleEvmAccountPress,
+        isArmed,
         canConnect,
         isLoading,
         isConnecting,
@@ -70,25 +72,14 @@ export const WcConnectScreen = (): React.JSX.Element => {
         item,
     }: {
         item: WalletAccount
-    }): React.JSX.Element => {
-        const address = chainAccountOf(item, chainId)?.address ?? ''
-        return (
-            <PWTouchableOpacity
-                key={item.id}
-                style={styles.accountItem}
-                onPress={() => toggle(address)}
-            >
-                <AccountDisplay
-                    account={item}
-                    showChevron={false}
-                />
-                <PWCheckbox
-                    onPress={() => toggle(address)}
-                    checked={selected.has(address)}
-                />
-            </PWTouchableOpacity>
-        )
-    }
+    }): React.JSX.Element => (
+        <ConnectionApprovalAccountRow
+            account={item}
+            chainId={chainId}
+            isSelected={selected.has(item.id)}
+            onPress={toggle}
+        />
+    )
 
     if (isLoading || !peer) {
         return <FullScreenLoadingView />
@@ -103,7 +94,7 @@ export const WcConnectScreen = (): React.JSX.Element => {
                 <PWFlatList
                     style={styles.container}
                     contentContainerStyle={styles.contentContainer}
-                    data={accounts}
+                    data={isEvm ? [] : accounts}
                     renderItem={renderAccountRow}
                     extraData={{ selected }}
                     ListHeaderComponent={
@@ -120,15 +111,32 @@ export const WcConnectScreen = (): React.JSX.Element => {
                             peerUrlLabel={peerUrlLabel}
                             canOpenPeerUrl={canOpenPeerUrl}
                             onPressUrl={handlePressUrl}
+                            evmAccountRow={
+                                isEvm && accounts.length > 0 ? (
+                                    <ConnectAccountRow
+                                        account={evmAccount}
+                                        chainId={chainId}
+                                        labelKey='connect'
+                                        onPress={() =>
+                                            void handleEvmAccountPress()
+                                        }
+                                        isDisabled={!isArmed}
+                                        testID='wc_evm_account_row'
+                                    />
+                                ) : undefined
+                            }
                         />
                     }
                     ListEmptyComponent={
-                        <PWText
-                            style={styles.noAccounts}
-                            testID='dapp_connect_no_accounts'
-                        >
-                            {noAccountsNote}
-                        </PWText>
+                        // An EVM chain lists nothing: its accounts are in the row.
+                        isEvm && accounts.length > 0 ? null : (
+                            <PWText
+                                style={styles.noAccounts}
+                                testID='dapp_connect_no_accounts'
+                            >
+                                {noAccountsNote}
+                            </PWText>
+                        )
                     }
                     showsVerticalScrollIndicator={false}
                 />

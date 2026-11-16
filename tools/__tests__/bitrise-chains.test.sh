@@ -13,14 +13,23 @@ failures=0
 
 # The Pera services the staging backend serves for every EVM network; change
 # them only with the backend.
-EVM_STAGING_SERVICES="prices,assets,history,blockFollowing"
+EVM_STAGING_SERVICES="prices,assets,history,blockFollowing,contracts,simulations"
 
-# Every EVM chain and network, from the table generate-config.sh bakes from.
-EVM_CONFIG="$(node "$ROOT_DIR/tools/dev/evm-config-keys.cjs")"
-EVM_CHAIN_IDS="$(awk '$1 == "chain" { print $2 }' <<< "$EVM_CONFIG")"
-EVM_SCOPE_ENVS="$(awk '$1 == "scope" { print $3, $5 }' <<< "$EVM_CONFIG")"
-if [ -z "$EVM_CHAIN_IDS" ] || [ -z "$EVM_SCOPE_ENVS" ]; then
-    echo "FAIL  evm-config-keys.cjs listed no EVM chains or networks"
+# Every build-gated chain and network, from the table generate-config.sh bakes
+# from. The staging expectations below are chain-ethereum's; another chain
+# package needs its own.
+CHAIN_CONFIG="$(node "$ROOT_DIR/tools/dev/chain-packages.cjs")"
+EVM_PACKAGE="@perawallet/wallet-core-chain-ethereum"
+evm_field_envs() { # $1 field
+    awk -v pkg="$EVM_PACKAGE" -v field="$1" \
+        '$1 == "scope" && $6 == pkg && $7 == field { print $4 }' <<< "$CHAIN_CONFIG"
+}
+GATED_CHAIN_IDS="$(awk '$1 == "chain" { print $2 }' <<< "$CHAIN_CONFIG")"
+SCOPE_ENVS="$(awk '$1 == "scope" { print $4 }' <<< "$CHAIN_CONFIG")"
+EVM_RPC_URL_ENVS="$(evm_field_envs rpcUrl)"
+EVM_SERVICES_ENVS="$(evm_field_envs peraServices)"
+if [ -z "$GATED_CHAIN_IDS" ] || [ -z "$EVM_RPC_URL_ENVS" ] || [ -z "$EVM_SERVICES_ENVS" ]; then
+    echo "FAIL  chain-packages.cjs listed no chains, or no ${EVM_PACKAGE} RPC URLs or service lists"
     exit 1
 fi
 
@@ -31,6 +40,37 @@ check() { # $1 label  $2 expected  $3 actual
         echo "  FAIL  $1: expected '$2', got '$3'"
         failures=$((failures + 1))
     fi
+}
+
+provider_of() { # $1 URL -> the last two labels of its hostname
+    local host="${1#*://}"
+    host="${host%%/*}"
+    host="${host%%:*}"
+    awk -F. '{ print (NF > 1 ? $(NF - 1) "." $NF : $0) }' <<< "$host"
+}
+
+# One provider failing must not take the network down, so a staging list is
+# the main node and a fallback on another provider, both over https.
+two_provider_list() { # $1 comma list -> "yes", or "no (<reason>)"
+    local -a urls
+    if [[ "$1" == *, ]]; then
+        echo "no (trailing comma: $1)"
+        return
+    fi
+    IFS=, read -r -a urls <<< "$1"
+    if [ "${#urls[@]}" -ne 2 ]; then
+        echo "no (expected 2 URLs, got ${#urls[@]}: $1)"
+        return
+    fi
+    local url
+    for url in "${urls[@]}"; do
+        [[ "$url" == https://?* ]] || { echo "no (not https: ${url})"; return; }
+    done
+    if [ "$(provider_of "${urls[0]}")" = "$(provider_of "${urls[1]}")" ]; then
+        echo "no (both on $(provider_of "${urls[0]}"): $1)"
+        return
+    fi
+    echo yes
 }
 
 # The app registers chains in module order, so CHAINS is a set.
@@ -67,27 +107,34 @@ for source in bitrise pipelines; do
 
     for job in ios-staging android-staging web-staging; do
         check "${job} ships every chain" \
-            "$(sorted_csv "algorand,$(paste -sd, - <<< "$EVM_CHAIN_IDS")")" \
+            "$(sorted_csv "algorand,$(paste -sd, - <<< "$GATED_CHAIN_IDS")")" \
             "$(sorted_csv "$("$env_of" "$job" CHAINS)")"
-        while read -r rpc_env services_env; do
-            url="$("$env_of" "$job" "$rpc_env")"
-            check "${job} sets an https ${rpc_env}" "yes" \
-                "$([[ "$url" == https://?* ]] && echo yes || echo "no (${url})")"
+        while read -r rpc_env; do
+            check "${job} gives ${rpc_env} a main node and a fallback provider" "yes" \
+                "$(two_provider_list "$("$env_of" "$job" "$rpc_env")")"
+        done <<< "$EVM_RPC_URL_ENVS"
+        while read -r services_env; do
             check "${job} lists the ${services_env}" \
                 "$EVM_STAGING_SERVICES" "$("$env_of" "$job" "$services_env")"
-        done <<< "$EVM_SCOPE_ENVS"
+        done <<< "$EVM_SERVICES_ENVS"
     done
 
     for job in ios-production android-production web-production; do
         chains="$("$env_of" "$job" CHAINS)"
         check "${job} ships Algorand alone" \
             "algorand" "$(sorted_csv "${chains:-$production_unset_chains}")"
-        while read -r rpc_env services_env; do
-            for key in "$rpc_env" "$services_env"; do
-                check "${job} sets no ${key}" "" "$("$env_of" "$job" "$key")"
-            done
-        done <<< "$EVM_SCOPE_ENVS"
+        while read -r key; do
+            check "${job} sets no ${key}" "" "$("$env_of" "$job" "$key")"
+        done <<< "$SCOPE_ENVS"
     done
+done
+
+echo "bitrise and pipelines agree"
+for job in ios-staging android-staging web-staging; do
+    while read -r rpc_env; do
+        check "${job} gives ${rpc_env} the same list in both files" \
+            "$(bitrise_env "$job" "$rpc_env")" "$(pipelines_env "$job" "$rpc_env")"
+    done <<< "$EVM_RPC_URL_ENVS"
 done
 
 if [ "$failures" -gt 0 ]; then

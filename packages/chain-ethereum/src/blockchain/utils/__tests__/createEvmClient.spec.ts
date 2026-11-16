@@ -237,6 +237,15 @@ describe('createEvmClient', () => {
         }
         const firstIsDown = () =>
             server.use(http.post(FIRST_RPC, () => HttpResponse.error()))
+        // Falls through to the node handlers behind it, after recording how
+        // many JSON-RPC entries the request carried.
+        const recordBatchSizes = (url: string, sizes: number[]) =>
+            http.post(url, async ({ request }) => {
+                const body: unknown = await request.clone().json()
+                sizes.push(Array.isArray(body) ? body.length : 1)
+            })
+        const addressAt = (index: number): Hex =>
+            `0x${index.toString(16).padStart(40, '0')}`
 
         it('reads from the first URL alone while it answers', async () => {
             server.use(
@@ -370,6 +379,92 @@ describe('createEvmClient', () => {
 
             await expect(client.getBlockNumber()).rejects.toThrow()
             expect(order).toEqual(['first', 'second'])
+        })
+
+        it('sends the second URL reads in batches of at most ten while the first is unreachable', async () => {
+            const sizes: number[] = []
+            firstIsDown()
+            server.use(
+                recordBatchSizes(SECOND_RPC, sizes),
+                ...evmRpcHandlers({ rpcUrl: SECOND_RPC }),
+            )
+            const client = createEvmClient(MAINNET, withList(), ETHEREUM)
+
+            const counts = await Promise.all(
+                Array.from({ length: 25 }, (_, index) =>
+                    client.getTransactionCount({ address: addressAt(index) }),
+                ),
+            )
+
+            expect(counts).toHaveLength(25)
+            expect(Math.max(...sizes)).toBeLessThanOrEqual(10)
+            expect(sizes.reduce((sum, size) => sum + size, 0)).toBe(25)
+        })
+
+        it('still sends the first URL up to a hundred reads in one request', async () => {
+            const firstSizes: number[] = []
+            const secondCalls = countCalls(SECOND_RPC)
+            server.use(
+                recordBatchSizes(FIRST_RPC, firstSizes),
+                ...evmRpcHandlers({ rpcUrl: FIRST_RPC }),
+                ...evmRpcHandlers({ rpcUrl: SECOND_RPC }),
+            )
+            const client = createEvmClient(MAINNET, withList(), ETHEREUM)
+
+            await Promise.all(
+                Array.from({ length: 25 }, (_, index) =>
+                    client.getTransactionCount({ address: addressAt(index) }),
+                ),
+            )
+
+            expect(firstSizes).toEqual([25])
+            expect(secondCalls).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('request size', () => {
+        const recordBodySizes = (sizes: number[]) =>
+            http.post(MAINNET_RPC, async ({ request }) => {
+                sizes.push((await request.clone().text()).length)
+            })
+
+        it('sends a large read on its own, so no request body grows past a node limit', async () => {
+            const sizes: number[] = []
+            server.use(
+                recordBodySizes(sizes),
+                ...evmRpcHandlers({
+                    rpcUrl: MAINNET_RPC,
+                    responses: { eth_call: '0x2a' },
+                }),
+            )
+            const client = createEvmClient(MAINNET, contextWith(), ETHEREUM)
+            const data: Hex = `0x${'ab'.repeat(100_000)}`
+
+            await Promise.all(
+                Array.from({ length: 8 }, () =>
+                    client.call({ to: ADDRESS, data }),
+                ),
+            )
+
+            expect(sizes).toHaveLength(8)
+            expect(Math.max(...sizes)).toBeLessThan(300_000)
+        })
+
+        it('still sends small reads issued together as one request', async () => {
+            const sizes: number[] = []
+            server.use(
+                recordBodySizes(sizes),
+                ...evmRpcHandlers({ rpcUrl: MAINNET_RPC }),
+            )
+            const client = createEvmClient(MAINNET, contextWith(), ETHEREUM)
+
+            await Promise.all(
+                Array.from({ length: 5 }, () =>
+                    client.getTransactionCount({ address: ADDRESS }),
+                ),
+            )
+
+            expect(sizes).toHaveLength(1)
         })
     })
 

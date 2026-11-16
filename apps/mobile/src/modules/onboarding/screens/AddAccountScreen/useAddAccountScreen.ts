@@ -11,15 +11,8 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import {
-    useCreateAccount,
-    useCreateNextHDAccount,
-} from '@perawallet/wallet-core-accounts'
-import {
-    LEGACY_CHAIN_ID,
-    i18nKey,
-    type I18nKey,
-} from '@perawallet/wallet-core-chain-contract'
+import { useCreateAccount } from '@perawallet/wallet-core-accounts'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useIsPeraCardEnabled } from '@hooks/useIsPeraCardEnabled'
 import { useCapability } from '@hooks/useCapability'
@@ -27,11 +20,11 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useWebView, withLanguageParam } from '@modules/webview'
 import { config, isDebug, isStaging } from '@perawallet/wallet-core-config'
 import { useCardSession } from '@perawallet/wallet-core-card'
-import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import type { IconName } from '@components/core'
 import { useWatchableChainIds } from '@modules/onboarding/hooks'
 import { watchAccountCopyFor } from '@modules/onboarding/utils/watchAccountCopyFor'
 import type { AccountOption } from '@modules/onboarding/types'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { useRunCreateAccount } from '../../hooks/useRunCreateAccount'
 import { useLocalKeyCreateOptions } from '../../hooks/useLocalKeyCreateOptions'
 
@@ -49,9 +42,8 @@ export type UseAddAccountScreenResult = {
 
 export const useAddAccountScreen = (): UseAddAccountScreenResult => {
     const navigation = useAppNavigation()
-    const scope = useSelectedScope(LEGACY_CHAIN_ID)
+    const scope = useHomeChainScope()
     const { buildHdWalletAccount } = useCreateAccount(scope)
-    const { hasHDWallet } = useCreateNextHDAccount(scope)
     const { currentLanguage } = useLanguage()
     const { pushWebView } = useWebView()
     // TODO(card): TEMP — a completed Baanx onboarding persists `isAuthenticated`,
@@ -132,13 +124,9 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
                         titleKey: i18nKey(
                             'onboarding.add_account.add_account_option_title',
                         ),
-                        descriptionKey: hasHDWallet
-                            ? i18nKey(
-                                  'onboarding.add_account.add_account_option_description',
-                              )
-                            : i18nKey(
-                                  'onboarding.add_account_options.multichain_new_wallet_description',
-                              ),
+                        descriptionKey: i18nKey(
+                            'onboarding.add_account.add_account_option_description',
+                        ),
                         leftIcon: 'wallet-add' as IconName,
                         onPress: handleOpenAddAccountOptions,
                         isDisabled: isCreatingAccount,
@@ -169,7 +157,6 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
                 ] satisfies (AccountOption | false)[]
             ).filter((option): option is AccountOption => !!option),
         [
-            hasHDWallet,
             isCreatingAccount,
             handleOpenAddAccountOptions,
             isPeraCardEnabled,

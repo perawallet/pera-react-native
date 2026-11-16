@@ -10,24 +10,22 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
-import type { AssetWithAccountBalance } from '@perawallet/wallet-core-accounts'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { isSwappableAsset } from '@perawallet/wallet-core-swaps'
+import type {
+    AssetRef,
+    ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import { PWView } from '@components/core'
-import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
+import { SheetHeader } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
-import { AccountAssetSelectionList } from '@modules/assets'
+import { SwapFromAssetSelectionList } from '../SwapFromAssetSelectionList'
+import { SwapSourceAccountList } from '../SwapSourceAccountList'
 import { SwapToAssetSelectionList } from '../SwapToAssetSelectionList'
-import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import { useStyles } from './styles'
-
-const filterSwappable = (item: AssetWithAccountBalance) =>
-    isSwappableAsset(item.asset)
+import { useSwapAssetSelectionContent } from './useSwapAssetSelectionContent'
 
 type BaseProps = {
     scope: ChainScope
-    excludeAssetId?: string
+    excludeAsset?: AssetRef
 }
 
 export type SwapAssetSelectionContentProps = BaseProps &
@@ -36,28 +34,35 @@ export type SwapAssetSelectionContentProps = BaseProps &
 export const SwapAssetSelectionContent = (
     props: SwapAssetSelectionContentProps,
 ) => {
-    const { scope, variant, excludeAssetId } = props
+    const { scope, variant, excludeAsset } = props
     const { t } = useLanguage()
     const styles = useStyles()
-    const { resolve } = useBottomSheetResult<string>()
+    const {
+        handleAssetSelected,
+        pendingPayHolding,
+        handleFromAssetSelected,
+        handleSourceAccountSelected,
+        handleBackToAssets,
+        handleSwitchPayAsset,
+    } = useSwapAssetSelectionContent(variant)
 
-    const handleAssetSelected = useCallback(
-        (asset: AssetWithAccountBalance) => {
-            const assetName =
-                asset.asset?.unitName ?? asset.asset?.name ?? asset.assetId
-            trackEvent(
-                variant === 'from'
-                    ? SwapEvent.SelectTopAsset
-                    : SwapEvent.SelectBottomAsset,
-                {
-                    [AnalyticsMetadataKey.ChainId]: scope.chainId,
-                    [AnalyticsMetadataKey.AssetName]: assetName,
-                },
-            )
-            resolve(asset.assetId)
-        },
-        [resolve, scope.chainId, variant],
-    )
+    if (pendingPayHolding) {
+        return (
+            <>
+                <SheetHeader
+                    title={t('swap.source_account.title')}
+                    onBack={handleBackToAssets}
+                    testID='swap_source_account_header'
+                />
+                <PWView style={styles.body}>
+                    <SwapSourceAccountList
+                        holding={pendingPayHolding}
+                        onSelect={handleSourceAccountSelected}
+                    />
+                </PWView>
+            </>
+        )
+    }
 
     const title =
         variant === 'from'
@@ -73,34 +78,33 @@ export const SwapAssetSelectionContent = (
                         scope={scope}
                         fromAssetId={props.fromAssetId}
                         onAssetSelected={handleAssetSelected}
+                        onSwitchPayAsset={handleSwitchPayAsset}
                         isVisible
-                        excludeAssetId={excludeAssetId}
+                        excludeAssetId={excludeAsset?.assetId}
                         inBottomSheet
-                        searchPlaceholder={t(
-                            'swap.asset_selection.search_placeholder',
-                        )}
                         emptyResultTitle={t(
                             'swap.asset_selection.no_results_title',
                         )}
                         emptyResultBody={t(
                             'swap.asset_selection.no_results_body',
+                        )}
+                        emptyChainResultBody={t(
+                            'swap.asset_selection.no_chain_results_body',
                         )}
                     />
                 ) : (
-                    <AccountAssetSelectionList
-                        onAssetSelected={handleAssetSelected}
-                        isVisible
-                        excludeAssetId={excludeAssetId}
-                        filterAsset={filterSwappable}
-                        inBottomSheet
-                        searchPlaceholder={t(
-                            'swap.asset_selection.search_placeholder',
-                        )}
+                    <SwapFromAssetSelectionList
+                        scope={scope}
+                        excludeAsset={excludeAsset}
+                        onAssetSelected={handleFromAssetSelected}
                         emptyResultTitle={t(
                             'swap.asset_selection.no_results_title',
                         )}
                         emptyResultBody={t(
                             'swap.asset_selection.no_results_body',
+                        )}
+                        emptyChainResultBody={t(
+                            'swap.asset_selection.no_chain_results_body',
                         )}
                     />
                 )}

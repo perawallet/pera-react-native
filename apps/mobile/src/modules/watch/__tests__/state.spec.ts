@@ -253,7 +253,6 @@ describe('buildWatchState', () => {
             'USD',
             'en',
             true,
-            false,
             undefined,
         )
         expect(formatCurrency).toHaveBeenCalledWith(
@@ -262,7 +261,6 @@ describe('buildWatchState', () => {
             'USD',
             'en',
             true,
-            false,
             undefined,
         )
 
@@ -374,7 +372,6 @@ describe('buildWatchState', () => {
             'EUR',
             'en',
             true,
-            false,
             DEFAULT_PRECISION,
         )
         expect(state.favorites?.[0]).toEqual({
@@ -387,7 +384,6 @@ describe('buildWatchState', () => {
                 'EUR',
                 'en',
                 true,
-                false,
                 DEFAULT_PRECISION,
             ),
             isPriceAlertEnabled: true,

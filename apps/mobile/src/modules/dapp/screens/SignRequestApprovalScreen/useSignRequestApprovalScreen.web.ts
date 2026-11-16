@@ -11,17 +11,17 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
 import {
     isSignRequestAwaitingPreflight,
     isSignRequestPastApproval,
     isSignRequestPending,
+    useSigningEvent,
     useSigningRequest,
     GenesisHashMismatchError,
     type SignRequest,
 } from '@perawallet/wallet-core-signing'
 import { useAllAccounts } from '@perawallet/wallet-core-accounts'
-import { AppError, type Nullable } from '@perawallet/wallet-core-shared'
+import { AppError, logger, type Nullable } from '@perawallet/wallet-core-shared'
 import {
     enqueueInboundRequest,
     isConnectionAlive,
@@ -34,9 +34,11 @@ import {
     encodeWalletOperationResult,
     failConnectionRequest,
     rebuildWireError,
+    markConnectionRequestApproved,
     resolveConnectionRequest,
     submitConnectionRequest,
 } from '@perawallet/wallet-core-browser-runtime'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useDatabaseReadinessStore } from '@hooks/useDatabaseReadinessStore.web'
 import { showConfirmedThenClose } from '@hooks/useApprovalConfirmedStore.web'
 import { useLanguage } from '@hooks/useLanguage'
@@ -69,7 +71,7 @@ export const useSignRequestApprovalScreen =
         const { requestId, approval, isLoading } = useDappRequest()
         const { t } = useLanguage()
         // The approval's own `chainId` still goes on the message below.
-        const transactionSigning = useChainTransactionSigning(LEGACY_CHAIN_ID)
+        const transactionSigning = useChainTransactionSigning(ALGORAND_CHAIN_ID)
         const { addSignRequest, removeSignRequest, currentRequest } =
             useSigningRequest()
         // The adapter matches a named signer against approved accounts' auth
@@ -179,6 +181,30 @@ export const useSignRequestApprovalScreen =
             databaseReadiness,
             t,
         ])
+
+        // The host hears of an approval only with this window's answer; told
+        // when signing starts, an account change while it signs (a Ledger
+        // confirming) leaves it to finish rather than declining it.
+        const connectionRequest =
+            approval?.kind === 'connection-request' ? approval : null
+        useSigningEvent(
+            event =>
+                event.type === 'signing-started' &&
+                connectionRequest !== null &&
+                event.request.transportId === connectionRequest.connectionId,
+            () => {
+                if (!connectionRequest) return
+                markConnectionRequestApproved(
+                    connectionRequest.connectionId,
+                    connectionRequest.correlationId,
+                ).catch((markError: unknown) => {
+                    logger.warn(
+                        '[dapp] marking a connection request approved failed',
+                        { error: markError },
+                    )
+                })
+            },
+        )
 
         // The persist-backed queue can hold a foreign request (a pending multisig
         // cosign from another window) at its head, so only the request this screen

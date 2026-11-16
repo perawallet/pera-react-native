@@ -24,10 +24,16 @@ import { delay, http, HttpResponse } from 'msw'
 import { Decimal } from 'decimal.js'
 import { setupServer } from 'msw/node'
 import {
+    encodeAbiParameters,
+    encodeEventTopics,
+    encodeFunctionData,
+    erc20Abi,
     getAddress,
     hexToBytes,
     keccak256,
+    maxUint256,
     parseTransaction,
+    serializeTransaction,
     type Hex,
     type RpcTransaction,
     type TransactionSerializableEIP1559,
@@ -69,6 +75,7 @@ import {
     VIEM_TRANSFER_NONCE_0_UNDERPRICED,
 } from '../../signing/__tests__/fixtures'
 import { ethereumCallSummary } from '../../signing/review'
+import { createTokenSightings } from '../../accounts/token-detection'
 import { createEvmBroadcasterAdapter } from '../broadcaster'
 import {
     SubmissionLedgerUnreadableError,
@@ -189,6 +196,57 @@ describe('Ethereum broadcaster adapter', () => {
             ])
         })
 
+        it('records an approval’s history entry from its own calldata', async () => {
+            useRpc()
+            const token = getAddress(
+                '0xdAC17F958D2ee523a2206206994597C13D831ec7',
+            )
+            const spender = getAddress(
+                '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+            )
+            const serialized = serializeTransaction(
+                {
+                    type: 'eip1559',
+                    chainId: 1,
+                    nonce: 0,
+                    to: token,
+                    value: 0n,
+                    data: encodeFunctionData({
+                        abi: erc20Abi,
+                        functionName: 'approve',
+                        args: [spender, maxUint256],
+                    }),
+                    gas: 60_000n,
+                    maxFeePerGas: 10n ** 10n,
+                    maxPriorityFeePerGas: 10n ** 9n,
+                },
+                {
+                    r: parseTransaction(VIEM_TRANSFER_NONCE_0).r as Hex,
+                    s: parseTransaction(VIEM_TRANSFER_NONCE_0).s as Hex,
+                    yParity:
+                        parseTransaction(VIEM_TRANSFER_NONCE_0).yParity ?? 0,
+                },
+            )
+
+            await adapter.submitAndAutoRefresh(SCOPE, [
+                {
+                    scope: SCOPE,
+                    id: keccak256(serialized),
+                    bytes: hexToBytes(serialized),
+                },
+            ])
+
+            const [attempt] = await getSubmissionAttemptsWithHistoryEntry({
+                db,
+                scope: SCOPE,
+            })
+            expect(attempt!.historyEntry?.summary).toMatchObject({
+                kind: 'approval',
+                counterparty: spender,
+                titleAssets: { asset: { chainId: 'ethereum', assetId: token } },
+            })
+        })
+
         it('makes no eth_call on a chain without an OP-stack fee oracle', async () => {
             const calls: unknown[] = []
             useRpc({
@@ -270,6 +328,62 @@ describe('Ethereum broadcaster adapter', () => {
 
             expect(txIds).toEqual([HASH])
             expect(await rows()).toMatchObject([{ scope: 'ethereum/mainnet' }])
+        })
+    })
+
+    describe('tokens a mined send delivered', () => {
+        it('tells the sightings the reconciler was given', async () => {
+            const tokenSightings = createTokenSightings()
+            const withSightings = createEvmBroadcasterAdapter(
+                testChainContext(),
+                ETHEREUM,
+                { confirmationTimeoutMs: 200, tokenSightings },
+            )
+            const token = '0x8aD3c73F833d3F9A523aB01476625F269aEb7Cf0'
+            await recordSubmissionAttempt({
+                db,
+                scope: SCOPE,
+                txIds: [HASH],
+                flow: 'pipeline',
+                sender: SENDER,
+                nonce: 0,
+            })
+            useRpc({
+                eth_blockNumber: '0x3e8',
+                eth_getTransactionCount: '0x1',
+                eth_getTransactionReceipt: evmTransactionReceipt({
+                    transactionHash: HASH,
+                    logs: [
+                        {
+                            address: token.toLowerCase() as Hex,
+                            topics: encodeEventTopics({
+                                abi: erc20Abi,
+                                eventName: 'Transfer',
+                                args: {
+                                    from: '0x00000000000000000000000000000000000000bb',
+                                    to: SENDER,
+                                },
+                            }),
+                            data: encodeAbiParameters(
+                                [{ type: 'uint256' }],
+                                [5n],
+                            ),
+                            blockHash: `0x${'11'.repeat(32)}`,
+                            blockNumber: '0x1',
+                            logIndex: '0x0',
+                            transactionHash: HASH,
+                            transactionIndex: '0x0',
+                            removed: false,
+                        },
+                    ],
+                }),
+            })
+
+            await withSightings.reconcileOpenSubmissions()
+
+            expect(tokenSightings.of(SCOPE, SENDER)).toEqual([
+                getAddress(token),
+            ])
         })
     })
 
@@ -1085,6 +1199,69 @@ describe('Ethereum broadcaster adapter', () => {
         })
     })
 
+    describe('whether any node answered a failed broadcast', () => {
+        const failWith = (respond: () => Response) =>
+            server.use(http.post(TEST_RPC_URL, respond))
+
+        it('is unanswered when the connection drops', async () => {
+            failWith(() => HttpResponse.error())
+
+            await expect(
+                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
+            ).rejects.toMatchObject({
+                classification: 'unknown-outcome',
+                isUnanswered: true,
+                nodeError: { code: EvmErrorCode.NETWORK_UNREACHABLE },
+            })
+        })
+
+        it('is unanswered when the gateway fails without a verdict', async () => {
+            failWith(() => new HttpResponse(null, { status: 503 }))
+
+            await expect(
+                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
+            ).rejects.toMatchObject({ isUnanswered: true })
+        })
+
+        it.each([
+            [
+                'a gateway answering 500 with a verdict in the body',
+                () => new HttpResponse('insufficient funds', { status: 500 }),
+                EvmErrorCode.INSUFFICIENT_FUNDS,
+            ],
+            [
+                'a rate limit',
+                () => new HttpResponse(null, { status: 429 }),
+                EvmErrorCode.RATE_LIMITED,
+            ],
+        ])('is answered for %s', async (_name, respond, code) => {
+            failWith(respond)
+
+            await expect(
+                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
+            ).rejects.toMatchObject({
+                isUnanswered: false,
+                nodeError: { code },
+            })
+        })
+
+        it('is answered when the node refused the transaction', async () => {
+            useRpc({
+                eth_sendRawTransaction: new EvmRpcErrorFixture(
+                    -32000,
+                    'insufficient funds',
+                ),
+            })
+
+            await expect(
+                submitEthereumTransactions(client(), [BYTES], ETHEREUM),
+            ).rejects.toMatchObject({
+                classification: 'rejected-by-node',
+                isUnanswered: false,
+            })
+        })
+    })
+
     describe('members', () => {
         it('rejects the wait on a reverted receipt', async () => {
             useRpc({
@@ -1110,6 +1287,8 @@ describe('Ethereum broadcaster adapter', () => {
             expect(adapter.submitTimeoutError(5_000)).toMatchObject({
                 classification: 'unknown-outcome',
                 metadata: { retryable: true },
+                nodeError: { code: EvmErrorCode.TIMEOUT },
+                isUnanswered: true,
             })
         })
 

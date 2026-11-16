@@ -11,14 +11,11 @@
  */
 
 import { describe, test, expect } from 'vitest'
-import {
-    queryKeyReferencesScope,
-    LEGACY_CHAIN_ID,
-} from '@perawallet/wallet-core-chain-contract'
+import { queryKeyReferencesScope } from '@perawallet/wallet-core-chain-contract'
 import { projectQueryKeys } from '../querykeys'
 
-const MAINNET = { chainId: LEGACY_CHAIN_ID, networkId: 'mainnet' } as const
-const TESTNET = { chainId: LEGACY_CHAIN_ID, networkId: 'testnet' } as const
+const MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
+const TESTNET = { chainId: 'algorand', networkId: 'testnet' } as const
 
 describe('projectQueryKeys', () => {
     describe('byUrl', () => {
@@ -53,6 +50,18 @@ describe('projectQueryKeys', () => {
                 MAINNET,
             ),
         ).toBe(true)
+    })
+
+    describe('discover', () => {
+        test('sorts the chains so their order never splits the cache', () => {
+            expect(
+                projectQueryKeys.discover('live', 'ios', ['b', 'a']),
+            ).toEqual([
+                'projects',
+                'discover',
+                { deployment: 'live', platform: 'ios', chains: ['a', 'b'] },
+            ])
+        })
     })
 
     describe('application', () => {

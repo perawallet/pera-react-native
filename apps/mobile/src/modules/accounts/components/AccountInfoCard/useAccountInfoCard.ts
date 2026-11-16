@@ -12,28 +12,25 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import {
+    getAccountDisplayName,
     type WalletAccount,
     accountChainOptions,
     hardwareDetailsOf,
+    hardwareDeviceNameOf,
     hdIndexOf,
     isLedgerAccount,
     useCapabilityChainResolver,
     useHdSeedGroups,
     useLedgerDeviceGroups,
+    accountChainIdOf,
+    useRegisteredChainIds,
 } from '@perawallet/wallet-core-accounts'
-import {
-    LEGACY_CHAIN_ID,
-    type ChainId,
-} from '@perawallet/wallet-core-chain-contract'
-import {
-    chainDisplayNameOf,
-    useSwitchedOffChainIds,
-} from '@perawallet/wallet-core-chain-shared'
+import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
 import type { Optional, Nullable } from '@perawallet/wallet-core-shared'
 import { useCapableChainId } from '@hooks/useCapableChainIds'
 import { useIsMultichain } from '../../hooks/useIsMultichain'
 import { useLanguage } from '@hooks/useLanguage'
-import { useAccountName } from '@hooks/useAccountName'
 import { navigationRef } from '@routes/navigationRef'
 import {
     useAccountTypeLabel,
@@ -82,12 +79,11 @@ export const useAccountInfoCard = ({
     onClose,
 }: UseAccountInfoCardParams): UseAccountInfoCardResult => {
     const { t } = useLanguage()
-    const { getAccountName } = useAccountName()
     const [isExpanded, setIsExpanded] = useState(false)
     const [expandedRowId, setExpandedRowId] = useState<Optional<string>>()
 
-    const switchedOff = useSwitchedOffChainIds()
     const isMultichain = useIsMultichain()
+    const registeredChainIds = useRegisteredChainIds()
 
     const { hdSeedGroups } = useHdSeedGroups()
     const { ledgerDeviceGroups } = useLedgerDeviceGroups()
@@ -101,6 +97,16 @@ export const useAccountInfoCard = ({
         [isLedger, account],
     )
     const accountType = useAccountTypeLabel(account)
+
+    // A USB account whose saved name was unusable still needs a heading.
+    const ledgerDeviceLabel = useMemo(() => {
+        if (!hardwareDetails) return ''
+        const name = hardwareDeviceNameOf(account)
+        if (name) return name
+        return hardwareDetails.transportType === 'usb'
+            ? t('account_info.ledger_usb_device')
+            : ''
+    }, [account, hardwareDetails, t])
 
     const handleToggleExpanded = useCallback(() => {
         setIsExpanded(prev => !prev)
@@ -130,11 +136,8 @@ export const useAccountInfoCard = ({
                 number: hdSeedGroupIndex + 1,
             })
         }
-        if (hardwareDetails) {
-            return hardwareDetails.deviceName
-        }
-        return ''
-    }, [isHDWallet, hardwareDetails, hdSeedGroupIndex, t])
+        return ledgerDeviceLabel
+    }, [isHDWallet, ledgerDeviceLabel, hdSeedGroupIndex, t])
 
     const structureSubtitle =
         isHDWallet && isMultichain
@@ -167,10 +170,9 @@ export const useAccountInfoCard = ({
     const structureRows = useMemo<AccountStructureRow[]>(() => {
         if (!structureGroup) return []
         return structureGroup.accounts.map(member => {
-            const options = accountChainOptions(
-                member,
-                chainId => !switchedOff.includes(chainId),
-            ).filter(option => option.isEnabled && option.address)
+            const options = accountChainOptions(member, () => true).filter(
+                option => option.isEnabled && option.address,
+            )
             const chains = options.map(option => {
                 const displayed = displayChainOption(option)
                 return {
@@ -186,16 +188,17 @@ export const useAccountInfoCard = ({
             const isViewing = member.id === account.id
             return {
                 account: member,
-                name: getAccountName(
+                name: getAccountDisplayName(
                     member,
-                    options[0]?.chainId ?? LEGACY_CHAIN_ID,
+                    options[0]?.chainId ??
+                        accountChainIdOf(member, registeredChainIds),
                 ),
                 isViewing,
                 canExpand: !isViewing && chains.length > 0,
                 chains,
             }
         })
-    }, [structureGroup, switchedOff, account.id, getAccountName])
+    }, [structureGroup, account.id, registeredChainIds])
 
     const showStructure = isHDWallet || (isLedger && structureRows.length > 0)
 
@@ -216,7 +219,7 @@ export const useAccountInfoCard = ({
     // Ledger account on no Ledger chain falls back the way the Ledger flow does.
     const scanChainId: ChainId = hardwareDetails
         ? (ledgerChainOf(account) ?? firstLedgerChainId)
-        : LEGACY_CHAIN_ID
+        : accountChainIdOf(account, registeredChainIds)
     let scanLabel = t('account_info.scan_new_addresses')
     if (isHDWallet) {
         scanLabel = t('account_info.scan_new_wallet_accounts')
@@ -242,12 +245,19 @@ export const useAccountInfoCard = ({
                 params: {
                     chainId: scanChainId,
                     deviceId: hardwareDetails.deviceId,
-                    deviceName: hardwareDetails.deviceName,
+                    deviceName: ledgerDeviceLabel,
                     transportType: hardwareDetails.transportType,
                 },
             })
         }
-    }, [account, isHDWallet, hardwareDetails, scanChainId, onClose])
+    }, [
+        account,
+        isHDWallet,
+        hardwareDetails,
+        ledgerDeviceLabel,
+        scanChainId,
+        onClose,
+    ])
 
     return {
         isExpanded,

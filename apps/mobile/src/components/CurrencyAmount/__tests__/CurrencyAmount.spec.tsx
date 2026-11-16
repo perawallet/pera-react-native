@@ -11,15 +11,26 @@
  */
 
 import { render, screen } from '@test-utils/render'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import {
+    describe,
+    it,
+    expect,
+    vi,
+    beforeAll,
+    beforeEach,
+    afterEach,
+} from 'vitest'
+import i18next from 'i18next'
+import { initReactI18next } from 'react-i18next'
 import { formatCurrency } from '@perawallet/wallet-core-shared'
 import { CurrencyAmount, getAlgoSymbolWeight } from '../CurrencyAmount'
 import { PREFERRED_MAX_PRECISION } from '../precision'
 import { Decimal } from 'decimal.js'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
 import { useSettings } from '@perawallet/wallet-core-settings'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import type { TypographyVariant } from '@theme/typography'
 import { UNKNOWN_AMOUNT_PLACEHOLDER } from '@constants/ui'
+import frBundle from '../../../i18n/locales/fr.json'
 import {
     registerEthereumChain,
     restoreAlgorandOnlyChains,
@@ -74,7 +85,7 @@ describe('CurrencyAmount', () => {
                 value={new Decimal('0.5')}
                 currency='ALGO'
                 assetId='0'
-                chainId={LEGACY_CHAIN_ID}
+                chainId={ALGORAND_CHAIN_ID}
                 precision='preferredFull'
                 sign='-'
             />,
@@ -84,20 +95,59 @@ describe('CurrencyAmount', () => {
         expect(text.indexOf('¦')).toBeLessThan(text.indexOf('-'))
     })
 
-    it('renders the sign after the unit for an ASA (not before it)', () => {
+    it('renders the sign after a leading unit for an ASA (not before it)', () => {
         const { container } = render(
             <CurrencyAmount
                 value={new Decimal(1000)}
                 currency='HIPO'
                 assetId='123456'
-                chainId={LEGACY_CHAIN_ID}
+                chainId={ALGORAND_CHAIN_ID}
                 precision='compact'
                 sign='+'
+                symbolPosition='start'
             />,
         )
         const text = container.textContent ?? ''
         // "HIPO +1000" — unit symbol precedes the sign, unlike a prefix.
         expect(text.indexOf('HIPO')).toBeLessThan(text.indexOf('+'))
+    })
+
+    it("puts an asset's unit after the amount by default", () => {
+        const { container } = render(
+            <CurrencyAmount
+                value={new Decimal(1000)}
+                currency='HIPO'
+                assetId='123456'
+                chainId={ALGORAND_CHAIN_ID}
+                precision='compact'
+                sign='+'
+            />,
+        )
+        expect(container.textContent).toMatch(/^\+.*1000 HIPO$/)
+    })
+
+    it('keeps the Algo glyph and a fiat symbol before the amount by default', () => {
+        const { container: algo } = render(
+            <CurrencyAmount
+                value={new Decimal(1)}
+                currency='ALGO'
+                assetId='0'
+                chainId={ALGORAND_CHAIN_ID}
+                precision='compact'
+            />,
+        )
+        const { container: fiat } = render(
+            <CurrencyAmount
+                value={new Decimal(1)}
+                currency='USD'
+                assetId={null}
+                chainId={null}
+                isFiat
+                precision='compact'
+            />,
+        )
+        expect(algo.textContent).toMatch(/^¦/)
+        expect(fiat.textContent).toMatch(/^USD/)
     })
 
     it('renders the Algo symbol as a text glyph for ALGO', () => {
@@ -106,7 +156,7 @@ describe('CurrencyAmount', () => {
                 value={new Decimal('0.001')}
                 currency='ALGO'
                 assetId='0'
-                chainId={LEGACY_CHAIN_ID}
+                chainId={ALGORAND_CHAIN_ID}
                 precision='preferredFull'
             />,
         )
@@ -121,7 +171,7 @@ describe('CurrencyAmount', () => {
                 value={new Decimal('8.817812345')}
                 currency='USDC'
                 assetId='31566704'
-                chainId={LEGACY_CHAIN_ID}
+                chainId={ALGORAND_CHAIN_ID}
                 precision='assetFull'
                 assetDecimals={6}
             />,
@@ -179,7 +229,7 @@ describe('CurrencyAmount fiat floor', () => {
                 precision='compact'
             />,
         )
-        const [value, precision, currency, , showSymbol, , minPrecision] =
+        const [value, precision, currency, , showSymbol, minPrecision] =
             vi.mocked(formatCurrency).mock.calls[0]
         expect(container.textContent).toMatch(/^< /)
         expect(value?.toString()).toBe('0.01')
@@ -278,7 +328,7 @@ describe('CurrencyAmount fiat floor', () => {
                 value={new Decimal('0.004')}
                 currency='ALGO'
                 assetId='0'
-                chainId={LEGACY_CHAIN_ID}
+                chainId={ALGORAND_CHAIN_ID}
                 precision='compact'
             />,
         )
@@ -314,6 +364,24 @@ describe('CurrencyAmount fiat floor', () => {
         expect(container.textContent).not.toContain('< ')
     })
 
+    it('shows a dust asset amount in a list row as "< 0.0001"', () => {
+        vi.mocked(formatCurrency).mockClear()
+        const { container } = render(
+            <CurrencyAmount
+                value={new Decimal('0.000000000000012')}
+                currency='LMWR'
+                assetId='0x0'
+                chainId={null}
+                precision='list'
+                assetDecimals={18}
+            />,
+        )
+        const [value, precision] = vi.mocked(formatCurrency).mock.calls[0]
+        expect(container.textContent).toContain('< ')
+        expect(value?.toString()).toBe('0.0001')
+        expect(precision).toBe(4)
+    })
+
     it('hides the amount, floor included, in privacy mode', () => {
         vi.mocked(useSettings).mockReturnValueOnce({
             privacyMode: true,
@@ -342,7 +410,7 @@ describe('CurrencyAmount identity comes from the asset id, not the unit name', (
                 value={new Decimal(1000)}
                 currency='ALGO'
                 assetId='987654321'
-                chainId={LEGACY_CHAIN_ID}
+                chainId={ALGORAND_CHAIN_ID}
                 precision='compact'
             />,
         )
@@ -357,7 +425,7 @@ describe('CurrencyAmount identity comes from the asset id, not the unit name', (
                 value={new Decimal(1000)}
                 currency='ALGO'
                 assetId='987654321'
-                chainId={LEGACY_CHAIN_ID}
+                chainId={ALGORAND_CHAIN_ID}
                 precision='compact'
                 symbolPosition='end'
             />,
@@ -372,7 +440,7 @@ describe('CurrencyAmount identity comes from the asset id, not the unit name', (
                 value={new Decimal(1000)}
                 currency='USD'
                 assetId='987654321'
-                chainId={LEGACY_CHAIN_ID}
+                chainId={ALGORAND_CHAIN_ID}
                 precision='compact'
             />,
         )
@@ -401,7 +469,7 @@ describe('CurrencyAmount identity comes from the asset id, not the unit name', (
                 value={new Decimal(1)}
                 currency='ALGO'
                 assetId=''
-                chainId={LEGACY_CHAIN_ID}
+                chainId={ALGORAND_CHAIN_ID}
                 precision='compact'
             />,
         )
@@ -458,7 +526,7 @@ describe('CurrencyAmount isInline', () => {
             value: new Decimal('1234.5'),
             currency: 'USDC',
             assetId: '31566704',
-            chainId: LEGACY_CHAIN_ID,
+            chainId: ALGORAND_CHAIN_ID,
             precision: 'assetFull',
             assetDecimals: 6,
             symbolPosition: 'end',
@@ -482,7 +550,7 @@ describe('CurrencyAmount isInline', () => {
             value: new Decimal('1234.5'),
             currency: 'ALGO',
             assetId: '0',
-            chainId: LEGACY_CHAIN_ID,
+            chainId: ALGORAND_CHAIN_ID,
             precision: 'assetFull',
             assetDecimals: 6,
         } as const
@@ -508,7 +576,7 @@ describe('CurrencyAmount isInline', () => {
                 value={new Decimal(1)}
                 currency='USDC'
                 assetId='31566704'
-                chainId={LEGACY_CHAIN_ID}
+                chainId={ALGORAND_CHAIN_ID}
                 precision='compact'
                 isLoading
                 isInline
@@ -581,6 +649,7 @@ describe('CurrencyAmount shouldFitWidth', () => {
         chainId: null,
         precision: 'assetFull',
         assetDecimals: 18,
+        symbolPosition: 'start',
     } as const
 
     it('keeps the unit in its own text by default', () => {
@@ -604,5 +673,185 @@ describe('CurrencyAmount shouldFitWidth', () => {
             <CurrencyAmount {...props} />,
         )
         expect(fittedText).toBe(blockContainer.textContent?.replace(/\s/g, ''))
+    })
+})
+
+describe('CurrencyAmount abbreviateFrom', () => {
+    const fiatProps = {
+        currency: 'AOA',
+        assetId: null,
+        chainId: null,
+        isFiat: true,
+        precision: 'compact',
+    } as const
+
+    beforeEach(() => {
+        vi.mocked(formatCurrency).mockClear()
+    })
+
+    it('formats an amount of a million or more in its unit and names the unit through translation', () => {
+        const { container } = render(
+            <CurrencyAmount
+                {...fiatProps}
+                value={new Decimal('11061586259289.03')}
+                abbreviateFrom='million'
+            />,
+        )
+
+        const [value, precision] = vi.mocked(formatCurrency).mock.calls[0]
+        expect(String(value)).toBe('11.06')
+        expect(precision).toBe(2)
+        expect(container.textContent).toBe(
+            'common.amount_abbreviation.trillion',
+        )
+    })
+
+    it('keeps two decimals for an abbreviated 18-decimal asset', () => {
+        const { container } = render(
+            <CurrencyAmount
+                currency='ETH'
+                assetId='eth'
+                chainId={null}
+                value={new Decimal('1234567.891234')}
+                precision='compact'
+                assetDecimals={18}
+                abbreviateFrom='million'
+            />,
+        )
+
+        const [value, precision] = vi.mocked(formatCurrency).mock.calls[0]
+        expect(String(value)).toBe('1.23')
+        expect(precision).toBe(2)
+        expect(container.textContent).toBe(
+            'common.amount_abbreviation.million ETH',
+        )
+    })
+
+    it('rounds an abbreviated high-decimal balance down, like its full figure', () => {
+        render(
+            <CurrencyAmount
+                currency='ETH'
+                assetId='eth'
+                chainId={null}
+                value={new Decimal('1999999.995')}
+                precision='compact'
+                assetDecimals={18}
+                abbreviateFrom='million'
+            />,
+        )
+
+        expect(String(vi.mocked(formatCurrency).mock.calls[0][0])).toBe('1.99')
+    })
+
+    it('names a thousand when abbreviating from thousands', () => {
+        const { container } = render(
+            <CurrencyAmount
+                {...fiatProps}
+                value={new Decimal('1500')}
+                abbreviateFrom='thousand'
+            />,
+        )
+
+        expect(String(vi.mocked(formatCurrency).mock.calls[0][0])).toBe('1.5')
+        expect(container.textContent).toBe(
+            'common.amount_abbreviation.thousand',
+        )
+    })
+
+    it('leaves a thousand in full when abbreviating from millions', () => {
+        const { container } = render(
+            <CurrencyAmount
+                {...fiatProps}
+                value={new Decimal('1500')}
+                abbreviateFrom='million'
+            />,
+        )
+
+        expect(container.textContent).not.toContain('amount_abbreviation')
+    })
+
+    it('names a billion with its own unit', () => {
+        const { container } = render(
+            <CurrencyAmount
+                {...fiatProps}
+                value={new Decimal('2500000000')}
+                abbreviateFrom='million'
+            />,
+        )
+
+        expect(container.textContent).toBe('common.amount_abbreviation.billion')
+    })
+
+    it('leaves an amount under a million in full', () => {
+        const { container } = render(
+            <CurrencyAmount
+                {...fiatProps}
+                value={new Decimal('999999.99')}
+                abbreviateFrom='million'
+            />,
+        )
+
+        expect(String(vi.mocked(formatCurrency).mock.calls[0][0])).toBe(
+            '999999.99',
+        )
+        expect(container.textContent).not.toContain('amount_abbreviation')
+    })
+
+    it('shows the full amount without the prop', () => {
+        render(
+            <CurrencyAmount
+                {...fiatProps}
+                value={new Decimal('1437766.91')}
+            />,
+        )
+
+        expect(String(vi.mocked(formatCurrency).mock.calls[0][0])).toBe(
+            '1437766.91',
+        )
+    })
+
+    it('hides the unit in privacy mode', () => {
+        vi.mocked(useSettings).mockReturnValueOnce({
+            privacyMode: true,
+        } as ReturnType<typeof useSettings>)
+
+        const { container } = render(
+            <CurrencyAmount
+                {...fiatProps}
+                value={new Decimal('1437766.91')}
+                abbreviateFrom='million'
+            />,
+        )
+
+        expect(container.textContent).toContain('****')
+        expect(container.textContent).not.toContain('amount_abbreviation')
+    })
+})
+
+// Last in the file: initialising i18next is global, so every spec above sees
+// raw keys from the uninitialised instance.
+describe('CurrencyAmount abbreviateFrom in a translated bundle', () => {
+    beforeAll(async () => {
+        await i18next.use(initReactI18next).init({
+            lng: 'fr',
+            resources: { fr: { translation: frBundle } },
+            interpolation: { escapeValue: false },
+        })
+    })
+
+    it("places the figure in the locale's unit template", () => {
+        const { container } = render(
+            <CurrencyAmount
+                currency='AOA'
+                assetId={null}
+                chainId={null}
+                isFiat
+                precision='compact'
+                value={new Decimal('11061586259289.03')}
+                abbreviateFrom='million'
+            />,
+        )
+
+        expect(container.textContent).toBe('AOA11.06\u00a0Bn')
     })
 })

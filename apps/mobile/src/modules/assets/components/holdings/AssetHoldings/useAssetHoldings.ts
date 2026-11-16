@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Decimal } from 'decimal.js'
 import {
     type AccountAssetBalanceHistoryItem,
@@ -18,7 +18,10 @@ import {
     useAccountAssetBalanceQuery,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { PeraAsset } from '@perawallet/wallet-core-assets'
+import {
+    PeraAssetVerificationTier,
+    type PeraAsset,
+} from '@perawallet/wallet-core-assets'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { usePreferences, useSettings } from '@perawallet/wallet-core-settings'
 import type { HistoryPeriod, Nullable } from '@perawallet/wallet-core-shared'
@@ -28,6 +31,7 @@ import { useCapability } from '@hooks/useCapability'
 import { useChartInteraction } from '@hooks/useChartInteraction'
 import { useClipboard } from '@hooks/useClipboard'
 import { useLanguage } from '@hooks/useLanguage'
+import { unvettedTierOf } from '@modules/assets/utils/verification'
 
 export type UseAssetHoldingsParams = {
     account: WalletAccount
@@ -41,8 +45,12 @@ export type UseAssetHoldingsResult = {
     holdingAmount: Decimal
     /** Display units; the scrubbed point's amount while scrubbing, else the holding. */
     tokenAmount: Decimal
-    /** False once the price lookup has settled with no rate: the header leads with the token amount instead. */
+    /** False once the price lookup has settled with no rate: the header shows the token amount, with no toggle. */
     isPriced: boolean
+    /** The header shows the preferred-currency value rather than the token amount. */
+    isValueShown: boolean
+    toggleAmount: () => void
+    amountHint: string
     hasBalanceHistory: boolean
     /** The chain has balance history and the global chart preference is on. */
     isChartShown: boolean
@@ -53,8 +61,9 @@ export type UseAssetHoldingsResult = {
     selectedPoint: Nullable<AccountAssetBalanceHistoryItem>
     setSelectedPoint: (point: Nullable<AccountAssetBalanceHistoryItem>) => void
     canCopyAmount: boolean
-    copyAmountHint: string
     handleCopyAmount: () => void
+    /** Set for a token Pera flags suspicious, on a chain where anyone can send one unasked; an opt-in chain shows the tier in its own verification section. */
+    tokenWarning: Nullable<{ title: string; body: string }>
 }
 
 export const useAssetHoldings = ({
@@ -94,6 +103,12 @@ export const useAssetHoldings = ({
         undefined,
         scope,
     )
+    const isPriced = isPending || convertedValue !== null
+    const [prefersValue, setPrefersValue] = useState(true)
+    const toggleAmount = useCallback(
+        () => setPrefersValue(current => !current),
+        [],
+    )
 
     // The balance shows a rounded figure (6 dp at most), so a long-press copies the
     // full-precision amount. Privacy mode disables it: the copy would reveal the balance.
@@ -104,11 +119,30 @@ export const useAssetHoldings = ({
         void copyToClipboard(fullAmount, { body: label })
     }, [tokenAmount, asset.unitName, copyToClipboard, privacyMode])
 
+    const isSuspicious =
+        unvettedTierOf(asset, scope.chainId) ===
+        PeraAssetVerificationTier.suspicious
+    const tokenWarning = useMemo(() => {
+        if (!isSuspicious) return null
+        return {
+            title: t('asset_details.token_warning.suspicious_title'),
+            body: t('asset_details.token_warning.body'),
+        }
+    }, [isSuspicious, t])
+
     return {
         assetHolding,
         holdingAmount,
         tokenAmount,
-        isPriced: isPending || convertedValue !== null,
+        isPriced,
+        isValueShown: isPriced && prefersValue,
+        toggleAmount,
+        amountHint: [
+            isPriced && t('asset_details.toggle_amount_hint'),
+            !privacyMode && t('asset_details.copy_full_amount_hint'),
+        ]
+            .filter(Boolean)
+            .join('. '),
         hasBalanceHistory,
         isChartShown,
         period,
@@ -117,7 +151,7 @@ export const useAssetHoldings = ({
         selectedPoint,
         setSelectedPoint,
         canCopyAmount: !privacyMode,
-        copyAmountHint: t('asset_details.copy_full_amount_hint'),
         handleCopyAmount,
+        tokenWarning,
     }
 }

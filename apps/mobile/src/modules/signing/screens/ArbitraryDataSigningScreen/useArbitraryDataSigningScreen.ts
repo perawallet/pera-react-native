@@ -13,7 +13,6 @@
 import { useCallback } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
 import {
     type ArbitraryDataSignRequest,
     type PeraArbitraryDataMessage,
@@ -23,10 +22,12 @@ import {
     useLastSigningEvent,
     useSigningPipeline,
 } from '@perawallet/wallet-core-signing'
+import { useHaptics } from '@hooks/useHaptics'
 import { useIsDataSigningBlocked } from '@hooks/useIsDataSigningBlocked'
 import { useQuantumDappWarning } from '@hooks/useQuantumDappWarning'
 import type { SigningStackParamList } from '@modules/signing/routes'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 type NavigationProp = StackNavigationProp<
     SigningStackParamList,
@@ -53,6 +54,7 @@ export const useArbitraryDataSigningScreen =
         const navigation = useNavigation<NavigationProp>()
         const pipeline = useSigningPipeline()
         const { confirmQuantumDappUsage } = useQuantumDappWarning()
+        const haptics = useHaptics()
         const request =
             (pipeline.currentRequest as ArbitraryDataSignRequest) ?? null
         const isSigningBlocked = useIsDataSigningBlocked(request)
@@ -84,22 +86,31 @@ export const useArbitraryDataSigningScreen =
                 // backstop in SigningActionButtons never runs for this request.
                 if (request && isExternalCallbackSource(request.sourceType)) {
                     const decision = await confirmQuantumDappUsage(
-                        resolveAllSignerAddresses(LEGACY_CHAIN_ID, request),
-                        LEGACY_CHAIN_ID,
+                        resolveAllSignerAddresses(ALGORAND_CHAIN_ID, request),
+                        ALGORAND_CHAIN_ID,
                     )
                     if (decision === 'cancel') {
+                        haptics.light()
                         pipeline.fail()
                         return
                     }
                 }
 
+                haptics.medium()
                 pipeline.next()
             })()
-        }, [pipeline, request, confirmQuantumDappUsage, isSigningBlocked])
+        }, [
+            haptics,
+            pipeline,
+            request,
+            confirmQuantumDappUsage,
+            isSigningBlocked,
+        ])
 
         const handleReject = useCallback(() => {
+            haptics.light()
             pipeline.fail()
-        }, [pipeline])
+        }, [haptics, pipeline])
 
         const handleDetailsPress = useCallback(
             (message: PeraArbitraryDataMessage) => {

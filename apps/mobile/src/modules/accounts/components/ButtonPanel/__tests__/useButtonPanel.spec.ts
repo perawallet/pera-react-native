@@ -12,11 +12,17 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@test-utils/render'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import {
+    useAccountCapabilityScope,
+    useAccountChainOptionsResolver,
+    useCanSignWithCheck,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { registerEthereumChain } from '@test-utils/chain-fixtures'
 import { AnalyticsMetadataKey, HomeEvent } from '@analytics'
+import { useAssetListViewStore } from '../../../hooks/useAssetListViewStore'
 import { useButtonPanel } from '../useButtonPanel'
 
 const overview = vi.hoisted(() => ({ account: null as unknown }))
@@ -48,28 +54,49 @@ vi.mock('@perawallet/wallet-core-swaps', async () => {
         typeof import('@perawallet/wallet-core-accounts')
     >('@perawallet/wallet-core-accounts')
     return {
-        useSwapScope: (account: WalletAccount | null) =>
+        useSwapScope: (account: WalletAccount | null, chainId?: string) =>
+            useAccountCapabilityScope(
+                account,
+                'swap',
+                chainId as Parameters<typeof useAccountCapabilityScope>[2],
+            ),
+        // The swap store's chosen chain, unset here, falls back to the default.
+        useSwapSourceScope: (account: WalletAccount | null) =>
             useAccountCapabilityScope(account, 'swap'),
     }
 })
 
 const onAlgorand: WalletAccount = {
     id: 'algo',
+    name: '',
     custody: { kind: 'local', seed: null },
-    chains: { algorand: { address: 'ALGO-ADDR' } },
+    chains: { algorand: { address: 'ALGO-ADDR', keyPairId: 'algo-key' } },
 }
 
 const onEthereumOnly: WalletAccount = {
     id: 'eth',
+    name: '',
     custody: { kind: 'local', seed: null },
-    chains: { ethereum: { address: '0xabc' } },
+    chains: { ethereum: { address: '0xabc', keyPairId: 'eth-key' } },
 }
+
+// The global mock turns every capability on; these cases switch them.
+const actualAccounts = await vi.importActual<
+    typeof import('@perawallet/wallet-core-accounts')
+>('@perawallet/wallet-core-accounts')
 
 describe('useButtonPanel', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         useRemoteConfigStore.getState().resetState()
+        vi.mocked(useAccountCapabilityScope).mockImplementation(
+            actualAccounts.useAccountCapabilityScope,
+        )
+        vi.mocked(useAccountChainOptionsResolver).mockImplementation(
+            actualAccounts.useAccountChainOptionsResolver,
+        )
         overview.account = onAlgorand
+        useAssetListViewStore.getState().setSelectedChainId(null)
     })
 
     it("offers swapping when the account's chain has swap", () => {
@@ -88,6 +115,7 @@ describe('useButtonPanel', () => {
 
     it('removes swapping for an account with no address on a swap chain', () => {
         registerEthereumChain()
+        setCapabilityOverrides({ swap: false }, 'ethereum')
         overview.account = onEthereumOnly
 
         const { result } = renderHook(() => useButtonPanel())
@@ -102,13 +130,13 @@ describe('useButtonPanel', () => {
         expect(result.current.canReceive).toBe(true)
     })
 
-    it("offers only the actions an Ethereum account's chain has", () => {
+    it("offers the actions an Ethereum account's chain has", () => {
         registerEthereumChain()
         overview.account = onEthereumOnly
 
         const { result } = renderHook(() => useButtonPanel())
 
-        expect(result.current.canSwap).toBe(false)
+        expect(result.current.canSwap).toBe(true)
         expect(result.current.canSend).toBe(true)
         expect(result.current.canReceive).toBe(true)
     })
@@ -126,9 +154,44 @@ describe('useButtonPanel', () => {
         expect(mockReplace).toHaveBeenCalledWith('TabBar', { screen: 'Swap' })
     })
 
-    it('tracks swapping on ethereum for an Ethereum account', () => {
+    it('offers send and receive while another chain the account holds serves them', () => {
         registerEthereumChain()
-        overview.account = onEthereumOnly
+        setCapabilityOverrides({ send: false, receive: false }, 'algorand')
+        overview.account = {
+            ...onAlgorand,
+            chains: { ...onAlgorand.chains, ...onEthereumOnly.chains },
+        }
+
+        const { result } = renderHook(() => useButtonPanel())
+
+        expect(result.current.canSend).toBe(true)
+        expect(result.current.canReceive).toBe(true)
+    })
+
+    it('removes send once no chain the account holds has it', () => {
+        setCapabilityOverrides({ send: false })
+
+        const { result } = renderHook(() => useButtonPanel())
+
+        expect(result.current.canSend).toBe(false)
+    })
+
+    it('removes send and swap on a chain nothing held signs for the account on', () => {
+        vi.mocked(useCanSignWithCheck).mockReturnValue(() => false)
+
+        const { result } = renderHook(() => useButtonPanel())
+
+        expect(result.current.canSend).toBe(false)
+        expect(result.current.canSwap).toBe(false)
+    })
+
+    it('opens Swap on the network the chip narrows to', () => {
+        registerEthereumChain()
+        overview.account = {
+            ...onAlgorand,
+            chains: { ...onAlgorand.chains, ...onEthereumOnly.chains },
+        }
+        useAssetListViewStore.getState().setSelectedChainId('ethereum')
 
         const { result } = renderHook(() => useButtonPanel())
 
@@ -138,6 +201,49 @@ describe('useButtonPanel', () => {
 
         expect(mockTrackEvent).toHaveBeenCalledWith(HomeEvent.Swap, {
             [AnalyticsMetadataKey.ChainId]: 'ethereum',
+        })
+        expect(mockReplace).toHaveBeenCalledWith('TabBar', {
+            screen: 'Swap',
+            params: {
+                assetIn: {
+                    chainId: 'ethereum',
+                    assetId: expect.any(String),
+                },
+            },
+        })
+    })
+
+    it('removes swapping when the chosen network has swap off', () => {
+        registerEthereumChain()
+        setCapabilityOverrides({ swap: false }, 'ethereum')
+        overview.account = {
+            ...onAlgorand,
+            chains: { ...onAlgorand.chains, ...onEthereumOnly.chains },
+        }
+        useAssetListViewStore.getState().setSelectedChainId('ethereum')
+
+        const { result } = renderHook(() => useButtonPanel())
+
+        expect(result.current.canSwap).toBe(false)
+    })
+
+    it('passes no starting asset when the chip names the chain Swap is already on', () => {
+        registerEthereumChain()
+        overview.account = {
+            ...onAlgorand,
+            chains: { ...onAlgorand.chains, ...onEthereumOnly.chains },
+        }
+        useAssetListViewStore.getState().setSelectedChainId('algorand')
+
+        const { result } = renderHook(() => useButtonPanel())
+
+        act(() => {
+            result.current.handleSwap()
+        })
+
+        expect(mockReplace).toHaveBeenCalledWith('TabBar', {
+            screen: 'Swap',
+            params: undefined,
         })
     })
 })

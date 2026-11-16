@@ -23,11 +23,7 @@ export {
 } from './hooks/useMultisigCosignDispatch'
 export { useMultisigCreationStore } from './hooks/useMultisigCreation'
 export { usePendingSignaturesSheet } from './hooks/usePendingSignaturesSheet'
-export {
-    getInFlightCosignAddresses,
-    getNextSharedAccountName,
-    getSignedResponseCount,
-} from './utils'
+export { getInFlightCosignAddresses, getSignedResponseCount } from './utils'
 export { localCosignersOf, type LocalCosigners } from './utils/localCosignersOf'
 export { validateCosignRequest } from './utils/validateCosignRequest'
 export type { MultisigStackParamList } from './routes'

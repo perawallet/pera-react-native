@@ -163,6 +163,7 @@ vi.mock('@analytics', async () => ({
 
 const HD_ACCOUNT: LocalAccount = {
     id: 'hd-1',
+    name: '',
     custody: { kind: 'local', seed: 'bip39', hd: { account: 0, keyIndex: 0 } },
     chains: { algorand: { address: 'HD_ADDRESS', keyPairId: 'wallet-1' } },
 }
@@ -238,7 +239,9 @@ describe('useAddAccountOptionsScreen', () => {
             multichainOption(result.current.options)!.onPress()
         })
 
-        expect(mockPush).toHaveBeenCalledWith('SelectHDWallet')
+        expect(mockPush).toHaveBeenCalledWith('SelectHDWallet', {
+            chainId: 'algorand',
+        })
         expect(mockBuildNextHDAccount).not.toHaveBeenCalled()
     })
 

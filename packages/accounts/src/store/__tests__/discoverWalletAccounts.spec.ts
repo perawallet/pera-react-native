@@ -107,6 +107,22 @@ describe('discoverWalletAccounts', () => {
         })
     })
 
+    test('marks an active chain the account already holds as discovered, and leaves an inactive one as it was', async () => {
+        activeAt(ALGORAND, [{ account: 0, keyIndex: 0 }])
+        activeAt(ETHEREUM, [])
+        const holder = pathHolder({ account: 0, keyIndex: 0 })
+        state().setAccounts([holder])
+
+        const { accounts: changed } = await state().discoverWalletAccounts(SEED)
+
+        expect(changed).toEqual([])
+        expect(state().accounts[0].chains[ALGORAND]).toEqual({
+            ...holder.chains[ALGORAND],
+            enabledBy: 'discovery',
+        })
+        expect(state().accounts[0].chains[ETHEREUM]).toBeUndefined()
+    })
+
     test('creates an account at an active index nobody holds, with only its active chains', async () => {
         activeAt(ALGORAND, [{ account: 0, keyIndex: 0 }])
         activeAt(ETHEREUM, [{ account: 2, keyIndex: 0 }])
@@ -581,7 +597,7 @@ describe('discoverWalletAccounts', () => {
             })
         })
 
-        test('leaves a chain the backend has switched off out of the failed networks and the progress rows', async () => {
+        test('keeps a chain the backend has switched off out of the failed networks, listed as refused', async () => {
             activeAt(ALGORAND, [{ account: 0, keyIndex: 0 }])
             families.checkActivity.get(ETHEREUM)!.mockRejectedValue(
                 new PeraNetworkError('client', {
@@ -601,8 +617,9 @@ describe('discoverWalletAccounts', () => {
                 failedChainIds: [],
             })
             expect(onProgress.mock.calls.at(-1)![0]).toMatchObject({
-                chainIds: [ALGORAND],
+                chainIds: [ALGORAND, ETHEREUM],
                 failedChainIds: [],
+                refusedChainIds: [ETHEREUM],
             })
         })
 
@@ -709,12 +726,13 @@ describe('discoverWalletAccounts', () => {
             expect(onProgress.mock.calls[0]![0]).toEqual({
                 chainIds: [ALGORAND, ETHEREUM],
                 failedChainIds: [],
+                refusedChainIds: [],
                 checkedAccountCount: 0,
                 foundCount: 0,
             })
             expect(onProgress.mock.calls.at(-1)![0]).toMatchObject({
                 failedChainIds: [ETHEREUM],
-                checkedAccountCount: 10,
+                checkedAccountCount: 8,
                 foundCount: 1,
             })
         })

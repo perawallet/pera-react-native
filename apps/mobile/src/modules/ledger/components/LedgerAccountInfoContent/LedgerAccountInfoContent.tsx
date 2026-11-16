@@ -38,6 +38,7 @@ import { useStyles } from './styles'
 // is a rekey to hardware; the auth account isn't in the store to look up.
 const LEDGER_AUTH_ACCOUNT: HardwareWalletAccount = {
     id: 'ledger-auth',
+    name: '',
     custody: {
         kind: 'hardware',
         device: {
@@ -131,6 +132,7 @@ export const LedgerAccountInfoContent = ({
                             <PWView style={styles.unknownAssetRow}>
                                 <AccountAssetItemView
                                     accountBalance={item.accountBalance}
+                                    scope={scope}
                                     showBalance={false}
                                     style={styles.unknownAssetInfo}
                                 />
@@ -147,6 +149,7 @@ export const LedgerAccountInfoContent = ({
                     return (
                         <AccountAssetItemView
                             accountBalance={item.accountBalance}
+                            scope={scope}
                             usdPrice={item.usdPrice}
                         />
                     )
@@ -168,7 +171,7 @@ export const LedgerAccountInfoContent = ({
                 }
             }
         },
-        [styles, nativeAsset, scope.chainId],
+        [styles, nativeAsset, scope],
     )
 
     return (

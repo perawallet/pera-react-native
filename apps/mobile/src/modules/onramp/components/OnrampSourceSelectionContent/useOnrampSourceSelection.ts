@@ -12,26 +12,24 @@
 
 import { useMemo, useState } from 'react'
 import {
-    useRampPairsQuery,
+    useOnramp,
     useRampRegionQuery,
+    useRampSourcesQuery,
     type RampToken,
 } from '@perawallet/wallet-core-onramp'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
-import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { FilterOption } from '@components/FilterSelection'
 import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
+import { useLanguage } from '@hooks/useLanguage'
 
 export type OnrampSourceFilter = 'all' | 'fiat' | 'crypto'
 
 // Collapse the fiat list to this many rows when no search/filter narrows it.
 const DEFAULT_FIAT_LIMIT = 3
 
-// A source token is FIAT when it carries a (non-empty) ISO country code — the
-// ramp API exposes this via `extra.country_code` for fiat currencies (USD, EUR…)
-// and never for crypto. Crypto tokens carry a blockchain `network` and no
-// country code. Anything ambiguous (no country code) is treated as crypto.
-const isFiatToken = (token: RampToken): boolean =>
-    typeof token.countryCode === 'string' && token.countryCode.length > 0
+const isFiatToken = (token: RampToken): boolean => token.kind === 'fiat'
 
 type UseOnrampSourceSelectionResult = {
     isLoading: boolean
@@ -46,58 +44,72 @@ type UseOnrampSourceSelectionResult = {
     fiatTokens: RampToken[]
     cryptoTokens: RampToken[]
     isFiat: (token: RampToken) => boolean
-    /**
-     * Lower-cased symbols shared by more than one source token (e.g. USDC on
-     * Solana and on Base) — those rows show a network sub-badge to disambiguate.
-     */
-    duplicatedSymbols: Set<string>
+    /** The source chain the crypto list is narrowed to, by its network name; null for all. */
+    chainFilter: Nullable<string>
+    setChainFilter: (network: Nullable<string>) => void
+    /** All, then one chip per source chain; empty when crypto comes from fewer than two. */
+    chainOptions: FilterOption<Nullable<string>>[]
+    /** Chips show only under the Crypto filter, and only for two or more chains. */
+    isChainFilterVisible: boolean
 }
 
+const chainTestIdOf = (network: string): string =>
+    `onramp_source_chain_${network.toLowerCase().replace(/\s+/g, '_')}`
+
 /**
- * Drives the "From" source-selection sheet: collects the distinct source tokens
- * across all ramp pairs, splits them into fiat/crypto groups, and applies the
- * search query + filter chip + collapsed-fiat state.
+ * Drives the "From" source-selection sheet: reads the selected destination's
+ * sources, splits them into fiat/crypto groups, and applies the search query +
+ * filter chip + collapsed-fiat state.
  */
 export const useOnrampSourceSelection = (): UseOnrampSourceSelectionResult => {
+    const { t } = useLanguage()
     const { scope } = useOnrampAccount()
-    const { data: pairs, isLoading } = useRampPairsQuery({ scope })
+    const { selectedDestinationTokenId } = useOnramp()
+    const { data: sourceTokens, isLoading } = useRampSourcesQuery({
+        scope,
+        destinationId: selectedDestinationTokenId,
+    })
     const { data: region } = useRampRegionQuery({ scope })
     // The preferred currency doesn't depend on the ramp's chain; a null ramp
     // scope just means Fund can't buy onto this account.
-    const selectedScope = useSelectedScope(LEGACY_CHAIN_ID)
+    const selectedScope = useHomeChainScope()
     const { preferredCurrency } = useCurrency(selectedScope)
     const [filter, setFilter] = useState<OnrampSourceFilter>('all')
     const [search, setSearch] = useState('')
     const [isFiatExpanded, setIsFiatExpanded] = useState(false)
+    const [chainFilter, setChainFilter] = useState<Nullable<string>>(null)
 
-    // Distinct source tokens (dedupe by id).
-    const sourceTokens = useMemo(() => {
-        const seen = new Set<string>()
-        const result: RampToken[] = []
-        for (const pair of pairs ?? []) {
-            const token = pair.sourceToken
-            if (!seen.has(token.id)) {
-                seen.add(token.id)
-                result.push(token)
+    // First-seen order, so the chips follow the router's listing.
+    const sourceNetworks = useMemo(() => {
+        const networks = new Set<string>()
+        for (const token of sourceTokens) {
+            if (!isFiatToken(token) && token.network.name !== '') {
+                networks.add(token.network.name)
             }
         }
-        return result
-    }, [pairs])
-
-    // Symbols carried by more than one source token (same ticker, different
-    // network) — those rows get a network sub-badge to tell them apart.
-    const duplicatedSymbols = useMemo(() => {
-        const counts = new Map<string, number>()
-        for (const token of sourceTokens) {
-            const key = token.symbol.toLowerCase()
-            counts.set(key, (counts.get(key) ?? 0) + 1)
-        }
-        return new Set(
-            [...counts.entries()]
-                .filter(([, count]) => count > 1)
-                .map(([symbol]) => symbol),
-        )
+        return [...networks]
     }, [sourceTokens])
+
+    const chainOptions = useMemo((): FilterOption<Nullable<string>>[] => {
+        if (sourceNetworks.length < 2) return []
+        return [
+            {
+                value: null,
+                label: t('onramp.source_selection.chain_all'),
+                testID: 'onramp_source_chain_all',
+            },
+            ...sourceNetworks.map(network => ({
+                value: network,
+                label: network,
+                testID: chainTestIdOf(network),
+            })),
+        ]
+    }, [sourceNetworks, t])
+
+    // The chips only show under the Crypto filter, so a pick there doesn't
+    // silently narrow the All view.
+    const isChainFilterVisible = filter === 'crypto' && chainOptions.length > 0
+    const activeChain = isChainFilterVisible ? chainFilter : null
 
     const query = search.trim().toLowerCase()
     const matchesSearch = (token: RampToken) =>
@@ -106,16 +118,26 @@ export const useOnrampSourceSelection = (): UseOnrampSourceSelectionResult => {
         token.symbol.toLowerCase().includes(query)
 
     const fiatTokens = useMemo(
-        () => sourceTokens.filter(t => isFiatToken(t) && matchesSearch(t)),
+        () =>
+            sourceTokens.filter(
+                token => isFiatToken(token) && matchesSearch(token),
+            ),
         // matchesSearch closes over `query`; tracking it covers search edits.
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [sourceTokens, query],
     )
 
     const cryptoTokens = useMemo(
-        () => sourceTokens.filter(t => !isFiatToken(t) && matchesSearch(t)),
+        () =>
+            sourceTokens.filter(
+                token =>
+                    !isFiatToken(token) &&
+                    matchesSearch(token) &&
+                    (activeChain === null ||
+                        token.network.name === activeChain),
+            ),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [sourceTokens, query],
+        [sourceTokens, query, activeChain],
     )
 
     // Collapse fiat only when not narrowing (no search, "all" or "fiat"
@@ -150,7 +172,7 @@ export const useOnrampSourceSelection = (): UseOnrampSourceSelectionResult => {
         if (regionCode) {
             pushToken(
                 fiatTokens.find(
-                    t => t.countryCode?.toLowerCase() === regionCode,
+                    token => token.countryCode?.toLowerCase() === regionCode,
                 ),
             )
         }
@@ -159,7 +181,9 @@ export const useOnrampSourceSelection = (): UseOnrampSourceSelectionResult => {
         for (const symbol of [preferredCurrency, 'USD', 'EUR'].map(s =>
             s.toLowerCase(),
         )) {
-            pushToken(fiatTokens.find(t => t.symbol.toLowerCase() === symbol))
+            pushToken(
+                fiatTokens.find(token => token.symbol.toLowerCase() === symbol),
+            )
         }
 
         // None of the priority currencies are available (exotic region with
@@ -189,6 +213,9 @@ export const useOnrampSourceSelection = (): UseOnrampSourceSelectionResult => {
         fiatTokens: visibleFiatTokens,
         cryptoTokens,
         isFiat: isFiatToken,
-        duplicatedSymbols,
+        chainFilter,
+        setChainFilter,
+        chainOptions,
+        isChainFilterVisible,
     }
 }

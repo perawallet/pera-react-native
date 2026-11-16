@@ -13,7 +13,16 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
-    paddedDivider: {
-        marginVertical: theme.spacing.xs,
+    content: {
+        flexGrow: 1,
+        gap: theme.spacing.lg,
+    },
+    header: {
+        alignItems: 'center',
+        gap: theme.spacing.lg,
+        paddingTop: theme.spacing.sm,
+    },
+    footer: {
+        gap: theme.spacing.md,
     },
 }))

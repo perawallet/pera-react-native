@@ -28,12 +28,12 @@ import { calculateMinTxnFee } from '@perawallet/wallet-core-chain-algorand/block
 import { encodeSignedTransaction } from '@perawallet/wallet-core-chain-algorand/blockchain/utils/transact'
 import { signTransactionsWithLocalKey } from '@perawallet/wallet-core-chain-algorand/signing/local-key/signTransactionsWithLocalKey'
 import {
-    LEGACY_CHAIN_ID,
     toScopeKey,
     type ChainScope,
     CUSTOM_NETWORK_ID,
 } from '@perawallet/wallet-core-chain-contract'
 import { useNetworkStore } from '@perawallet/wallet-core-chain-shared'
+import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     migrations,
@@ -42,6 +42,7 @@ import {
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import { resolveSigningAccount } from '@perawallet/wallet-core-signing/machine/utils/resolveSigningAccount'
+import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand/descriptor'
 
 import {
     createAlgo25Account,
@@ -97,7 +98,7 @@ type PersistedState = {
 }
 
 const addressOf = (account: WalletAccount): string | undefined =>
-    chainAccountOf(account, LEGACY_CHAIN_ID)?.address
+    chainAccountOf(account, ALGORAND_CHAIN_ID)?.address
 
 // The platform key-value store under the accounts store, JSON-encoded the way
 // every version wrote it. Seeded and read directly: the store's own persist
@@ -143,7 +144,7 @@ describe('accounts-store migration conformance', () => {
         useNetworkStore.getState().setMode('developer')
         useNetworkStore
             .getState()
-            .selectNetwork(LEGACY_CHAIN_ID, CUSTOM_NETWORK_ID)
+            .selectNetwork(ALGORAND_CHAIN_ID, CUSTOM_NETWORK_ID)
         const { minFee } = await getConformanceClient()
             .client.algod.getTransactionParams()
             .do()
@@ -243,7 +244,7 @@ describe('accounts-store migration conformance', () => {
             { type: 'local' },
             'transactions',
             accounts,
-            LEGACY_CHAIN_ID,
+            ALGORAND_CHAIN_ID,
         )
         expect(addressOf(signer)).toBe(expectedSigner.address)
 
@@ -294,6 +295,15 @@ describe('accounts-store migration conformance', () => {
         // Selection and order move from addresses to the same accounts' ids.
         expect(selectedAccountId).toBe(fixtureAccounts.algo25.id)
         expect(manualAccountOrder).toEqual(accounts.map(account => account.id))
+        // An unnamed account stores the name it showed: its HD position, or
+        // its truncated address.
+        expect(accounts.map(account => account.name)).toEqual([
+            'Main',
+            'Account #1',
+            ...[quantum, rekeyed, fixtureAccounts.watch].map(account =>
+                truncateAlgorandAddress(account.address),
+            ),
+        ])
         for (const account of accounts) {
             for (const entry of Object.values(account.chains)) {
                 expect(entry?.enabledBy).toBe('created')
@@ -316,7 +326,7 @@ describe('accounts-store migration conformance', () => {
 
         // The guard that stops removing an account another account signs through.
         const delegated = accountsChainAdapters
-            .get(LEGACY_CHAIN_ID)
+            .get(ALGORAND_CHAIN_ID)
             .authority?.accountsDelegatedTo(algo25.address, accounts)
         expect(delegated?.map(addressOf)).toEqual([rekeyed.address])
 

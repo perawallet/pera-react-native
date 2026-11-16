@@ -16,8 +16,10 @@ import { useLanguage } from '@hooks/useLanguage'
 import { SwapAmountSection } from '../SwapAmountSection'
 import { SwapPairHistoryWidget } from '../SwapPairHistoryWidget'
 import { SwapProviderRow } from '../SwapProviderRow'
-import { SwapTopPairs } from '../SwapTopPairs'
+import { SwapReceivingAccountRow } from '../SwapReceivingAccountRow'
+import { SwapTrackedOrders } from '../SwapTrackedOrders'
 import { SwapFormControls } from './SwapFormControls'
+import { SwapQuoteError } from './SwapQuoteError'
 import { useSwapForm, type SwapFormInitialPayAmount } from './useSwapForm'
 import { useSwapLocalCurrency } from '../../hooks'
 import { useStyles } from './styles'
@@ -33,23 +35,32 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
     const {
         payAssetId,
         receiveAssetId,
+        receiveScope,
+        receivingAccount,
+        isDirectionDisabled,
+        isChainShown,
+        isReceivingAccountShown,
         payAmount,
         receiveAmount,
         payBalance,
         receiveBalance,
         isQuoteFetching,
-        isQuoteError,
+        quoteFailure,
         selectedQuote,
         providerSelectionMode,
         canSwap,
         hasInsufficientBalance,
         isLocalCurrencyInput,
+        handleRetryQuote,
+        canUseMinimum,
+        handleUseMinimum,
         handlePayAmountChange,
         handlePayAmountFocus,
         handleSwapDirection,
         handleMaxPress,
         handleOpenPayAssetSelection,
         handleOpenReceiveAssetSelection,
+        handleOpenReceivingAccount,
         handleOpenConfig,
         handleOpenProvider,
         handleOpenConfirm,
@@ -60,9 +71,12 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
 
     return (
         <PWScrollView contentContainerStyle={styles.formContainer}>
+            <SwapTrackedOrders />
+
             <PWView style={styles.amountSections}>
                 <SwapAmountSection
                     scope={scope}
+                    isChainShown={isChainShown}
                     variant='pay'
                     assetId={payAssetId}
                     balance={payBalance}
@@ -80,10 +94,12 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
                     onSwapPress={handleSwapDirection}
                     onMaxPress={handleMaxPress}
                     onConfigurePress={handleOpenConfig}
+                    isDirectionDisabled={isDirectionDisabled}
                 />
 
                 <SwapAmountSection
-                    scope={scope}
+                    scope={receiveScope}
+                    isChainShown={isChainShown}
                     variant='receive'
                     assetId={receiveAssetId}
                     balance={receiveBalance}
@@ -93,9 +109,16 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
                 />
             </PWView>
 
+            {isReceivingAccountShown && receivingAccount && (
+                <SwapReceivingAccountRow
+                    account={receivingAccount}
+                    scope={receiveScope}
+                    onPress={handleOpenReceivingAccount}
+                />
+            )}
+
             {selectedQuote && (
                 <SwapProviderRow
-                    scope={scope}
                     quote={selectedQuote}
                     selectionMode={providerSelectionMode}
                     onPress={handleOpenProvider}
@@ -116,18 +139,16 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
                 </PWView>
             )}
 
-            {isQuoteError && (
-                <PWView
-                    style={styles.errorContainer}
-                    testID='swap_quote_error'
-                >
-                    <PWText
-                        variant='body'
-                        style={styles.errorText}
-                    >
-                        {t('swap.quote.quote_error')}
-                    </PWText>
-                </PWView>
+            {quoteFailure && (
+                <SwapQuoteError
+                    failure={quoteFailure}
+                    scope={scope}
+                    payAssetId={payAssetId}
+                    receiveScope={receiveScope}
+                    receiveAssetId={receiveAssetId}
+                    onRetry={handleRetryQuote}
+                    onUseMinimum={canUseMinimum ? handleUseMinimum : undefined}
+                />
             )}
 
             {selectedQuote && (
@@ -142,7 +163,6 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
             )}
 
             <SwapPairHistoryWidget scope={scope} />
-            <SwapTopPairs scope={scope} />
         </PWScrollView>
     )
 }

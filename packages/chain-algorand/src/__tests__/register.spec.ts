@@ -39,7 +39,7 @@ import {
     algorandSendFlowAdapter,
     algorandTransferAdapter,
 } from '../transactions'
-import { nameServiceChainAdapters } from '@perawallet/wallet-core-nfd'
+import { nameServiceChainAdapters } from '@perawallet/wallet-core-names'
 import { algorandLedgerAppDriver } from '../ledger'
 import { algorandSwapAdapter } from '../swaps'
 import { algorandAssetsAdapter } from '../assets'
@@ -226,6 +226,7 @@ describe('registerChain', () => {
         expect(nameServiceChainAdapters.get(ALGORAND_CHAIN_ID)).toBe(
             algorandNameServiceAdapter,
         )
+        expect(algorandNameServiceAdapter.service).toBe('nfd')
     })
 
     it('registers the Algorand card adapter', () => {

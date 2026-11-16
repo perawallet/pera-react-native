@@ -35,12 +35,14 @@ import { localCosignersOf } from '../localCosignersOf'
 
 const algo25 = (address: string): WalletAccount => ({
     id: `algo25-${address}`,
+    name: address,
     custody: { kind: 'local', seed: null },
     chains: { algorand: { address, keyPairId: `kp-${address}` } },
 })
 
 const ledger = (address: string): WalletAccount => ({
     id: `ledger-${address}`,
+    name: address,
     custody: {
         kind: 'hardware',
         device: {

@@ -14,6 +14,7 @@ import type { Decimal } from 'decimal.js'
 import { assertType, describe, expectTypeOf, it } from 'vitest'
 import type {
     AccountChainState,
+    ApprovalRevokeIntent,
     AssetOptInIntent,
     AssetRef,
     ChainAccountNative,
@@ -23,6 +24,7 @@ import type {
     ChainTransactionData,
     FeePreset,
     TransactionIntent,
+    TransactionRecord,
     TransactionSummary,
     TransferIntent,
     UnsignedTransaction,
@@ -39,6 +41,32 @@ describe('TransactionSummary', () => {
             | 'approval'
             | 'swap'
             | 'chain-specific'
+        >()
+    })
+
+    it('carries optional asset refs keyed by the title param each fills', () => {
+        expectTypeOf<TransactionSummary['titleAssets']>().toEqualTypeOf<
+            Readonly<Partial<Record<string, AssetRef>>> | undefined
+        >()
+    })
+
+    it('can mark its title as inferred', () => {
+        expectTypeOf<TransactionSummary['isInferred']>().toEqualTypeOf<
+            boolean | undefined
+        >()
+    })
+
+    it('can mark its title as naming no action', () => {
+        expectTypeOf<TransactionSummary['isActionUnknown']>().toEqualTypeOf<
+            boolean | undefined
+        >()
+    })
+})
+
+describe('TransactionRecord', () => {
+    it('can mark its fee as the most it could be charged', () => {
+        expectTypeOf<TransactionRecord['isFeeMaximum']>().toEqualTypeOf<
+            boolean | undefined
         >()
     })
 })
@@ -111,15 +139,21 @@ describe('UnsignedTransaction', () => {
     it('keeps the payload opaque', () => {
         expectTypeOf<UnsignedTransaction['payload']>().toEqualTypeOf<unknown>()
     })
+
+    it('can carry a History summary apart from the summary review reads', () => {
+        expectTypeOf<UnsignedTransaction['historySummary']>().toEqualTypeOf<
+            TransactionSummary | undefined
+        >()
+    })
 })
 
 describe('TransactionIntent', () => {
-    it('is a transfer or an asset opt-in, told apart by kind', () => {
+    it('is a transfer, an asset opt-in or an approval revoke, told apart by kind', () => {
         expectTypeOf<TransactionIntent>().toEqualTypeOf<
-            TransferIntent | AssetOptInIntent
+            TransferIntent | AssetOptInIntent | ApprovalRevokeIntent
         >()
         expectTypeOf<TransactionIntent['kind']>().toEqualTypeOf<
-            'transfer' | 'asset-opt-in'
+            'transfer' | 'asset-opt-in' | 'approval-revoke'
         >()
     })
 

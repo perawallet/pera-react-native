@@ -29,6 +29,7 @@ import {
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
+import { selectEvmConnectAccount } from '@test-utils/connect-account'
 import { server, setSuiteUnhandledRequestMode } from '@test-utils/msw-server'
 import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
@@ -185,11 +186,7 @@ const connectSession = async (): Promise<FakeWalletKit> => {
     await waitFor(() => {
         expect(findButton('common.connect.label')).toBeTruthy()
     })
-    const row = `wc_account_row_${ETHEREUM_ACCOUNT.id}`
-    await waitFor(() => expect(screen.getByTestId(row)).toBeTruthy(), {
-        timeout: 5000,
-    })
-    fireEvent.click(screen.getByTestId(row))
+    await selectEvmConnectAccount(ETHEREUM_ACCOUNT)
     await waitFor(() => {
         expect(isElementDisabled(findButton('common.connect.label')!)).toBe(
             false,
@@ -347,7 +344,7 @@ describe('Flow: an eip155 dApp asks for a message signature', () => {
         expect(kmsCore.sign).not.toHaveBeenCalled()
     })
 
-    it('Given a connected session, when the dApp sends a Permit2 PermitSingle for an unlimited amount, then the review shows the spend-approval warning with the spender and an unlimited amount, and cancelling answers 4001', async () => {
+    it('Given a connected session, when the dApp sends a Permit2 PermitSingle for an unlimited amount, then the review shows the spend-approval warning with the spender, an unlimited amount and its deadline, and cancelling answers 4001', async () => {
         const walletKit = await connectSession()
 
         send(walletKit, 'eth_signTypedData_v4', [
@@ -364,6 +361,9 @@ describe('Flow: an eip155 dApp asks for a message signature', () => {
         expect(screen.getByTestId(SPEND_APPROVAL_AMOUNT).textContent).toContain(
             'signing.spend_approval.unlimited',
         )
+        expect(
+            screen.getByTestId('message-signing-spend-approval-deadline'),
+        ).toBeTruthy()
         fireEvent.click(screen.getByTestId(REJECT_BUTTON))
 
         const response = await answerOf(walletKit)
@@ -383,10 +383,10 @@ describe('Flow: an eip155 dApp asks for a message signature', () => {
                 expect(screen.getByTestId(SPEND_APPROVAL_WARNING)).toBeTruthy(),
             { timeout: 15_000 },
         )
-        // Checksummed, truncated by AddressDisplay.
+        // Checksummed and shortened as every EVM address is, not in Algorand's form.
         expect(
             screen.getByTestId(SPEND_APPROVAL_SPENDER).textContent,
-        ).toContain('0x709...c79C8')
+        ).toContain('0x7099...79C8')
         await waitFor(
             () =>
                 expect(

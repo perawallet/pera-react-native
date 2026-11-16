@@ -11,8 +11,15 @@
  */
 
 import { Decimal } from 'decimal.js'
+import * as Clipboard from 'expo-clipboard'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@test-utils/render'
+import {
+    createQueryClientWrapper,
+    fireEvent,
+    render,
+    renderHook,
+    screen,
+} from '@test-utils/render'
 import { useFindAccountByAddress } from '@perawallet/wallet-core-accounts'
 import * as assets from '@perawallet/wallet-core-assets'
 import { useSingleAssetDetailsQuery } from '@perawallet/wallet-core-assets'
@@ -20,7 +27,6 @@ import {
     addressCodecs,
     type TransactionNative,
 } from '@perawallet/wallet-core-chain-contract'
-import type { SignRequestSource } from '@perawallet/wallet-core-signing'
 import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
 import { registerEthereumChain } from '@test-utils/chain-fixtures'
 import {
@@ -32,9 +38,14 @@ import {
     reviewEthereumFixture,
     type EthereumDisplayFixtureKind,
 } from '@test-utils/ethereum-display-fixtures'
+import { PWText } from '@components/core'
 import { TransactionDetailBody } from '@modules/signing/transactions/TransactionDetailBody'
 import { TransactionPreviewRow } from '@modules/signing/transactions/TransactionPreviewRow'
 import { TransactionReviewBody } from '@modules/signing/transactions/TransactionReviewBody'
+import { EthereumTransactionDetailSection } from '../components/EthereumTransactionDetailSection'
+import { useEthereumTransactionPresentation } from '../hooks/useEthereumTransactionPresentation'
+
+const REVIEW_ACTIONS = <PWText testID='review_actions_probe' />
 
 const mockNavigate = vi.hoisted(() => vi.fn())
 // The suffix has its own spec; here the hero's title is the row label it wraps.
@@ -57,8 +68,8 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
     useChainCapability: vi.fn(),
 }))
 
-vi.mock('@perawallet/wallet-core-nfd', () => ({
-    useNfdForAddressQuery: () => ({ data: undefined }),
+vi.mock('@perawallet/wallet-core-names', () => ({
+    useNameForAddressQuery: () => ({ data: undefined }),
 }))
 
 vi.mock('@perawallet/wallet-core-projects', async () => ({
@@ -194,19 +205,45 @@ describe('Ethereum transaction bodies', () => {
     })
 
     describe('review', () => {
-        it('shows a transfer as a send of 1 ETH with its max fee and no warning', () => {
-            render(<TransactionReviewBody transaction={natives.transfer} />)
+        const follows = (before: HTMLElement, after: HTMLElement) =>
+            before.compareDocumentPosition(after) &
+            Node.DOCUMENT_POSITION_FOLLOWING
 
-            expect(screen.getByText('transactions.list_item.send')).toBeTruthy()
-            expect(screen.getByText(SHORT_RECIPIENT)).toBeTruthy()
-            expect(textOf('ethereum_review_amount')).toMatch(/ETH.*1/)
-            expect(textOf('ethereum_review_fee')).toContain('0.00042')
+        const holdSigner = () =>
+            vi.mocked(useFindAccountByAddress).mockImplementation(address =>
+                address === ETHEREUM_FIXTURE_SENDER
+                    ? ({
+                          id: 'signer',
+                          name: SIGNER_NAME,
+                          custody: { kind: 'watch' },
+                          chains: { ethereum: { address } },
+                      } as ReturnType<typeof useFindAccountByAddress>)
+                    : null,
+            )
+
+        it('shows a transfer as a send of 1 ETH to its recipient, with its fee and no warning', () => {
+            render(
+                <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
+                    transaction={natives.transfer}
+                />,
+            )
+
+            expect(textOf('review_action_title')).toBe(
+                'transactions.list_item.send',
+            )
+            expect(textOf('ethereum_review_target')).toContain(SHORT_RECIPIENT)
+            expect(textOf('review_wallet_changes')).toContain(
+                'signing.review.you_send',
+            )
+            expect(textOf('review_wallet_changes')).toMatch(/ETH.*1/)
+            expect(screen.getByTestId('ethereum_review_fee')).toBeTruthy()
             expect(
                 screen.queryByTestId('ethereum_contract_call_warning'),
             ).toBeNull()
         })
 
-        it('shows the fee tier, the estimate and the max fee, each in ETH with its fiat value', () => {
+        it('prices the expected fee in the preferred currency', () => {
             const estimated: TransactionNative = {
                 family: 'evm',
                 transaction: {
@@ -223,31 +260,29 @@ describe('Ethereum transaction bodies', () => {
                 isPending: false,
             } as unknown as ReturnType<typeof assets.useAssetPricesQuery>)
 
-            render(<TransactionReviewBody transaction={estimated} />)
-
-            expect(textOf('ethereum_review_fee')).toContain(
-                'send_funds.fee.fast',
-            )
-            expect(textOf('fee_summary_estimate')).toContain('0.000063')
-            expect(textOf('fee_summary_max')).toContain('0.00042')
-            // 0.000063 ETH and 0.00042 ETH at $2000.
-            expect(textOf('fee_summary_estimate_fiat')).toContain('0.126')
-            expect(textOf('fee_summary_max_fiat')).toContain('0.84')
-        })
-
-        it('shows a token transfer in the token, with its contract in the Asset row', () => {
             render(
                 <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
+                    transaction={estimated}
+                />,
+            )
+
+            // 0.000063 ETH at $2000.
+            expect(textOf('ethereum_review_fee_expected')).toContain('0.126')
+        })
+
+        it('shows a token transfer as a send in the token', () => {
+            render(
+                <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
                     transaction={natives['token-transfer']}
                 />,
             )
 
-            expect(textOf('ethereum_review_amount')).toMatch(/USDC.*5/)
-            expect(textOf('ethereum_review_asset')).toContain('USDC')
-            expect(textOf('ethereum_review_asset')).toContain(SHORT_TOKEN)
+            expect(textOf('review_wallet_changes')).toMatch(/USDC.*5/)
         })
 
-        it('shows an NFT transfer as the NFT, with no fiat, contract-call details or warning', () => {
+        it('shows an NFT transfer as the NFT sent, with no contract-call warning', () => {
             vi.mocked(useSingleAssetDetailsQuery).mockReturnValue({
                 data: {
                     assetId: ETHEREUM_FIXTURE_NFT_ID,
@@ -261,157 +296,159 @@ describe('Ethereum transaction bodies', () => {
             } as unknown as ReturnType<typeof useSingleAssetDetailsQuery>)
 
             render(
-                <TransactionReviewBody transaction={natives['nft-transfer']} />,
+                <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
+                    transaction={natives['nft-transfer']}
+                />,
             )
 
-            expect(screen.getByText('transactions.list_item.send')).toBeTruthy()
-            expect(screen.getByText(SHORT_RECIPIENT)).toBeTruthy()
-            expect(textOf('ethereum_review_amount')).toMatch(/BAYC.*1/)
-            expect(textOf('ethereum_review_nft')).toContain(
+            expect(textOf('review_action_title')).toBe(
+                'transactions.list_item.send',
+            )
+            expect(textOf('ethereum_review_target')).toContain(SHORT_RECIPIENT)
+            expect(textOf('review_wallet_changes')).toContain(
                 'transactions.list_item.nft_subtitle',
             )
             expect(
                 screen.queryByTestId('ethereum_contract_call_warning'),
             ).toBeNull()
-            expect(
-                screen.queryByTestId('ethereum_contract_call_selector'),
-            ).toBeNull()
         })
 
-        it('warns about an unrecognised call, naming who asked, and keeps its target and amount in view', () => {
+        it('asks the user to interact with an unrecognised contract, marked unverified, with a caution and no preview', () => {
             render(
                 <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
                     transaction={natives['contract-call']}
                     source={{ url: 'https://claimed.example' }}
                     verifiedOrigin='https://app.uniswap.org/swap'
                 />,
             )
 
+            expect(textOf('review_action_title')).toBe(
+                'signing.review.title_contract_interaction',
+            )
+            expect(textOf('ethereum_review_target')).toContain(SHORT_TOKEN)
             expect(
-                screen.getByText('transactions.list_item.contract_call'),
+                screen.getByTestId('ethereum_review_target_unverified'),
             ).toBeTruthy()
-            expect(textOf('ethereum_contract_call_warning')).toBe(
+            expect(
+                screen
+                    .getByTestId('review_warnings')
+                    .contains(
+                        screen.getByTestId('ethereum_contract_call_warning'),
+                    ),
+            ).toBe(true)
+            expect(textOf('ethereum_contract_call_warning')).toContain(
                 'transactions.contract_call.unchecked_warning',
             )
             expect(
-                JSON.parse(textOf('ethereum_contract_call_warning_params')),
-            ).toEqual({ domain: 'app.uniswap.org' })
-            expect(textOf('ethereum_contract_call_to')).toContain(SHORT_TOKEN)
-            expect(textOf('ethereum_contract_call_value')).toMatch(/ETH.*0/)
-            expect(screen.queryByTestId('ethereum_review_amount')).toBeNull()
+                screen.getByTestId('review_preview_unavailable'),
+            ).toBeTruthy()
         })
 
         it('asks the user to trust the sending app when only the dApp has claimed a site', () => {
             render(
                 <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
                     transaction={natives['contract-call']}
                     source={{ url: 'https://app.uniswap.org' }}
                 />,
             )
 
-            expect(textOf('ethereum_contract_call_warning')).toBe(
+            expect(textOf('ethereum_contract_call_warning')).toContain(
                 'transactions.contract_call.unchecked_warning_no_source',
             )
-            expect(
-                JSON.parse(textOf('ethereum_contract_call_warning_params')),
-            ).toEqual({})
         })
 
-        it('keeps the selector and call data under a collapsed Advanced section', () => {
+        it("leaves an unread call's selector and call data to the details screen", () => {
             render(
                 <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
                     transaction={natives['contract-call']}
                 />,
             )
 
-            const advanced = screen.getByTestId(
-                'ethereum_contract_call_advanced',
-            )
-            const content = screen.getByTestId('ethereum_contract_call_data')
-            expect(advanced.textContent).toContain(
-                'transactions.contract_call.advanced',
-            )
-            expect(advanced.contains(content)).toBe(true)
-            expect(content.closest('[pointer-events="none"]')).not.toBeNull()
-        })
-
-        it('shows a preview of the call data once Advanced is opened, and all of it on request', () => {
-            render(
-                <TransactionReviewBody
-                    transaction={natives['contract-call']}
-                />,
-            )
-
-            fireEvent.click(
-                screen.getByText('transactions.contract_call.advanced'),
-            )
-
             expect(
-                screen
-                    .getByTestId('ethereum_contract_call_data')
-                    .closest('[pointer-events="none"]'),
+                screen.queryByTestId('ethereum_contract_call_selector'),
             ).toBeNull()
-            expect(textOf('ethereum_contract_call_data')).toContain(
-                COLLAPSED_CALL_DATA,
-            )
-            expect(textOf('ethereum_contract_call_selector')).toContain(
-                '0x5ae401dc',
-            )
-
-            fireEvent.click(screen.getByText('common.show_more'))
-
-            expect(textOf('ethereum_contract_call_data')).toContain(
-                ETHEREUM_FIXTURE_CONTRACT_CALL_DATA,
-            )
+            expect(
+                screen.queryByTestId('ethereum_contract_call_data'),
+            ).toBeNull()
+            expect(screen.getByTestId('ethereum_view_details')).toBeTruthy()
         })
 
-        it("shows a held signer on Ethereum's chain, and no caption without one", () => {
-            vi.mocked(useFindAccountByAddress).mockImplementation(address =>
-                address === ETHEREUM_FIXTURE_SENDER
-                    ? ({
-                          id: 'signer',
-                          name: SIGNER_NAME,
-                          custody: { kind: 'watch' },
-                          chains: { ethereum: { address } },
-                      } as ReturnType<typeof useFindAccountByAddress>)
-                    : null,
-            )
-            const held = render(
-                <TransactionReviewBody transaction={natives.transfer} />,
+        it('runs the action, the cautions, From, Network and fee, then technical details, ahead of the actions', () => {
+            holdSigner()
+            render(
+                <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
+                    transaction={natives['contract-call']}
+                />,
             )
 
+            const action = screen.getByTestId('review_action_header')
+            const warnings = screen.getByTestId('review_warnings')
+            const from = screen.getByTestId('review_from')
+            const network = screen.getByTestId('review_network')
+            const fee = screen.getByTestId('ethereum_review_fee')
+            const details = screen.getByTestId('ethereum_view_details')
+            const actions = screen.getByTestId('review_actions_probe')
+
+            expect(follows(action, warnings)).toBeTruthy()
+            expect(follows(warnings, from)).toBeTruthy()
+            expect(follows(from, network)).toBeTruthy()
+            expect(follows(network, fee)).toBeTruthy()
+            expect(follows(fee, details)).toBeTruthy()
+            expect(follows(details, actions)).toBeTruthy()
+        })
+
+        it('names the requesting site by its domain, never the name it gives itself, ahead of the action', () => {
+            render(
+                <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
+                    transaction={natives.transfer}
+                    source={{ name: 'Fixture dApp', url: 'https://dapp.test' }}
+                />,
+            )
+
+            const requester = screen.getByTestId('source_metadata_badge')
+            expect(requester.textContent).toContain('dapp.test')
+            expect(screen.queryByText('Fixture dApp')).toBeNull()
             expect(
-                screen.getByText('signing.transactions.signing_with'),
+                follows(requester, screen.getByTestId('review_action_header')),
             ).toBeTruthy()
-            expect(screen.getByText(`${SIGNER_NAME}:ethereum`)).toBeTruthy()
+        })
+
+        it('shows a held signer in the From row, and no row without one', () => {
+            holdSigner()
+            const held = render(
+                <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
+                    transaction={natives.transfer}
+                />,
+            )
+
+            expect(textOf('review_from')).toContain(SIGNER_NAME)
 
             held.unmount()
             vi.mocked(useFindAccountByAddress).mockReturnValue(null)
-            render(<TransactionReviewBody transaction={natives.transfer} />)
-
-            expect(
-                screen.queryByText('signing.transactions.signing_with'),
-            ).toBeNull()
-        })
-
-        it('shows the requesting dApp when a source is given', () => {
-            const source: SignRequestSource = {
-                name: 'Fixture dApp',
-                url: 'https://dapp.test',
-            }
-
             render(
                 <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
                     transaction={natives.transfer}
-                    source={source}
                 />,
             )
 
-            expect(screen.getByText('Fixture dApp')).toBeTruthy()
+            expect(screen.queryByTestId('review_from')).toBeNull()
         })
 
         it('opens the transaction details from the review', () => {
-            render(<TransactionReviewBody transaction={natives.transfer} />)
+            render(
+                <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
+                    transaction={natives.transfer}
+                />,
+            )
 
             fireEvent.click(screen.getByTestId('ethereum_view_details'))
 
@@ -421,14 +458,17 @@ describe('Ethereum transaction bodies', () => {
             })
         })
 
-        it('renders nothing for an Ethereum native it cannot read', () => {
-            const { container } = render(
+        it('shows only the actions for an Ethereum native it cannot read', () => {
+            render(
                 <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
                     transaction={{ family: 'evm', transaction: {} }}
                 />,
             )
 
-            expect(container.textContent).toBe('')
+            expect(screen.getByTestId('review_actions_probe')).toBeTruthy()
+            expect(screen.queryByTestId('review_action_header')).toBeNull()
+            expect(screen.queryByTestId('ethereum_review_fee')).toBeNull()
         })
     })
 
@@ -459,27 +499,67 @@ describe('Ethereum transaction bodies', () => {
             expect(textOf('transaction_detail_amount')).toMatch(/USDC.*5/)
         })
 
-        it('shows an unrecognised call as its warning, selector, collapsed calldata, target and zero value', () => {
+        it('shows an unrecognised call as an unverified contract, with its selector, collapsed calldata and zero value', () => {
             render(
                 <TransactionDetailBody
                     transaction={natives['contract-call']}
                 />,
             )
 
-            expect(textOf('ethereum_contract_call_warning')).toBe(
-                'transactions.contract_call.warning',
-            )
+            const section = textOf('ethereum_interacting_with')
+            expect(section).toContain('signing.technical.interacting_with')
+            expect(section).toContain(SHORT_TOKEN)
             expect(
-                screen.queryByTestId('ethereum_contract_call_advanced'),
-            ).toBeNull()
+                screen.getByTestId(
+                    'ethereum_interacting_with_contract_unverified',
+                ),
+            ).toBeTruthy()
             expect(textOf('ethereum_contract_call_selector')).toContain(
                 '0x5ae401dc',
             )
             expect(textOf('ethereum_contract_call_data')).toContain(
                 COLLAPSED_CALL_DATA,
             )
-            expect(textOf('ethereum_contract_call_to')).toContain(SHORT_TOKEN)
             expect(textOf('ethereum_contract_call_value')).toMatch(/ETH.*0/)
+
+            fireEvent.click(screen.getByText('common.show_more'))
+
+            expect(textOf('ethereum_contract_call_data')).toContain(
+                ETHEREUM_FIXTURE_CONTRACT_CALL_DATA,
+            )
+        })
+
+        it("lists a call's nonce, gas limit and per-gas fees", () => {
+            render(
+                <TransactionDetailBody
+                    transaction={natives['contract-call']}
+                />,
+            )
+
+            expect(textOf('ethereum_nonce')).toMatch(/nonce0$/)
+            expect(textOf('ethereum_gas_limit')).toMatch(/gas_limit60000$/)
+            expect(textOf('ethereum_max_fee_per_gas')).toMatch(
+                /gas20(\.0+)? ethereum\.pricing\.gwei$/,
+            )
+            expect(textOf('ethereum_max_priority_fee_per_gas')).toMatch(
+                /gas1(\.0+)? ethereum\.pricing\.gwei$/,
+            )
+        })
+
+        it('copies the full call data from its copy button', () => {
+            render(
+                <TransactionDetailBody
+                    transaction={natives['contract-call']}
+                />,
+            )
+
+            fireEvent.click(
+                screen.getByTestId('ethereum_contract_call_data_copy'),
+            )
+
+            expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
+                ETHEREUM_FIXTURE_CONTRACT_CALL_DATA,
+            )
         })
 
         it('shows a contract creation without a target and with its calldata in full', () => {
@@ -497,7 +577,7 @@ describe('Ethereum transaction bodies', () => {
         })
     })
 
-    describe('detail of a transaction already on chain', () => {
+    describe('detail of a transaction with no signed pricing', () => {
         const PRICING = ['fee', 'nonce', 'gas', 'isPreview']
         const mined = (feePaid?: Decimal): TransactionNative => ({
             family: 'evm',
@@ -521,6 +601,28 @@ describe('Ethereum transaction bodies', () => {
 
             expect(textOf('transaction_detail_fee')).toContain('0.000021')
             expect(screen.queryByTestId('ethereum_max_fee')).toBeNull()
+            expect(screen.queryByTestId('ethereum_nonce')).toBeNull()
+        })
+
+        it('shows no pricing, only that the fee is set once reached, for a batch call not yet priced', () => {
+            const preview: TransactionNative = {
+                family: 'evm',
+                transaction: {
+                    ...Object.fromEntries(
+                        Object.entries(
+                            natives.transfer.transaction as object,
+                        ).filter(([key]) => !PRICING.includes(key)),
+                    ),
+                    isPreview: true,
+                },
+            }
+
+            render(<TransactionDetailBody transaction={preview} />)
+
+            expect(screen.queryByTestId('ethereum_nonce')).toBeNull()
+            expect(textOf('ethereum_max_fee')).toContain(
+                'ethereum.batch.fee_when_reached',
+            )
         })
 
         it('shows no fee row, and no promise of one, when the history gave none', () => {
@@ -564,14 +666,22 @@ describe('Ethereum transaction bodies', () => {
             },
         })
 
-        it('reviews an unlimited approve as an approval with the spend warning, not as an unknown call', () => {
-            render(<TransactionReviewBody transaction={natives.approval} />)
+        it('reviews an unlimited approve as Approve, with the permission it gives and its unlimited note, not as an unknown call', () => {
+            render(
+                <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
+                    transaction={natives.approval}
+                />,
+            )
 
+            expect(textOf('review_action_title')).toBe(
+                'signing.review.title_approve',
+            )
+            expect(textOf('ethereum_review_permission')).toContain(
+                'signing.review.permission_title',
+            )
             expect(
-                screen.getByText('transactions.list_item.approval'),
-            ).toBeTruthy()
-            expect(
-                screen.getByTestId('message-signing-spend-approval-warning'),
+                screen.getByTestId('ethereum_review_permission_unlimited'),
             ).toBeTruthy()
             expect(
                 screen.queryByTestId('ethereum_contract_call_warning'),
@@ -581,9 +691,10 @@ describe('Ethereum transaction bodies', () => {
         it('details an approval opened from a list with the spend warning and the raw call it was read from', () => {
             render(<TransactionDetailBody transaction={natives.approval} />)
 
+            // The review already titled it; the details open on what it does.
             expect(
-                screen.getByText('transactions.list_item.approval'),
-            ).toBeTruthy()
+                screen.queryByText('transactions.list_item.approval'),
+            ).toBeNull()
             expect(
                 screen.getByTestId('message-signing-spend-approval-warning'),
             ).toBeTruthy()
@@ -598,6 +709,7 @@ describe('Ethereum transaction bodies', () => {
         it("keeps a dApp's token transfer an unknown call with its warning while contractDecoding is off", () => {
             render(
                 <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
                     transaction={withCall({
                         kind: 'transfer',
                         contract: ETHEREUM_FIXTURE_TOKEN,
@@ -640,10 +752,62 @@ describe('Ethereum transaction bodies', () => {
             ).toBeNull()
         })
 
+        describe('with the NFT shown in its own card', () => {
+            const presentationOf = (from: string) => {
+                vi.mocked(useChainCapability).mockReturnValue(true)
+                const { result } = renderHook(
+                    () =>
+                        useEthereumTransactionPresentation(
+                            withCall({
+                                kind: 'erc721-safe-transfer',
+                                contract: ETHEREUM_FIXTURE_TOKEN,
+                                from,
+                                to: ETHEREUM_FIXTURE_RECIPIENT,
+                                tokenId: '7',
+                            }),
+                        ),
+                    { wrapper: createQueryClientWrapper() },
+                )
+                return result.current!
+            }
+
+            it('keeps the holder an approved operator moved it for, and drops the asset and amount rows the card repeats', () => {
+                render(
+                    <EthereumTransactionDetailSection
+                        presentation={presentationOf(HOLDER)}
+                        isAssetInCard
+                    />,
+                )
+
+                expect(textOf('ethereum_detail_sender')).toContain(
+                    shortOnEthereum(HOLDER),
+                )
+                expect(screen.queryByTestId('ethereum_detail_nft')).toBeNull()
+                expect(
+                    screen.queryByTestId('ethereum_detail_amount'),
+                ).toBeNull()
+            })
+
+            it('names no holder when the signer moved its own NFT', () => {
+                render(
+                    <EthereumTransactionDetailSection
+                        presentation={presentationOf(ETHEREUM_FIXTURE_SENDER)}
+                        isAssetInCard
+                    />,
+                )
+
+                expect(
+                    screen.queryByTestId('ethereum_detail_sender'),
+                ).toBeNull()
+                expect(screen.queryByTestId('ethereum_detail_nft')).toBeNull()
+            })
+        })
+
         it('lists every item of an NFT batch, a repeated token id included, while contractDecoding is on', () => {
             vi.mocked(useChainCapability).mockReturnValue(true)
             render(
                 <TransactionReviewBody
+                    actions={REVIEW_ACTIONS}
                     transaction={withCall({
                         kind: 'erc1155-transfer',
                         contract: ETHEREUM_FIXTURE_TOKEN,
@@ -657,12 +821,10 @@ describe('Ethereum transaction bodies', () => {
                 />,
             )
 
-            expect(
-                screen.getByTestId('ethereum_review_nft_item_0'),
-            ).toBeTruthy()
-            expect(
-                screen.getByTestId('ethereum_review_nft_item_1'),
-            ).toBeTruthy()
+            const sends = screen
+                .getByTestId('review_wallet_changes')
+                .querySelectorAll('[data-testid^="review_wallet_send_"]')
+            expect(sends).toHaveLength(2)
         })
 
         it('titles the preview row of an approval as one', () => {

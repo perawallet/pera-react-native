@@ -15,7 +15,7 @@ import { BackHandler } from 'react-native'
 
 import {
     chainAccountOf,
-    hardwareDetailsOf,
+    hardwareDeviceNameOf,
     isHardwareWalletAccount,
     accountKindIdOf,
     resolveAuthAccount,
@@ -29,6 +29,7 @@ import {
     useTransactionSendFlow,
 } from '@perawallet/wallet-core-transactions'
 import {
+    SubmissionError,
     UserRejectedSigningError,
     useSigningEvent,
 } from '@perawallet/wallet-core-signing'
@@ -43,10 +44,12 @@ import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { bottomSheetNotifier } from '@components/core'
+import { navigateToAccountHistory } from '@modules/deeplink/core'
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
 import { trackEvent, TransactionsEvent, AnalyticsMetadataKey } from '@analytics'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useLanguage } from '@hooks/useLanguage'
+import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
 import {
     clearTabResumeIntent,
     completeTabResume,
@@ -107,6 +110,7 @@ export const useTransactionProcessingScreen =
         const { t } = useLanguage()
         const allAccounts = useAllAccounts()
         const { showError } = useErrorToast()
+        const { handleSubmitError } = useTransactionOutcomeHaptics()
         const { invalidate: invalidateAccountBalances } =
             useAccountBalancesInvalidator()
 
@@ -118,6 +122,9 @@ export const useTransactionProcessingScreen =
         // send-funds flow so the PendingSignaturesBottomSheet (opened by
         // useMultisigProposeListener on the same event) can take over.
         const hasExitedRef = useRef(false)
+        // The submit effect below runs once, so it reads the latest callback here.
+        const onFinishedRef = useRef(onFinished)
+        onFinishedRef.current = onFinished
         const proposeReceivedRef = useRef(false)
 
         useSigningEvent(
@@ -175,6 +182,7 @@ export const useTransactionProcessingScreen =
             ) {
                 registerTabResumeIntent({
                     flow: 'send',
+                    chainId: scope.chainId,
                     accountAddress:
                         chainAccountOf(selectedAccount, scope.chainId)
                             ?.address ?? '',
@@ -213,7 +221,9 @@ export const useTransactionProcessingScreen =
                               }
                             : {
                                   title: t('send_funds.success.title'),
-                                  body: t('send_funds.success.subtitle'),
+                                  body: t('send_funds.success.subtitle', {
+                                      network: descriptor.displayName,
+                                  }),
                               },
                     )
                 })
@@ -223,6 +233,7 @@ export const useTransactionProcessingScreen =
                         navigation.goBack()
                         return
                     }
+                    handleSubmitError(error)
                     trackEvent(TransactionsEvent.Failed, {
                         [AnalyticsMetadataKey.ChainId]: scope.chainId,
                         [AnalyticsMetadataKey.ErrorCode]:
@@ -231,6 +242,18 @@ export const useTransactionProcessingScreen =
                             toError(error),
                         ),
                     })
+                    // No node answered: the send may still land, and Confirm would send it twice.
+                    // Any other unknown outcome keeps the notice and the way back to Confirm.
+                    if (
+                        error instanceof SubmissionError &&
+                        error.classification === 'unknown-outcome' &&
+                        error.isUnanswered
+                    ) {
+                        showError(error)
+                        onFinishedRef.current?.()
+                        navigateToAccountHistory()
+                        return
+                    }
                     showError(error, undefined, {
                         notifier: bottomSheetNotifier.current ?? undefined,
                     })
@@ -263,9 +286,9 @@ export const useTransactionProcessingScreen =
 
         const isHardwareSender =
             !!signingAccount && isHardwareWalletAccount(signingAccount)
-        const hardwareDeviceName =
-            (signingAccount && hardwareDetailsOf(signingAccount)?.deviceName) ??
-            null
+        const hardwareDeviceName = signingAccount
+            ? hardwareDeviceNameOf(signingAccount)
+            : null
 
         const ledgerAppName = useMemo(
             () => (isHardwareSender ? ledgerAppNameFor(scope.chainId) : null),

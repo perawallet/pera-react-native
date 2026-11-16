@@ -15,6 +15,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     eip155ChainIdOf,
     eip155ChainIdOfNetwork,
+    evmAssetIdOfRouterId,
     fromCaip19,
     InvalidCaip19Error,
     isEvmNftAssetId,
@@ -135,6 +136,38 @@ describe('fromCaip19', () => {
     })
 })
 
+describe('evmAssetIdOfRouterId', () => {
+    it('reads a token', () => {
+        expect(evmAssetIdOfRouterId(USDC_CAIP19, MAINNET, ETHEREUM)).toBe(USDC)
+    })
+
+    it('reads the native asset', () => {
+        expect(
+            evmAssetIdOfRouterId('eip155:1/slip44:60', MAINNET, ETHEREUM),
+        ).toBe('native')
+    })
+
+    it("returns null for another chain's id", () => {
+        expect(
+            evmAssetIdOfRouterId(
+                `eip155:5/erc20:${USDC.toLowerCase()}`,
+                MAINNET,
+                ETHEREUM,
+            ),
+        ).toBeNull()
+    })
+
+    it('rethrows a scope that is not an EVM network', () => {
+        expect(() =>
+            evmAssetIdOfRouterId(
+                USDC_CAIP19,
+                { chainId: 'ethereum', networkId: 'nowhere' },
+                ETHEREUM,
+            ),
+        ).toThrow(UnknownEvmNetworkError)
+    })
+})
+
 describe('native CAIP-19 ids per chain', () => {
     // The backend's native_asset_id for each chain's mainnet.
     it.each([
@@ -144,6 +177,7 @@ describe('native CAIP-19 ids per chain', () => {
         ['arbitrum', 'eip155:42161/slip44:60'],
         ['avalanche', 'eip155:43114/slip44:9000'],
         ['polygon', 'eip155:137/slip44:966'],
+        ['optimism', 'eip155:10/slip44:60'],
     ] as const)('names %s native as %s', (chainId, caip19) => {
         const chain = evmChainOf(chainId)
         const scope = evmScopeOf(chain)

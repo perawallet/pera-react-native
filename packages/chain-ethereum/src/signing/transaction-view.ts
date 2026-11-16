@@ -16,6 +16,7 @@ import type { Address, Hex } from 'viem'
 import { FEE_PRESETS } from '@perawallet/wallet-core-chain-contract'
 import type {
     FeePreset,
+    KnownSpender,
     TransactionNative,
 } from '@perawallet/wallet-core-chain-contract'
 import type { EvmNftStandard } from '../blockchain/utils/caip19'
@@ -35,7 +36,7 @@ export type EthereumPricedView = {
     isPreview?: false
     nonce: number
     gas: bigint
-    /** A dApp's request whose gas limit and fees authorise over twice the wallet's own pricing. */
+    /** A dApp's request whose gas limit and fees authorise over twice what the wallet pays at its Fast preset. */
     hasHighFee?: true
     /**
      * Wei. What the transaction is expected to cost at request time, at the
@@ -43,6 +44,12 @@ export type EthereumPricedView = {
      * no estimate.
      */
     feeEstimate?: { preset: FeePreset; amount: Decimal }
+    /**
+     * The node's gas estimate reverted and the call was queued with a fallback
+     * gas limit, so the review warns it will likely fail. `reason` is the
+     * contract's own text.
+     */
+    revertedEstimate?: { reason?: string }
     /** Wei. `maxFee` is `gas * maxFeePerGas`, the most the signature authorises. */
     fee: {
         maxFeePerGas: Decimal
@@ -65,7 +72,12 @@ export type EthereumMinedView = {
 }
 
 type EthereumTransactionViewBase = {
-    kind: 'transfer' | 'token-transfer' | 'nft-transfer' | 'contract-call'
+    kind:
+        | 'transfer'
+        | 'token-transfer'
+        | 'nft-transfer'
+        | 'contract-call'
+        | 'swap-call'
     from: Address
     /** Absent for a contract creation. */
     to?: Address
@@ -104,6 +116,8 @@ type EthereumTransactionViewBase = {
      * `contractDecoding` is on.
      */
     knownContract?: EvmContractLabel
+    /** Only with an `approve` or `increase-allowance` `call` whose spender is in the registry. */
+    knownSpender?: KnownSpender
     /** Only with `knownContract`: what the calldata proves the call does. */
     action?: EvmContractAction
 }
@@ -113,6 +127,7 @@ const KINDS: readonly string[] = [
     'token-transfer',
     'nft-transfer',
     'contract-call',
+    'swap-call',
 ]
 
 const isAddressValue = (value: unknown): value is Address =>
@@ -194,11 +209,24 @@ const KNOWN_CONTRACT_KINDS: readonly unknown[] = [
     'uniswap-permit2',
     'wrapped-native',
     'aave-v3-pool',
+    'aave-v3-gateway',
+    'aave-v3-rewards',
+    'aave-v3-adapter',
+    'uniswap-v3-position-manager',
+    'uniswap-v4-position-manager',
 ]
 
 const isKnownContract = (value: unknown): boolean =>
     isRecord(value) &&
     KNOWN_CONTRACT_KINDS.includes(value.kind) &&
+    typeof value.name === 'string' &&
+    isOptional(
+        value.projectDomain,
+        (domain): domain is string => typeof domain === 'string',
+    )
+
+const isKnownSpender = (value: unknown): boolean =>
+    isRecord(value) &&
     typeof value.name === 'string' &&
     isOptional(
         value.projectDomain,
@@ -229,6 +257,16 @@ const isSwapFee = (value: unknown): boolean =>
         (value.size.bips as number) <= 10_000) ||
         (value.size.kind === 'amount' && Decimal.isDecimal(value.size.amount)))
 
+const isLiquidityDeposit = (value: unknown): boolean =>
+    isRecord(value) &&
+    isActionAsset(value.asset) &&
+    Decimal.isDecimal(value.maxAmount)
+
+const isLiquidityPosition = (value: unknown): boolean =>
+    isRecord(value) &&
+    (value.kind === 'new' ||
+        (value.kind === 'existing' && isDigits(value.tokenId)))
+
 const isContractAction = (value: unknown): boolean => {
     if (!isRecord(value)) return false
     switch (value.kind) {
@@ -254,6 +292,19 @@ const isContractAction = (value: unknown): boolean => {
                 typeof value.isEntireBalance === 'boolean'
             )
         }
+        case 'add-liquidity': {
+            return (
+                Array.isArray(value.deposits) &&
+                value.deposits.length <= 2 &&
+                value.deposits.every(isLiquidityDeposit) &&
+                isLiquidityPosition(value.position)
+            )
+        }
+        case 'remove-liquidity': {
+            return (
+                isDigits(value.tokenId) && typeof value.isClosing === 'boolean'
+            )
+        }
         default: {
             return false
         }
@@ -265,6 +316,10 @@ const isFee = (value: unknown): boolean =>
     Decimal.isDecimal(value.maxFeePerGas) &&
     Decimal.isDecimal(value.maxPriorityFeePerGas) &&
     Decimal.isDecimal(value.maxFee)
+
+const isRevertedEstimate = (value: unknown): boolean =>
+    isRecord(value) &&
+    (value.reason === undefined || typeof value.reason === 'string')
 
 const isFeeEstimate = (value: unknown): boolean =>
     isRecord(value) &&
@@ -290,6 +345,8 @@ const isView = (value: unknown): value is EthereumTransactionView =>
             (value.hasHighFee === undefined || value.hasHighFee === true) &&
             (value.feeEstimate === undefined ||
                 isFeeEstimate(value.feeEstimate)) &&
+            (value.revertedEstimate === undefined ||
+                isRevertedEstimate(value.revertedEstimate)) &&
             isFee(value.fee))) &&
     (value.token === undefined || isToken(value.token)) &&
     (value.nft === undefined || isNft(value.nft)) &&
@@ -298,6 +355,9 @@ const isView = (value: unknown): value is EthereumTransactionView =>
     (value.knownContract === undefined ||
         (value.kind === 'contract-call' &&
             isKnownContract(value.knownContract))) &&
+    (value.knownSpender === undefined ||
+        (value.kind === 'contract-call' &&
+            isKnownSpender(value.knownSpender))) &&
     (value.action === undefined ||
         (value.kind === 'contract-call' &&
             value.knownContract !== undefined &&

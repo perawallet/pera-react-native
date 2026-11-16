@@ -10,20 +10,21 @@
  limitations under the License
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Decimal } from 'decimal.js'
 import {
     useOnramp,
+    useRampRegionQuery,
     parseRampAmount,
-    quoteDestinationAmount,
+    quoteUsdPrices,
     type RampPair,
     type RampQuote,
-    type RampQuoteLimits,
 } from '@perawallet/wallet-core-onramp'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { useLanguage } from '@hooks/useLanguage'
-import { ONRAMP_AMOUNT_ERROR_DEBOUNCE_TIME } from '@constants/ui'
-import { getXoLimitViolation, isMeldPair } from './onrampFormHelpers'
+import { AnalyticsMetadataKey, OnrampEvent } from '@analytics'
+import { useOnrampAccount } from '@modules/onramp/hooks/useOnrampAccount'
+import { useTrackOnrampEvent } from '@modules/onramp/hooks/useTrackOnrampEvent'
+import { isMeldPair } from './onrampFormHelpers'
 import { useOnrampQuotes } from './useOnrampQuotes'
 import { useOnrampConfirm } from './useOnrampConfirm'
 import { useOnrampSheets } from './useOnrampSheets'
@@ -33,6 +34,10 @@ type UseOnrampFormResult = {
     sourceAmountText: string
     setSourceAmountText: (text: string) => void
     destinationAmount: Nullable<Decimal>
+    /** USD per unit of the pay asset, from the selected quote; null until one arrives. */
+    sourceUsdPrice: Nullable<Decimal>
+    /** USD per unit of the receive asset, from the selected quote; null until one arrives. */
+    destinationUsdPrice: Nullable<Decimal>
     quotes: RampQuote[]
     selectedQuote: Nullable<RampQuote>
     selectQuote: (quoteId: string) => void
@@ -40,7 +45,8 @@ type UseOnrampFormResult = {
     selectPaymentMethod: (paymentMethodId: string) => void
     isQuoting: boolean
     errorMessage: Nullable<string>
-    limits: Nullable<RampQuoteLimits>
+    /** Whether a pay and a receive asset are both chosen, so there are limits to fill. */
+    hasPair: boolean
     /** True when the effective selected quote is the highest-receive offer. */
     isBestOffer: boolean
     /** True when the selected pair is a Meld pair (provider/payment-method rows). */
@@ -48,18 +54,27 @@ type UseOnrampFormResult = {
     /** Sender (source) address entered for XO orders; null when unset. */
     senderAddress: Nullable<string>
     isConfirming: boolean
+    /**
+     * False while a quote is in flight: the router fills an order from the
+     * stored quote, so it must match the amount entered.
+     */
+    canConfirm: boolean
     handleOpenSourceSelection: () => Promise<void>
     handleOpenDestinationSelection: () => Promise<void>
     handleOpenProvider: () => Promise<void>
     handleOpenPaymentMethod: () => Promise<void>
     handleOpenSenderAddress: () => Promise<void>
     handleConfirm: () => Promise<void>
+    /** Fills the pay amount with the provider minimum, when the router names one. */
+    handleMinPress: () => Promise<void>
+    /** Fills the pay amount with the provider maximum, when the router names one. */
+    handleMaxPress: () => Promise<void>
 }
 
 /**
  * Drives the onramp buy form. The amount field and its derived display
- * (receive amount, limits, validation) live here; the quote lifecycle,
- * sheet handlers, and confirm flow are delegated to focused sub-hooks:
+ * (receive amount, MIN/MAX fills) live here; the quote lifecycle, sheet handlers and
+ * confirm flow are delegated to focused sub-hooks:
  *
  * - {@link useOnrampQuotes} — debounced fetching + quote/payment selection
  * - {@link useOnrampSheets} — the selection bottom-sheet handlers
@@ -73,19 +88,28 @@ export const useOnrampForm = (
     selectedPair: Nullable<RampPair>,
     onNavigateToHistory?: () => void,
 ): UseOnrampFormResult => {
-    const { t } = useLanguage()
+    const { scope } = useOnrampAccount()
+    const { data: region } = useRampRegionQuery({ scope })
     const {
         senderAddress,
         setSenderAddress,
         setSelectedSourceTokenId,
         setSelectedDestinationTokenId,
+        setSelectedChainId,
     } = useOnramp()
+
+    const trackOnrampEvent = useTrackOnrampEvent()
 
     const isMeld = isMeldPair(selectedPair)
     const pairId = selectedPair?.id ?? null
+    const sourceToken = selectedPair?.sourceToken ?? null
+    const sourceChain = sourceToken?.network.name ?? ''
 
     const [sourceAmountText, setSourceAmountText] = useState('')
-    const [limitError, setLimitError] = useState<Nullable<string>>(null)
+    const sourceAmountTextRef = useRef(sourceAmountText)
+    useEffect(() => {
+        sourceAmountTextRef.current = sourceAmountText
+    }, [sourceAmountText])
 
     // Display units; null while the text is empty or not a plain decimal.
     const sourceAmount = useMemo(
@@ -103,78 +127,26 @@ export const useOnrampForm = (
         quotes,
         isQuoting,
         quotesError,
-        quoteLimits,
         selectedQuote,
         selectQuote,
         selectedPaymentMethodId,
         selectPaymentMethod,
         isBestOffer,
-    } = useOnrampQuotes({ pairId, isMeld, sourceAmount })
+        resolveQuoteLimit,
+    } = useOnrampQuotes({
+        pair: selectedPair,
+        sourceAmount,
+        // Optional: a blank entry means no refund address, not an empty one.
+        refundAddress: senderAddress.trim() || null,
+        countryCode: region?.countryCode ?? null,
+    })
 
-    // --- destination amount + XO limits + inline validation --------------
-    const destinationAmount = useMemo<Nullable<Decimal>>(() => {
-        if (!selectedQuote) return null
-        if (selectedQuote.kind === 'meld')
-            return selectedQuote.destinationAmount
-        if (sourceAmount === null) return null
-        return quoteDestinationAmount(selectedQuote, sourceAmount)
-    }, [selectedQuote, sourceAmount])
-
-    // XO quotes carry min/max in the quote itself; Meld limits only surface
-    // through a SourceAmountIsTooLow quote error (quoteLimits).
-    const xoLimits = useMemo<Nullable<{ min: Decimal; max: Decimal }>>(
-        () =>
-            selectedQuote?.kind === 'xo'
-                ? { min: selectedQuote.min.value, max: selectedQuote.max.value }
-                : null,
-        [selectedQuote],
-    )
-
-    const limits = useMemo<Nullable<RampQuoteLimits>>(
-        () => xoLimits ?? quoteLimits,
-        [xoLimits, quoteLimits],
-    )
-
-    // XO inline limit validation, debounced so it doesn't flash mid-typing.
-    // Meld validity comes from the fetch (no client-side limits), so the limit
-    // error only ever applies to XO.
-    useEffect(() => {
-        if (selectedQuote?.kind !== 'xo') {
-            setLimitError(null)
-            return
-        }
-        const violation = getXoLimitViolation(selectedQuote, sourceAmount)
-        const limitMessageOf = () => {
-            if (!violation) return null
-            switch (violation.type) {
-                case 'below': {
-                    return t('onramp.form.amount_below_min', {
-                        min: violation.min,
-                    })
-                }
-                case 'above': {
-                    return t('onramp.form.amount_above_max', {
-                        max: violation.max,
-                    })
-                }
-                default: {
-                    const exhaustive: never = violation
-                    return exhaustive
-                }
-            }
-        }
-        const message = limitMessageOf()
-
-        const timeoutId = setTimeout(
-            () => setLimitError(message),
-            ONRAMP_AMOUNT_ERROR_DEBOUNCE_TIME,
-        )
-        return () => clearTimeout(timeoutId)
-    }, [selectedQuote, sourceAmount, t])
+    const destinationAmount = selectedQuote?.destinationAmount ?? null
+    const { source: sourceUsdPrice, destination: destinationUsdPrice } =
+        useMemo(() => quoteUsdPrices(selectedQuote), [selectedQuote])
 
     const sheets = useOnrampSheets({
         quotes,
-        sourceAmount,
         // Pass the EFFECTIVE selected quote id (the auto-picked best when the
         // user hasn't chosen one) so the provider sheet pre-selects a radio on
         // first open rather than showing nothing selected.
@@ -182,11 +154,12 @@ export const useOnrampForm = (
         selectQuote,
         selectedPaymentMethodId,
         selectPaymentMethod,
-        destinationPriceInUsd:
-            selectedPair?.destinationToken.priceInUsd ?? null,
+        destinationSymbol: selectedPair?.destinationToken.symbol ?? '',
         senderAddress,
+        sourceToken,
         setSelectedSourceTokenId,
         setSelectedDestinationTokenId,
+        setSelectedChainId,
         setSenderAddress,
     })
 
@@ -199,26 +172,59 @@ export const useOnrampForm = (
         onNavigateToHistory,
     })
 
+    // toFixed, not toString: a small limit would otherwise land as "1e-8".
+    const fillLimit = useCallback(
+        async (bound: 'min' | 'max') => {
+            trackOnrampEvent(
+                bound === 'min' ? OnrampEvent.MinTap : OnrampEvent.MaxTap,
+                sourceChain === ''
+                    ? undefined
+                    : { [AnalyticsMetadataKey.SourceChain]: sourceChain },
+            )
+            const textAtTap = sourceAmountTextRef.current
+            const limit = await resolveQuoteLimit(bound)
+            // A probe can take a while; what the user typed meanwhile wins.
+            if (limit === null || sourceAmountTextRef.current !== textAtTap) {
+                return
+            }
+            setSourceAmountText(limit.toFixed())
+        },
+        [resolveQuoteLimit, sourceChain, trackOnrampEvent],
+    )
+
+    const handleMinPress = useCallback(() => fillLimit('min'), [fillLimit])
+    const handleMaxPress = useCallback(() => fillLimit('max'), [fillLimit])
+
+    const canConfirm =
+        selectedQuote !== null &&
+        sourceAmountText !== '' &&
+        destinationAmount !== null &&
+        quotesError === null &&
+        !isQuoting &&
+        !isConfirming
+
     return {
         sourceAmountText,
         setSourceAmountText,
         destinationAmount,
+        sourceUsdPrice,
+        destinationUsdPrice,
         quotes,
         selectedQuote,
         selectQuote,
         selectedPaymentMethodId,
         selectPaymentMethod,
         isQuoting,
-        // Fetch errors and the XO limit error are disjoint (Meld never
-        // validates limits; XO never re-fetches on amount edits), so a simple
-        // precedence covers both.
-        errorMessage: quotesError ?? limitError,
-        limits,
+        errorMessage: quotesError,
+        hasPair: selectedPair !== null,
         isBestOffer,
         isMeld,
         senderAddress: senderAddress === '' ? null : senderAddress,
         isConfirming,
+        canConfirm,
         ...sheets,
         handleConfirm,
+        handleMinPress,
+        handleMaxPress,
     }
 }

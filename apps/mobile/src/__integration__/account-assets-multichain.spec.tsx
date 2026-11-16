@@ -30,12 +30,14 @@ import {
     insertAssetHolding,
     refreshAccountHoldings,
     useAccountsStore,
+    useHoldingsRefreshStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import { evmRpcHandlers } from '@perawallet/wallet-core-chain-ethereum/test-handlers'
 import { mockAssetItems } from '@perawallet/wallet-core-chain-algorand/test-handlers'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { http, HttpResponse } from 'msw'
+import { UNKNOWN_AMOUNT_PLACEHOLDER } from '@constants/ui'
 import { server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { waitPastDoublePressGuard } from '@test-utils/rnw'
@@ -47,6 +49,7 @@ import {
 } from '@test-utils/database-setup'
 import { AccountOverviewModalContext } from '@modules/accounts/components/AccountOverview/AccountOverviewModalContext'
 import { AccountAssetList } from '@modules/accounts/components/AccountAssetList'
+import { HideTokensScreen } from '@modules/accounts/screens/HideTokensScreen'
 import { useAssetListViewStore } from '@modules/accounts/hooks/useAssetListViewStore'
 import { USDC_TEST_ASSET } from './__fixtures__/assets'
 import {
@@ -175,6 +178,9 @@ describe("Flow: One account's assets across chains", () => {
     beforeEach(async () => {
         openReceiveFundsOn.mockClear()
         await resetTestDatabase()
+        // A failed read's flag is in memory: left over, it would mark the next
+        // test's chain as failed against a database that no longer holds its rows.
+        useHoldingsRefreshStore.getState().resetState()
         useRemoteConfigStore.getState().resetState()
         resetListView()
         server.use(
@@ -227,13 +233,32 @@ describe("Flow: One account's assets across chains", () => {
             `asset_row_${USDC_TEST_ASSET.assetId}`,
         )
         const ethereumMember = screen.getByTestId(`asset_row_${ETH_USDC}`)
+        // Each member's network heads its row.
         expect(
-            within(algorandMember).getByTestId('chain_label_algorand'),
+            within(algorandMember.parentElement!).getByTestId(
+                'chain_label_algorand',
+            ),
         ).toBeTruthy()
         expect(
-            within(ethereumMember).getByTestId('chain_label_ethereum'),
+            within(ethereumMember.parentElement!).getByTestId(
+                'chain_label_ethereum',
+            ),
         ).toBeTruthy()
         expect(screen.queryByTestId('asset_details_stub')).toBeNull()
+    })
+
+    it("Given the grouped row, when it is pressed, then each network's holding goes by the group's name", async () => {
+        useAccountsStore.getState().setAccounts([TWO_CHAIN_ACCOUNT])
+        renderList(TWO_CHAIN_ACCOUNT)
+
+        const group = await screen.findByTestId('asset_group_row_usdc')
+        fireEvent.click(group)
+
+        const algorandMember = await screen.findByTestId(
+            `asset_row_${USDC_TEST_ASSET.assetId}`,
+        )
+        expect(within(algorandMember).getByText(USDC_GROUP.name)).toBeTruthy()
+        expect(within(algorandMember).queryByText('Test Stablecoin')).toBeNull()
     })
 
     it('Given the expanded group, when it is pressed again, then it collapses without opening any detail', async () => {
@@ -281,7 +306,7 @@ describe("Flow: One account's assets across chains", () => {
         ).toBeNull()
     })
 
-    it("Given Base was just added and its first read fails, when its chip is selected, then Base's native token shows at zero without a funding prompt, and No Matching Assets only follows a search", async () => {
+    it("Given Base was just added and its first read fails, when its chip is selected, then Base's native token shows no amount and no value instead of a zero, without a funding prompt, and No Matching Assets only follows a search", async () => {
         server.use(http.post(BASE_RPC_URL, () => HttpResponse.error()))
         useAccountsStore.getState().setAccounts([THREE_CHAIN_ACCOUNT])
         renderList(THREE_CHAIN_ACCOUNT)
@@ -290,8 +315,13 @@ describe("Flow: One account's assets across chains", () => {
         fireEvent.click(screen.getByTestId('asset_network_filter_base'))
 
         const native = await screen.findByTestId('asset_row_native')
-        // The amount alone: no read vouches for the zero, so it has no fiat value.
-        expect(within(native).getAllByText(/0\.00/)).toHaveLength(1)
+        // No read vouches for the zero, so the amount is a placeholder and no value shows.
+        expect(within(native).queryByText(/0\.00/)).toBeNull()
+        expect(
+            within(native).getAllByText(
+                new RegExp(`^${UNKNOWN_AMOUNT_PLACEHOLDER}`),
+            ),
+        ).toHaveLength(1)
         // A native coin's subtitle is its bare unit, never `<unit> · native`.
         expect(within(native).queryByText(/native/)).toBeNull()
         // The read failed, so the zero is a placeholder, not an unfunded balance.
@@ -330,9 +360,13 @@ describe("Flow: One account's assets across chains", () => {
         expect(prompt.textContent).toContain(
             'account_details.assets.funding_title',
         )
-        // Nothing buys or swaps onto Base in this build.
+        // Base swaps outside production, but nothing buys onto it. Swap pays
+        // with what the account holds on another network, once that is read.
+        expect(
+            (await screen.findByTestId('network_funding_swap_button'))
+                .textContent,
+        ).toContain('account_details.assets.funding_swap_for')
         expect(screen.queryByTestId('network_funding_buy_button')).toBeNull()
-        expect(screen.queryByTestId('network_funding_swap_button')).toBeNull()
         expect(
             screen.queryByText('account_details.assets.nomatch_title'),
         ).toBeNull()
@@ -442,9 +476,9 @@ describe("Flow: One account's assets across chains", () => {
         expect(rows).toHaveLength(2)
         expect(
             rows.map(row =>
-                within(row).queryByTestId('chain_label_ethereum')
+                within(row).queryByTestId('chain_avatar_badge_ethereum')
                     ? 'ethereum'
-                    : within(row).queryByTestId('chain_label_base')
+                    : within(row).queryByTestId('chain_avatar_badge_base')
                       ? 'base'
                       : null,
             ),
@@ -487,7 +521,9 @@ describe("Flow: One account's assets across chains", () => {
             `asset_row_${ETH_USDC}`,
         )
         expect(
-            within(ethereumMember).getAllByTestId('chain_label_ethereum'),
+            within(ethereumMember.parentElement!).getAllByTestId(
+                'chain_label_ethereum',
+            ),
         ).toHaveLength(1)
     })
 
@@ -503,7 +539,7 @@ describe("Flow: One account's assets across chains", () => {
         })
         expect(
             within(screen.getByTestId('asset_row_0')).getByTestId(
-                'chain_label_algorand',
+                'chain_avatar_badge_algorand',
             ),
         ).toBeTruthy()
 
@@ -544,5 +580,17 @@ describe("Flow: One account's assets across chains", () => {
         expect(screen.queryByTestId('asset_network_filter_all')).toBeNull()
         expect(screen.queryByTestId('asset_group_row_usdc')).toBeNull()
         expect(screen.getByTestId('asset_row_0')).toBeTruthy()
+    })
+
+    it('Given an account on two chains that take tokens unasked, when Hide Tokens opens, then each token carries its network on its icon', async () => {
+        useAccountsStore.getState().setAccounts([THREE_CHAIN_ACCOUNT])
+        useAccountsStore.getState().setSelectedAccountId(THREE_CHAIN_ACCOUNT.id)
+
+        renderWithNavigation(HideTokensScreen, 'HideTokens')
+
+        const usdcRow = await screen.findByTestId(`asset_row_${ETH_USDC}`)
+        expect(
+            within(usdcRow).getByTestId('chain_avatar_badge_ethereum'),
+        ).toBeTruthy()
     })
 })

@@ -33,6 +33,81 @@
             "requester_verified_a11y_origin": "Doğrulandı: bu istek {{origin}} adresindeki tarayıcı sekmenden geldi"
         }
     },
+    "discover": {
+        "home": {
+            "title": "Discover",
+            "top_dapps": "Popüler dApp’ler",
+            "news": "Haberler",
+            "dapps_error": "Öne çıkan dApp’ler yüklenemedi",
+            "dapps_empty": "{{chain}} ağında henüz dApp yok"
+        },
+        "dapp_row": {
+            "favorite": "Favorilere ekle",
+            "unfavorite": "Favorilerden kaldır"
+        },
+        "search": {
+            "placeholder": "Ara veya URL yaz",
+            "recent_title": "Son aramalar",
+            "clear_all": "Tümünü temizle",
+            "no_recent": "Son arama yok",
+            "filter_all": "Tümü",
+            "filter_markets": "Piyasalar",
+            "filter_dapps": "dApp’ler",
+            "search_web": "Web’de ara",
+            "no_results": "Sonuç yok",
+            "assets_unavailable": "Varlık araması şu anda kullanılamıyor",
+            "dapps_unavailable": "dApp araması şu anda kullanılamıyor"
+        },
+        "news": {
+            "title": "Haberler",
+            "read": "Oku",
+            "load_failure": "Haber detayları yüklenemedi.",
+            "list_failure": "Haberler yüklenemedi"
+        },
+        "dapps": {
+            "title": "dApps",
+            "list_title": "Pera’daki dApp’ler",
+            "sort_popular": "Popüler",
+            "sort_alphabetical": "Alfabetik (A-Z)",
+            "apply_prompt": "Projeni Discover’a eklemek ister misin?",
+            "apply_cta": "Discover için başvur",
+            "load_failure": "dApp’ler yüklenemedi",
+            "details": "Detaylar",
+            "about": "Hakkında",
+            "website": "Web sitesi",
+            "open": "Aç"
+        },
+        "folders": {
+            "name_sheet": {
+                "title_new": "Yeni klasör",
+                "title_rename": "Klasörü yeniden adlandır",
+                "placeholder": "Klasör adı",
+                "create": "Oluştur",
+                "save": "Kaydet"
+            },
+            "empty": "Bu klasörde henüz dApp yok"
+        },
+        "favorites": {
+            "title": "Favoriler",
+            "new_folder": "Yeni klasör",
+            "all_favorites": "Tüm favoriler",
+            "dapp_count": "{{count}} dApp",
+            "dapp_count_one": "{{count}} dApp",
+            "see_all": "Tümünü gör",
+            "empty_title": "Henüz favorin yok",
+            "empty_body": "dApp'leri keşfetmeye başla",
+            "all_folders_title": "Tüm klasörler",
+            "added_toast": {
+                "title": "Favorilere eklendi",
+                "body": "Bir klasöre eklemek için dokun"
+            }
+        },
+        "add_to_folder": {
+            "title": "Klasöre ekle",
+            "new_folder": "Yeni klasör",
+            "done": "Tamam"
+        }
+    },
     "account_menu": {
         "title": "Hesaplar",
         "sort": "Sırala",
@@ -52,7 +127,8 @@
         "title": "Varlıkları yönet",
         "sort": "Sırala",
         "filter": "Filtrele",
-        "remove_assets": "Varlıkları kaldır"
+        "hide_tokens": "Tokenları gizle",
+        "remove_assets": "Algorand varlıklarını kaldır"
     },
     "age_gate": {
         "loading": {
@@ -73,11 +149,11 @@
     "app": {
         "initialization_failed": {
             "title": "Uygulama başlatılamadı",
-            "body": "Uygulama başlatılırken bir hata oluştu. Lütfen uygulamayı yeniden başlatmayı dene. Sorun devam ederse destek ekibiyle iletişime geç.\n\nFonların Algorand blok zincirinde güvende.",
+            "body": "Uygulama başlatılırken bir hata oluştu. Lütfen uygulamayı yeniden başlatmayı dene. Sorun devam ederse destek ekibiyle iletişime geç.\n\nFonların blok zincirinde güvende.",
             "retry": "Tekrar dene",
             "keystore": {
                 "title": "Cüzdan verisi hatası",
-                "body": "Pera, bu cihazda saklanan cüzdan verilerinin bir kısmını okuyamadığı için güvenli şekilde başlatılamıyor. Uygulamayı yeniden yüklemeden önce destek ekibiyle iletişime geç: yeniden yükleme, yalnızca bu cihazda bulunan hesapları silebilir.\n\nFonların Algorand blok zincirinde güvende."
+                "body": "Pera, bu cihazda saklanan cüzdan verilerinin bir kısmını okuyamadığı için güvenli şekilde başlatılamıyor. Uygulamayı yeniden yüklemeden önce destek ekibiyle iletişime geç: yeniden yükleme, yalnızca bu cihazda bulunan hesapları silebilir.\n\nFonların blok zincirinde güvende."
             }
         }
     },
@@ -95,7 +171,9 @@
         "display_nfts": "NFT’leri varlık listesinde göster",
         "display_nfts_description": "NFT varlıkları hesabının varlık listesinde gösterilecek",
         "display_opted_in_nfts": "Opt-in olduğun NFT’leri göster",
-        "display_opted_in_nfts_description": "Opt-in olduğun ama sana ait olmayan NFT’leri gösterebilir veya gizleyebilirsin"
+        "display_opted_in_nfts_description": "Opt-in olduğun ama sana ait olmayan NFT’leri gösterebilir veya gizleyebilirsin",
+        "show_suspicious": "Şüpheli varlıkları göster",
+        "show_suspicious_description": "Pera’nın olası spam veya dolandırıcılık olarak işaretlediği token’ları gösterir. Bakiyene asla dahil edilmezler"
     },
     "add_asset": {
         "title": "Varlık ekle",
@@ -128,14 +206,13 @@
         },
         "collectible_title": "NFT’ye opt-in ol",
         "collectible_note": "NFT’yi cüzdanına aktarabilmek için NFT’nin ASA ID’sine opt-in olman gerekir. ASA ID’sini arama çubuğuna yapıştır.",
+        "collectible_note_multichain": "Algorand NFT’lerinin sana gönderilebilmesi için önce opt-in olman gerekir. NFT’nin ASA ID’sini arama çubuğuna yapıştır. Her opt-in bir işlem ücretine mal olur ve hesabının minimum bakiyesini 0,1 ALGO artırır. Ethereum gibi diğer ağlardaki NFT’ler için opt-in gerekmez.",
         "collectible_search_placeholder": "Varlık ID’si veya NFT adı ara",
         "token": {
             "added_title": "Token eklendi",
             "added_body": "{{assetName}}, {{chain}} ağına eklendi",
             "add_failed_title": "Token eklenemedi",
-            "unverified_title": "Doğrulanmamış token",
-            "unverified_body": "Pera, {{assetName}} tokenını doğrulamadı. Herkes istediği ad veya logoyla token oluşturabilir, bu yüzden eklemeden önce kontrat adresinin ({{address}}) beklediğin adres olduğunu kontrol et.",
-            "unverified_confirm": "Yine de ekle",
+            "suspicious_confirm": "Yine de ekle",
             "suspicious_title": "Şüpheli token",
             "suspicious_body": "Pera, {{assetName}} ({{address}}) tokenını şüpheli olarak işaretledi. Başka bir tokenı taklit ediyor ya da bir dolandırıcılığın parçası olabilir. Yalnızca kaynağına güveniyorsan ekle.",
             "remove_title": "{{assetName}} kaldırılsın mı?",
@@ -170,11 +247,42 @@
         "opt_out_cta": "Opt-out"
     },
     "remove_assets": {
-        "title": "Varlıkları kaldır",
+        "title": "Algorand varlıklarını kaldır",
         "select_all": "Tümünü seç",
         "deselect_all": "Seçimi kaldır",
         "empty_title": "Kaldırılabilir varlık yok",
-        "empty_body": "Yalnızca bakiyesi sıfır olan ve senin oluşturmadığın varlıklar kaldırılabilir."
+        "empty_body": "Yalnızca bakiyesi sıfır olan ve senin oluşturmadığın Algorand varlıkları kaldırılabilir. Birini kaldırmak, hesabını o varlıktan bir işlemle çıkarır."
+    },
+    "hide_tokens": {
+        "title": "Tokenları gizle",
+        "tokens_section": "Tokenlar",
+        "hidden_section": "Gizli tokenlar",
+        "empty_title": "Gizlenecek token yok",
+        "empty_body": "Bu hesapta gizlenebilecek token yok."
+    },
+    "token_approvals": {
+        "title": "Token onayları",
+        "unlimited": "Sınırsız",
+        "all_items": "{{collection}} içindeki tüm öğeler",
+        "revoke": "İptal et",
+        "revoke_unavailable": "Token bilgileri yüklenemedi, bu yüzden burada iptal edilemiyor.",
+        "empty_title": "Açık onay yok",
+        "empty_body": "Bu hesap için açık token veya koleksiyon onayı bulunamadı.",
+        "error_title": "Onaylar yüklenemedi",
+        "error_body": "Bağlantını kontrol et ve tekrar dene.",
+        "revoke_error_title": "İptal onaylanmadı",
+        "revoke_error_body": "Tekrar denemeden önce listede onayın güncel durumuna bak."
+    },
+    "token_visibility": {
+        "hide": "Tokenı gizle",
+        "unhide": "Tokenı göster",
+        "hide_action": "Gizle",
+        "unhide_action": "Göster",
+        "hidden_toast_title": "{{assetName}} gizlendi",
+        "hidden_toast_body": "Varlıklarında görünmez ve bakiyene dahil edilmez. Varlıkları yönet > Tokenları gizle bölümünden yeniden gösterebilirsin.",
+        "hidden_swipe_toast_body": "Geri almak için dokun. Varlıklarında görünmez ve bakiyene dahil edilmez.",
+        "shown_toast_title": "{{assetName}} gösterildi",
+        "filtered_note": "Pera bu tokenı şüpheli olarak işaretledi, bu yüzden varlıklarında görünmez. Varlık filtrelerindeki “Şüpheli varlıkları göster” ile listeleyebilirsin."
     },
     "deeplink": {
         "error": {
@@ -193,6 +301,8 @@
             "body_network_mismatch": "Bu bağlantıyı açmak için {{network}} ağına geç.",
             "title_no_account": "Bu bağlantı için hesap yok",
             "body_no_account": "{{chain}} hesabın yok.",
+            "title_name_not_found": "İsim bulunamadı",
+            "body_name_not_found": "{{chain}} üzerinde {{name}} için adres yok.",
             "title_unsupported": "Bağlantı desteklenmiyor",
             "body_unsupported_on_chain": "Pera bu bağlantıyı {{chain}} ağında açamıyor.",
             "title_recover": "Hesap içe aktarılamadı",
@@ -208,7 +318,7 @@
     "address_actions": {
         "title": "Taranan hesap adresi",
         "send_transaction": "İşlem gönder",
-        "send_transaction_subtitle": "Bu adrese ALGO veya varlık gönder",
+        "send_transaction_subtitle": "Bu adrese varlık gönder",
         "watch_address": "Bir adresi izle",
         "watch_address_subtitle": "Yalnızca izleme hesabı olarak ekle",
         "add_contact": "Yeni kişi ekle",
@@ -228,11 +338,12 @@
         "no_accounts_found": "Hesap bulunamadı",
         "no_accounts_body": "Eşleşen hesap yok",
         "search_placeholder": "Hesap adresi, NFD adı veya kısa ad",
-        "search_placeholder_evm": "0x adresi veya hesap adı",
+        "search_placeholder_evm": "0x adresi, ENS adı veya hesap adı",
         "search_placeholder_neutral": "Adres veya hesap adı",
         "nfd_results": "NFDomains",
-        "nfd_resolving": "NFD çözümleniyor...",
-        "nfd_resolved": "{{name}} üzerinden çözümlendi",
+        "ens_results": "ENS",
+        "name_resolving": "İsim çözümleniyor...",
+        "name_resolved": "{{name}} üzerinden çözümlendi",
         "wrong_network": {
             "title": {
                 "algorand": "Bu bir Algorand adresi",
@@ -265,7 +376,12 @@
         }
     },
     "asset": {
-        "deleted_label": "(Silindi)"
+        "deleted_label": "(Silindi)",
+        "imitated_currency": {
+            "marker": "Gerçek {{code}} değil",
+            "title": "Bu varlık {{code}} değil",
+            "body": "Birim adı {{code}} olsa da herkesin oluşturabileceği ayrı bir varlıktır. Bunu almak sana hiç {{code}} kazandırmaz."
+        }
     },
     "asset_details": {
         "about": {
@@ -276,7 +392,13 @@
             "asa_url": "ASA URL",
             "show_on": "Şurada göster",
             "project_website": "Proje web sitesi",
-            "open_browser": "Tarayıcıda aç"
+            "open_browser": "Tarayıcıda aç",
+            "native_description": {
+                "ether": "Ether (ETH), Ethereum ağının yerel coin’idir. İşlem ücretlerini öder ve staking yoluyla ağı güvence altına alır. Base ve Arbitrum gibi katman 2 ağları da ETH kullanır.",
+                "bnb": "BNB, BNB Chain ağının yerel coin’idir. İşlem ücretlerini öder ve staking yoluyla ağı güvence altına alır.",
+                "avax": "AVAX, Avalanche ağının yerel coin’idir. İşlem ücretlerini öder ve staking yoluyla ağı güvence altına alır.",
+                "pol": "POL, Polygon ağının yerel coin’idir. İşlem ücretlerini öder ve staking yoluyla ağı güvence altına alır."
+            }
         },
         "main_screen": {
             "holdings_tab": "Varlıklar",
@@ -352,7 +474,12 @@
             "suspicious_description": "Bu ASA, Pera ASA Doğrulama programı tarafından şüpheli olarak işaretlendi.",
             "learn_more": "ASA doğrulaması hakkında daha fazla bilgi al"
         },
-        "copy_full_amount_hint": "Tam tutarı kopyalamak için basılı tutun"
+        "token_warning": {
+            "suspicious_title": "Şüpheli token",
+            "body": "Pera bu tokenı şüpheli olarak işaretledi. Bunu sen istemedin ve bir dolandırıcılık olabilir. Bununla ilgili web siteleriyle veya bağlantılarla etkileşime girme."
+        },
+        "copy_full_amount_hint": "Tam tutarı kopyalamak için basılı tutun",
+        "toggle_amount_hint": "Değer ile varlık miktarı arasında geçiş yapmak için dokun"
     },
     "accounts": {
         "legacyQuantum": {
@@ -376,6 +503,7 @@
             "nomatch_body": "Arama terimiyle eşleşen varlık bulunamadı",
             "funding_title": "{{network}} ağında başla",
             "funding_body": "Bu ağı kullanmaya başlamak için para yatır. Ağ ücretlerini ödemek için {{network}} ağında biraz {{nativeSymbol}} gerekir.",
+            "funding_swap_for": "Swap ile {{symbol}} al",
             "network_filter_all": "Tümü",
             "see_networks": "Ağları gör",
             "hide_networks": "Ağları gizle",
@@ -385,9 +513,15 @@
             "search_placeholder": "NFT ara",
             "empty_title": "NFT’ler",
             "empty_body": "NFT galerine hoş geldin! Henüz hiç NFT’n yok. Cüzdanındaki tüm NFT’ler burada görünecek.",
+            "empty_body_multichain": "NFT galerine hoş geldin!\nHenüz hiç NFT’n yok. Ethereum gibi ağlarda aldığın NFT’ler burada kendiliğinden görünür. Algorand NFT’leri için önce opt-in olman gerekir.",
             "empty_optin": "NFT ekle",
+            "empty_optin_algorand": "Algorand NFT’sine opt-in ol",
             "nomatch_title": "Eşleşen NFT yok",
             "nomatch_body": "Arama terimiyle eşleşen NFT bulunamadı",
+            "network_empty_title": "NFT yok",
+            "network_empty_body": "{{chain}} ağında hiç NFT’n yok.",
+            "suspicious_hidden_title": "Şüpheli NFT’ler gizlendi",
+            "suspicious_hidden_body": "Pera bu NFT’leri olası spam veya dolandırıcılık olarak işaretledi. Görmek için Yönet > Filtrele’de Şüpheli NFT’leri göster seçeneğini aç.",
             "count": "{{count}} NFT",
             "count_one": "{{count}} NFT",
             "manage": "Yönet",
@@ -399,6 +533,8 @@
             "filter_opted_in_description": "Sahibi olmadığın hâlde opt-in olduğun NFT’leri gösterebilir veya gizleyebilirsin",
             "filter_watch_accounts": "İzleme hesaplarındaki NFT’leri göster",
             "filter_watch_accounts_description": "Bu, kendi hesaplarının yanı sıra izleme hesaplarındaki NFT’leri de gösterir",
+            "filter_suspicious": "Şüpheli NFT’leri göster",
+            "filter_suspicious_description": "Bu, Pera’nın olası spam veya dolandırıcılık olarak işaretlediği NFT’leri de gösterir",
             "sort_title_asc": "Ad (A-Z)",
             "sort_title_desc": "Ad (Z-A)",
             "sort_newest_first": "Yeniden eskiye",
@@ -425,7 +561,7 @@
         },
         "no_balance": {
             "welcome": "Pera’ya hoş geldin!",
-            "get_started": "Başlamak için ALGO yatır",
+            "get_started": "Başlamak için kripto yatır",
             "buy": "Kripto satın al",
             "receive": "Al",
             "more": "Daha fazla"
@@ -438,6 +574,7 @@
         "undo_rekey": "Rekey’i geri al",
         "rekeyed_to": "Rekey hedefi",
         "rekey_account": "Hesaba rekey yap",
+        "token_approvals": "Token onayları",
         "rekey_option_ledger_title": "Bir Ledger hesabına",
         "rekey_option_ledger_description": "İşlemler Ledger cihazında yetkilendirilecek.",
         "rekey_option_standard_title": "Bir standart hesaba",
@@ -471,9 +608,9 @@
         "remove_rekey_error_message": "Bu hesabı, ona rekey yapılmış {{count}} hesabı kaldırmadan kaldıramazsın",
         "view_private_key": "Özel anahtarı görüntüle",
         "networks_title": "Ağlar",
-        "add_network": "Ekle",
-        "add_network_error": "Bu ağ eklenemedi",
-        "add_network_success": "{{network}} ağı eklendi",
+        "enable_network": "Etkinleştir",
+        "enable_network_error": "Bu ağ etkinleştirilemedi",
+        "enable_network_success": "{{network}} ağı etkinleştirildi",
         "see_all_networks": "Tüm ağları gör",
         "view_passphrase": "Passphrase’i görüntüle",
         "network_options": "Diğer seçenekler"
@@ -489,11 +626,16 @@
         "viewing": "Görüntüleniyor",
         "wallet_label": "Cüzdan #{{number}}",
         "account_number": "Hesap #{{number}}",
+        "shared_account_number": "Paylaşılan hesap #{{number}}",
+        "ledger_account_number": "Ledger hesabı #{{number}}",
+        "name_taken": "Bu isimde bir hesabın zaten var. Birbirinden ayırt edebilmek için farklı bir isim seç.",
         "type_universal_wallet": "Universal Wallet",
         "type_algo25": "Algo25 hesabı",
         "type_watch": "İzleme hesabı",
         "type_ledger": "Ledger hesabı",
+        "ledger_usb_device": "Ledger (USB)",
         "type_multisig": "Paylaşılan hesap",
+        "type_multisig_signers": "Paylaşılan · {{threshold}}/{{total}} imzalayan",
         "type_quantum": "Quantum hesabı",
         "type_rekeyed": "Rekey yapılmış hesap",
         "type_rekeyed_signer": "Rekey yapıldı ({{to}} imzalıyor)",
@@ -558,6 +700,7 @@
             "title": "Bu passphrase’i başka cüzdanlarda kullanmak",
             "evm": "Ethereum uyumlu ağlar: MetaMask, Uniswap veya Rabby gibi standart BIP39 cüzdanları bu kelimeleri içe aktarabilir ve ilk hesabının adresi aynı olur. İçe aktardıktan sonra yalnızca bu ilk adresi görebilirsin. Bazı cüzdanlar diğer adreslerini kullanıldıktan sonra gösterir; bazılarında ise onları manuel olarak eklemen gerekir. Adresler, Pera’da oluşturduğun sırayla görünür.",
             "algorand": "Algorand: Pera’da ve 24 kelimelik Algorand HD cüzdanlarını destekleyen diğer cüzdanlarda çalışır. 25 kelimelik eski Algorand cüzdanları bunu içe aktaramaz.",
+            "algorand_twelve_word": "Algorand: Pera’da çalışır. Diğer Algorand cüzdanları yalnızca 24 kelimelik passphrase kabul ediyor olabilir; bu yüzden bir cüzdana güvenmeden önce 12 kelimeyi desteklediğini kontrol et. 25 kelimelik eski Algorand cüzdanları bunu içe aktaramaz.",
             "warning": "Bu kelimelere sahip olan herkes tüm ağlardaki fonlarını kontrol eder. Onları asla bir web sitesine girme ve kimseyle paylaşma."
         }
     },
@@ -1056,15 +1199,19 @@
         "wealth_chart": {
             "empty_body": "Bakiye geçmişin olduğunda burada bir grafik göreceksin",
             "asset_empty_body": "Bu hesapta bu varlık için bakiye geçmişin olduğunda burada bir grafik göreceksin",
-            "excludes_networks": "Bu grafik henüz {{networks}} varlıklarını içermiyor"
+            "excludes_networks": "Bu grafik henüz {{networks}} varlıklarını içermiyor",
+            "currency_unavailable_body": "Bu grafik şu anda {{currency}} para biriminde kullanılamıyor"
         },
         "webview": {
             "failed_title": "Sayfa yüklenemedi",
             "reload": "Yeniden yükle",
             "failed_body": "Bu sayfa yüklenirken bir hata oluştu. Lütfen internet bağlantını kontrol et ve tekrar dene.",
+            "unavailable_title": "Bu sayfa şu anda kullanılamıyor",
+            "unavailable_body": "Lütfen birazdan tekrar dene.",
             "offline_title": "Çevrimdışısın",
             "offline_body": "Bu sayfa internet bağlantısı olmadan yüklenemez. Yeniden çevrimiçi olduğunda kendiliğinden yüklenecek.",
-            "unknown_host": "Bilinmeyen site"
+            "unknown_host": "Bilinmeyen site",
+            "connected_account_a11y": "Bağlı hesap, değiştirmek için dokun"
         },
         "done": "Bitti",
         "save": "Kaydet",
@@ -1072,7 +1219,13 @@
         "copy": "Kopyala",
         "send": "Gönder",
         "show_more": "Daha fazla göster",
-        "show_less": "Daha az göster"
+        "show_less": "Daha az göster",
+        "amount_abbreviation": {
+            "thousand": "{{amount}} B",
+            "million": "{{amount}} Mn",
+            "billion": "{{amount}} Mr",
+            "trillion": "{{amount}} Tn"
+        }
     },
     "contacts": {
         "edit_contact": {
@@ -1105,6 +1258,7 @@
             "no_contact_title": "Kişi bulunamadı",
             "no_contact_body": "Bir şeyler ters gitmiş görünüyor. Belirtilen kişi bulunamadı",
             "nfd_label": "NFDomain",
+            "ens_label": "ENS",
             "view_in_explorer": "Explorer’da görüntüle",
             "copy": "Adresi kopyala",
             "show_qr": "QR kodunu göster",
@@ -1212,6 +1366,14 @@
             "rate_limited": {
                 "title": "Ağ yoğun",
                 "body": "Ağ şu anda çok fazla istek alıyor. Biraz bekle ve tekrar dene."
+            },
+            "timeout": {
+                "title": "Ağ yanıt vermedi",
+                "body": "Ağ zamanında yanıt vermedi. Tekrar dene."
+            },
+            "network_unreachable": {
+                "title": "Ağa ulaşılamıyor",
+                "body": "Ağa bağlanılamadı. Bağlantını kontrol et veya biraz sonra tekrar dene."
             },
             "invalid_private_key": "Geçerli bir özel anahtar gir: 64 onaltılık karakter, 0x ile veya 0x olmadan.",
             "replaced_transaction_confirmed": {
@@ -1377,6 +1539,11 @@
         }
     },
     "peraCard": {
+        "service_unavailable": {
+            "title": "Pera Card geçici olarak kullanılamıyor",
+            "body": "Lütfen birkaç dakika sonra tekrar dene.",
+            "body_with_reference": "Lütfen birkaç dakika sonra tekrar dene. Referans: {{reference}}"
+        },
         "account": {
             "navigation_title": "Pera Card",
             "linked_to": "{{name}} hesabına bağlı",
@@ -1912,6 +2079,14 @@
             "error_body": "Doğrulamayı başlatamadık. Lütfen tekrar dene.",
             "open_link_error_body": "Doğrulama sayfasını açamadık. Lütfen tekrar dene."
         },
+        "card_on_other_account": {
+            "title": "Pera Card’ın başka bir hesaba bağlı",
+            "body": "Kartını fonlayan hesap bu cüzdanda değil. O hesabı Pera’ya ekle, sonra tekrar kontrol et.",
+            "body_with_address": "Kartın {{address}} hesabından fonlanıyor ve bu hesap bu cüzdanda değil. O hesabı Pera’ya ekle, sonra tekrar kontrol et.",
+            "check_again": "Tekrar kontrol et",
+            "not_found_title": "Hesap bulunamadı",
+            "not_found_body": "Bu cüzdandaki hesapların hiçbiri Pera Card’ına bağlı değil."
+        },
         "setup_status": {
             "title": "Kurulumu tamamla ve zincir üzerinde harcamaya başla",
             "documents_title": "Belgelerini gönder",
@@ -1994,7 +2169,8 @@
         "empty_title": "Şu anda bildirim yok",
         "empty_body": "Son işlemlerin, varlık istekleri ve diğer işlemler burada görünecek",
         "unavailable_title": "Bildirimler kullanılamıyor",
-        "unavailable_body": "Bu cihazda bildirimler ayarlanamadı. İzinlerini ve bağlantını kontrol edip tekrar dene."
+        "unavailable_body": "Bu cihazda bildirimler ayarlanamadı. İzinlerini ve bağlantını kontrol edip tekrar dene.",
+        "mark_all_read": "Tümünü okundu olarak işaretle"
     },
     "messages": {
         "tabs": {
@@ -2091,11 +2267,9 @@
         "name": {
             "title": "Hesabına isim ver",
             "description": "Pera Wallet’ı kullanırken hesabını kolayca tanıyabilmek için ona bir isim ver. Bu isimler cihazında yerel olarak saklanır ve yalnızca sen görebilirsin.",
-            "default_name": "Paylaşılan hesap",
             "finish_button": "Hesap oluşturmayı tamamla",
             "creating": "Paylaşılan hesap oluşturuluyor...",
             "error_title": "Hesap oluşturulamadı",
-            "error_name_taken": "Bu isimde bir hesap zaten var.",
             "duplicate_account_title": "Hesap zaten eklenmiş",
             "duplicate_account_body": "Bu katılımcılara ve bu eşiğe sahip bir paylaşılan hesap cüzdanında zaten var."
         },
@@ -2149,7 +2323,6 @@
                 "screen_title": "Paylaşılan hesap",
                 "title": "Paylaşılan hesabına isim ver",
                 "description": "Pera Wallet’ı kullanırken hesabını kolayca tanıyabilmek için ona bir isim ver. Bu isimler cihazında yerel olarak saklanır ve yalnızca sen görebilirsin.",
-                "default_name": "Paylaşılan hesap",
                 "finish_button": "Bitir",
                 "saving": "Paylaşılan hesap kaydediliyor..."
             }
@@ -2242,6 +2415,10 @@
             "quantum": {
                 "title": "Quantum hesabı",
                 "description": "Algorand üzerinde doğal olarak güvence altına alınan Falcon-1024 imzaları"
+            },
+            "twelve_word": {
+                "title": "12 kelimelik passphrase",
+                "description": "12 kelimelik kurtarma passphrase’i kullanan başka bir cüzdandan içe aktar"
             }
         },
         "import_info": {
@@ -2253,10 +2430,12 @@
             "title": "Kurtarma passphrase’ini gir",
             "quantum_title": "Quantum passphrase’ini gir",
             "quantum_info_note": "Normal bir Algorand hesabına ait 25 kelimelik passphrase bir Quantum hesabı değildir ve buradan içe aktarılamaz.",
+            "twelve_word_info_note": "Algorand Secure Backup kurtarma anahtarı bir kurtarma passphrase’i değildir ve burada hesapları kurtarmaz. Bir yedeği geri yüklemek için “Algorand Secure Backup’tan kurtar” seçeneğini kullan.",
             "importing": "Cüzdan içe aktarılıyor...",
             "button": "Kurtar",
             "failed_title": "İçe aktarma başarısız",
             "failed_body": "Cüzdanın içe aktarılırken bir hata oluştu",
+            "failed_networks_body": "Şu ağlar kontrol edilemedi: {{networks}}. Bağlantını kontrol edip tekrar dene.",
             "duplicate_account_title": "Hesap zaten eklenmiş",
             "duplicate_account_body": "Bu hesap cüzdanında zaten var.",
             "invalid_mnemonic_title": "Geçersiz passphrase",
@@ -2285,6 +2464,7 @@
             "cancel": "İptal",
             "network_checking": "Kontrol ediliyor",
             "network_failed": "Kontrol edilemedi",
+            "network_unavailable": "Kullanılamıyor",
             "checked_accounts_one": "{{count}} hesap kontrol edildi",
             "checked_accounts_other": "{{count}} hesap kontrol edildi",
             "new_found_one": "{{count}} yeni hesap bulundu",
@@ -2333,8 +2513,13 @@
         "name_account": {
             "title": "Hesabına ad ver",
             "description": "Pera Wallet’ı kullanırken hesabını kolayca tanıyabilmek için ona bir ad ver. Bu adlar yalnızca cihazında saklanır ve yalnızca senin görebileceğin bilgilerdir.",
-            "wallet_label": "Cüzdan #{{count}}",
-            "finish_button": "Hesap oluşturmayı tamamla"
+            "finish_button": "Hesap oluşturmayı tamamla",
+            "setup_title": "Hesabını kur",
+            "setup_description": "Bu hesapla kullanmak istediğin adı ve ağları seç.",
+            "name_label": "Ad",
+            "name_hint": "Bu adı yalnızca sen görebilirsin",
+            "networks_label": "Ağlar",
+            "edit_networks": "Ağları düzenle"
         },
         "import_select_addresses": {
             "title": "Eklenecek adresleri seç",
@@ -2347,14 +2532,21 @@
             "select_all": "Tümünü seç",
             "already_imported": "zaten içe aktarıldı",
             "import_button": "Hesapları içe aktar",
+            "go_to_wallet": "Cüzdana git",
             "total_value": "Toplam <0/>",
             "all_imported_title": "Zaten cüzdanında",
-            "all_imported_body": "Bu cüzdanın türettiği tüm adresler zaten Pera’da — yalnızca izlediklerin dahil. Bir adresi özel anahtarıyla yeniden eklemek için önce onu kaldır."
+            "all_imported_body": "Bu cüzdandaki tüm hesaplar zaten Pera’da. Biri izleme hesabı olarak eklendiyse önce onu kaldır, ardından tam erişimle eklemek için yeniden içe aktar.",
+            "unchecked_networks_title": "Kontrol edilemeyen ağlar: {{networks}}",
+            "unchecked_networks_body": "Diğer ağlardaki hesaplar listelendi. Yeni hesapları daha sonra yeniden tarayabilirsin.",
+            "retry_networks": "Yeniden kontrol et: {{networks}}"
         },
         "import_rekeyed_addresses": {
-            "title": "{{count}} rekey yapılmış hesap bulundu",
-            "description_line_1": "{{count}} rekey yapılmış hesabın var. Bu, rekey yapılmış hesapların işlemlerini az önce eklediğin hesapla imzalayabileceğin anlamına gelir",
-            "description_line_2": "Cüzdanına eklemek istediğin rekey yapılmış hesapları seç:",
+            "title_one": "{{count}} rekey yapılmış hesap bulundu",
+            "title_other": "{{count}} rekey yapılmış hesap bulundu",
+            "description_line_1_one": "{{count}} rekey yapılmış hesabın var. Bu, rekey yapılmış hesapların işlemlerini az önce eklediğin hesapla imzalayabileceğin anlamına gelir",
+            "description_line_1_other": "{{count}} rekey yapılmış hesabın var. Bu, rekey yapılmış hesapların işlemlerini az önce eklediğin hesapla imzalayabileceğin anlamına gelir",
+            "description_line_2_one": "Cüzdanına eklemek istediğin rekey yapılmış hesabı seç:",
+            "description_line_2_other": "Cüzdanına eklemek istediğin rekey yapılmış hesapları seç:",
             "already_imported": "zaten içe aktarıldı",
             "continue": "Eklenecek hesapları seç",
             "skip": "Şimdilik atla",
@@ -2370,7 +2562,7 @@
         "add_account": {
             "title": "Hesap ekle",
             "add_account_option_title": "Hesap ekle",
-            "add_account_option_description": "Mevcut Universal Wallet’ına yeni bir hesap ekle",
+            "add_account_option_description": "Pera Wallet’ına bir hesap ekle",
             "import_account_option_title": "Hesap içe aktar",
             "import_account_option_description": "Mevcut bir hesabı içe aktar veya Ledger’ını bağla",
             "qr_scan_invalid_title": "Geçersiz QR kodu",
@@ -2391,7 +2583,7 @@
             "quantum_creating_title": "Quantum hesabın oluşturuluyor…",
             "terms_and_privacy": "Cüzdan ekleyerek Pera Wallet’ın <0>Şartlar ve Koşullar</0> ve <1>Gizlilik Politikası</1>’nı kabul etmiş olursun",
             "create_multisig_option_title": "Algorand paylaşılan hesabı",
-            "create_multisig_option_description": "Birden fazla imzacı gerektiren, gelişmiş güvenlikli yeni bir çoklu imza hesabı oluştur",
+            "create_multisig_option_description": "Birden fazla imzacı gerektiren, gelişmiş güvenlikli yeni bir Algorand çoklu imza hesabı oluştur",
             "pera_card_option_title": "Pera Card hesabı ekle",
             "pera_card_option_description": "Pera Card ile kriptonu gerçek dünyada harca",
             "see_other_options": "Diğer seçenekleri gör"
@@ -2418,7 +2610,7 @@
             "recover_passphrase_title": "Passphrase ile kurtar",
             "recover_passphrase_description": "Passphrase kullanarak bir cüzdanı kurtar",
             "recover_qr_title": "QR kod ile kurtar",
-            "recover_qr_description": "QR kod kullanarak bir Algorand cüzdanını kurtar",
+            "recover_qr_description": "QR kod kullanarak bir cüzdanı kurtar",
             "private_key_title": "Özel anahtarı içe aktar",
             "private_key_description": "Özel anahtarından bir hesap ekleyin",
             "pair_ledger_title": "Ledger ile eşleştir",
@@ -2844,7 +3036,9 @@
     },
     "chain_selection": {
         "title": "Ağ seç",
-        "add_action": "Ekle"
+        "enable_action": "Etkinleştir",
+        "disable_action": "Devre dışı bırak",
+        "required": "Gerekli"
     },
     "receive_funds": {
         "account_selection": {
@@ -2893,7 +3087,7 @@
         "empty_prompt_body": "Hesaplarında, kişilerinde ve varlıklarında ara",
         "show_more": "{{count}} tane daha göster",
         "no_results_title": "Sonuç yok",
-        "no_results_body": "Farklı bir arama terimi dene",
+        "no_results_body": "Hesap adı, adres veya ağa göre aramayı dene",
         "sections": {
             "accounts": "Hesaplar",
             "contacts": "Kişiler",
@@ -2903,7 +3097,8 @@
             "title": "Arama seçenekleri",
             "accounts": "Hesapları dahil et",
             "contacts": "Kişileri dahil et",
-            "assets": "Varlıkları dahil et"
+            "assets": "Varlıkları dahil et",
+            "network": "Ağ"
         }
     },
     "security": {
@@ -3013,6 +3208,10 @@
             "nfd_mismatch_body": "{{name}} için NFD sözleşmesi bu adresi listelemiyor. Güveniyorsan adresi doğrudan yapıştır.",
             "nfd_unavailable_title": "{{name}} doğrulanamadı",
             "nfd_unavailable_body": "Bu adı kontrol etmek için NFD kaydına ulaşılamadı. Tekrar dene ya da adresi doğrudan yapıştır.",
+            "ens_mismatch_title": "Ad zincirdekiyle eşleşmiyor",
+            "ens_mismatch_body": "ENS, {{name}} adını bu ağda bu adrese yönlendirmiyor. Güveniyorsan adresi doğrudan yapıştır.",
+            "ens_unavailable_title": "{{name}} doğrulanamadı",
+            "ens_unavailable_body": "Bu adı kontrol etmek için ENS'e ulaşılamadı. Tekrar dene ya da adresi doğrudan yapıştır.",
             "invalid_address_title": "Geçersiz adres",
             "invalid_address_body": "Bu, geçerli bir {{chain}} adresi değil."
         },
@@ -3034,7 +3233,8 @@
             "max_fee_for_preset": "Maksimum ücret ({{preset}})",
             "max_fee_info": "Ağ ücretleri artarsa ödeyeceğin en yüksek tutar. Genellikle daha az ödersin.",
             "wait_seconds": "~{{seconds}} sn",
-            "wait_minutes": "~{{minutes}} dk"
+            "wait_minutes": "~{{minutes}} dk",
+            "show_options": "Ücret seçeneklerini gösterir"
         },
         "confirmation": {
             "add_to_contacts": "+ Kişilere ekle",
@@ -3064,7 +3264,7 @@
         },
         "processing": {
             "title": "İşlem gönderiliyor",
-            "subtitle": "İşlemin Algorand ağı tarafından işleniyor.",
+            "subtitle": "İşlemin {{network}} ağı tarafından işleniyor.",
             "title_hardware": "Ledger cihazına bağlanılıyor",
             "subtitle_hardware": "{{deviceName}} cihazına ulaşılıyor. Cihazın kilidinin açık ve menzilde olduğundan, {{appName}} uygulamasının da açık olduğundan emin ol.",
             "subtitle_hardware_noDevice": "Ledger cihazına ulaşılıyor. Cihazın kilidinin açık ve menzilde olduğundan, {{appName}} uygulamasının da açık olduğundan emin ol.",
@@ -3073,7 +3273,7 @@
         "success": {
             "title": "İşlem gerçekleşti",
             "asset_transferred_title": "Varlık transfer edildi",
-            "subtitle": "İşlemin Algorand ağı tarafından başarıyla alındı",
+            "subtitle": "İşlemin {{network}} ağı tarafından başarıyla alındı",
             "pending_title": "İşlem gönderildi",
             "pending_subtitle": "İşlemin {{network}} ağına gönderildi ve onay bekliyor.",
             "view_in_explorer": "İşlem detayını Pera Explorer’da gör",
@@ -3174,7 +3374,8 @@
         },
         "advanced": {
             "launch_label": "Başlangıç ayarı",
-            "confirmation_label": "Onay yöntemi"
+            "confirmation_label": "Onay yöntemi",
+            "haptics_label": "Dokunsal geri bildirim"
         },
         "launch": {
             "synopsis": "Uygulamayı açtığında Pera'nın hangi hesapla açılacağını seç.",
@@ -3367,10 +3568,7 @@
     "signing": {
         "view_details": "İşlem detaylarını görüntüle",
         "balance_impact": {
-            "receive_title": "Alacaksın",
-            "spend_title": "Harcayacaksın",
             "analyzing": "İşlem analiz ediliyor…",
-            "unavailable": "Bakiye etkisi önizlenemiyor — imzalamadan önce işlem detaylarını dikkatlice incele.",
             "entire_balance": "Tüm {{unit}} bakiyesi",
             "closes_balance": "Kalan tüm bakiyen gönderilir",
             "new_asset": "Bu işlemle oluşturulan yeni varlık"
@@ -3389,6 +3587,7 @@
         },
         "spend_approval": {
             "spend_warning": "Bu imza, başka bir adresin hesabından sana tekrar sormadan token hareket ettirmesine izin verir.",
+            "spend_warning_transaction": "Bu işlem, başka bir adresin hesabından sana tekrar sormadan token hareket ettirmesine izin verir.",
             "nft_spend_warning": "Bu imza, başka bir adresin bu NFT’yi hesabından sana tekrar sormadan hareket ettirmesine izin verir.",
             "spend_warning_bold": "Yalnızca bu uygulamaya güveniyorsan imzala.",
             "spender_caption": "Yetkili adres: {{address}}",
@@ -3398,7 +3597,18 @@
             "spender_label": "Yetkili adres",
             "unlimited": "Sınırsız",
             "deadline_label": "Son tarih",
-            "never": "Hiçbir zaman"
+            "never": "Hiçbir zaman",
+            "known_title": "Bu onay hakkında",
+            "known_description": "{{name}} bilinen bir sözleşme",
+            "known_spend_note": "{{name}} bilinen bir sözleşme. Bu tokeni yalnızca onayladığın bir işlem veya imza kapsamında hareket ettirebilir.",
+            "known_unlimited_note": "Tutar sınırsız, bu yüzden bu token için {{name}} sözleşmesine tekrar onay vermen gerekmez.",
+            "known_site_mismatch": "{{name}}, {{domain}} sitesine ait, ancak bu istek {{site}} sitesinden geliyor.",
+            "unlimited_limit_note": "Pera bu tutarı düşüremez. Yalnızca ihtiyacın kadarını onaylamak için reddet ve uygulama izin veriyorsa daha küçük bir tutar belirle.",
+            "balance_label": "Bakiyen",
+            "allow_title": "{{spender}} sözleşmesinin {{asset}} bakiyeni kullanmasına izin ver",
+            "allow_title_assets": "{{spender}} sözleşmesinin varlıklarını kullanmasına izin ver",
+            "allow_title_unknown": "Başka bir adresin {{asset}} bakiyeni kullanmasına izin ver",
+            "allow_title_unknown_assets": "Başka bir adresin varlıklarını kullanmasına izin ver"
         },
         "collection_approval": {
             "warning": "Bu, operatörün bu koleksiyonda sahip olduğun tüm öğeleri, sonradan alacakların dahil, iptal edene kadar transfer etmesine izin verir.",
@@ -3432,8 +3642,7 @@
             "multiple_transactions_title": "Birden fazla işlem",
             "transactions_count_one": "{{count}} işlem",
             "transactions_count_other": "{{count}} işlem",
-            "details": "İşlem detayları",
-            "signing_with": "İmzalayan hesap"
+            "details": "İşlem detayları"
         },
         "external_transaction": {
             "pill_label": "İmzalandı",
@@ -3462,6 +3671,7 @@
             "body": "Bu bir paylaşılan hesap ve imzalayan hesaplarından hiçbiri cüzdanında yok. Bu hesap için işlem imzalamak üzere bir imzalayan hesap ekle.",
             "rekeyed_auth_missing_body": "Bu hesap şu adrese rekey edilmiş: {{authAddress}}. Bu adres bu cüzdanda olmadığı için hesap işlem imzalayamaz. Bu hesap için imzalamak üzere auth hesabını içe aktar.",
             "rekeyed_auth_watch_body": "Bu hesap, imzalama anahtarı bulunmayan bir izleme hesabına rekey edilmiş. Bu hesap için imzalamak üzere auth hesabının anahtarını içe aktar.",
+            "signer_key_missing_body": "Bu işlem {{authAddress}} hesabının kendi anahtarıyla imzalanmalı, ancak bu anahtar bu cüzdanda yok.",
             "signer_missing_body": "Bu istek, cüzdanında olmayan bir hesabın imzasını gerektiriyor, bu yüzden burada imzalanamaz."
         },
         "transaction_request_faq": {
@@ -3510,6 +3720,61 @@
                 "spender": "Yetkili adres",
                 "operator": "Operatör"
             }
+        },
+        "predicted_failure": {
+            "title": "Bu işlem büyük olasılıkla başarısız olacak",
+            "body": "Pera işlemi en son blokta çalıştırdı ve başarısız oldu. Yine de imzalarsan ağ ücretini ödeyebilirsin.",
+            "reason": "Sözleşmenin gerekçesi: “{{reason}}”"
+        },
+        "review_warnings": {
+            "acknowledge": "Riskleri anlıyorum ve yine de imzalamak istiyorum"
+        },
+        "review": {
+            "caution_title": "Bunu dikkatlice kontrol et",
+            "changes_note": "Tutarlar, işlemin tamamlanmasından önce biraz değişebilir.",
+            "changes_title": "Cüzdanındaki tahmini değişiklikler",
+            "fee_max": "En fazla <0/> · ödeme birimi: {{symbol}}",
+            "network_fee": "Ağ ücreti",
+            "nothing": "Hiçbir şey",
+            "nothing_back_body": "Cüzdanından varlık çıkıyor ve karşılığında hiçbir şey gelmiyor. Bunu bekliyorsan devam et.",
+            "nothing_back_title": "Karşılığında hiçbir şey almıyorsun",
+            "permission_collection": "Tüm {{collection}} NFT’lerin",
+            "permission_collection_note": "Bu koleksiyondaki tüm NFT’lerini, bu izni kaldırana kadar şimdi ve daha sonra taşıyabilir.",
+            "permission_no_change": "Bu işlemle cüzdanından hiçbir token çıkmaz.",
+            "permission_revoke": "Harcama izni kaldırılıyor: {{spender}}",
+            "permission_spender": "Harcama izni verilen: {{spender}}",
+            "permission_title": "Verdiğin izin",
+            "permission_token": "{{collection}} #{{tokenId}}",
+            "permission_unlimited": "Sınırsız {{symbol}}",
+            "permission_unlimited_note": "Sınırsız, bu izni kaldırana kadar şimdi ve daha sonra tüm {{symbol}} bakiyeni taşıyabileceği anlamına gelir.",
+            "preview_unavailable_body": "Normalde cüzdanından neyin çıkıp neyin girdiğini tam olarak gösteririz. Bu sefer gösteremiyoruz, bu yüzden isteği dikkatlice kontrol et.",
+            "preview_unavailable_tip": "Yalnızca bu işlemi kendin başlattıysan devam et. Site: {{host}}",
+            "preview_unavailable_tip_generic": "Yalnızca bu işlemi kendin başlattıysan devam et.",
+            "preview_unavailable_title": "Bunun önizlemesini gösteremedik",
+            "technical_details": "Teknik detaylar",
+            "technical_details_evm": "Sözleşme, fonksiyon ve ücret dökümü",
+            "title_approve": "Onayla",
+            "title_clawback": "Geri alma",
+            "title_contract_interaction": "Sözleşme etkileşimi",
+            "token_contract": "Token sözleşmesi: {{symbol}}",
+            "unverified": "Doğrulanmamış",
+            "you_receive": "Alacağın",
+            "you_send": "Göndereceğin",
+            "scroll_hint": "Daha fazlasını görmek için kaydır",
+            "analyzing": "İstek analiz ediliyor…",
+            "holder": "Alındığı hesap",
+            "technical_details_generic": "İşlem verileri ve ücret dökümü",
+            "net_change": "Net değişim",
+            "net_change_same": "Yaklaşık aynı değer"
+        },
+        "technical": {
+            "interacting_with": "Etkileşimde bulunduğun",
+            "contract": "Sözleşme",
+            "contract_help": "Bu işlemi gönderdiğin kod.",
+            "not_decoded": "Pera bu fonksiyonu çözemedi, bu yüzden ham seçiciyi gösteriyor.",
+            "known_match": "Bilinen sözleşme · eşleşen site: {{domain}}",
+            "amount_sent": "Gönderilen tutar",
+            "transaction": "İşlem"
         }
     },
     "site_safety": {
@@ -3562,6 +3827,7 @@
             "raw_transaction": "Ham işlem"
         },
         "notice": {
+            "confirming": "Onaylanıyor",
             "pending": "Beklemede, başlangıç zamanı: {{since}}",
             "failed": "Başarısız",
             "replaced": "Başka bir işlemle değiştirildi",
@@ -3584,6 +3850,11 @@
             "asset_freeze": "Varlık dondurma",
             "app_call": "Uygulama çağrısı",
             "contract_call": "Sözleşme çağrısı",
+            "approve_asset": "{{asset}} onayla",
+            "swap_pair": "Swap {{from}} → {{to}}",
+            "add_liquidity": "Likidite ekle",
+            "remove_liquidity": "Likidite çek",
+            "contract_interaction": "Sözleşme etkileşimi",
             "approval": "Onay",
             "revoke_approval": "Onayı iptal et",
             "key_registration": "Anahtar kaydı",
@@ -3599,13 +3870,19 @@
         },
         "record_detail": {
             "read_failed": "Bu işlemin çağrı ayrıntıları ağdan okunamadı.",
-            "transaction_id": "İşlem Kimliği"
+            "inferred_notice": "Ad, bakiye değişikliklerinden çıkarıldı. Pera çağrının kendisini okuyamadı.",
+            "transaction_id": "İşlem Kimliği",
+            "quantity": "Adet",
+            "nft_collection": "{{collection}} · {{standard}}",
+            "nft_fallback": "{{collection}} · Token ID {{tokenId}}"
         },
         "contract_call": {
             "warning": "Pera bu sözleşme çağrısının ne yaptığını anlayamıyor.",
             "function_selector": "Fonksiyon seçici",
             "call_data": "Çağrı verisi",
-            "advanced": "Gelişmiş",
+            "function": "Fonksiyon",
+            "argument_index": "Argüman {{index}}",
+            "implementation": "Uygulama sözleşmesi",
             "unchecked_warning": "Pera bu işlemin ne yaptığını kontrol edemedi. Yalnızca {{domain}} sitesine güveniyorsan devam et.",
             "unchecked_warning_no_source": "Pera bu işlemin ne yaptığını kontrol edemedi. Yalnızca işlemi gönderen uygulamaya güveniyorsan devam et."
         },
@@ -3729,11 +4006,6 @@
             "transactions_count_other": "{{count}} işlem"
         },
         "summary": {
-            "payment_to": "Ödeme alıcısı",
-            "opt_in": "{{asset}} varlığı için opt-in, alıcı",
-            "opt_out": "{{asset}} varlığı için opt-out, gönderen",
-            "transfer": "{{asset}} varlığı transferi, alıcı",
-            "clawback": "{{asset}} varlığı clawback, gönderen",
             "app_id": "Uygulama ID: {{id}}"
         },
         "filter": {
@@ -3779,9 +4051,11 @@
         },
         "request": {
             "title": "{{name}} hesabına bağlanmak istiyor",
-            "title_network": "{{name}} {{network}} hesabına bağlanmak istiyor",
-            "title_networks": "{{name}} {{network}} ve {{otherNetwork}} hesaplarına bağlanmak istiyor",
-            "network_not_added": "Eklenmedi",
+            "title_connect": "{{name}} bağlanmak istiyor",
+            "networks_heading": "Ağlar",
+            "networks_more": "+{{count}}",
+            "networks_optional_note": "İsteğe bağlı. {{name}} bu ağlarda da çalışır.",
+            "network_enabled": "Etkin",
             "origin_verified": "WalletConnect tarafından doğrulandı",
             "accounts_title": "HESAPLARI SEÇ",
             "no_accounts": "Hesaplarından hiçbiri bu ağda bağlanamıyor.",
@@ -3799,7 +4073,10 @@
             "error_delivery_failed": "Pera, cevabını iletmek için uygulamaya ulaşamadı; uygulama hâlâ bekliyor olabilir. Uygulamadan tekrar dene.",
             "quantum_fee_delivery_failed": "İstek tamamlanamadı. Bu uygulama, Quantum hesapları için gereken daha yüksek ağ ücretlerini desteklemiyor olabilir.",
             "origin_scam": "Bu uygulama güvenlik riski olarak işaretlendi. Güvenmiyorsan bağlanma.",
-            "origin_unverified": "Pera bu uygulamanın web sitesini doğrulayamadı."
+            "origin_unverified": "Pera bu uygulamanın web sitesini doğrulayamadı.",
+            "connect_account": "Hesap bağla",
+            "choose_account": "Bir hesap seç",
+            "account_picker_title": "Hesap seç"
         },
         "permissions": {
             "heading": "Bu uygulama şunları yapabilir",
@@ -3835,7 +4112,9 @@
             "network_label": "{{chain}} {{network}}",
             "permissions": "Gelişmiş izinler",
             "permissions_info_title": "Gelişmiş izinler",
-            "permissions_info_body": "WalletConnect, cüzdanların ve dApp’lerin güvenli şekilde bağlanmasını ve etkileşim kurmasını sağlayan bir web3 iletişim protokolüdür. WalletConnect her yeni sürümde, üçüncü taraf projelerden gelen işlem isteklerini işlemek, imzalamak ve/veya görüntülemek için yeni yöntemler sunar."
+            "permissions_info_body": "WalletConnect, cüzdanların ve dApp’lerin güvenli şekilde bağlanmasını ve etkileşim kurmasını sağlayan bir web3 iletişim protokolüdür. WalletConnect her yeni sürümde, üçüncü taraf projelerden gelen işlem isteklerini işlemek, imzalamak ve/veya görüntülemek için yeni yöntemler sunar.",
+            "change_account": "Hesabı değiştir",
+            "change_account_failed": "Hesap değiştirilemedi. Tekrar dene."
         }
     },
     "staking": {
@@ -3903,8 +4182,15 @@
             "swap_from_title": "Kaynak varlık",
             "swap_to_title": "Hedef varlık",
             "search_placeholder": "Ada veya ID’ye göre ara",
+            "search_placeholder_evm": "Ada, sembole veya sözleşme adresine göre ara",
+            "search_placeholder_all": "Ada, sembole, ID’ye veya sözleşme adresine göre ara",
             "no_results_title": "Eşleşen varlık yok",
-            "no_results_body": "Arama terimine uyan varlık bulunamadı"
+            "no_results_body": "Arama terimine uyan varlık bulunamadı",
+            "no_chain_results_body": "Bu ağda kullanılabilir varlık yok",
+            "cross_network_empty_title": "{{network}} ağına {{asset}} swap edilemiyor",
+            "cross_network_empty_body": "{{payNetwork}} ağındaki {{asset}}, {{network}} ağındaki varlıklarla henüz swap edilemiyor. Bunlara ulaşmak için bunun yerine {{network}} ağındaki bir varlıkla öde.",
+            "cross_network_empty_body_other_account": "{{payNetwork}} ağındaki {{asset}}, {{network}} ağındaki varlıklarla henüz swap edilemiyor. Bunlara ulaşmak için {{network}} ağındaki bir hesaba geç ve onun varlıklarından biriyle öde.",
+            "cross_network_empty_action": "{{network}} ağında swap yap"
         },
         "configuration": {
             "title": "Swap ayarları",
@@ -3927,12 +4213,31 @@
             "price_impact": "Fiyat etkisi",
             "slippage_tolerance": "Kayma toleransı",
             "pera_fee": "Pera ücreti",
+            "network_fee": "Ağ ücreti",
+            "provider_fee": "Sağlayıcı ücreti",
+            "route": "Rota",
+            "cross_chain_note": "Sağlayıcı swap işlemini tamamladığında {{asset}} varlığın {{network}} ağına ulaşır. İşlemi Swap ekranından takip edebilirsin.",
+            "spend_approval_note": "Önce bu swap tutarı için bir onay, ardından swap işlemini imzalayacaksın.",
+            "insufficient_network_fee": "Ağ ücretini ödemek için yeterli {{symbol}} yok.",
             "provider": "Sağlayıcı",
             "minimum_received": "Minimum alınacak miktar",
             "confirm_swap": "Swap’ı onayla",
             "slide_to_confirm": "Onaylamak için kaydır",
             "high_price_impact_warning": "Bu swap’ın fiyat etkisi yüksek. Beklediğinden belirgin şekilde daha az token alabilirsin.",
-            "quote_error": "Teklifler alınamadı. Lütfen tekrar dene."
+            "high_network_fee_warning": "Ağ ücreti (~{{fee}}) bu swap’ın %{{percent}} kadarı. Yine de devam edebilirsin.",
+            "quote_error": "Teklifler alınamadı. Lütfen tekrar dene.",
+            "amount_too_low": "Tutar, {{network}} ağında swap için çok düşük. Minimum {{amount}} {{unit}}.",
+            "amount_too_low_fiat": "Tutar, {{network}} ağında swap için çok düşük. Minimum {{amount}} {{unit}} (~{{fiat}}).",
+            "use_minimum": "Minimumu kullan",
+            "amount_too_low_unknown": "Tutar, {{network}} ağında swap için çok düşük. Daha yüksek bir tutar veya daha düşük ücretli bir ağ dene.",
+            "amount_too_high": "Tutar swap için çok yüksek. Maksimum {{amount}} {{unit}}.",
+            "amount_too_high_unknown": "Tutar swap için çok yüksek. Daha düşük bir tutar dene.",
+            "amount_invalid": "Bu tutar swap edilemiyor. Farklı bir tutar dene.",
+            "no_route": "{{from}} → {{to}} için swap rotası bulunamadı. Başka bir token veya tutar dene.",
+            "unsupported": "Bu token Pera’da swap edilemiyor. Başka bir token seç.",
+            "restricted": "Bu swap bölgende kullanılamıyor.",
+            "network_unavailable": "{{network}} ağında şu anda swap yapılamıyor.",
+            "retry": "Tekrar dene"
         },
         "execution": {
             "error_title": "Swap başarısız",
@@ -3987,10 +4292,23 @@
                 }
             }
         },
-        "top_pairs": {
-            "title": "En popüler 5 swap",
-            "volume_24h": "Hacim (24s)",
-            "error": "En popüler swap’lar yüklenemedi"
+        "tracking": {
+            "started": "Zincirler arası swap gönderildi",
+            "in_progress": "Devam ediyor. Varlıkların yolda.",
+            "completed": "Tamamlandı. {{toAsset}} varlığın hesabına ulaştı.",
+            "failed": "Swap tamamlanamadı. Varlıkların gönderildiyse sağlayıcı onları hesabına iade edecek.",
+            "refunded": "Swap iade edildi. {{fromAsset}} varlığın hesabına geri döndü.",
+            "expired": "Swap başlamadan süresi doldu. Varlıkların hesabından çıktıysa durum 7 güne kadar değişebilir.",
+            "cancelled": "Swap başlamadan iptal edildi. Varlıkların hesabından çıktıysa durum 7 güne kadar değişebilir.",
+            "dismiss": "Kapat"
+        },
+        "receiving_account": {
+            "title": "Alıcı hesap",
+            "label": "Alınacak hesap"
+        },
+        "source_account": {
+            "title": "Hesap seç",
+            "subtitle": "Bu varlığa sahip <0>{{accounts}} hesabın</0> var. Devam etmek için birini seç."
         }
     },
     "onramp": {
@@ -4027,6 +4345,7 @@
             "you_receive": "Alacağın",
             "sender_address_optional": "Gönderen adresi (isteğe bağlı)",
             "enter_sender_address": "{{name}} adresini gir",
+            "network_line": "{{network}} ağı",
             "provider": "Sağlayıcı",
             "payment_method": "Ödeme yöntemi",
             "choose_asset": "Bir varlık seç",
@@ -4039,7 +4358,6 @@
         },
         "pair_selection": {
             "title_to": "Hedef",
-            "title_from": "Kaynak",
             "search": "Ara",
             "empty": "Kullanılabilir token yok"
         },
@@ -4049,10 +4367,11 @@
             "filter_all": "Tümü",
             "filter_fiat": "Fiat",
             "filter_crypto": "Kripto",
+            "chain_all": "Tümü",
             "fiat_section": "Fiat",
             "crypto_section": "Kripto",
             "see_all_fiat": "Tüm fiat para birimlerini gör",
-            "network_suffix": "{{symbol}} · {{network}} ağı",
+            "network_suffix": "{{symbol}} · {{network}}",
             "empty": "Kullanılabilir varlık yok"
         },
         "provider": {
@@ -4066,7 +4385,7 @@
         "sender_address": {
             "title": "Gönderen adresi",
             "body": "Bu, fonların alıcıya gönderilmesi için kullanılacak adrestir. İsteğe bağlıdır ancak süreci hızlandırabilir ve bu satın alma ile ilgili destek taleplerinde yardımcı olabilir.",
-            "placeholder": "Gönderen adresini gir",
+            "invalid": "Bu geçerli bir {{network}} adresi değil",
             "confirm": "Onayla"
         },
         "order_review": {
@@ -4090,7 +4409,6 @@
             "source_amount": "Kaynak miktarı",
             "destination_amount": "Hedef miktarı",
             "network": "Ağ",
-            "payment_method": "Ödeme yöntemi",
             "created_at": "Oluşturulma tarihi",
             "exchange_rate": "Gerçekleşen kur",
             "to_address": "Alıcı adresi"
@@ -4107,7 +4425,9 @@
             "in_progress": "Devam ediyor",
             "completed": "Tamamlandı",
             "failed": "Başarısız",
-            "cancelled": "İptal edildi"
+            "cancelled": "İptal edildi",
+            "expired": "Süresi doldu",
+            "refunded": "İade edildi"
         },
         "history": {
             "filter_all": "Tümü",
@@ -4229,8 +4549,9 @@
             "upgrade_watch_body_other": "Bu adreslerden {{count}} tanesi cüzdanında zaten izleme hesabı olarak var. İçe aktarmak, onları işlem imzalayabilen Ledger hesaplarına yükseltir. Adları ve ayarları korunur.",
             "upgrade_watch_confirm": "Yükselt",
             "same_wallet_title": "Mevcut Ledger hesabına eklensin mi?",
-            "same_wallet_body": "Bu Ledger’a ait bir hesap cüzdanında zaten var. Pera’nın iki adresin de aynı Ledger’dan geldiğini doğrulayabilmesi için Ledger’ında {{appName}} uygulamasını aç ve devam et. Ya da bu adresi ayrı bir hesap olarak ekle.",
-            "same_wallet_confirm": "Devam et",
+            "same_wallet_body": "Bu Ledger’a ait bir hesap cüzdanında zaten var. Bu adresi o hesaba eklemek için, Pera’nın iki adresin de aynı Ledger’dan geldiğini doğrulayabilmesi adına Ledger’ında {{appName}} uygulamasını aç. Mevcut hesaba eklemek iki adresi bir arada tutar. Ayrı bir hesap, hesap listende kendi satırı olarak görünür.",
+            "same_wallet_body_separate_only": "Bu Ledger’a ait bir hesap cüzdanında zaten var. Bu adresi ayrı bir hesap olarak ekleyebilirsin; hesap listende kendi satırı olarak görünür.",
+            "same_wallet_confirm": "Mevcut hesaba ekle",
             "same_wallet_separate": "Ayrı hesap olarak ekle"
         },
         "signing": {
@@ -4334,7 +4655,6 @@
         "scan_header": {
             "having_issues": "Sorun mu yaşıyorsun?"
         },
-        "default_account_name": "Ledger {{number}}",
         "handoff_added": {
             "title": "Ledger hesabı eklendi",
             "body": "Artık onu Pera uzantısında kullanabilirsin."
@@ -4837,12 +5157,27 @@
             "fee": "Ücret",
             "fee_share": "Swap çıktısının {{percent}} kadarı",
             "fee_recipient": "Alıcı",
-            "base_units": "temel birim"
+            "base_units": "temel birim",
+            "deposit_at_most": "En fazla yatırırsın",
+            "position": "Pozisyon",
+            "new_position": "Yeni pozisyon NFT’si",
+            "closes_position": "Pozisyonu kapatır ve NFT’sini yakar"
+        },
+        "pricing": {
+            "gwei": "Gwei",
+            "nonce": "Nonce",
+            "gas_limit": "Gas limiti",
+            "max_fee_per_gas": "Gas başına maks. ücret",
+            "max_priority_fee_per_gas": "Gas başına maks. öncelik ücreti"
         },
         "known_contract": {
-            "title": "Sözleşme",
-            "verified": "Doğrulanmış sözleşme",
-            "matches_site": "{{domain}} ile eşleşiyor"
-        }
+            "badge": "Bilinen sözleşme"
+        },
+        "review_warnings": {
+            "high_fee_title": "Alışılmadık şekilde yüksek ağ ücreti",
+            "high_fee_body": "{{domain}} bu işlemin ücretini, Pera’nın Hızlı ayarında kullanacağı ücretin iki katından fazlasına ayarladı. En fazla <0/> (maksimum ücret) ödersin, genellikle daha azını.",
+            "high_fee_body_no_source": "Bu isteği gönderen uygulama, ücreti Pera’nın Hızlı ayarında kullanacağı ücretin iki katından fazlasına ayarladı. En fazla <0/> (maksimum ücret) ödersin, genellikle daha azını."
+        },
+        "simulation": {}
     }
 }

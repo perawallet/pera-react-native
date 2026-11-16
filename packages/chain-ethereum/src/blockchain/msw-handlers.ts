@@ -15,13 +15,19 @@ import {
     decodeAbiParameters,
     decodeFunctionData,
     encodeAbiParameters,
+    encodeFunctionData,
     encodeFunctionResult,
+    erc20Abi,
     getAddress,
     isAddress,
     isAddressEqual,
     keccak256,
     multicall3Abi,
+    parseAbi,
+    parseTransaction,
+    serializeTransaction,
     toFunctionSelector,
+    type Address,
     type Hex,
     type RpcFeeHistory,
     type RpcTransaction,
@@ -59,6 +65,16 @@ export class EvmRpcErrorFixture {
         readonly message: string,
         readonly data?: unknown,
     ) {}
+}
+
+/** A call whose failure fails any Multicall3 aggregate naming it as a whole, even where the call allows failure. */
+export class EvmAggregateFailure extends EvmRpcErrorFixture {}
+
+/** A call that burns the gas of any Multicall3 aggregate naming it. */
+export class EvmCallBurnsGas extends EvmAggregateFailure {
+    constructor() {
+        super(-32_000, 'out of gas')
+    }
 }
 
 type Outcome<M extends EvmRpcMethod> = EvmRpcResults[M] | EvmRpcErrorFixture
@@ -229,6 +245,7 @@ const answerAggregate3 = (
                 blockTag,
             ])
         }
+        if (outcome instanceof EvmAggregateFailure) return outcome
         if (outcome instanceof EvmRpcErrorFixture) {
             if (!allowFailure) return revert()
             results.push({ success: false, returnData: '0x' })
@@ -382,3 +399,99 @@ export const erc20CallResponder =
             new EvmRpcErrorFixture(3, 'execution reverted')
         )
     }
+
+export type EvmApprovalFixture = {
+    /** Keyed by checksummed token contract; a pair left out reads 0. */
+    allowances?: Record<
+        string,
+        { owner: string; spender: string; amount: bigint }[]
+    >
+    /** Keyed by checksummed collection contract; a pair left out reads false. */
+    operators?: Record<string, { owner: string; operator: string }[]>
+}
+
+const APPROVAL_READS = parseAbi([
+    'function allowance(address owner, address spender) view returns (uint256)',
+    'function isApprovedForAll(address owner, address operator) view returns (bool)',
+])
+
+/**
+ * `eth_call` answers for `allowance` and `isApprovedForAll` reads, keyed by
+ * checksummed contract; any other call, or a contract left out, reverts.
+ * `evmRpcHandlers` runs each call of a Multicall3 `aggregate3` through it.
+ */
+export const evmApprovalCallResponder =
+    ({
+        allowances = {},
+        operators = {},
+    }: EvmApprovalFixture): ((
+        params: readonly unknown[],
+    ) => Hex | EvmRpcErrorFixture) =>
+    params => {
+        const { to, data } = params[0] as { to: Hex; data: Hex }
+        const contract = getAddress(to)
+        try {
+            const read = decodeFunctionData({ abi: APPROVAL_READS, data })
+            if (read.functionName === 'allowance') {
+                const held = allowances[contract]
+                if (!held) return revert()
+                const [owner, spender] = read.args
+                const amount =
+                    held.find(
+                        entry =>
+                            isAddressEqual(entry.owner as Address, owner) &&
+                            isAddressEqual(entry.spender as Address, spender),
+                    )?.amount ?? 0n
+                return encodeFunctionResult({
+                    abi: APPROVAL_READS,
+                    functionName: 'allowance',
+                    result: amount,
+                })
+            }
+            const held = operators[contract]
+            if (!held) return revert()
+            const [owner, operator] = read.args
+            return encodeFunctionResult({
+                abi: APPROVAL_READS,
+                functionName: 'isApprovedForAll',
+                result: held.some(
+                    entry =>
+                        isAddressEqual(entry.owner as Address, owner) &&
+                        isAddressEqual(entry.operator as Address, operator),
+                ),
+            })
+        } catch {
+            return revert()
+        }
+    }
+
+/** An unsigned type 2 call on mainnet, as a router sends it: nonce and gas meant to be replaced. */
+export const encodeUnsignedEvmCall = (
+    to: Address,
+    data: Hex,
+    value = 0n,
+): Hex =>
+    serializeTransaction({
+        type: 'eip1559',
+        chainId: 1,
+        to,
+        value,
+        data,
+        nonce: 99,
+        gas: 1n,
+        maxFeePerGas: 1n,
+        maxPriorityFeePerGas: 1n,
+    })
+
+export const encodeErc20Approve = (spender: Address, amount: bigint): Hex =>
+    encodeFunctionData({
+        abi: erc20Abi,
+        functionName: 'approve',
+        args: [spender, amount],
+    })
+
+/** What a node sees in a raw transaction, `hash` as it answers with it. */
+export const readRawEvmTransaction = (raw: Hex) => {
+    const { to, nonce, value } = parseTransaction(raw)
+    return { hash: keccak256(raw), to, nonce, value }
+}

@@ -11,6 +11,7 @@
  */
 
 import { vi } from 'vitest'
+import { create } from 'zustand'
 import type { Decimal } from 'decimal.js'
 import {
     i18nKey,
@@ -18,7 +19,7 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 
 // Mock @perawallet/wallet-core-projects
-vi.mock('@perawallet/wallet-core-projects', () => ({
+vi.mock('@perawallet/wallet-core-projects', async () => ({
     useProjectByUrlQuery: vi.fn(() => ({
         data: null,
         isLoading: false,
@@ -31,17 +32,49 @@ vi.mock('@perawallet/wallet-core-projects', () => ({
         isError: false,
         error: null,
     })),
+    projectQueryKeys: (
+        await vi.importActual<
+            typeof import('@packages/projects/src/hooks/querykeys')
+        >('@packages/projects/src/hooks/querykeys')
+    ).projectQueryKeys,
+    useDiscoverProjectsQuery: vi.fn(() => ({
+        data: undefined,
+        isLoading: false,
+        isError: false,
+        refetch: vi.fn(async () => undefined),
+    })),
+}))
+
+vi.mock('@perawallet/wallet-core-discover', () => ({
+    useDiscoverNewsQuery: vi.fn(() => ({
+        data: undefined,
+        isLoading: false,
+        isError: false,
+        refetch: vi.fn(async () => undefined),
+    })),
+    useDiscoverNewsDetailQuery: vi.fn(() => ({
+        data: undefined,
+        isLoading: false,
+        isError: false,
+        isFetching: false,
+        refetch: vi.fn(async () => undefined),
+    })),
 }))
 
 // The real check reads SQLite and loads megabytes of bundled lists; specs that
 // exercise it unmock this.
 vi.mock('@perawallet/wallet-core-site-safety', async () => ({
-    // A pure leaf the app needs for real, loaded by path like the others here.
+    // Pure leaves the app needs for real, loaded by path like the others here.
     isSiteOfDapp: (
         await vi.importActual<
             typeof import('@packages/site-safety/src/wellKnownDapps')
         >('@packages/site-safety/src/wellKnownDapps')
     ).isSiteOfDapp,
+    toSiteHost: (
+        await vi.importActual<typeof import('@packages/site-safety/src/host')>(
+            '@packages/site-safety/src/host',
+        )
+    ).toSiteHost,
     useSiteSafetyQuery: vi.fn(() => ({
         verdict: { kind: 'clear' },
         isChecking: false,
@@ -83,13 +116,46 @@ vi.mock('@perawallet/wallet-core-walletconnect', async () => {
 })
 
 vi.mock('@perawallet/wallet-core-swaps', async () => {
-    const { Decimal } = await import('decimal.js')
+    // Pure quote helpers stay real, by path: the barrel pulls in stores.
+    const { formatSwapRate, swapRate } = await vi.importActual<
+        typeof import('@packages/swaps/src/utils/swapQuoteHelpers')
+    >('@packages/swaps/src/utils/swapQuoteHelpers')
+    const {
+        swapFeeOf,
+        swapNetworkFeeUsd,
+        swapNetworkFeeSharePercent,
+        HIGH_NETWORK_FEE_SHARE_PERCENT,
+    } = await vi.importActual<
+        typeof import('@packages/swaps/src/utils/swapFees')
+    >('@packages/swaps/src/utils/swapFees')
+    const { isSwapOrderSettled } = await vi.importActual<
+        typeof import('@packages/swaps/src/utils/swapOrderSettlement')
+    >('@packages/swaps/src/utils/swapOrderSettlement')
+    const { swapQuoteFailureOf } = await vi.importActual<
+        typeof import('@packages/swaps/src/utils/routerErrors')
+    >('@packages/swaps/src/utils/routerErrors')
+    const { resolveRouterErrorBody } = await vi.importActual<
+        typeof import('@packages/swaps/src/api/router-error')
+    >('@packages/swaps/src/api/router-error')
     return {
         useSwaps: vi.fn(),
         isSwappableAsset: vi.fn(() => true),
-        apiSlippageToPercent: (slippage: InstanceType<typeof Decimal>) =>
-            slippage.mul(100).toString(),
-        useProvidersQuery: vi.fn(() => ({ data: [] })),
+        swapQuoteFailureOf,
+        resolveRouterErrorBody,
+        formatSwapRate,
+        swapRate,
+        swapFeeOf,
+        swapNetworkFeeUsd,
+        swapNetworkFeeSharePercent,
+        HIGH_NETWORK_FEE_SHARE_PERCENT,
+        isSwapOrderSettled,
+        scopeOfSwapAsset: ({
+            chainId,
+            networkId,
+        }: {
+            chainId: string
+            networkId: string
+        }) => ({ chainId, networkId }),
         useSwapHistoryInvalidator: vi.fn(() => ({ invalidate: vi.fn() })),
         // An account on Algorand swaps there, as it does at the build defaults.
         useSwapScope: vi.fn(
@@ -98,11 +164,33 @@ vi.mock('@perawallet/wallet-core-swaps', async () => {
                     ? { chainId: 'algorand', networkId: 'mainnet' }
                     : null,
         ),
+        useSwapSourceScope: vi.fn(
+            (account: { chains?: { algorand?: unknown } } | null) =>
+                account?.chains?.algorand
+                    ? { chainId: 'algorand', networkId: 'mainnet' }
+                    : null,
+        ),
+        useSwapSourceCostQuery: vi.fn(() => ({
+            sourceCost: null,
+            isLoading: false,
+        })),
+        useEnsureSwapDestination: vi.fn(() => ({
+            ensureReceivable: vi.fn(async () => true),
+        })),
         useSwapChainResolver: vi.fn(
             () => (account: { chains?: { algorand?: unknown } }) =>
                 account.chains?.algorand ? 'algorand' : undefined,
         ),
         useSwapSigningAccounts: vi.fn(() => []),
+        isSwapChain: vi.fn((chainId: string) =>
+            ['algorand', 'ethereum'].includes(chainId),
+        ),
+        // Specs that load the real chain packages register their adapters here.
+        swapChainAdapters: { register: vi.fn(), has: vi.fn(() => false) },
+        useSwapsStore: vi.fn(),
+        useSwapTrackedOrders: vi.fn(() => []),
+        useSwapTrackingStore: vi.fn(),
+        useSwapOrderTracker: vi.fn(),
     }
 })
 
@@ -235,8 +323,13 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
         has: vi.fn(() => false),
         reset: vi.fn(),
     },
-    toWholeUnits: (value: number | bigint, asset: { decimals: number }) =>
-        Number(value) / Math.pow(10, asset.decimals),
+    toWholeUnits: (
+        value: Decimal | number | bigint,
+        asset: { decimals: number },
+    ) =>
+        new (require('decimal.js').Decimal)(value.toString()).div(
+            10 ** asset.decimals,
+        ),
     isCollectible: (asset: { peraMetadata?: { type?: string } }) =>
         asset.peraMetadata?.type === 'collectible',
     isUniqueCollectible: (asset: {
@@ -276,8 +369,9 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
               ? ethereumNativeAsset
               : undefined,
     ),
-    isNativeAssetId: (_chainId: string, assetId: string) =>
-        assetId === nativeAsset.assetId,
+    isNativeAssetId: (chainId: string, assetId: string) =>
+        assetId ===
+        (chainId === 'ethereum' ? ethereumNativeAsset : nativeAsset).assetId,
     useIsNativeAssetId:
         () => (assetId: string | number | bigint | null | undefined) =>
             assetId != null && String(assetId) === nativeAsset.assetId,
@@ -367,9 +461,11 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
             collectibleSortMode: 'newestFirst',
             showOptedIn: false,
             showWatchAccounts: false,
+            showSuspicious: false,
             setCollectibleSortMode: vi.fn(),
             setShowOptedIn: vi.fn(),
             setShowWatchAccounts: vi.fn(),
+            setShowSuspicious: vi.fn(),
             resetState: vi.fn(),
         }),
     ),
@@ -390,6 +486,9 @@ vi.mock('@perawallet/wallet-core-settings', () => {
             getPreference: vi.fn(),
             setPreference: vi.fn(),
         })),
+        useSettingsStore: {
+            getState: () => ({ getPreference: vi.fn() }),
+        },
         useNotificationPreferences: vi.fn(() => ({
             disabledAccounts: [],
             setAccountEnabled: vi.fn(),
@@ -400,6 +499,50 @@ vi.mock('@perawallet/wallet-core-settings', () => {
 
 // Mock @perawallet/wallet-core-accounts
 vi.mock('@perawallet/wallet-core-accounts', () => {
+    // Light stand-ins, not the real modules: those load the provider and the
+    // persisted-store helpers, which a spec with a minimal shared mock lacks.
+    // Their own specs cover the real ones.
+    const receivesUnaskedAssets = (chainId: string) => chainId === 'ethereum'
+    const canHideHolding = (chainId: string, assetId: string) =>
+        receivesUnaskedAssets(chainId) && assetId !== 'native'
+    const hiddenScopeKey = (scope: ChainScope) =>
+        `${scope.chainId}/${scope.networkId}`
+    const hiddenAssetIdsOf = (
+        hiddenTokens: Record<string, Record<string, string[]>>,
+        address: string,
+        scope: ChainScope,
+    ): readonly string[] => hiddenTokens[hiddenScopeKey(scope)]?.[address] ?? []
+    const useHiddenTokensStore = create<{
+        hiddenTokens: Record<string, Record<string, string[]>>
+        setTokenHidden: (params: {
+            address: string
+            scope: ChainScope
+            assetId: string
+            isHidden: boolean
+        }) => void
+        replaceHiddenTokens: (
+            hiddenTokens: Record<string, Record<string, string[]>>,
+        ) => void
+        resetState: () => void
+    }>(set => ({
+        hiddenTokens: {},
+        setTokenHidden: ({ address, scope, assetId, isHidden }) =>
+            set(state => {
+                const key = hiddenScopeKey(scope)
+                const held = state.hiddenTokens[key]?.[address] ?? []
+                const next = isHidden
+                    ? [...new Set([...held, assetId])].sort()
+                    : held.filter(id => id !== assetId)
+                return {
+                    hiddenTokens: {
+                        ...state.hiddenTokens,
+                        [key]: { ...state.hiddenTokens[key], [address]: next },
+                    },
+                }
+            }),
+        replaceHiddenTokens: hiddenTokens => set({ hiddenTokens }),
+        resetState: () => set({ hiddenTokens: {} }),
+    }))
     // Pure re-implementations of the accessors: an account is its custody and
     // its per-chain entries.
     const entriesOf = (account: any): any[] =>
@@ -451,9 +594,17 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         if (!sourceSets.has(key)) sourceSets.set(key, sources)
         return sourceSets.get(key)!
     }
+    const NO_UNREAD_CHAIN_IDS: ReadonlySet<string> = new Set()
     return {
+        canHideHolding,
+        receivesUnaskedAssets,
+        hiddenAssetIdsOf,
+        useHiddenTokensStore,
+        useHiddenTokensInvalidation: vi.fn(),
         accountChainIdOf: vi.fn(accountChainIdOf),
         useAccountHoldingSources: vi.fn(holdingSourcesOf),
+        useUnreadHoldingChainIds: vi.fn(() => NO_UNREAD_CHAIN_IDS),
+        useFailedFirstReadChainIds: vi.fn(() => NO_UNREAD_CHAIN_IDS),
         useRegisteredChainIds: vi.fn(() => ['algorand']),
         canImportRawKey: vi.fn(() => false),
         preferDefaultChain: vi.fn((chainIds: string[]) => chainIds[0]),
@@ -476,7 +627,12 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             (account: any) =>
                 chainAccountOf(account, accountChainIdOf(account))?.address,
         ),
-        useSigningAccountsOnOwnChain: vi.fn(() => []),
+        useSigningAccountsOnAnyChain: vi.fn(() => []),
+        // Every capability on; a spec that switches one off wires the real hook.
+        useAccountCapabilityScope: vi.fn(
+            (account: any, _capability: string, chainId?: string) =>
+                account ? scopeOf(chainId ?? accountChainIdOf(account)) : null,
+        ),
         custodyOf: vi.fn((account: any) => account.custody),
         hasCustody: vi.fn(
             (account: any, kind: string) => kindOf(account) === kind,
@@ -504,6 +660,13 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
                   }
                 : undefined,
         ),
+        hardwareDeviceNameOf: vi.fn((account: any) => {
+            const name =
+                account?.custody?.kind === 'hardware'
+                    ? account.custody.device.deviceName
+                    : undefined
+            return name && !name.startsWith('/dev/') ? name : null
+        }),
         hardwareDetailsOf: vi.fn((account: any) =>
             account?.custody?.kind === 'hardware'
                 ? {
@@ -545,6 +708,11 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             discoverDelegatedAccounts: vi.fn(),
         })),
         useAccountBalancesQuery: vi.fn(() => ({ data: [], isPending: false })),
+        useAccountHoldingsAcrossChainsQuery: vi.fn(() => ({
+            assetBalances: [],
+            isPending: false,
+            isError: false,
+        })),
         useHoldingAcquisitionOrderQuery: vi.fn(() => ({
             acquisitionOrder: new Map(),
             isPending: false,
@@ -567,22 +735,19 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             isPending: false,
         })),
         getAccountDisplayName: vi.fn(a => a?.name || ''),
-        isNamedAfterOwnAddress: vi.fn(
-            (account: any) =>
-                !!account?.name &&
-                entriesOf(account).some(
-                    entry => entry.address === account.name,
-                ),
+        setAccountNameTemplates: vi.fn(),
+        isUnnamed: vi.fn((account: any) => !account?.name?.trim()),
+        accountNameKindOf: vi.fn(() => 'account'),
+        nextAccountName: vi.fn(
+            (accounts: readonly unknown[]) => `Account #${accounts.length + 1}`,
         ),
-        accountNumberOf: vi.fn((account: any) => {
-            const custody = account?.custody
-            if (custody?.kind === 'local' && custody.seed === 'bip39') {
-                return custody.hd.account + custody.hd.keyIndex + 1
-            }
-            return custody?.kind === 'hardware'
-                ? custody.accountIndex + 1
-                : undefined
-        }),
+        withAccountNames: vi.fn((accounts: any[]) =>
+            accounts.map((account, index) =>
+                account.name?.trim()
+                    ? account
+                    : { ...account, name: `Account #${index + 1}` },
+            ),
+        ),
         useAccountPresentation: vi.fn(() => null),
         authorityTransitionLabel: vi.fn(() => ({
             labelKey: i18nKey('account_info.type_rekeyed_signer'),
@@ -650,6 +815,11 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         ),
         multisigParametersOf: vi.fn(() => undefined),
         useCanSignWith: vi.fn((account: any) => hasSigningKeys(account)),
+        useCanSignWithCheck: vi.fn(
+            () => (account: any) => hasSigningKeys(account),
+        ),
+        useCanSignOnAnyChain: vi.fn((account: any) => hasSigningKeys(account)),
+        useAccountChainOptionsResolver: vi.fn(() => () => []),
         useDelegatedAccount: vi.fn(() => null),
         useSignerFor: vi.fn(() => null),
         useAccountAssetBalanceQuery: vi.fn(() => ({
@@ -683,6 +853,12 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             manual: 'manual',
         },
         findAccountByAnyChainAddress: vi.fn(findInAnyChain),
+        chainIdOfAddress: vi.fn((account: any, address: string) =>
+            Object.keys(account?.chains ?? {}).find(
+                chainId =>
+                    chainAccountOf(account, chainId)?.address === address,
+            ),
+        ),
         importableCandidate: vi.fn((accounts: any[] = [], account: any) =>
             accounts.some(held =>
                 Object.entries(account?.chains ?? {}).some(
@@ -707,10 +883,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
                 resetState: vi.fn(),
             }),
         ),
-        useOwnedAssets: vi.fn(() => ({
-            assets: [],
-            isLoading: false,
-        })),
+        useWalletHoldingSources: vi.fn(() => []),
         rehydrateAccountsStore: vi.fn(async () => {}),
         // Subclassed at module load by chain packages' own account errors.
         AccountError: class AccountError extends Error {},
@@ -733,7 +906,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         },
         buildAccount: vi.fn((input: any) => ({
             id: input.id ?? `account-${Math.random().toString(36).slice(2)}`,
-            ...(input.name !== undefined ? { name: input.name } : {}),
+            name: input.name ?? '',
             custody: input.custody,
             chains: input.chains,
         })),
@@ -837,11 +1010,14 @@ vi.mock('@perawallet/wallet-core-currencies', async () => {
             setCurrencyPreference: vi.fn(),
             portfolioPreferredValue: '0',
             usdToPreferred: (usd: InstanceType<typeof Decimal>) => usd,
+            isRateUnavailable: false,
+            refetchRate: vi.fn(),
         })),
         usePreferredCurrencyPriceQuery: vi.fn(() => ({
             data: { usdPrice: new Decimal(1) },
             isPending: false,
         })),
+        imitatedCurrencyOf: vi.fn(() => null),
     }
 })
 

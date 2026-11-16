@@ -15,15 +15,16 @@ import {
     chainAccountOf,
     useSelectedAccount,
 } from '@perawallet/wallet-core-accounts'
-import { useAssetsQuery } from '@perawallet/wallet-core-assets'
+import { useAssetsQuery, useNativeAsset } from '@perawallet/wallet-core-assets'
+import { imitatedCurrencyOf } from '@perawallet/wallet-core-currencies'
 import {
     i18nKey,
-    LEGACY_CHAIN_ID,
+    type ChainScope,
     type LocalizedText,
     type TransactionRecord,
 } from '@perawallet/wallet-core-chain-contract'
-import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
+    isFeePaidByAccount,
     summarizeHistoryItem,
     type SuspectedPoisoning,
     type TransactionHistoryItem,
@@ -38,6 +39,7 @@ import { useSuspectedPoisoningSheet } from '../../hooks/address-safety/useSuspec
 import { useCounterpartyName } from '../../hooks/history/useCounterpartyName'
 import { useOpenRecordDetails } from '../../hooks/history/useOpenRecordDetails'
 import { useReplaceTransaction } from '../../hooks/history/useReplaceTransaction'
+import { useSummaryTitle } from '../../hooks/history/useSummaryTitle'
 import {
     MAX_VISIBLE_AMOUNTS,
     summaryAmountsOf,
@@ -48,10 +50,13 @@ import {
 const WAITING_ON_EARLIER = {
     key: i18nKey('transactions.notice.waiting_on_earlier'),
 }
+const FEE_LABEL = i18nKey('transactions.common.fee')
+const MAX_FEE_LABEL = i18nKey('send_funds.fee.max_fee')
 
 export type UseTransactionListItemParams = (
     | {
           transaction: TransactionHistoryItem
+          scope: ChainScope
           onPress?: (transaction: TransactionHistoryItem) => void
       }
     // The details screen reads a cached history row, which a record has none of;
@@ -63,9 +68,13 @@ export type UseTransactionListItemResult = {
     iconName: IconName
     title: string
     subtitle: Nullable<string>
+    subtitleEllipsizeMode: 'middle' | 'tail'
     amounts: AmountDisplay[]
     /** Number of impacts hidden beyond {@link MAX_VISIBLE_AMOUNTS}, for "+N more". */
     amountsOverflowCount: number
+    /** The network fee in the native asset, only for a row the account paid for that shows no other amount. */
+    fee: Nullable<AmountDisplay>
+    feeLabel: string
     /** Set when the chain flags a non-final status (pending, failed, replaced). */
     notice: Nullable<ChainNoticeContent>
     /** Opens the row's detail; a history item pressed without an `onPress` opens nothing, and long-press still copies. */
@@ -73,6 +82,8 @@ export type UseTransactionListItemResult = {
     /** Long-press copies the transaction id (with the shared copied toast). */
     handleLongPress: () => void
     isSuspectedPoisoning: boolean
+    /** Code imitated by the first visible amount whose unit name passes itself off as a currency (its chain's native ticker or a fiat code), or null. */
+    imitatedCurrency: Nullable<string>
 }
 
 export const useTransactionListItem = (
@@ -84,8 +95,7 @@ export const useTransactionListItem = (
     const account = useSelectedAccount()
     const { copyToClipboard } = useClipboard()
     const { t } = useLanguage()
-    const selectedScope = useSelectedScope(LEGACY_CHAIN_ID)
-    const scope = record?.scope ?? selectedScope
+    const scope = 'record' in params ? params.record.scope : params.scope
     const address = account
         ? (chainAccountOf(account, scope.chainId)?.address ?? '')
         : ''
@@ -109,7 +119,7 @@ export const useTransactionListItem = (
         [t],
     )
 
-    const title = useMemo(() => render(summary.title), [render, summary])
+    const title = useSummaryTitle(summary, scope)
 
     const subtitle = useMemo(() => {
         if (summary.subtitle) return render(summary.subtitle)
@@ -146,6 +156,33 @@ export const useTransactionListItem = (
         [visibleAmounts, storedAssets],
     )
 
+    const imitatedCurrency = useMemo<Nullable<string>>(() => {
+        for (const a of amounts) {
+            const code = imitatedCurrencyOf(
+                { chainId: a.chainId, assetId: a.assetId },
+                a.currency,
+            )
+            if (code !== null) return code
+        }
+        return null
+    }, [amounts])
+
+    const nativeAsset = useNativeAsset(scope)
+    const fee = useMemo<Nullable<AmountDisplay>>(() => {
+        if (!record?.fee || allAmounts.length > 0) return null
+        if (!isFeePaidByAccount(record, address)) return null
+        return toAmountDisplay(
+            {
+                assetRef: {
+                    chainId: scope.chainId,
+                    assetId: nativeAsset.assetId,
+                },
+                baseUnits: record.fee,
+            },
+            nativeAsset,
+        )
+    }, [record, allAmounts, address, scope.chainId, nativeAsset])
+
     const handleTransactionPress = useCallback(() => {
         if (transaction) onPress?.(transaction)
     }, [onPress, transaction])
@@ -176,14 +213,18 @@ export const useTransactionListItem = (
         iconName: transactionIconName(summary.icon),
         title,
         subtitle,
+        subtitleEllipsizeMode: summary.subtitleEllipsis ?? 'middle',
         amounts,
         amountsOverflowCount: Math.max(
             0,
             allAmounts.length - MAX_VISIBLE_AMOUNTS,
         ),
+        fee,
+        feeLabel: t(record?.isFeeMaximum ? MAX_FEE_LABEL : FEE_LABEL),
         notice,
         handlePress: record ? recordPress : handleTransactionPress,
         handleLongPress,
         isSuspectedPoisoning: !!suspectedPoisoning,
+        imitatedCurrency,
     }
 }

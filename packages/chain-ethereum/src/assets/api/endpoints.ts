@@ -11,7 +11,7 @@
  */
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { buildIntegrityHeaders } from '@perawallet/wallet-core-app-integrity'
+import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-integrity'
 import { Decimal } from 'decimal.js'
 import type { PriceHistoryPoint } from '@perawallet/wallet-core-assets'
 import {
@@ -70,6 +70,7 @@ export const fetchAssetItems = async (
     scope: ChainScope,
     chain: EvmChain,
     assetIds: string[],
+    signal?: AbortSignal,
 ): Promise<Nullable<AssetItemSchemaOutput>[]> => {
     if (assetIds.length === 0) return []
     const ids = assetIds.map(id => toCaip19(id, scope, chain))
@@ -79,8 +80,9 @@ export const fetchAssetItems = async (
         scope,
         method: 'POST',
         url: ASSETS_PATH,
-        headers: buildIntegrityHeaders(),
+        headers: await buildIntegrityHeadersWhenReady(),
         data: { ids },
+        signal,
     })
     const { results } = assetsResponseSchema.parse(data)
     // Items carry no key of their own beyond position, so a misaligned answer
@@ -116,7 +118,7 @@ export const fetchWhitelist = async (
         scope,
         method: 'GET',
         url: whitelistPath(eip155ChainIdOf(scope, chain)),
-        headers: buildIntegrityHeaders(),
+        headers: await buildIntegrityHeadersWhenReady(),
     })
     const { results } = whitelistResponseSchema.parse(data)
     return results.flatMap(row => toWhitelistRow(row, scope, chain) ?? [])
@@ -146,7 +148,7 @@ export const fetchNftHoldings = async (
             method: 'GET',
             url,
             params: cursor === null ? undefined : { cursor },
-            headers: buildIntegrityHeaders(),
+            headers: await buildIntegrityHeadersWhenReady(),
         })
         const { results, next } = nftHoldingsPageSchema.parse(data)
         for (const row of results) {
@@ -171,6 +173,7 @@ export const fetchHasNftHoldings = async (
     scope: ChainScope,
     chain: EvmChain,
     address: string,
+    signal?: AbortSignal,
 ): Promise<boolean> => {
     const { data } = await queryClient<unknown>({
         backend: 'pera',
@@ -181,7 +184,8 @@ export const fetchHasNftHoldings = async (
             eip155ChainIdOf(scope, chain),
             address.toLowerCase(),
         ),
-        headers: buildIntegrityHeaders(),
+        headers: await buildIntegrityHeadersWhenReady(),
+        signal,
         ...DISCOVERY_LOOKUP_BOUNDS,
     })
     const { results, next } = nftHoldingsPageSchema.parse(data)
@@ -207,7 +211,7 @@ export const fetchNftItems = async (
         scope,
         method: 'POST',
         url: NFTS_PATH,
-        headers: buildIntegrityHeaders(),
+        headers: await buildIntegrityHeadersWhenReady(),
         data: { ids },
     })
     const items = nftsResponseSchema.parse(data).results.map(row => {
@@ -248,6 +252,7 @@ export const fetchPriceChart = async (
     chain: EvmChain,
     assetId: string,
     query: ChartQuery,
+    signal?: AbortSignal,
 ): Promise<PriceHistoryPoint[]> => {
     try {
         const { data } = await queryClient<unknown>({
@@ -257,7 +262,8 @@ export const fetchPriceChart = async (
             method: 'GET',
             url: CHART_PATH,
             params: { id: toCaip19(assetId, scope, chain), ...query },
-            headers: buildIntegrityHeaders(),
+            headers: await buildIntegrityHeadersWhenReady(),
+            signal,
             timeout: CHART_QUERY_TIMEOUT_MS,
         })
         return chartResponseSchema.parse(data).map(point => ({

@@ -22,6 +22,16 @@ import type {
 import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
 import { useEthereumStandardCall } from '../useEthereumStandardCall'
 
+// The curated lookup is its own hook's to test; here only the bundled entry names a contract.
+vi.mock('../useEthereumContractLabel', () => ({
+    useEthereumContractLabel: (
+        _scope: unknown,
+        _address: unknown,
+        bundled: unknown,
+        isEnabled = true,
+    ) => (isEnabled ? (bundled ?? null) : null),
+}))
+
 vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-chain-shared')
@@ -178,6 +188,23 @@ describe('useEthereumStandardCall', () => {
                 ],
                 isLongLived: true,
             },
+        })
+    })
+
+    it("carries the view's well-known spender onto the spend approval", () => {
+        mockRecords({ [TOKEN]: USDC })
+        const knownSpender = { name: 'Permit2', projectDomain: 'uniswap.org' }
+
+        const { result } = renderHook(() =>
+            useEthereumStandardCall(
+                { ...viewWith(approve(2n ** 256n - 1n)), knownSpender },
+                SCOPE,
+            ),
+        )
+
+        expect(result.current.standardCall).toMatchObject({
+            kind: 'token-approval',
+            spendApproval: { spender: SPENDER, knownSpender },
         })
     })
 

@@ -12,31 +12,34 @@
 
 import { useCallback, type ReactElement } from 'react'
 import {
-    useDistinctPairsHistoryQuery,
-    useSwaps,
-    type SwapDistinctPairItem,
+    useRecentSwapPairsQuery,
+    useSwapsStore,
+    type SwapHistoryPair,
 } from '@perawallet/wallet-core-swaps'
-import { addressOn, useSelectedAccount } from '@perawallet/wallet-core-accounts'
+import {
+    addressOn,
+    useSelectedAccount,
+    useSelectedAccountId,
+} from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { PWView } from '@components/core'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { SwapHistoryContent } from '@modules/swap/components/SwapHistoryContent'
 import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 
-import { VISIBLE_SWAP_STATUSES } from '../../constants'
 import { SwapPairChip } from './SwapPairChip'
 import { useStyles } from './styles'
 
 export type UseSwapPairHistoryWidgetResult = {
-    pairs: SwapDistinctPairItem[]
+    pairs: SwapHistoryPair[]
     isLoading: boolean
     isError: boolean
     isEnabled: boolean
     address: string
-    handlePairPress: (pair: SwapDistinctPairItem) => void
+    handlePairPress: (pair: SwapHistoryPair) => void
     handleSeeAllPress: () => void
-    renderPair: (params: { item: SwapDistinctPairItem }) => ReactElement
-    keyExtractor: (item: SwapDistinctPairItem) => string
+    renderPair: (params: { item: SwapHistoryPair }) => ReactElement
+    keyExtractor: (item: SwapHistoryPair) => string
     renderSeparator: () => ReactElement
 }
 
@@ -44,30 +47,33 @@ export const useSwapPairHistoryWidget = (
     scope: ChainScope,
 ): UseSwapPairHistoryWidgetResult => {
     const selectedAccount = useSelectedAccount()
-    const { setFromAsset, setToAsset } = useSwaps(scope)
+    const { setSelectedAccountId } = useSelectedAccountId()
+    const setAccountPair = useSwapsStore(state => state.setAccountPair)
     const address = selectedAccount
         ? (addressOn(selectedAccount, scope) ?? '')
         : ''
     const { request: requestBottomSheet } = useBottomSheet()
     const styles = useStyles()
 
-    const { data, isLoading, isError } = useDistinctPairsHistoryQuery(
-        address,
-        scope,
-        VISIBLE_SWAP_STATUSES,
-        address.length > 0,
-    )
+    const { pairs, isLoading, isError, isEnabled } = useRecentSwapPairsQuery()
 
     const handlePairPress = useCallback(
-        (pair: SwapDistinctPairItem) => {
+        (pair: SwapHistoryPair) => {
             trackEvent(SwapEvent.SelectHistory, {
-                [AnalyticsMetadataKey.ChainId]: scope.chainId,
+                [AnalyticsMetadataKey.ChainId]: pair.assetIn.ref.chainId,
                 [AnalyticsMetadataKey.SwapPairing]: `${pair.assetIn.unitName}/${pair.assetOut.unitName}`,
             })
-            setFromAsset(String(pair.assetIn.assetId))
-            setToAsset(String(pair.assetOut.assetId))
+            setAccountPair({
+                accountId: pair.accountId,
+                chainId: pair.assetIn.ref.chainId,
+                fromAsset: pair.assetIn.assetId,
+                toAsset: pair.assetOut.assetId,
+            })
+            if (pair.accountId !== selectedAccount?.id) {
+                setSelectedAccountId(pair.accountId)
+            }
         },
-        [scope.chainId, setFromAsset, setToAsset],
+        [setAccountPair, selectedAccount?.id, setSelectedAccountId],
     )
 
     const handleSeeAllPress = useCallback(() => {
@@ -91,19 +97,18 @@ export const useSwapPairHistoryWidget = (
     }, [address, scope, requestBottomSheet])
 
     const renderPair = useCallback(
-        ({ item }: { item: SwapDistinctPairItem }) => (
+        ({ item }: { item: SwapHistoryPair }) => (
             <SwapPairChip
                 assetIn={item.assetIn}
                 assetOut={item.assetOut}
-                chainId={scope.chainId}
                 onPress={() => handlePairPress(item)}
             />
         ),
-        [handlePairPress, scope.chainId],
+        [handlePairPress],
     )
 
     const keyExtractor = useCallback(
-        (item: SwapDistinctPairItem) => item.pairKey,
+        (item: SwapHistoryPair) => item.pairKey,
         [],
     )
 
@@ -113,10 +118,10 @@ export const useSwapPairHistoryWidget = (
     )
 
     return {
-        pairs: data ?? [],
+        pairs,
         isLoading,
         isError,
-        isEnabled: address.length > 0,
+        isEnabled,
         address,
         handlePairPress,
         handleSeeAllPress,

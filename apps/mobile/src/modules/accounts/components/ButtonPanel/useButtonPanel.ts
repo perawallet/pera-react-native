@@ -10,13 +10,18 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
-import { useAccountChainId } from '@perawallet/wallet-core-accounts'
-import { LEGACY_CHAIN_ID } from '@perawallet/wallet-core-chain-contract'
-import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
-import { useSwapScope } from '@perawallet/wallet-core-swaps'
+import { useCallback, useMemo } from 'react'
+import { useSwapScope, useSwapSourceScope } from '@perawallet/wallet-core-swaps'
+import {
+    useAccountCapabilityScope,
+    useAccountChainOptionsResolver,
+    useAccountHoldingSources,
+    useCanSignWithCheck,
+} from '@perawallet/wallet-core-accounts'
+import { nativeAssetFor } from '@perawallet/wallet-core-assets'
 import { trackEvent, HomeEvent, AnalyticsMetadataKey } from '@analytics'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useSelectedNetworkSource } from '../../hooks/useSelectedNetworkSource'
 import { useAccountOverviewModal } from '../AccountOverview/AccountOverviewModalContext'
 
 export type UseButtonPanelResult = {
@@ -33,15 +38,52 @@ export const useButtonPanel = (): UseButtonPanelResult => {
     const navigation = useAppNavigation()
     const { account, openSendFunds, openReceiveFunds, openAccountOptions } =
         useAccountOverviewModal()
-    const canSwap = useSwapScope(account) !== null
-    const chainId = useAccountChainId(account, LEGACY_CHAIN_ID)
-    const canSend = useChainCapability(chainId, 'send')
-    const canReceive = useChainCapability(chainId, 'receive')
+    // Each button shows when any chain the account holds serves it (and, for
+    // a signing flow, something held signs for it there); the flow it opens
+    // asks which chain when more than one does.
+    const canSignOn = useCanSignWithCheck()
+    // A network chip pins Swap to that network, with no fallback: opening an
+    // Algorand pair from the Ethereum tab is the wrong network.
+    const filterChainId = useSelectedNetworkSource(
+        useAccountHoldingSources(account),
+    )?.scope.chainId
+    const swapChainId = useSwapScope(account, filterChainId)?.chainId
+    // Swap already opens on its current chain, so only a move to another chain
+    // needs a starting asset.
+    const openSwapChainId = useSwapSourceScope(account)?.chainId
+    const startChainId =
+        filterChainId && filterChainId !== openSwapChainId
+            ? filterChainId
+            : undefined
+    const canSwap = swapChainId !== undefined && canSignOn(account, swapChainId)
+    const sendOptionsOf = useAccountChainOptionsResolver('send')
+    const canSend = useMemo(
+        () =>
+            sendOptionsOf(account).some(
+                option =>
+                    option.isEnabled && canSignOn(account, option.chainId),
+            ),
+        [sendOptionsOf, canSignOn, account],
+    )
+    const canReceive = useAccountCapabilityScope(account, 'receive') !== null
 
     const handleSwap = useCallback(() => {
-        trackEvent(HomeEvent.Swap, { [AnalyticsMetadataKey.ChainId]: chainId })
-        navigation.replace('TabBar', { screen: 'Swap' })
-    }, [chainId, navigation])
+        if (!swapChainId) return
+        trackEvent(HomeEvent.Swap, {
+            [AnalyticsMetadataKey.ChainId]: swapChainId,
+        })
+        navigation.replace('TabBar', {
+            screen: 'Swap',
+            params: startChainId
+                ? {
+                      assetIn: {
+                          chainId: startChainId,
+                          assetId: nativeAssetFor(startChainId).assetId,
+                      },
+                  }
+                : undefined,
+        })
+    }, [swapChainId, startChainId, navigation])
 
     return {
         canSwap,

@@ -19,6 +19,7 @@ import type {
     AccountSortMode,
     HardwareWalletDetails,
     LaunchAccountMode,
+    LocalAccount,
 } from './accounts'
 import type { ChainEnabledBy, HdIndex } from './credentials'
 import type { BaseStoreState, Nullable } from '@perawallet/wallet-core-shared'
@@ -78,10 +79,21 @@ export type WalletDiscoveryProgress = {
     chainIds: ChainId[]
     /** The chains that have failed so far; never probed again in this walk. */
     failedChainIds: ChainId[]
+    /** The chains the backend doesn't serve: listed with that status, not dropped. */
+    refusedChainIds: ChainId[]
     /** How many account indexes the walk has probed so far. */
     checkedAccountCount: number
     /** Active indexes no account in the wallet holds yet, i.e. new accounts. */
     foundCount: number
+}
+
+export type WalletCandidates = {
+    /** One unsaved account per index active on any chain checked; the first account alone when none is. */
+    accounts: LocalAccount[]
+    /** The chains the walk couldn't fully check, as `WalletDiscoveryResult.failedChainIds` says. */
+    failedChainIds: ChainId[]
+    /** No index was active on a chain the walk heard from, so `accounts` is the first account alone. */
+    isOriginFallback?: boolean
 }
 
 export type AccountsState = BaseStoreState & {
@@ -120,9 +132,10 @@ export type AccountsState = BaseStoreState & {
     /**
      * Appends one account, throwing `DuplicateAccountError` naming the
      * existing account when one of its chain addresses is already taken.
-     * Unlike `setAccounts`, which resolves duplicates silently.
+     * Unlike `setAccounts`, which resolves duplicates silently. Returns the
+     * stored account, named if it arrived without a name.
      */
-    addAccount: (account: WalletAccount) => void
+    addAccount: (account: WalletAccount) => WalletAccount
     /**
      * Imports `privateKey` through the chain's KMS derivation and adds it as a
      * standalone account on `chainId`. Throws `RawKeyImportUnsupportedError`
@@ -176,6 +189,17 @@ export type AccountsState = BaseStoreState & {
         options?: EnableChainOptions,
     ) => Promise<WalletAccount>
     /**
+     * Drops the account's entries on `chainIds` and removes each key no
+     * account signs with any more. Leaves data cached for their addresses,
+     * which another chain in the same family may share. Throws
+     * `AccountNotFoundError`, and `LastChainRemovalError` rather than leave
+     * the account on no chain.
+     */
+    disableChains: (
+        accountId: string,
+        chainIds: readonly ChainId[],
+    ) => Promise<WalletAccount>
+    /**
      * Probes each eligible chain in a family the account is already on, and
      * not enabled on yet, once for activity and enables the active ones as
      * `'discovery'`. Never rejects; a chain whose probe fails reads as
@@ -184,7 +208,8 @@ export type AccountsState = BaseStoreState & {
     discoverChains: (accountId: string) => Promise<ChainId[]>
     /**
      * Enables, as `'discovery'`, each chain active at an index of seed
-     * `walletId`'s HD tree, creating the account there if none holds it.
+     * `walletId`'s HD tree, creating the account there if none holds it, and
+     * marks an entry the account already has as `'discovery'` when active.
      * `declinedIndexes` stay untouched on every chain. Never rejects.
      * `rootKey`, the seed's XHD root, lets chains that derive from it skip a
      * keystore save per probed index; the walk zeroes it once probing ends.
@@ -223,11 +248,12 @@ export type AccountsState = BaseStoreState & {
     ) => Promise<WalletAccount>
     /**
      * Adds `chainId`'s entry for the device position at `details` to the
-     * hardware account `joinId`, or creates an account (named `name`) for it
-     * when `joinId` is absent or isn't at that Bluetooth position free of
-     * `chainId`. A USB id names a model and passphrase seeds share a Bluetooth
-     * id, so name `joinId` only once the device has read that account's
-     * address on a chain it holds. Returns the position's account untouched
+     * hardware account `joinId`, binding it to `details`' device, or creates
+     * an account (named `name`) for it when `joinId` is absent or isn't at
+     * that position free of `chainId`. A position can hold several seeds
+     * (passphrase seeds share a Bluetooth id, and every USB device shares a
+     * USB position), so name `joinId` only once the device has read that
+     * account's address on a chain it holds. Returns the position's account untouched
      * when it already holds `address` there. Throws `InvalidChainAddressError`
      * for an address not on the chain's selected network, and
      * `DuplicateAccountError` naming the holder when another account holds the
@@ -273,8 +299,9 @@ export type AccountsState = BaseStoreState & {
      * `hardwareDetails`, preserving its id, name and chain addresses;
      * `chainId` is the chain the device proved the address on. When `joinId`
      * names the hardware account at that device position, holding none of the
-     * watch account's chains, the entries join it instead and the watch
-     * account goes (name it as `addHardwareChainAccount` says). Returns whether
+     * watch account's chains, the entries join it instead, it binds to
+     * `hardwareDetails`' device, and the watch account goes (name it as
+     * `addHardwareChainAccount` says). Returns whether
      * an upgrade happened; refuses (false) when the account is missing or not
      * a watch account. Callers own the user confirmation.
      */
@@ -289,7 +316,8 @@ export type AccountsState = BaseStoreState & {
      * OS forget/re-pair rotated the BLE device id — an address match on
      * `chainId` proves it is the same key). When `joinId` names the hardware
      * account at the new device position, holding none of `id`'s chains,
-     * `id`'s entries join it and `id` goes. Returns whether anything changed;
+     * `id`'s entries join it, it binds to `hardwareDetails`' device, and `id`
+     * goes. Returns whether anything changed;
      * refuses (false) for non-hardware accounts.
      */
     updateHardwareDetails: (

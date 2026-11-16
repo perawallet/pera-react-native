@@ -11,6 +11,7 @@
  */
 
 import { useCallback } from 'react'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { PWText, PWView } from '@components/core'
 import { AddressDisplay } from '@components/AddressDisplay'
 import { KeyValueRow } from '@components/KeyValueRow'
@@ -26,12 +27,14 @@ export type CollectionApprovalWarningProps = {
     /** The collection's contract address. */
     collection: string
     collectionName?: string
+    scope: ChainScope
 }
 
 export const CollectionApprovalWarning = ({
     operator,
     collection,
     collectionName,
+    scope,
 }: CollectionApprovalWarningProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
@@ -40,14 +43,19 @@ export const CollectionApprovalWarning = ({
 
     const handleOpen = useCallback(() => {
         void requestBottomSheet({
-            contents: <SpendApprovalWarningContent rows={rows} />,
+            contents: (
+                <SpendApprovalWarningContent
+                    title={t('transactions.warning.title')}
+                    rows={rows}
+                />
+            ),
             options: {
                 size: 'auto',
                 enablePanDownToClose: true,
                 autoCreateContainer: false,
             },
         })
-    }, [requestBottomSheet, rows])
+    }, [requestBottomSheet, rows, t])
 
     return (
         <PWView style={styles.container}>
@@ -72,6 +80,7 @@ export const CollectionApprovalWarning = ({
                 <AddressDisplay
                     address={operator}
                     displayType='address-only'
+                    scope={scope}
                 />
             </KeyValueRow>
             <KeyValueRow
@@ -83,6 +92,7 @@ export const CollectionApprovalWarning = ({
                     <AddressDisplay
                         address={collection}
                         displayType='address-only'
+                        scope={scope}
                     />
                 </PWView>
             </KeyValueRow>

@@ -28,6 +28,7 @@ import { AppError } from '@perawallet/wallet-core-shared'
 import { FeeAdjustmentDeliveryError } from '@perawallet/wallet-core-signing'
 import type { Connection } from '@perawallet/wallet-extension-connections'
 import { i18n } from '@i18n/index'
+import { webViewDappTransport } from '@modules/webview'
 import type { ReactElement } from 'react'
 
 /** Just enough of `ConnectionProposal` for the subscription-wiring tests. */
@@ -112,6 +113,7 @@ type V2Options = {
     projectId: string
     keyValueStorage: object
     startWhen: () => Promise<void>
+    canSignWith?: (chainId: string, address: string) => boolean
 }
 
 const mockCreateV1 = vi.fn((options: V1Options) => ({
@@ -121,6 +123,47 @@ const mockCreateV1 = vi.fn((options: V1Options) => ({
     deliverReject: vi.fn(async () => {}),
     deliverRejectInBackground: vi.fn(),
 }))
+const signingAddresses = vi.hoisted(() => ({
+    byChain: {} as Record<string, string[]>,
+}))
+const codecs = vi.hoisted(() => ({
+    areEqual: (a: string, b: string) => a === b,
+}))
+
+vi.mock('@perawallet/wallet-core-chain-contract', async importOriginal => {
+    const actual =
+        await importOriginal<
+            typeof import('@perawallet/wallet-core-chain-contract')
+        >()
+    return {
+        ...actual,
+        addressCodecs: new Proxy(actual.addressCodecs, {
+            get: (target, key, receiver) => {
+                if (key === 'has') return () => true
+                if (key === 'get') {
+                    return () => ({
+                        areEqual: (a: string, b: string) =>
+                            codecs.areEqual(a, b),
+                    })
+                }
+                const value = Reflect.get(target, key, receiver)
+                return typeof value === 'function' ? value.bind(target) : value
+            },
+        }),
+    }
+})
+
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-accounts')
+    >()),
+    signingAccountAddressesOn: (chainId: string) =>
+        (signingAddresses.byChain[chainId] ?? []).map(address => ({
+            address,
+            name: address,
+        })),
+}))
+
 const mockCreateV2 = vi.fn((options: V2Options) => ({
     kind: 'walletconnect-v2',
     options,
@@ -425,6 +468,59 @@ describe('useConnectionsProvider', () => {
         expect(v1.getNetworkId).toBeTypeOf('function')
         expect(v2.getNetworkId).toBeTypeOf('function')
         expect(v2.isDappConnectEnabled).toBeTypeOf('function')
+    })
+
+    it('stamps the app lock on the in-app browser requests it relays', () => {
+        renderHook(() => useConnectionsProvider())
+        const listener = vi.fn()
+        const stop = webViewDappTransport.onRequest(listener)
+        const page = { currentUrl: () => 'https://a.example', inject: vi.fn() }
+        const message = {
+            provider: 'eip1193' as const,
+            token: 't',
+            hasUserActivation: true,
+            request: {
+                jsonrpc: '2.0' as const,
+                id: '1',
+                method: 'eth_accounts',
+            },
+        }
+
+        useSecurityStore.getState().setAppLockActive(true)
+        webViewDappTransport.receive(page, message, 'https://a.example')
+        useSecurityStore.getState().setAppLockActive(false)
+        webViewDappTransport.receive(page, message, 'https://a.example')
+        stop()
+
+        expect(listener.mock.calls.map(([ctx]) => ctx.isWalletLocked)).toEqual([
+            true,
+            false,
+        ])
+    })
+
+    // The v2 handler holds no accounts; this is its only check before a
+    // session is moved to another address.
+    it('lets v2 move a session only to an address a held account signs for on that chain', () => {
+        signingAddresses.byChain = { ethereum: ['0xHELD'] }
+        codecs.areEqual = (a: string, b: string) => a === b
+        renderHook(() => useConnectionsProvider())
+        const { canSignWith } = mockCreateV2.mock.calls[0][0]
+
+        expect(canSignWith?.('ethereum', '0xHELD')).toBe(true)
+        expect(canSignWith?.('ethereum', '0xOTHER')).toBe(false)
+        expect(canSignWith?.('base', '0xHELD')).toBe(false)
+    })
+
+    // The v2 handler hands over its codec's checksummed form; the account
+    // store may hold another casing of the same address.
+    it('matches a held address through the chain codec, not by exact text', () => {
+        signingAddresses.byChain = { ethereum: ['0xheld'] }
+        codecs.areEqual = (a: string, b: string) =>
+            a.toLowerCase() === b.toLowerCase()
+        renderHook(() => useConnectionsProvider())
+        const { canSignWith } = mockCreateV2.mock.calls[0][0]
+
+        expect(canSignWith?.('ethereum', '0xHELD')).toBe(true)
     })
 
     it("reads each chain's selected network for v2", () => {

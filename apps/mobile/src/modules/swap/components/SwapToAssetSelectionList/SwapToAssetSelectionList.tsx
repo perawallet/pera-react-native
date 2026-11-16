@@ -12,9 +12,18 @@
 
 import { useCallback } from 'react'
 import type { AssetWithAccountBalance } from '@perawallet/wallet-core-accounts'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import {
+    toScopeKey,
+    type ChainId,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { scopeOfSwapAsset } from '@perawallet/wallet-core-swaps'
+import { PWButton } from '@components/core'
 import { EmptyView } from '@components/EmptyView'
+import { FilterSelection } from '@components/FilterSelection'
 import { AssetSelectionList } from '@modules/assets'
+import { scopedAssetKey } from '@utils/scopedAssetKey'
 import {
     useSwapToAssetSelectionList,
     type AvailableAssetWithBalance,
@@ -25,12 +34,13 @@ import { useStyles } from './styles'
 export type SwapToAssetSelectionListProps = {
     scope: ChainScope
     fromAssetId: string
-    onAssetSelected: (asset: AssetWithAccountBalance) => void
+    onAssetSelected: (asset: AssetWithAccountBalance, scope: ChainScope) => void
     isVisible?: boolean
     excludeAssetId?: string
-    searchPlaceholder: string
+    onSwitchPayAsset: (assetId: string, scope: ChainScope) => void
     emptyResultTitle: string
     emptyResultBody: string
+    emptyChainResultBody: string
     inBottomSheet?: boolean
 }
 
@@ -40,9 +50,10 @@ export const SwapToAssetSelectionList = ({
     onAssetSelected,
     isVisible,
     excludeAssetId,
-    searchPlaceholder,
+    onSwitchPayAsset,
     emptyResultTitle,
     emptyResultBody,
+    emptyChainResultBody,
     inBottomSheet,
 }: SwapToAssetSelectionListProps) => {
     const styles = useStyles()
@@ -51,49 +62,110 @@ export const SwapToAssetSelectionList = ({
         searchFilter,
         setSearchFilter,
         debouncedSearchFilter,
+        chainOptions,
+        selectedChainId,
+        handleSelectChain,
+        isChainShown,
         isLoading,
+        handleEndReached,
         handleAssetSelected,
+        searchPlaceholder,
+        crossNetworkEmptyState,
+        handleSwapOnSelectedNetwork,
     } = useSwapToAssetSelectionList({
         scope,
         fromAssetId,
         isVisible,
         excludeAssetId,
         onAssetSelected,
+        onSwitchPayAsset,
     })
 
     const renderItem = useCallback(
-        ({ item }: { item: AvailableAssetWithBalance }) => (
-            <SwapToAssetItemView
-                dexAsset={item.dexAsset}
-                balance={item.balance}
-                onPress={() => handleAssetSelected(item)}
-                style={styles.item}
-                testID={`swap-asset-item-${item.dexAsset.assetId}`}
-            />
-        ),
-        [handleAssetSelected, styles],
+        ({ item }: { item: AvailableAssetWithBalance }) => {
+            const { ref } = item.swapAsset
+            const isOnScope = toScopeKey(ref) === toScopeKey(scope)
+            return (
+                <SwapToAssetItemView
+                    swapAsset={item.swapAsset}
+                    balance={item.balance}
+                    scope={scopeOfSwapAsset(ref)}
+                    isChainShown={isChainShown}
+                    onPress={() => handleAssetSelected(item)}
+                    style={styles.item}
+                    testID={
+                        isOnScope
+                            ? `swap-asset-item-${item.swapAsset.assetId}`
+                            : `swap-asset-item-${ref.chainId}-${item.swapAsset.assetId}`
+                    }
+                />
+            )
+        },
+        [handleAssetSelected, isChainShown, scope, styles],
     )
+
+    const renderEmptyView = () => {
+        if (crossNetworkEmptyState) {
+            return (
+                <EmptyView
+                    title={crossNetworkEmptyState.title}
+                    body={crossNetworkEmptyState.body}
+                    shouldTruncateBody={false}
+                    testID='swap_to_cross_network_empty'
+                    button={
+                        crossNetworkEmptyState.actionLabel ? (
+                            <PWButton
+                                variant='primary'
+                                title={crossNetworkEmptyState.actionLabel}
+                                onPress={handleSwapOnSelectedNetwork}
+                                testID='swap_to_switch_network_button'
+                            />
+                        ) : undefined
+                    }
+                />
+            )
+        }
+        if (isLoading || (!debouncedSearchFilter && selectedChainId === null)) {
+            return undefined
+        }
+        return (
+            <EmptyView
+                title={emptyResultTitle}
+                body={
+                    debouncedSearchFilter
+                        ? emptyResultBody
+                        : emptyChainResultBody
+                }
+            />
+        )
+    }
 
     return (
         <AssetSelectionList
             data={items}
             renderItem={renderItem}
-            keyExtractor={item => item.dexAsset.assetId}
+            keyExtractor={item =>
+                scopedAssetKey(item.swapAsset.ref, item.swapAsset.assetId)
+            }
             searchValue={searchFilter}
             onSearchChange={setSearchFilter}
             searchPlaceholder={searchPlaceholder}
-            isLoading={isLoading && items.length === 0}
-            skeletonCount={3}
-            cardLayout
-            inBottomSheet={inBottomSheet}
-            ListEmptyComponent={
-                !isLoading && debouncedSearchFilter ? (
-                    <EmptyView
-                        title={emptyResultTitle}
-                        body={emptyResultBody}
+            searchAccessory={
+                chainOptions.length > 0 ? (
+                    <FilterSelection<Nullable<ChainId>>
+                        options={chainOptions}
+                        selectedValue={selectedChainId}
+                        onSelect={handleSelectChain}
+                        testID='swap_to_chain_filter'
                     />
                 ) : undefined
             }
+            isLoading={isLoading && items.length === 0}
+            onEndReached={handleEndReached}
+            skeletonCount={3}
+            cardLayout
+            inBottomSheet={inBottomSheet}
+            ListEmptyComponent={renderEmptyView()}
         />
     )
 }

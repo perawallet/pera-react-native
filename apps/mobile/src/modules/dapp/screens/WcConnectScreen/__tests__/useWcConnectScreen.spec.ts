@@ -20,13 +20,19 @@ const mocks = vi.hoisted(() => ({
     approve: vi.fn(),
     reject: vi.fn(),
     useDappRequest: vi.fn(),
-    useSigningAccounts: vi.fn(),
+    useSigningAccountsOn: vi.fn(),
     useSelectedAccountId: vi.fn(),
     firstUnreachableChainsNote: vi.fn(),
     allAccounts: [] as unknown[],
     useApprovalArming: vi.fn(),
     useProjectByUrlQuery: vi.fn(),
     selectedNetworks: {} as Record<string, string>,
+    pickAccount: vi.fn(),
+}))
+
+vi.mock('@modules/walletconnect', async importOriginal => ({
+    ...(await importOriginal<typeof import('@modules/walletconnect')>()),
+    useConnectAccountPicker: () => ({ pickAccount: mocks.pickAccount }),
 }))
 
 const NETWORKS: Record<string, { id: string; displayName: string }[]> = {
@@ -42,10 +48,17 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
         chainId,
         networkId: mocks.selectedNetworks[chainId] ?? 'mainnet',
     }),
-    chainDisplayNameOf: (chainId: string) =>
-        ({ algorand: 'Algorand', base: 'Base' })[chainId],
-    getChainDescriptor: (chainId: string) => ({
-        networks: NETWORKS[chainId] ?? [],
+    chainNetworkOf: ({
+        chainId,
+        networkId,
+    }: {
+        chainId: string
+        networkId: string
+    }) => ({
+        chain: { algorand: 'Algorand', base: 'Base' }[chainId] ?? chainId,
+        network:
+            (NETWORKS[chainId] ?? []).find(({ id }) => id === networkId)
+                ?.displayName ?? networkId,
     }),
 }))
 
@@ -66,8 +79,13 @@ vi.mock('@hooks/useApprovalArming.web', () => ({
 
 vi.mock('@hooks/useLanguage')
 
-vi.mock('@perawallet/wallet-core-accounts', () => ({
-    useSigningAccounts: mocks.useSigningAccounts,
+vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
+    firstPreferredAccountId: (
+        await importOriginal<
+            typeof import('@perawallet/wallet-core-accounts')
+        >()
+    ).firstPreferredAccountId,
+    useSigningAccountsOn: mocks.useSigningAccountsOn,
     useSelectedAccountId: mocks.useSelectedAccountId,
     useAllAccounts: () => mocks.allAccounts,
     firstUnreachableChainsNote: mocks.firstUnreachableChainsNote,
@@ -129,7 +147,7 @@ const render = (approval: unknown = proposalApproval()) => {
 describe('useWcConnectScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        mocks.useSigningAccounts.mockReturnValue([ACCOUNT_A, ACCOUNT_B])
+        mocks.useSigningAccountsOn.mockReturnValue([ACCOUNT_A, ACCOUNT_B])
         mocks.useSelectedAccountId.mockReturnValue({
             selectedAccountId: null,
         })
@@ -138,10 +156,100 @@ describe('useWcConnectScreen', () => {
         mocks.selectedNetworks = {}
         mocks.allAccounts = [ACCOUNT_A]
         mocks.firstUnreachableChainsNote.mockReturnValue(null)
+        mocks.pickAccount.mockResolvedValue(null)
+    })
+
+    describe('an EVM proposal', () => {
+        const EVM_A = {
+            id: 'evm-a',
+            name: 'EVM A',
+            custody: { kind: 'local', seed: null },
+            chains: { ethereum: { address: '0xAAAA' } },
+        }
+        const EVM_B = {
+            id: 'evm-b',
+            name: 'EVM B',
+            custody: { kind: 'local', seed: null },
+            chains: { ethereum: { address: '0xBBBB' } },
+        }
+        const evmProposal = (overrides: Record<string, unknown> = {}) =>
+            proposalApproval({
+                connectionKind: 'dapp-eip1193',
+                requested: {
+                    networks: ['mainnet'],
+                    chains: ['ethereum'],
+                    methods: ['eth_accounts'],
+                },
+                ...overrides,
+            })
+
+        beforeEach(() => {
+            mocks.useSigningAccountsOn.mockReturnValue([EVM_A, EVM_B])
+            mocks.useSelectedAccountId.mockReturnValue({
+                selectedAccountId: 'evm-b',
+            })
+        })
+
+        // The empty row is what keeps a decoy under Connect from granting.
+        it('starts a page-opened window with no account, so Connect waits for a pick', () => {
+            const { result } = render(
+                evmProposal({ requesterOrigin: 'https://dapp.example' }),
+            )
+
+            expect(result.current.isEvm).toBe(true)
+            expect(result.current.evmAccount).toBeNull()
+            expect(result.current.canConnect).toBe(false)
+        })
+
+        it('approves exactly the one account picked', async () => {
+            mocks.pickAccount.mockResolvedValueOnce('evm-a')
+            const { result } = render(
+                evmProposal({ requesterOrigin: 'https://dapp.example' }),
+            )
+
+            await act(() => result.current.handleEvmAccountPress())
+            act(() => result.current.handleConnect())
+
+            expect(result.current.evmAccount?.id).toBe('evm-a')
+            expect(mocks.approve).toHaveBeenCalledWith(['0xAAAA'])
+        })
+
+        it('preselects the active account for a pairing the user started', () => {
+            const { result } = render(evmProposal())
+
+            expect(result.current.evmAccount?.id).toBe('evm-b')
+            expect(result.current.canConnect).toBe(true)
+        })
+
+        it('does not open the picker before the window is armed', async () => {
+            mocks.useApprovalArming.mockReturnValue(false)
+            const { result } = render(
+                evmProposal({ requesterOrigin: 'https://dapp.example' }),
+            )
+
+            await act(() => result.current.handleEvmAccountPress())
+
+            expect(mocks.pickAccount).not.toHaveBeenCalled()
+        })
+
+        it('keeps the pick when the picker is dismissed', async () => {
+            const { result } = render(evmProposal())
+
+            await act(() => result.current.handleEvmAccountPress())
+
+            expect(result.current.evmAccount?.id).toBe('evm-b')
+        })
+    })
+
+    it('is not an EVM proposal on Algorand', () => {
+        const { result } = render()
+
+        expect(result.current.isEvm).toBe(false)
+        expect(result.current.evmAccount).toBeNull()
     })
 
     it("explains an empty account list with the kind's note for the requested chain", () => {
-        mocks.useSigningAccounts.mockReturnValue([])
+        mocks.useSigningAccountsOn.mockReturnValue([])
         mocks.firstUnreachableChainsNote.mockReturnValue(
             'kind.unreachable_note',
         )
@@ -157,7 +265,7 @@ describe('useWcConnectScreen', () => {
     })
 
     it('falls back to the generic copy when no kind says why', () => {
-        mocks.useSigningAccounts.mockReturnValue([])
+        mocks.useSigningAccountsOn.mockReturnValue([])
 
         const { result } = render()
 
@@ -190,14 +298,18 @@ describe('useWcConnectScreen', () => {
         )
 
         expect(result.current.chainId).toBe('ethereum')
-        expect(mocks.useSigningAccounts).toHaveBeenLastCalledWith('ethereum')
+        expect(mocks.useSigningAccountsOn).toHaveBeenLastCalledWith([
+            'ethereum',
+        ])
     })
 
     it('stays on Algorand until a proposal has loaded', () => {
         const { result } = render(null)
 
         expect(result.current.chainId).toBe('algorand')
-        expect(mocks.useSigningAccounts).toHaveBeenLastCalledWith('algorand')
+        expect(mocks.useSigningAccountsOn).toHaveBeenLastCalledWith([
+            'algorand',
+        ])
     })
 
     describe('chain and network', () => {
@@ -298,11 +410,11 @@ describe('useWcConnectScreen', () => {
         })
     })
 
-    it('pre-selects the active account by its address on the proposal’s chain', () => {
+    it('pre-selects the active account when it has an address on the proposal’s chain', () => {
         mocks.useSelectedAccountId.mockReturnValue({
             selectedAccountId: 'account-evm',
         })
-        mocks.useSigningAccounts.mockReturnValue([
+        mocks.useSigningAccountsOn.mockReturnValue([
             {
                 ...ACCOUNT_A,
                 id: 'account-evm',
@@ -319,7 +431,7 @@ describe('useWcConnectScreen', () => {
             }),
         )
 
-        expect([...result.current.selected]).toEqual(['0xEVM'])
+        expect([...result.current.selected]).toEqual(['account-evm'])
     })
 
     it('cannot connect until an account is picked, then approves with exactly those accounts', () => {
@@ -328,7 +440,7 @@ describe('useWcConnectScreen', () => {
         expect(result.current.canConnect).toBe(false)
 
         act(() => {
-            result.current.toggle('BBBB')
+            result.current.toggle('account-b')
         })
         expect(result.current.canConnect).toBe(true)
 
@@ -336,6 +448,64 @@ describe('useWcConnectScreen', () => {
             result.current.handleConnect()
         })
         expect(mocks.approve).toHaveBeenCalledWith(['BBBB'])
+    })
+
+    it('approves an account by its address on the proposal’s chain, not its first chain', () => {
+        const universal = {
+            ...ACCOUNT_A,
+            chains: {
+                algorand: { address: 'AAAA', keyPairId: 'key-a' },
+                ethereum: { address: '0xAAAA', keyPairId: 'key-a' },
+            },
+        }
+        mocks.useSigningAccountsOn.mockReturnValue([universal])
+        const { result } = render(
+            proposalApproval({
+                requested: {
+                    networks: ['mainnet'],
+                    chains: ['ethereum'],
+                    methods: ['eth_accounts'],
+                },
+            }),
+        )
+
+        act(() => result.current.toggle('account-a'))
+        act(() => result.current.handleConnect())
+
+        expect(mocks.approve).toHaveBeenCalledWith(['0xAAAA'])
+    })
+
+    it('approves several accounts in the order they were picked', () => {
+        const { result } = render()
+
+        act(() => result.current.toggle('account-b'))
+        act(() => result.current.toggle('account-a'))
+        act(() => result.current.handleConnect())
+
+        expect(mocks.approve).toHaveBeenCalledWith(['BBBB', 'AAAA'])
+    })
+
+    it('does not approve a picked account that stopped being offered', () => {
+        const { result, rerender } = render()
+        act(() => result.current.toggle('account-a'))
+        act(() => result.current.toggle('account-b'))
+
+        mocks.useSigningAccountsOn.mockReturnValue([ACCOUNT_B])
+        rerender()
+        act(() => result.current.handleConnect())
+        expect(mocks.approve).toHaveBeenCalledWith(['BBBB'])
+    })
+
+    it('sends no grant when every picked account stopped being offered', () => {
+        const { result, rerender } = render()
+        act(() => result.current.toggle('account-a'))
+
+        mocks.useSigningAccountsOn.mockReturnValue([])
+        rerender()
+        act(() => result.current.handleConnect())
+
+        expect(mocks.approve).not.toHaveBeenCalled()
+        expect(result.current.canConnect).toBe(false)
     })
 
     describe('site safety', () => {
@@ -367,7 +537,7 @@ describe('useWcConnectScreen', () => {
             const { result } = render()
 
             act(() => {
-                result.current.toggle('BBBB')
+                result.current.toggle('account-b')
             })
             act(() => {
                 result.current.handleConnect()
@@ -405,7 +575,7 @@ describe('useWcConnectScreen', () => {
 
         it('swaps the spinner for the confirmed state', () => {
             const { result } = render()
-            act(() => result.current.toggle('BBBB'))
+            act(() => result.current.toggle('account-b'))
             act(() => result.current.handleConnect())
             expect(result.current.isConnecting).toBe(true)
 
@@ -417,7 +587,7 @@ describe('useWcConnectScreen', () => {
 
         it('does not approve a second time from the confirmed button', () => {
             const { result } = render()
-            act(() => result.current.toggle('BBBB'))
+            act(() => result.current.toggle('account-b'))
             act(() => result.current.handleConnect())
             act(() => useApprovalConfirmedStore.getState().setConfirmed())
 
@@ -441,10 +611,10 @@ describe('useWcConnectScreen', () => {
         const { result } = render()
 
         act(() => {
-            result.current.toggle('AAAA')
+            result.current.toggle('account-a')
         })
         act(() => {
-            result.current.toggle('AAAA')
+            result.current.toggle('account-a')
         })
 
         expect(result.current.canConnect).toBe(false)
@@ -456,7 +626,7 @@ describe('useWcConnectScreen', () => {
         })
         const { result } = render()
 
-        expect(result.current.selected.has('BBBB')).toBe(true)
+        expect(result.current.selected.has('account-b')).toBe(true)
         expect(result.current.canConnect).toBe(true)
     })
 
@@ -464,15 +634,15 @@ describe('useWcConnectScreen', () => {
         mocks.useSelectedAccountId.mockReturnValue({
             selectedAccountId: 'account-b',
         })
-        mocks.useSigningAccounts.mockReturnValue([])
+        mocks.useSigningAccountsOn.mockReturnValue([])
         const { result, rerender } = render()
 
         expect(result.current.selected.size).toBe(0)
 
-        mocks.useSigningAccounts.mockReturnValue([ACCOUNT_A, ACCOUNT_B])
+        mocks.useSigningAccountsOn.mockReturnValue([ACCOUNT_A, ACCOUNT_B])
         rerender()
 
-        expect(result.current.selected.has('BBBB')).toBe(true)
+        expect(result.current.selected.has('account-b')).toBe(true)
     })
 
     it('pre-checks nothing for a page-initiated proposal', () => {

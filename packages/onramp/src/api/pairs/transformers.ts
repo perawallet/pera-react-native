@@ -10,57 +10,69 @@
  limitations under the License
  */
 
-import { Decimal } from 'decimal.js'
+import type { RampToken, RampTokenKind } from '../../models'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
-import type {
-    RampNetwork,
-    RampPair,
-    RampProvider,
-    RampToken,
-} from '../../models'
-import type {
-    RampNetworkApiResponse,
-    RampPairApiResponse,
-    RampProviderApiResponse,
-    RampTokenApiResponse,
-} from './schema'
+import {
+    caip2OfRouterAsset,
+    knownFractionDecimalsOf,
+    toRampToken,
+} from '../router-asset'
+import type { RampPairRowApiResponse } from './schema'
 
-const transformRampNetwork = (data: RampNetworkApiResponse): RampNetwork => ({
-    id: data.id,
-    name: data.name,
-    logo: data.logo,
-})
+const isTokenKind = (kind: unknown): kind is RampTokenKind =>
+    kind === 'token' || kind === 'deposit' || kind === 'fiat'
 
-const transformRampToken = (data: RampTokenApiResponse): RampToken => ({
-    id: data.id,
-    symbol: data.symbol,
-    name: data.name,
-    fractionDecimals: data.fraction_decimals,
-    logo: data.logo,
-    network: transformRampNetwork(data.network),
-    priceInUsd:
-        data.price_in_usd === null ? null : new Decimal(data.price_in_usd),
-    countryCode: data.extra.country_code,
-    caip19: data.caip19 ?? undefined,
-})
+/**
+ * The row's own kind when it names one the app knows, else read off the asset.
+ * Null for an asset that gives no decimals: its amounts couldn't be scaled.
+ */
+export const transformRampPairRow = (
+    row: RampPairRowApiResponse,
+): Nullable<RampToken> => {
+    const kind = isTokenKind(row.kind) ? row.kind : undefined
+    return knownFractionDecimalsOf(row.asset) === null
+        ? null
+        : toRampToken(row.asset, kind)
+}
 
-const transformRampProvider = (
-    data: RampProviderApiResponse,
-): RampProvider => ({
-    id: data.id,
-    paymentTypes: data.payment_types,
-    limits:
-        data.limits === null
-            ? null
-            : {
-                  minSourceAmount: new Decimal(data.limits.min_source_amount),
-                  maxSourceAmount: new Decimal(data.limits.max_source_amount),
-              },
-})
+/** First occurrence wins: a coin listed by two aggregators is one row. */
+export const dedupeRampTokens = (tokens: RampToken[]): RampToken[] => {
+    const seen = new Set<string>()
+    return tokens.filter(token => {
+        if (seen.has(token.id)) return false
+        seen.add(token.id)
+        return true
+    })
+}
 
-export const transformRampPair = (data: RampPairApiResponse): RampPair => ({
-    id: data.id,
-    sourceToken: transformRampToken(data.source_token),
-    destinationToken: transformRampToken(data.destination_token),
-    provider: transformRampProvider(data.provider),
-})
+const NATIVE_COIN_NAMESPACE = 'slip44:'
+
+const isNativeCoin = (token: RampToken): boolean =>
+    token.id.slice(token.id.indexOf('/') + 1).startsWith(NATIVE_COIN_NAMESPACE)
+
+/**
+ * The router sends no chain logo, so a deposit coin borrows the logo of its
+ * chain's native coin (the SLIP-44 asset on the same CAIP-2) when that coin is
+ * listed too.
+ */
+export const attachNetworkLogos = (tokens: RampToken[]): RampToken[] => {
+    const nativeLogos = new Map<string, string>()
+    for (const token of tokens) {
+        if (
+            token.kind === 'deposit' &&
+            token.logo !== null &&
+            isNativeCoin(token)
+        ) {
+            nativeLogos.set(caip2OfRouterAsset(token.id), token.logo)
+        }
+    }
+    return tokens.map(token => {
+        if (token.kind !== 'deposit' || token.network.logo !== null)
+            return token
+        const logo = nativeLogos.get(caip2OfRouterAsset(token.id)) ?? null
+        return logo === null
+            ? token
+            : { ...token, network: { ...token.network, logo } }
+    })
+}

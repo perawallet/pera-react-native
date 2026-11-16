@@ -25,6 +25,9 @@ import {
 } from './useTransactionListItem'
 import type { AmountDisplay } from './amounts'
 
+// A token's own unit has no length cap, so the amount column is capped and cuts off rather than squeezing the title.
+const AMOUNT_MAX_WIDTH_RATIO = 0.5
+
 export type TransactionListItemProps = UseTransactionListItemParams & {
     /** Labels the row with its network, on a list that mixes them. */
     networkChainId?: ChainId
@@ -41,12 +44,16 @@ const TransactionListItemView = ({
         iconName,
         title,
         subtitle,
+        subtitleEllipsizeMode,
         amounts,
         amountsOverflowCount,
+        fee,
+        feeLabel,
         notice,
         handlePress,
         handleLongPress,
         isSuspectedPoisoning,
+        imitatedCurrency,
     } = useTransactionListItem(props)
 
     const getAmountStyle = (amount: AmountDisplay) => {
@@ -61,10 +68,15 @@ const TransactionListItemView = ({
             style={styles.container}
             // A title alone (a swap) sits centred against its stacked amounts.
             align={
-                subtitle || networkChainId || notice || isSuspectedPoisoning
+                subtitle ||
+                networkChainId ||
+                notice ||
+                isSuspectedPoisoning ||
+                imitatedCurrency !== null
                     ? 'top'
                     : 'center'
             }
+            rightMaxWidthRatio={AMOUNT_MAX_WIDTH_RATIO}
             onPress={handlePress}
             onLongPress={handleLongPress}
             left={
@@ -83,6 +95,7 @@ const TransactionListItemView = ({
                             currency={amount.currency}
                             assetId={amount.assetId}
                             precision='compact'
+                            abbreviateFrom='million'
                             assetDecimals={amount.decimals}
                             prefix={amount.prefix}
                             showSymbol
@@ -98,14 +111,32 @@ const TransactionListItemView = ({
                             })}
                         </PWText>
                     )}
+                    {fee && (
+                        <PWView style={styles.fee}>
+                            <PWText style={styles.feeText}>{feeLabel}</PWText>
+                            <CurrencyAmount
+                                chainId={fee.chainId}
+                                value={fee.value}
+                                currency={fee.currency}
+                                assetId={fee.assetId}
+                                precision='compact'
+                                assetDecimals={fee.decimals}
+                                showSymbol
+                                symbolPosition='end'
+                                style={styles.feeText}
+                            />
+                        </PWView>
+                    )}
                 </PWView>
             }
         >
             <PWView>
+                {/* The amounts never shrink, so a long swap pair needs a third line to keep the received token in view. */}
                 <PWText
                     variant='h4'
                     style={styles.title}
                     truncate
+                    numberOfLines={3}
                 >
                     {title}
                 </PWText>
@@ -113,7 +144,7 @@ const TransactionListItemView = ({
                     <PWText
                         style={styles.subtitle}
                         truncate
-                        ellipsizeMode='middle'
+                        ellipsizeMode={subtitleEllipsizeMode}
                     >
                         {subtitle}
                     </PWText>
@@ -139,13 +170,22 @@ const TransactionListItemView = ({
                         testID={`transaction_row_suspected_poisoning_${id}`}
                     />
                 )}
+                {imitatedCurrency !== null && (
+                    <ChainNotice
+                        kind='warning'
+                        titleKey='asset.imitated_currency.marker'
+                        params={{ code: imitatedCurrency }}
+                        style={styles.notice}
+                        testID={`transaction_row_imitated_currency_${id}`}
+                    />
+                )}
             </PWView>
         </PWListItemLayout>
     )
 }
 
 /**
- * Rows carry their own query observers (NFD reverse lookup, asset details), so
+ * Rows carry their own query observers (name reverse lookup, asset details), so
  * a parent re-render — pagination, a refetch, a store write — used to re-run
  * every mounted row's hooks. `transaction` / `record` come straight from the
  * query cache and `onPress` from a `useCallback`, so the default shallow

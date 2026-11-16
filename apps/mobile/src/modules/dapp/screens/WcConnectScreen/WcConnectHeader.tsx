@@ -24,6 +24,7 @@ import {
 } from '@components/core'
 import type { ConnectionPeer } from '@perawallet/wallet-extension-connections'
 import { useLanguage } from '@hooks/useLanguage'
+import type { ChainNetworkLabel } from '@perawallet/wallet-core-chain-shared'
 import type { VerificationTier } from '@perawallet/wallet-core-projects'
 import { ProjectVerificationIcon } from '@modules/projects'
 import {
@@ -32,7 +33,6 @@ import {
     type ConnectionPermission,
 } from '@modules/walletconnect'
 import { useStyles } from '@components/ConnectionApproval/styles'
-import type { ChainNetworkLabel } from './useWcConnectScreen'
 
 export type WcConnectHeaderProps = {
     peer: ConnectionPeer
@@ -48,6 +48,8 @@ export type WcConnectHeaderProps = {
     peerUrlLabel?: string
     canOpenPeerUrl: boolean
     onPressUrl: () => void
+    /** Replaces the account-list heading: an EVM chain grants one account from this row. */
+    evmAccountRow?: React.ReactNode
 }
 
 export const WcConnectHeader = ({
@@ -61,6 +63,7 @@ export const WcConnectHeader = ({
     peerUrlLabel,
     canOpenPeerUrl,
     onPressUrl,
+    evmAccountRow,
 }: WcConnectHeaderProps): React.JSX.Element => {
     const styles = useStyles()
     const { t } = useLanguage()
@@ -82,7 +85,7 @@ export const WcConnectHeader = ({
                     <PWIcon
                         name='wallet-connect'
                         variant='secondary'
-                        size='xl'
+                        size='lg'
                     />
                 </PWView>
             )}
@@ -191,14 +194,16 @@ export const WcConnectHeader = ({
 
             <ConnectionPermissionsPanel permissions={permissions} />
 
-            <PWView style={styles.accountSelectionContainer}>
-                <PWText
-                    variant='h4'
-                    style={styles.permissionsTitle}
-                >
-                    {t('walletconnect.request.accounts_title')}
-                </PWText>
-            </PWView>
+            {evmAccountRow ?? (
+                <PWView style={styles.accountSelectionContainer}>
+                    <PWText
+                        variant='h4'
+                        style={styles.permissionsTitle}
+                    >
+                        {t('walletconnect.request.accounts_title')}
+                    </PWText>
+                </PWView>
+            )}
         </PWView>
     )
 }

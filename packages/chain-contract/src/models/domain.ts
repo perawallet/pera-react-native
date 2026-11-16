@@ -122,6 +122,8 @@ export type AccountChainState =
           family: 'evm'
           /** Transaction count; `pending` includes transactions still in the mempool. */
           nonce: { latest: number; pending: number }
+          /** Newest block a received-token history scan has read up to; absent until a scan finishes. */
+          tokenScanBlock?: number
       }
 
 export interface AccountState {
@@ -204,10 +206,21 @@ export interface TransactionSummary {
     counterparty?: string
     /** Shown instead of the counterparty's name when set. */
     subtitle?: LocalizedText
+    /**
+     * Where the row cuts a `subtitle` that doesn't fit: `tail` for a name read from its start,
+     * such as a protocol. Absent means middle, which keeps an address's or token id's end visible.
+     */
+    subtitleEllipsis?: 'tail'
     /** Unsigned: the sign comes from `direction`. `balanceChanges` carry their own sign. */
     amount?: { assetRef: AssetRef; value: Decimal; display?: AssetDisplayHint }
     /** Shown instead of `amount` when set. */
     balanceChanges?: BalanceChange[]
+    /** Title params the UI fills with each asset's stored unit name, keeping the title's own param when the store lacks the asset. */
+    titleAssets?: Readonly<Partial<Record<string, AssetRef>>>
+    /** The title was guessed from the balance changes, not read from the call. */
+    isInferred?: boolean
+    /** The title names no action: a contract call nothing decoded or recognised. */
+    isActionUnknown?: boolean
     icon: TransactionIconKind
     /** Absent on a confirmed transaction with nothing chain-specific to flag. */
     notice?: TransactionNotice
@@ -229,7 +242,14 @@ export type ChainTransactionData =
           rekeyTo?: string
           closeRemainderTo?: string
       }
-    | { family: 'evm' }
+    | {
+          family: 'evm'
+          /** Set on a history record that moves a single NFT; its contract and token id are in the asset id. */
+          nft?: {
+              standard: 'erc721' | 'erc1155'
+              collectionName?: string
+          }
+      }
 
 /** Payment-link fields only the parsing chain reads; each family adds a member discriminated by `family`. */
 export type ChainPaymentData = {
@@ -265,6 +285,8 @@ export interface UnsignedTransaction {
     /** Chain-native transaction; only the owning adapter reads it. */
     payload: unknown
     summary: TransactionSummary
+    /** What History shows while the transaction is pending; review never reads it. */
+    historySummary?: TransactionSummary
     chainData: ChainTransactionData
 }
 
@@ -279,6 +301,8 @@ export interface TransactionRecord {
     blockNumber?: number
     /** In the native asset. */
     fee?: Decimal
+    /** `fee` is the most the transaction can be charged, not what it paid: a send the chain hasn't listed yet. */
+    isFeeMaximum?: boolean
     /**
      * The address that signed the transaction; absent when the history doesn't
      * say. A `direction: 'out'` summary alone doesn't prove the account sent it.
@@ -315,7 +339,38 @@ export type AssetOptInIntent = {
     assetRef: AssetRef
 }
 
-export type TransactionIntent = TransferIntent | AssetOptInIntent
+/** A standing permission an account has given another party over its tokens. */
+export type TokenApproval =
+    | {
+          kind: 'allowance'
+          assetRef: AssetRef
+          /** In the chain's address format. */
+          spender: string
+          /** Base units of the token; absent when unlimited. */
+          amount?: Decimal
+          knownSpender?: KnownSpender
+      }
+    | {
+          kind: 'collection'
+          /** The collection's contract in the chain's address format. */
+          collection: string
+          collectionName?: string
+          /** May move every item the account holds in `collection`. */
+          spender: string
+          knownSpender?: KnownSpender
+      }
+
+/** Only built by a chain whose tokens carry standing approvals; withdraws the approval entirely. */
+export type ApprovalRevokeIntent = {
+    kind: 'approval-revoke'
+    account: string
+    approval: TokenApproval
+}
+
+export type TransactionIntent =
+    | TransferIntent
+    | AssetOptInIntent
+    | ApprovalRevokeIntent
 
 export interface BuildContext {
     scope: ChainScope
@@ -431,9 +486,16 @@ export interface SpendAllowance {
     nft?: { collection: string; tokenId: string }
 }
 
+/** A spender in the chain's well-known contract registry; `name` is a proper noun, never translated. */
+export interface KnownSpender {
+    name: string
+    projectDomain?: string
+}
+
 export interface SpendApproval {
     /** Requester-supplied, in the chain's address format. */
     spender: string
+    knownSpender?: KnownSpender
     /** One per asset, in message order; never empty. */
     allowances: SpendAllowance[]
     /** Unix ms after which the approval can't be used; absent when it never lapses. */

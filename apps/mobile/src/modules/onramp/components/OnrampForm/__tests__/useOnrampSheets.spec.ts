@@ -12,9 +12,9 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { Decimal } from 'decimal.js'
 import type { RampQuote } from '@perawallet/wallet-core-onramp'
 import { OnrampEvent } from '@analytics'
+import { makeDepositToken, makeFiatToken } from '@test-utils/rampFixtures'
 
 import { OnrampPairSelectionContent } from '../../OnrampPairSelectionContent'
 import { OnrampPaymentMethodContent } from '../../OnrampPaymentMethodContent'
@@ -60,23 +60,31 @@ vi.mock('../../OnrampSenderAddressContent', () => ({
 }))
 
 const QUOTES = [{ id: 'quote-1' }] as unknown as RampQuote[]
-const PRICE = new Decimal('0.25')
+
+const BITCOIN = makeDepositToken('BTC')
+const SOLANA_USDC = makeDepositToken('USDC', {
+    id: 'solana:main/token:usdc',
+    network: { name: 'Solana', logo: null },
+})
+const USD = makeFiatToken('USD')
 
 const params = {
     quotes: QUOTES,
-    sourceAmount: new Decimal('100'),
     selectedQuoteId: 'quote-1',
     selectQuote: vi.fn(),
     selectedPaymentMethodId: 'card',
     selectPaymentMethod: vi.fn(),
-    destinationPriceInUsd: PRICE,
+    destinationSymbol: 'ALGO',
     senderAddress: 'SENDER',
+    sourceToken: BITCOIN as typeof BITCOIN | null,
     setSelectedSourceTokenId: vi.fn(),
     setSelectedDestinationTokenId: vi.fn(),
+    setSelectedChainId: vi.fn(),
     setSenderAddress: vi.fn(),
 }
 
-const renderSheets = () => renderHook(() => useOnrampSheets(params))
+const renderSheets = (overrides: Partial<typeof params> = {}) =>
+    renderHook(() => useOnrampSheets({ ...params, ...overrides }))
 
 const lastSheet = () => mocks.requestBottomSheet.mock.calls.at(-1)?.[0]
 
@@ -88,7 +96,7 @@ describe('useOnrampSheets', () => {
 
     describe('source selection', () => {
         it('commits the picked source token', async () => {
-            mocks.requestBottomSheet.mockResolvedValue('usdc')
+            mocks.requestBottomSheet.mockResolvedValue(SOLANA_USDC)
             const { result } = renderSheets()
 
             await act(() => result.current.handleOpenSourceSelection())
@@ -103,7 +111,51 @@ describe('useOnrampSheets', () => {
                     autoCreateContainer: false,
                 },
             })
-            expect(params.setSelectedSourceTokenId).toHaveBeenCalledWith('usdc')
+            expect(params.setSelectedSourceTokenId).toHaveBeenCalledWith(
+                SOLANA_USDC.id,
+            )
+        })
+
+        it("tracks the pick with the source's chain", async () => {
+            mocks.requestBottomSheet.mockResolvedValue(SOLANA_USDC)
+            const { result } = renderSheets()
+
+            await act(() => result.current.handleOpenSourceSelection())
+
+            expect(mocks.trackOnrampEvent).toHaveBeenCalledWith(
+                OnrampEvent.SourceSelect,
+                { source_chain: 'Solana' },
+            )
+        })
+
+        it('tracks a fiat pick without a source chain', async () => {
+            mocks.requestBottomSheet.mockResolvedValue(USD)
+            const { result } = renderSheets()
+
+            await act(() => result.current.handleOpenSourceSelection())
+
+            expect(mocks.trackOnrampEvent).toHaveBeenCalledWith(
+                OnrampEvent.SourceSelect,
+                undefined,
+            )
+        })
+
+        it("clears a sender address entered for the previous source's chain", async () => {
+            mocks.requestBottomSheet.mockResolvedValue(SOLANA_USDC)
+            const { result } = renderSheets()
+
+            await act(() => result.current.handleOpenSourceSelection())
+
+            expect(params.setSenderAddress).toHaveBeenCalledWith('')
+        })
+
+        it('keeps the sender address when the same source is picked again', async () => {
+            mocks.requestBottomSheet.mockResolvedValue(BITCOIN)
+            const { result } = renderSheets()
+
+            await act(() => result.current.handleOpenSourceSelection())
+
+            expect(params.setSenderAddress).not.toHaveBeenCalled()
         })
 
         it('keeps the source when the sheet is dismissed', async () => {
@@ -116,28 +168,34 @@ describe('useOnrampSheets', () => {
     })
 
     describe('destination selection', () => {
-        it('opens the destination picker for the account scope and commits the pick', async () => {
-            mocks.requestBottomSheet.mockResolvedValue('algo')
+        it('opens the destination picker for the account scope and commits the picked token and its chain', async () => {
+            mocks.requestBottomSheet.mockResolvedValue({
+                chainId: 'ethereum',
+                tokenId: 'eth',
+            })
             const { result } = renderSheets()
 
             await act(() => result.current.handleOpenDestinationSelection())
 
             expect(lastSheet().contents.type).toBe(OnrampPairSelectionContent)
-            expect(lastSheet().contents.props).toEqual({
-                variant: 'destination',
-                scope: SCOPE,
-            })
+            expect(lastSheet().contents.props).toEqual({ scope: SCOPE })
             expect(params.setSelectedDestinationTokenId).toHaveBeenCalledWith(
-                'algo',
+                'eth',
+            )
+            expect(params.setSelectedChainId).toHaveBeenCalledWith('ethereum')
+            expect(mocks.trackOnrampEvent).toHaveBeenCalledWith(
+                OnrampEvent.DestinationSelect,
             )
         })
 
-        it('keeps the destination when the sheet is dismissed', async () => {
+        it('keeps the destination and the chain when the sheet is dismissed', async () => {
             const { result } = renderSheets()
 
             await act(() => result.current.handleOpenDestinationSelection())
 
             expect(params.setSelectedDestinationTokenId).not.toHaveBeenCalled()
+            expect(params.setSelectedChainId).not.toHaveBeenCalled()
+            expect(mocks.trackOnrampEvent).not.toHaveBeenCalled()
         })
 
         it('opens nothing without an onramp account scope', async () => {
@@ -160,10 +218,9 @@ describe('useOnrampSheets', () => {
             expect(lastSheet().contents.type).toBe(OnrampProviderContent)
             expect(lastSheet().contents.props).toEqual({
                 quotes: QUOTES,
-                sourceAmount: new Decimal('100'),
                 selectedQuoteId: 'quote-1',
                 selectedPaymentMethodId: 'card',
-                destinationPriceInUsd: PRICE,
+                destinationSymbol: 'ALGO',
             })
             expect(mocks.trackOnrampEvent.mock.calls).toEqual([
                 [OnrampEvent.ProviderTap],
@@ -218,7 +275,7 @@ describe('useOnrampSheets', () => {
             expect(lastSheet()).toEqual({
                 contents: expect.objectContaining({
                     type: OnrampSenderAddressContent,
-                    props: { initialAddress: 'SENDER' },
+                    props: { initialAddress: 'SENDER', sourceToken: BITCOIN },
                 }),
                 options: { size: 'auto', enablePanDownToClose: true },
             })
@@ -227,6 +284,18 @@ describe('useOnrampSheets', () => {
                 [OnrampEvent.SenderAddressApply],
             ])
             expect(params.setSenderAddress).toHaveBeenCalledWith('NEW_SENDER')
+        })
+
+        it('clears the sender when an emptied entry is confirmed', async () => {
+            mocks.requestBottomSheet.mockResolvedValue('')
+            const { result } = renderSheets()
+
+            await act(() => result.current.handleOpenSenderAddress())
+
+            expect(params.setSenderAddress).toHaveBeenCalledWith('')
+            expect(mocks.trackOnrampEvent.mock.calls).toEqual([
+                [OnrampEvent.SenderAddressOpen],
+            ])
         })
 
         it('keeps the sender when the sheet is dismissed', async () => {
@@ -238,6 +307,14 @@ describe('useOnrampSheets', () => {
                 [OnrampEvent.SenderAddressOpen],
             ])
             expect(params.setSenderAddress).not.toHaveBeenCalled()
+        })
+
+        it('opens nothing before a source is chosen', async () => {
+            const { result } = renderSheets({ sourceToken: null })
+
+            await act(() => result.current.handleOpenSenderAddress())
+
+            expect(mocks.requestBottomSheet).not.toHaveBeenCalled()
         })
     })
 })

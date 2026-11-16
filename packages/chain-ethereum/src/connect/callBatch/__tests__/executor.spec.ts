@@ -24,17 +24,23 @@ import {
     bytesToHex,
     encodeFunctionData,
     erc20Abi,
+    getAddress,
     keccak256,
     type Hex,
 } from 'viem'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type {
+    ChainScope,
+    UnsignedTransaction,
+} from '@perawallet/wallet-core-chain-contract'
 import {
     findTransactionBatch,
     getSubmissionAttemptsAtNonce,
     recordSubmissionAttempt,
+    getSubmissionAttemptsWithHistoryEntry,
     recordTransactionBatch,
     resolveSubmissionAttempt,
     retireReviewApproval,
+    setOpenSubmissionStatus,
     REVIEW_APPROVAL_TTL_MS,
     updateTransactionBatch,
     type TransactionBatch,
@@ -43,15 +49,21 @@ import {
     initializeDatabase,
     resetDatabase,
 } from '@perawallet/wallet-core-database'
+import type { Database } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
-import { testChainContext } from '../../../__tests__/context'
+import { TEST_RPC_URL, testChainContext } from '../../../__tests__/context'
 import { ETHEREUM } from '../../../__tests__/evm-chains'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import { evmCapabilityDefaults } from '../../../capability-defaults'
 import {
     resumeEthereumCallBatches,
     runEthereumCallBatch,
     startEthereumCallBatch,
     type CallBatchExecutorDeps,
 } from '../executor'
+import { ETH_IN_V3_EXACT_IN } from '../../../signing/__tests__/contract-action-fixtures'
+import { findKnownEvmContract } from '../../../signing/known-contracts'
+import { createEthereumReviewer } from '../../../signing/review'
 import { prepareEthereumCallBatch } from '../prepare'
 import { callsStatusCodeOf } from '../status'
 import {
@@ -101,21 +113,27 @@ const PAYLOAD = {
     maxFeePerGasCeiling: (10n ** 18n).toString(),
 }
 
-const readBatch = async (batchId = 'batch-1'): Promise<TransactionBatch> => {
+const readBatch = async (
+    batchId = 'batch-1',
+    sender = SENDER,
+): Promise<TransactionBatch> => {
     const batch = await findTransactionBatch({
         chainId: 'ethereum',
         batchId,
-        senders: [SENDER],
+        senders: [sender],
     })
     if (!batch) throw new Error(`no batch ${batchId}`)
     return batch
 }
 
-const settled = async (batchId = 'batch-1'): Promise<TransactionBatch> => {
-    let batch = await readBatch(batchId)
+const settled = async (
+    batchId = 'batch-1',
+    sender = SENDER,
+): Promise<TransactionBatch> => {
+    let batch = await readBatch(batchId, sender)
     for (let i = 0; i < 100 && batch.outcome === 'running'; i++) {
         await new Promise(resolve => setTimeout(resolve, 20))
-        batch = await readBatch(batchId)
+        batch = await readBatch(batchId, sender)
     }
     return batch
 }
@@ -128,7 +146,7 @@ const approve = async (
 ) => {
     const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {
         batchId: 'batch-1',
-        from: SENDER,
+        from: calls[0].from,
         calls,
     })
     const first = await signAsSender(prepared.first)
@@ -144,10 +162,12 @@ const approve = async (
 }
 
 describe('call batch execution', () => {
+    let db: Database
     let teardown: () => void
 
     beforeEach(async () => {
         const result = createTestDatabase()
+        db = result.db
         teardown = result.teardown
         await initializeDatabase({
             getDatabase: async () => result.db,
@@ -332,6 +352,108 @@ describe('call batch execution', () => {
         })
     })
 
+    describe('history entries', () => {
+        const WETH = getAddress('0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2')
+        const WETH_APPROVE = {
+            ...APPROVE,
+            to: WETH,
+        }
+
+        const summaryOf = async (txId: string) => {
+            const attempts = await getSubmissionAttemptsWithHistoryEntry({
+                db,
+                scope: MAINNET,
+            })
+            return attempts.find(attempt => attempt.txIds.includes(txId as Hex))
+                ?.historyEntry?.summary
+        }
+
+        const setContractDecoding = (isOn: boolean) =>
+            vi.spyOn(getProvider().chains, 'capabilities').mockReturnValue({
+                ...evmCapabilityDefaults,
+                contractDecoding: isOn,
+            })
+
+        afterEach(() => vi.restoreAllMocks())
+
+        it('Given a batch that approves a token, when its calls are recorded, then each row names what the calldata did', async () => {
+            fakeNode()
+
+            const first = await approve()
+            const batch = await settled()
+
+            expect(await summaryOf(first.id)).toMatchObject({
+                kind: 'approval',
+                counterparty: ROUTER,
+                titleAssets: { asset: { assetId: TOKEN } },
+            })
+            expect(await summaryOf(batch.txIds[1]!)).toMatchObject({
+                kind: 'contract-call',
+                title: {
+                    key: 'transactions.list_item.contract_interaction',
+                },
+            })
+        })
+
+        it('Given contract decoding is on, when an approval on a known contract is recorded, then its row carries the protocol subtitle', async () => {
+            fakeNode()
+            setContractDecoding(true)
+
+            const first = await approve([WETH_APPROVE])
+            await settled()
+
+            const summary = await summaryOf(first.id)
+            expect(summary?.kind).toBe('approval')
+            expect(summary?.subtitle?.params).toMatchObject({
+                title: findKnownEvmContract(1, WETH)?.name,
+            })
+        })
+
+        it('Given contract decoding is off, when an approval on a known contract is recorded, then its row has no subtitle', async () => {
+            fakeNode()
+            setContractDecoding(false)
+
+            const first = await approve([WETH_APPROVE])
+            await settled()
+
+            const summary = await summaryOf(first.id)
+            expect(summary?.kind).toBe('approval')
+            expect(summary?.subtitle).toBeUndefined()
+        })
+
+        it('Given contract decoding is on, when a batched swap that pays ETH is signed in the background, then its row names the swap and signing still needs the approved review', async () => {
+            fakeNode()
+            setContractDecoding(true)
+            // The router only reads as a swap for the account it pays out to.
+            const swapper = ETH_IN_V3_EXACT_IN.from
+            const signedInBackground: UnsignedTransaction[] = []
+
+            await approve([{ ...APPROVE, from: swapper }, ETH_IN_V3_EXACT_IN], {
+                ...deps,
+                signTransaction: async (tx, approval) => {
+                    signedInBackground.push(tx)
+                    return deps.signTransaction!(tx, approval)
+                },
+            })
+            const batch = await settled('batch-1', swapper)
+            const reviewer = createEthereumReviewer({ chain: ETHEREUM })
+            const decoded = await reviewer.decoder.decode(signedInBackground, {
+                scope: MAINNET,
+                heldAddresses: [swapper],
+                isWalletBuilt: true,
+                capabilities: getProvider().chains.capabilities('ethereum'),
+            })
+
+            expect((await summaryOf(batch.txIds[1]!))?.kind).toBe('swap')
+            expect(signedInBackground.map(tx => tx.summary.kind)).toEqual([
+                'contract-call',
+            ])
+            expect(
+                reviewer.policy.autoApproveLocal({ ...decoded, warnings: [] }),
+            ).toBe(false)
+        })
+    })
+
     describe('resume', () => {
         const recordAt = (txIds: string[], position = 0, signedRaw?: string) =>
             recordTransactionBatch({
@@ -346,6 +468,7 @@ describe('call batch execution', () => {
                 if (position === 0) return batch
                 await updateTransactionBatch({
                     id: batch.id,
+                    expected: batch,
                     txIds,
                     signedRaw: signedRaw ?? null,
                     position,
@@ -552,6 +675,34 @@ describe('call batch execution', () => {
             expect(node.sentCount()).toBe(0)
         })
 
+        it('Given the approval is confirming and the node no longer knows it, when it resumes, then the same bytes are sent again rather than the batch failing', async () => {
+            const node = fakeNode()
+            const signed = await signAsSender(
+                (
+                    await prepareEthereumCallBatch(ctx, ETHEREUM, {
+                        from: SENDER,
+                        calls: [APPROVE],
+                    })
+                ).first,
+            )
+            const attemptId = await recordSubmissionAttempt({
+                scope: MAINNET,
+                txIds: [signed.id],
+                flow: 'batch',
+                sender: SENDER,
+            })
+            await setOpenSubmissionStatus({
+                id: attemptId,
+                status: 'confirming',
+            })
+            await recordAt([signed.id], 0, bytesToHex(signed.bytes))
+
+            await resumeEthereumCallBatches(ctx, ETHEREUM, deps)
+
+            expect(await readBatch()).toMatchObject({ outcome: 'confirmed' })
+            expect(node.events[0]).toBe(`send:${signed.id}`)
+        })
+
         it('Given a resume handed a row read before an earlier run finished the batch, when it runs, then it sends nothing and leaves the row settled', async () => {
             const node = fakeNode()
             const stale = await recordAt([])
@@ -587,6 +738,7 @@ describe('call batch execution', () => {
             node.sent.set(approval.id as Hex, '0x')
             await updateTransactionBatch({
                 id: stale.id,
+                expected: stale,
                 txIds: [approval.id],
                 signedRaw: null,
                 position: 1,
@@ -657,6 +809,7 @@ describe('call batch execution', () => {
             })
             await updateTransactionBatch({
                 id: recorded.id,
+                expected: recorded,
                 txIds: recorded.txIds,
                 signedRaw: null,
                 position: 1,
@@ -671,6 +824,265 @@ describe('call batch execution', () => {
             expect(await readBatch()).toMatchObject({
                 outcome: 'failed',
                 position: 1,
+            })
+            expect(signTransaction).not.toHaveBeenCalled()
+            expect(node.sentCount()).toBe(0)
+        })
+    })
+
+    describe('across extension contexts', () => {
+        const SECOND_REALM_RPC_URL = 'https://second-context.rpc.test/'
+        const heldLocks = new Set<string>()
+        let realmB: typeof import('../executor')
+        let depsB: CallBatchExecutorDeps
+        const ctxB = {
+            ...ctx,
+            getEndpoints: () => ({ mainnet: [SECOND_REALM_RPC_URL] }),
+            timeouts: { readMs: 10_000, submitMs: 10_000 },
+        }
+
+        const recordFirstSigned = async (position: number) => {
+            const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {
+                from: SENDER,
+                calls: [APPROVE, SWAP],
+            })
+            const first = await signAsSender(prepared.first)
+            const row = await recordTransactionBatch({
+                scope: MAINNET,
+                sender: SENDER,
+                batchId: 'batch-1',
+                approvalToken: APPROVAL.token,
+                payload: PAYLOAD,
+                txIds: [first.id],
+                signedRaw: bytesToHex(first.bytes),
+            })
+            if (position === 0) return { first, row }
+            const advanced = {
+                txIds: [first.id],
+                signedRaw: null,
+                position,
+                outcome: 'running' as const,
+            }
+            await updateTransactionBatch({
+                id: row.id,
+                expected: row,
+                ...advanced,
+            })
+            return { first, row: { ...row, ...advanced } }
+        }
+
+        beforeEach(async () => {
+            heldLocks.clear()
+            // Web Locks are shared by every context of an extension origin;
+            // this fake grants a name to one holder and refuses it to the rest.
+            vi.stubGlobal('navigator', {
+                locks: {
+                    request: async (
+                        name: string,
+                        _options: unknown,
+                        callback: (lock: unknown) => Promise<unknown>,
+                    ) => {
+                        if (heldLocks.has(name)) return callback(null)
+                        heldLocks.add(name)
+                        try {
+                            return await callback({ name })
+                        } finally {
+                            heldLocks.delete(name)
+                        }
+                    },
+                },
+            })
+            // A second module instance is a second JS realm: its own
+            // in-memory guard, over the one database.
+            vi.resetModules()
+            const database = await import('@perawallet/wallet-core-database')
+            await database.initializeDatabase({
+                getDatabase: async () => db,
+            } as unknown as Parameters<typeof initializeDatabase>[0])
+            realmB = await import('../executor')
+            depsB = { ...deps, confirmationTimeoutMs: 10_000 }
+        })
+
+        afterEach(() => {
+            vi.unstubAllGlobals()
+        })
+
+        it('Given another context is still waiting on the first call receipt, when this one runs the batch to its end, then the second call is signed and sent once and the late context changes nothing', async () => {
+            const node = fakeNode({
+                rpcUrls: [TEST_RPC_URL, SECOND_REALM_RPC_URL],
+            })
+            const hold = node.holdReceipts(SECOND_REALM_RPC_URL)
+            const { first, row } = await recordFirstSigned(0)
+            node.sent.set(first.id as Hex, bytesToHex(first.bytes))
+            const signTransaction = vi.fn(signAsSender)
+            const late = realmB.runEthereumCallBatch(ctxB, ETHEREUM, row, {
+                ...depsB,
+                signTransaction,
+            })
+            await vi.waitFor(() => expect(hold.isWaiting()).toBe(true))
+
+            await runEthereumCallBatch(ctx, ETHEREUM, row, {
+                ...deps,
+                signTransaction,
+            })
+            const leftByFirst = await readBatch()
+            hold.release()
+            await late
+
+            expect(leftByFirst).toMatchObject({
+                outcome: 'confirmed',
+                position: 1,
+            })
+            expect(await readBatch()).toEqual(leftByFirst)
+            expect(signTransaction).toHaveBeenCalledOnce()
+            expect(node.sentCount()).toBe(1)
+        })
+
+        it('Given two contexts wait on the first call receipt and one advances the row and is mid-signing, when the other is released, then it carries on to the same position but signs nothing', async () => {
+            const node = fakeNode({
+                rpcUrls: [TEST_RPC_URL, SECOND_REALM_RPC_URL],
+            })
+            const holdA = node.holdReceipts(TEST_RPC_URL)
+            const holdB = node.holdReceipts(SECOND_REALM_RPC_URL)
+            const { first, row } = await recordFirstSigned(0)
+            node.sent.set(first.id as Hex, bytesToHex(first.bytes))
+            let releaseSigning: () => void = () => {}
+            const signing = new Promise<void>(resolve => {
+                releaseSigning = resolve
+            })
+            const signTransaction = vi.fn(
+                async (...args: Parameters<typeof signAsSender>) => {
+                    await signing
+                    return signAsSender(...args)
+                },
+            )
+            const runA = runEthereumCallBatch(ctx, ETHEREUM, row, {
+                ...deps,
+                signTransaction,
+            })
+            const runB = realmB.runEthereumCallBatch(ctxB, ETHEREUM, row, {
+                ...depsB,
+                signTransaction,
+            })
+            await vi.waitFor(() => {
+                expect(holdA.isWaiting()).toBe(true)
+                expect(holdB.isWaiting()).toBe(true)
+            })
+
+            // A advances to position 1 and sits inside signing, holding the lock.
+            holdA.release()
+            await vi.waitFor(() => expect(signTransaction).toHaveBeenCalled())
+            // B's advance writes the state A already wrote, so it is not refused.
+            holdB.release()
+            await runB
+            releaseSigning()
+            await runA
+
+            expect(signTransaction).toHaveBeenCalledOnce()
+            expect(node.sentCount()).toBe(1)
+            expect(await readBatch()).toMatchObject({
+                outcome: 'confirmed',
+                position: 1,
+            })
+        })
+
+        it('Given another context is signing the next call, when this one reaches it, then it signs nothing and the call is signed and sent once', async () => {
+            const node = fakeNode({
+                rpcUrls: [TEST_RPC_URL, SECOND_REALM_RPC_URL],
+            })
+            const { first, row } = await recordFirstSigned(1)
+            node.sent.set(first.id as Hex, bytesToHex(first.bytes))
+            let releaseSigning: () => void = () => {}
+            const signing = new Promise<void>(resolve => {
+                releaseSigning = resolve
+            })
+            const signTransaction = vi.fn(
+                async (...args: Parameters<typeof signAsSender>) => {
+                    await signing
+                    return signAsSender(...args)
+                },
+            )
+            const signedByOther = runEthereumCallBatch(ctx, ETHEREUM, row, {
+                ...deps,
+                signTransaction,
+            })
+            await vi.waitFor(() => expect(signTransaction).toHaveBeenCalled())
+
+            await realmB.runEthereumCallBatch(ctxB, ETHEREUM, row, {
+                ...depsB,
+                signTransaction,
+            })
+            releaseSigning()
+            await signedByOther
+
+            expect(signTransaction).toHaveBeenCalledOnce()
+            expect(node.sentCount()).toBe(1)
+            expect(await readBatch()).toMatchObject({ outcome: 'confirmed' })
+        })
+
+        it('Given this context waits on the app unlock while another signs the call, when it is unlocked, then it signs nothing', async () => {
+            const node = fakeNode({
+                rpcUrls: [TEST_RPC_URL, SECOND_REALM_RPC_URL],
+            })
+            const { first, row } = await recordFirstSigned(1)
+            node.sent.set(first.id as Hex, bytesToHex(first.bytes))
+            let unlock: () => void = () => {}
+            const unlocked = new Promise<void>(resolve => {
+                unlock = resolve
+            })
+            const whenUnlocked = vi.fn(() => unlocked)
+            const signTransaction = vi.fn(signAsSender)
+            const waiting = realmB.runEthereumCallBatch(ctxB, ETHEREUM, row, {
+                ...depsB,
+                whenUnlocked,
+                signTransaction,
+            })
+            await vi.waitFor(() => expect(whenUnlocked).toHaveBeenCalled())
+
+            await runEthereumCallBatch(ctx, ETHEREUM, row, {
+                ...deps,
+                signTransaction,
+            })
+            unlock()
+            await waiting
+
+            expect(signTransaction).toHaveBeenCalledOnce()
+            expect(node.sentCount()).toBe(1)
+            expect(await readBatch()).toMatchObject({ outcome: 'confirmed' })
+        })
+
+        it('Given another context saved the next call while this one waited on a receipt, when this one finishes waiting, then the saved hash and bytes are not erased', async () => {
+            const node = fakeNode({
+                rpcUrls: [TEST_RPC_URL, SECOND_REALM_RPC_URL],
+            })
+            const hold = node.holdReceipts(SECOND_REALM_RPC_URL)
+            const { first, row } = await recordFirstSigned(0)
+            node.sent.set(first.id as Hex, bytesToHex(first.bytes))
+            const signTransaction = vi.fn(signAsSender)
+            const late = realmB.runEthereumCallBatch(ctxB, ETHEREUM, row, {
+                ...depsB,
+                signTransaction,
+            })
+            await vi.waitFor(() => expect(hold.isWaiting()).toBe(true))
+            const nextHash = `0x${'bb'.repeat(32)}`
+            const nextBytes = `0x${'cc'.repeat(40)}`
+            await updateTransactionBatch({
+                id: row.id,
+                expected: row,
+                txIds: [first.id, nextHash],
+                signedRaw: nextBytes,
+                position: 1,
+                outcome: 'running',
+            })
+
+            hold.release()
+            await late
+
+            expect(await readBatch()).toMatchObject({
+                txIds: [first.id, nextHash],
+                signedRaw: nextBytes,
+                position: 1,
+                outcome: 'running',
             })
             expect(signTransaction).not.toHaveBeenCalled()
             expect(node.sentCount()).toBe(0)

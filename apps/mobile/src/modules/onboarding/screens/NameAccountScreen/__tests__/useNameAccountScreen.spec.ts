@@ -23,6 +23,13 @@ const mockSetShouldPlayConfetti = vi.fn()
 const mockExitAccountFlow = vi.fn()
 const mockUpdateAccount = vi.fn()
 const mockTrackEvent = vi.hoisted(() => vi.fn())
+const mockEnableChain = vi.fn()
+const mockDisableChains = vi.fn()
+const mockWithSelectedChains = vi.fn()
+const mockRequestSheet = vi.fn()
+const mockAccountChainOptions = vi.hoisted(() =>
+    vi.fn((): { chainId: string; isEnabled: boolean }[] => []),
+)
 
 let mockRouteParams: Optional<{
     account?: unknown
@@ -30,15 +37,20 @@ let mockRouteParams: Optional<{
     chainId?: string
 }>
 const mockStoredAccounts = vi.hoisted(() => ({ accounts: [] as unknown[] }))
-const mockRegisteredChainIds = vi.hoisted(() => ({
-    chainIds: ['algorand'] as string[],
-}))
+const mockHomeChain = vi.hoisted(() => ({ chainId: 'algorand' }))
 const mockGetAccountDisplayName = vi.hoisted(() =>
     vi.fn(
         (account: { name?: string }, _chainId: string) =>
             account?.name ?? 'Account 1',
     ),
 )
+
+vi.mock('@hooks/useHomeChainScope', () => ({
+    useHomeChainScope: () => ({
+        chainId: mockHomeChain.chainId,
+        networkId: 'mainnet',
+    }),
+}))
 
 vi.mock('@react-navigation/native', async () => {
     const actual = await vi.importActual<object>('@react-navigation/native')
@@ -55,12 +67,15 @@ vi.mock('@analytics', async () => ({
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAllAccounts: () => mockStoredAccounts.accounts,
-    useRegisteredChainIds: () => mockRegisteredChainIds.chainIds,
     useCreateAccount: () => ({
         buildHdWalletAccount: mockBuildHdWalletAccount,
         saveAccount: mockSaveAccount,
     }),
     useUpdateAccount: () => mockUpdateAccount,
+    useEnableChain: () => mockEnableChain,
+    useDisableChains: () => mockDisableChains,
+    withSelectedChains: (...args: unknown[]) => mockWithSelectedChains(...args),
+    accountChainOptions: mockAccountChainOptions,
     consumePendingAccountRollback: vi.fn(),
     clearPendingAccountRollback: vi.fn(),
     getAllAccounts: () => mockStoredAccounts.accounts,
@@ -69,36 +84,52 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         setSelectedAccountId: mockSetSelectedAccountId,
     }),
     getAccountDisplayName: mockGetAccountDisplayName,
-    isNamedAfterOwnAddress: () => false,
-    accountNumberOf: (account: {
-        custody?: {
-            kind: string
-            seed?: string | null
-            hd?: { account: number; keyIndex: number }
-            accountIndex?: number
-        }
-    }) => {
-        const custody = account.custody
-        if (custody?.kind === 'local' && custody.hd) {
-            return custody.hd.account + custody.hd.keyIndex + 1
-        }
-        return custody?.kind === 'hardware'
-            ? (custody.accountIndex ?? 0) + 1
-            : undefined
+    isUnnamed: (account: { name?: string }) => !account.name?.trim(),
+    nextAccountName: (accounts: { name?: string }[]) => {
+        const shown = accounts.map(
+            ({ name }) =>
+                Number(
+                    /^account_info\.account_number (\d+)$/.exec(
+                        name ?? '',
+                    )?.[1],
+                ) || 0,
+        )
+        return `account_info.account_number ${Math.max(0, ...shown) + 1}`
     },
-    hdIndexOf: () => undefined,
+    accountNameKindOf: () => 'account',
+    hdIndexOf: (account: { custody?: { seed?: string; hd?: unknown } }) =>
+        account?.custody?.seed === 'bip39' ? account.custody.hd : undefined,
     signingKeyOn: () => undefined,
     chainAccountOf: (
         account: { chains: Record<string, unknown> },
         chainId: string,
     ) => account.chains[chainId],
-    findAccountByAddressOn: () => undefined,
+    findAccountByAddressOn: (
+        accounts: { chains: Record<string, { address?: string }> }[],
+        chainId: string,
+        address: string,
+    ) => accounts.find(a => a.chains[chainId]?.address === address),
     preferDefaultChain: (chainIds: string[]) => chainIds[0],
     isWatchAccount: (account: { custody?: { kind: string } }) =>
         account?.custody?.kind === 'watch',
     isHardwareWalletAccount: (account: { custody?: { kind: string } }) =>
         account?.custody?.kind === 'hardware',
     WalletAccount: {} as unknown,
+}))
+
+vi.mock('@modules/bottom-sheet', () => ({
+    useBottomSheet: () => ({ request: mockRequestSheet }),
+}))
+
+vi.mock('@utils/chainOptionDisplay', () => ({
+    displayChainOption: (option: { chainId: string }) => ({
+        ...option,
+        displayName: option.chainId,
+    }),
+}))
+
+vi.mock('../ChooseNetworksContent', () => ({
+    ChooseNetworksContent: () => null,
 }))
 
 const mockShowError = vi.fn()
@@ -130,6 +161,9 @@ vi.mock('react-i18next', async () => {
                 ) {
                     return `Wallet ${opts.count}`
                 }
+                if (key === 'account_info.account_number' && opts?.number) {
+                    return `${key} ${opts.number}`
+                }
                 return key
             },
             i18n: { changeLanguage: vi.fn(), language: 'en' },
@@ -137,17 +171,238 @@ vi.mock('react-i18next', async () => {
     }
 })
 
+type ScreenResult = { current: ReturnType<typeof useNameAccountScreen> }
+
+const openSheet = (result: ScreenResult) => {
+    act(() => result.current.handleEditNetworks())
+    const [{ contents }] = mockRequestSheet.mock.calls.at(-1)! as [
+        { contents: { props: { onChange: (chainIds: string[]) => void } } },
+    ]
+    return contents.props.onChange
+}
+
+const chooseInSheet = (result: ScreenResult, chainIds: string[]) => {
+    const onChange = openSheet(result)
+    act(() => onChange(chainIds))
+}
+
 describe('useNameAccountScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockRouteParams = undefined
         mockStoredAccounts.accounts = []
-        mockRegisteredChainIds.chainIds = ['algorand']
+        mockHomeChain.chainId = 'algorand'
+        mockAccountChainOptions.mockReturnValue([])
     })
 
-    describe('with several chains registered', () => {
+    describe('network selection', () => {
+        const hdCustody = {
+            kind: 'local',
+            seed: 'bip39',
+            hd: { account: 0, keyIndex: 0 },
+        }
+        const draft = {
+            id: 'draft',
+            name: '',
+            chains: {
+                algorand: { address: 'ADDR', keyPairId: 'kp' },
+                ethereum: { address: '0xabc', keyPairId: 'kp-evm' },
+            },
+            custody: hdCustody,
+        }
+        const optionsOf = (enabled: string[], others: string[]) => [
+            ...enabled.map(chainId => ({ chainId, isEnabled: true })),
+            ...others.map(chainId => ({ chainId, isEnabled: false })),
+        ]
+
+        beforeEach(() => {
+            mockAccountChainOptions.mockReturnValue(
+                optionsOf(['algorand', 'ethereum'], ['base']),
+            )
+        })
+
+        it('starts a new HD account on the chains it was drafted with', () => {
+            mockRouteParams = { account: draft }
+
+            const { result } = renderHook(() => useNameAccountScreen())
+
+            expect(result.current.isChoosingNetworks).toBe(true)
+            expect(result.current.selectedChainIds).toEqual([
+                'algorand',
+                'ethereum',
+            ])
+        })
+
+        it('offers no choice when the account reaches a single chain', () => {
+            mockAccountChainOptions.mockReturnValue(optionsOf(['algorand'], []))
+            mockRouteParams = { account: draft }
+
+            const { result } = renderHook(() => useNameAccountScreen())
+
+            expect(result.current.isChoosingNetworks).toBe(false)
+        })
+
+        it('offers no choice for an account that is not HD', () => {
+            mockRouteParams = {
+                account: { ...draft, custody: { kind: 'watch' } },
+            }
+
+            const { result } = renderHook(() => useNameAccountScreen())
+
+            expect(result.current.isChoosingNetworks).toBe(false)
+        })
+
+        it('saves a new account on the chains chosen in the sheet', async () => {
+            mockRouteParams = { account: draft }
+            const chosen = {
+                ...draft,
+                chains: {
+                    algorand: draft.chains.algorand,
+                    base: { address: '0xabc', keyPairId: 'kp-evm' },
+                },
+            }
+            mockWithSelectedChains.mockResolvedValue(chosen)
+            const { result } = renderHook(() => useNameAccountScreen())
+
+            chooseInSheet(result, ['algorand', 'base'])
+            expect(result.current.selectedChainIds).toEqual([
+                'algorand',
+                'base',
+            ])
+            act(() => {
+                result.current.handleNameChange('Named')
+            })
+            await act(async () => {
+                await result.current.handleFinish()
+            })
+
+            expect(mockWithSelectedChains).toHaveBeenCalledWith(draft, [
+                'algorand',
+                'base',
+            ])
+            expect(mockSaveAccount).toHaveBeenCalledWith({
+                ...chosen,
+                name: 'Named',
+            })
+        })
+
+        it('lets a new account drop the chain it was created on', async () => {
+            mockRouteParams = { account: draft }
+            const { result } = renderHook(() => useNameAccountScreen())
+
+            chooseInSheet(result, ['ethereum'])
+
+            expect(result.current.selectedChainIds).toEqual(['ethereum'])
+        })
+
+        it('keeps the selection until the sheet reports a change', async () => {
+            mockRouteParams = { account: draft }
+            const { result } = renderHook(() => useNameAccountScreen())
+
+            openSheet(result)
+
+            expect(result.current.selectedChainIds).toEqual([
+                'algorand',
+                'ethereum',
+            ])
+        })
+
+        describe('on an imported account', () => {
+            const stored = {
+                ...draft,
+                id: 'imported',
+                name: 'Account #1',
+                chains: {
+                    algorand: {
+                        address: 'ADDR',
+                        keyPairId: 'kp',
+                        enabledBy: 'discovery',
+                    },
+                    ethereum: {
+                        address: '0xabc',
+                        keyPairId: 'kp-evm',
+                        enabledBy: 'created',
+                    },
+                },
+            }
+
+            beforeEach(() => {
+                mockStoredAccounts.accounts = [stored]
+                mockRouteParams = { account: stored }
+            })
+
+            it('requires the chains discovery found activity on', async () => {
+                const { result } = renderHook(() => useNameAccountScreen())
+
+                chooseInSheet(result, [])
+
+                expect(result.current.selectedChainIds).toEqual(['algorand'])
+            })
+
+            it('renames it, then enables the chains added and disables the inactive ones dropped', async () => {
+                const { result } = renderHook(() => useNameAccountScreen())
+
+                chooseInSheet(result, ['base'])
+                await act(async () => {
+                    await result.current.handleFinish()
+                })
+
+                expect(mockUpdateAccount).toHaveBeenCalledWith(stored)
+                expect(mockEnableChain).toHaveBeenCalledExactlyOnceWith(
+                    'imported',
+                    'base',
+                    'user',
+                )
+                expect(mockDisableChains).toHaveBeenCalledExactlyOnceWith(
+                    'imported',
+                    ['ethereum'],
+                )
+                expect(mockWithSelectedChains).not.toHaveBeenCalled()
+                expect(
+                    mockEnableChain.mock.invocationCallOrder[0],
+                ).toBeLessThan(mockDisableChains.mock.invocationCallOrder[0]!)
+            })
+
+            it('keeps a chain discovery found activity on after the choice was made', async () => {
+                const { result } = renderHook(() => useNameAccountScreen())
+                chooseInSheet(result, [])
+                mockStoredAccounts.accounts = [
+                    {
+                        ...stored,
+                        chains: {
+                            ...stored.chains,
+                            ethereum: {
+                                ...stored.chains.ethereum,
+                                enabledBy: 'discovery',
+                            },
+                        },
+                    },
+                ]
+
+                await act(async () => {
+                    await result.current.handleFinish()
+                })
+
+                expect(mockDisableChains).not.toHaveBeenCalled()
+            })
+
+            it('changes no chains when the user never edits them', async () => {
+                const { result } = renderHook(() => useNameAccountScreen())
+
+                await act(async () => {
+                    await result.current.handleFinish()
+                })
+
+                expect(mockEnableChain).not.toHaveBeenCalled()
+                expect(mockDisableChains).not.toHaveBeenCalled()
+            })
+        })
+    })
+
+    describe('with chains added after the hand-over', () => {
         const routeAccount = {
             id: 'imported',
+            name: 'Account #1',
             chains: { algorand: { address: 'ADDR', keyPairId: 'kp' } },
             custody: {
                 kind: 'local',
@@ -162,30 +417,6 @@ describe('useNameAccountScreen', () => {
                 ethereum: { address: '0xabc', keyPairId: 'kp-evm' },
             },
         }
-
-        beforeEach(() => {
-            mockRegisteredChainIds.chainIds = ['algorand', 'ethereum', 'base']
-        })
-
-        it("lists the stored account's chains, including one added after it was handed over", () => {
-            mockStoredAccounts.accounts = [storedAccount]
-            mockRouteParams = { account: routeAccount }
-
-            const { result } = renderHook(() => useNameAccountScreen())
-
-            expect(result.current.enabledChainIds).toEqual([
-                'algorand',
-                'ethereum',
-            ])
-        })
-
-        it("lists the handed-over account's chains before it is stored", () => {
-            mockRouteParams = { account: routeAccount }
-
-            const { result } = renderHook(() => useNameAccountScreen())
-
-            expect(result.current.enabledChainIds).toEqual(['algorand'])
-        })
 
         it('renames the stored account, keeping chains the handed-over copy lacks', async () => {
             mockStoredAccounts.accounts = [storedAccount]
@@ -207,48 +438,28 @@ describe('useNameAccountScreen', () => {
         })
     })
 
-    it('lists no chains with a single chain registered', () => {
-        mockRouteParams = {
-            account: {
-                id: '1',
-                chains: { algorand: { address: 'ADDR', keyPairId: 'kp1' } },
-                custody: { kind: 'watch' },
-            },
-        }
+    it("names and creates on the wallet's home chain when the route names none", () => {
+        mockHomeChain.chainId = 'ethereum'
 
         const { result } = renderHook(() => useNameAccountScreen())
 
-        expect(result.current.enabledChainIds).toEqual([])
+        expect(result.current.chainId).toBe('ethereum')
     })
 
     describe('on another chain', () => {
         const CHAIN_ID = 'second-chain'
         const account = {
             id: 'chain-1',
+            name: 'Account #1',
             chains: { [CHAIN_ID]: { address: '0xabc', keyPairId: 'kp' } },
             custody: { kind: 'local', seed: null },
         }
 
-        it("names the account from that chain's address", () => {
-            mockRouteParams = { account, chainId: CHAIN_ID }
-
-            renderHook(() => useNameAccountScreen())
-
-            expect(mockGetAccountDisplayName).toHaveBeenCalledWith(
-                account,
-                CHAIN_ID,
-            )
-        })
-
-        it("names the account from a chain it holds when the given chain isn't one of them", () => {
+        it("names the account on a chain it holds when the given chain isn't one of them", () => {
             mockRouteParams = { account, chainId: 'dropped-chain' }
 
             const { result } = renderHook(() => useNameAccountScreen())
 
-            expect(mockGetAccountDisplayName).toHaveBeenCalledWith(
-                account,
-                CHAIN_ID,
-            )
             expect(result.current.chainId).toBe(CHAIN_ID)
         })
 
@@ -273,10 +484,12 @@ describe('useNameAccountScreen', () => {
         })
     })
 
-    it('initializes with default wallet name when no account is passed', () => {
+    it('offers the next account number when no account is passed', () => {
         const { result } = renderHook(() => useNameAccountScreen())
 
-        expect(result.current.walletDisplay).toBe('Wallet 1')
+        expect(result.current.walletDisplay).toBe(
+            'account_info.account_number 1',
+        )
         expect(result.current.account).toBeUndefined()
         expect(result.current.isCreating).toBe(false)
     })
@@ -324,6 +537,8 @@ describe('useNameAccountScreen', () => {
                     accountIndex: 0,
                 },
             ],
+            ['an Algo25 account', { kind: 'local', seed: null }],
+            ['a watch account', { kind: 'watch' }],
         ])('numbers %s', (_, custody) => {
             mockRouteParams = {
                 account: {
@@ -336,34 +551,14 @@ describe('useNameAccountScreen', () => {
             const { result } = renderHook(() => useNameAccountScreen())
 
             expect(result.current.walletDisplay).toBe(
-                'account_info.account_number',
+                'account_info.account_number 1',
             )
             expect(result.current.accountTitle).toBe(
-                'account_info.account_number',
+                'account_info.account_number 1',
             )
         })
 
-        it.each([
-            ['an Algo25 account', { kind: 'local', seed: null }],
-            ['a watch account', { kind: 'watch' }],
-        ])('falls back to the address-based name for %s', (_, custody) => {
-            const account = {
-                id: 'unnumbered',
-                chains: { algorand: { address: 'ADDR' } },
-                custody,
-            }
-            mockRouteParams = { account }
-
-            const { result } = renderHook(() => useNameAccountScreen())
-
-            expect(mockGetAccountDisplayName).toHaveBeenCalledWith(
-                account,
-                'algorand',
-            )
-            expect(result.current.walletDisplay).toBe('Account 1')
-        })
-
-        it('saves no name when the numbered name is left unchanged', async () => {
+        it('saves the offered name when it is left unchanged', async () => {
             mockRouteParams = {
                 account: {
                     id: 'numbered',
@@ -382,7 +577,10 @@ describe('useNameAccountScreen', () => {
             })
 
             expect(mockSaveAccount).toHaveBeenCalledWith(
-                expect.objectContaining({ id: 'numbered', name: undefined }),
+                expect.objectContaining({
+                    id: 'numbered',
+                    name: 'account_info.account_number 1',
+                }),
             )
         })
 
@@ -412,10 +610,146 @@ describe('useNameAccountScreen', () => {
             )
         })
 
-        it('offers a wallet name when no account is handed over', () => {
-            const { result } = renderHook(() => useNameAccountScreen())
+        describe('uniqueness', () => {
+            const hdRouteAccount = (
+                id: string,
+                address: string,
+                name?: string,
+            ) => ({
+                id,
+                name,
+                chains: { algorand: { address, keyPairId: 'kp' } },
+                custody: {
+                    kind: 'local',
+                    seed: 'bip39',
+                    hd: { account: 0, keyIndex: 0 },
+                },
+            })
+            const stored = (id: string, address: string, name: string) => ({
+                id,
+                name,
+                chains: { algorand: { address } },
+                custody: { kind: 'watch' },
+            })
 
-            expect(result.current.accountTitle).toBe('Wallet 1')
+            it('offers one past the highest number another account shows, leaving gaps', async () => {
+                mockStoredAccounts.accounts = [
+                    stored('other', 'OTHER', 'account_info.account_number 2'),
+                    stored('third', 'THIRD', 'account_info.account_number 1'),
+                ]
+                mockRouteParams = { account: hdRouteAccount('new', 'ADDR') }
+                const { result } = renderHook(() => useNameAccountScreen())
+
+                expect(result.current.walletDisplay).toBe(
+                    'account_info.account_number 3',
+                )
+                expect(result.current.accountTitle).toBe(
+                    'account_info.account_number 3',
+                )
+                expect(result.current.nameError).toBeUndefined()
+                expect(result.current.isFinishDisabled).toBe(false)
+
+                await act(async () => {
+                    await result.current.handleFinish()
+                })
+
+                expect(mockSaveAccount).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        id: 'new',
+                        name: 'account_info.account_number 3',
+                    }),
+                )
+            })
+
+            it('flags a typed name another account shows, ignoring case and spaces, and blocks Finish', async () => {
+                mockStoredAccounts.accounts = [
+                    stored('other', 'OTHER', 'Savings'),
+                ]
+                mockRouteParams = { account: hdRouteAccount('new', 'ADDR') }
+                const { result } = renderHook(() => useNameAccountScreen())
+
+                act(() => {
+                    result.current.handleNameChange('  sAVINGS ')
+                })
+
+                expect(result.current.nameError).toBe('account_info.name_taken')
+                expect(result.current.isFinishDisabled).toBe(true)
+
+                await act(async () => {
+                    await result.current.handleFinish()
+                })
+
+                expect(mockSaveAccount).not.toHaveBeenCalled()
+                expect(mockUpdateAccount).not.toHaveBeenCalled()
+            })
+
+            it('does not count the stored record being named, found by id', () => {
+                mockStoredAccounts.accounts = [stored('new', 'ADDR', 'Savings')]
+                mockRouteParams = {
+                    account: hdRouteAccount('new', 'ADDR', 'Savings'),
+                }
+                const { result } = renderHook(() => useNameAccountScreen())
+
+                expect(result.current.walletDisplay).toBe('Savings')
+                expect(result.current.nameError).toBeUndefined()
+                expect(result.current.isFinishDisabled).toBe(false)
+            })
+
+            it('does not count the stored record being named, found by address', () => {
+                mockStoredAccounts.accounts = [
+                    stored('stored', 'ADDR', 'Savings'),
+                ]
+                mockRouteParams = {
+                    account: hdRouteAccount('route-copy', 'ADDR', 'Savings'),
+                }
+                const { result } = renderHook(() => useNameAccountScreen())
+
+                expect(result.current.nameError).toBeUndefined()
+                expect(result.current.isFinishDisabled).toBe(false)
+            })
+
+            it('keeps the name an already-stored record has, even when another account shares it', () => {
+                mockStoredAccounts.accounts = [
+                    stored('watched', 'WATCHED', 'Alice'),
+                    stored('other', 'OTHER', 'Alice'),
+                ]
+                mockRouteParams = {
+                    account: stored('watched', 'WATCHED', 'Alice'),
+                }
+                const { result } = renderHook(() => useNameAccountScreen())
+
+                expect(result.current.walletDisplay).toBe('Alice')
+                expect(result.current.nameError).toBeUndefined()
+                expect(result.current.isFinishDisabled).toBe(false)
+            })
+
+            it('blocks Finish on an empty or blank name', () => {
+                mockRouteParams = { account: hdRouteAccount('new', 'ADDR') }
+                const { result } = renderHook(() => useNameAccountScreen())
+
+                act(() => {
+                    result.current.handleNameChange('   ')
+                })
+
+                expect(result.current.nameError).toBeUndefined()
+                expect(result.current.isFinishDisabled).toBe(true)
+            })
+
+            it('saves the name trimmed', async () => {
+                mockRouteParams = { account: hdRouteAccount('new', 'ADDR') }
+                const { result } = renderHook(() => useNameAccountScreen())
+
+                act(() => {
+                    result.current.handleNameChange('  Savings  ')
+                })
+                await act(async () => {
+                    await result.current.handleFinish()
+                })
+
+                expect(mockSaveAccount).toHaveBeenCalledWith(
+                    expect.objectContaining({ name: 'Savings' }),
+                )
+            })
         })
     })
 
@@ -427,6 +761,39 @@ describe('useNameAccountScreen', () => {
         })
 
         expect(result.current.walletDisplay).toBe('New Name')
+    })
+
+    it('previews the typed name on the account card', () => {
+        const { result } = renderHook(() => useNameAccountScreen())
+
+        act(() => {
+            result.current.handleNameChange('New Name')
+        })
+
+        expect(result.current.previewName).toBe('New Name')
+    })
+
+    it.each([
+        ['empty', ''],
+        ['blank', '   '],
+    ])('previews the offered name while the field is %s', (_, typed) => {
+        const { result } = renderHook(() => useNameAccountScreen())
+
+        act(() => {
+            result.current.handleNameChange(typed)
+        })
+
+        expect(result.current.previewName).toBe('account_info.account_number 1')
+    })
+
+    it('previews the typed name without surrounding spaces', () => {
+        const { result } = renderHook(() => useNameAccountScreen())
+
+        act(() => {
+            result.current.handleNameChange('  New Name  ')
+        })
+
+        expect(result.current.previewName).toBe('New Name')
     })
 
     it('handleFinish updates account name and exits when account is provided', async () => {

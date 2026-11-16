@@ -12,7 +12,7 @@
 
 import { z } from 'zod'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { buildIntegrityHeaders } from '@perawallet/wallet-core-app-integrity'
+import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-integrity'
 import {
     partition,
     queryClient,
@@ -29,7 +29,7 @@ export const SHOULD_REFRESH_PATH = '/api/v4/accounts/should-refresh/'
 const SHOULD_REFRESH_MAX_ADDRESSES = 1000
 
 /** `round` is the chain tip's block number; it is omitted when `refresh` is false. */
-const shouldRefreshResponseSchema = z.union([
+export const shouldRefreshResponseSchema = z.union([
     z.object({
         refresh: z.literal(true),
         round: z.number().int().nonnegative().optional(),
@@ -51,7 +51,7 @@ const requestShouldRefresh = async (
         scope,
         method: 'POST',
         url: SHOULD_REFRESH_PATH,
-        headers: buildIntegrityHeaders(),
+        headers: await buildIntegrityHeadersWhenReady(),
         data: {
             chain: `eip155:${eip155ChainIdOf(scope, chain)}`,
             account_addresses: addresses,
