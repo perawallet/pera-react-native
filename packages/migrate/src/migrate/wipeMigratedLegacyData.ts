@@ -41,6 +41,7 @@ import {
 
 export type LegacyWipeOutcome =
     | 'wiped'
+    | 'orphaned-secrets-wiped'
     | 'no-legacy-data'
     | 'accounts-not-hydrated'
     | 'steps-pending'
@@ -142,7 +143,8 @@ const isStillBlocked = (
 /**
  * Deletes the Pera 6 store (keys, HD entropy, PIN) once every migration step
  * is at its target version and nothing in it is still needed to recover an
- * account. Never throws: any failure leaves the store for the next launch.
+ * account. With no store, deletes any Pera 6 secrets it left behind. Never
+ * throws: any failure leaves the data for the next launch.
  */
 export const wipeMigratedLegacyData = async (
     migration: MigrationService,
@@ -185,7 +187,11 @@ const resolveAndWipe = async (
     chainId: ChainId,
 ): Promise<LegacyWipeOutcome> => {
     try {
-        if (!(await migration.hasLegacyData())) return 'no-legacy-data'
+        if (!(await migration.hasLegacyData())) {
+            return (await migration.wipeOrphanedLegacySecrets())
+                ? 'orphaned-secrets-wiped'
+                : 'no-legacy-data'
+        }
         if (!(await accountsHydrated())) return 'accounts-not-hydrated'
         // Until its metadata loads, every key would read as missing.
         await getKeystore().ready

@@ -138,6 +138,23 @@ enum LegacyMigrationConstants {
             passcodeDontAskAgain,
             passcodeAppCount,
         ]
+
+        // Pera 6 writes to UserDefaults.standard, which Pera 7 inherits through the shared bundle id and also hands to
+        // third-party SDKs, so anything that reads or deletes there sticks to Pera 6's own keys.
+        private static let ownPrefixes = ["com.algorand.", "cache.key.", "promotion.dialog."]
+        private static let ownUnprefixedKeys: Set<String> = [
+            "shouldShowNewAccountAnimation",
+            "isMediaCleanupCompleted",
+            "isRekeySupported",
+            "shouldShowDevMenu",
+            "enableTestCards",
+            "overrideRemoteConfigValues",
+            "enableTestXOSwapPage",
+        ]
+
+        static func isPera6Key(_ key: String) -> Bool {
+            all.contains(key) || ownUnprefixedKeys.contains(key) || ownPrefixes.contains { key.hasPrefix($0) }
+        }
     }
 
     enum ErrorCode {

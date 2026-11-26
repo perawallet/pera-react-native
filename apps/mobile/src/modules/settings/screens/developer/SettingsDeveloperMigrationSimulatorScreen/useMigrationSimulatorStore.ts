@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import type { MigrationPlanSummary } from '@perawallet/wallet-extension-platform'
+import type {
+    MigrationDevTools,
+    MigrationPlanSummary,
+} from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     registerStore,
@@ -38,6 +41,7 @@ type MigrationSimulatorState = {
     selectedVersions: Record<string, number>
     includeUnroutable: boolean
     includeAuthState: boolean
+    storeInAppSandbox: boolean
     lastGenerated: Record<string, { version: number; at: number }>
     results: ResultRow[]
     isWorking: boolean
@@ -48,8 +52,10 @@ type MigrationSimulatorActions = {
     setSelectedVersion: (dbName: string, version: number) => void
     setIncludeUnroutable: (value: boolean) => void
     setIncludeAuthState: (value: boolean) => void
+    setStoreInAppSandbox: (value: boolean) => void
     generate: () => Promise<void>
     generatePreSixxAccounts: () => Promise<void>
+    generateOrphanedSecrets: () => Promise<void>
     reset: () => Promise<void>
     resetState: () => void
 }
@@ -65,12 +71,46 @@ const initialState: MigrationSimulatorState = {
     selectedVersions: {},
     includeUnroutable: false,
     includeAuthState: false,
+    storeInAppSandbox: false,
     lastGenerated: {},
     results: [],
     isWorking: false,
 }
 
 let loadInFlight = false
+
+const runFixture = async (
+    set: (partial: Partial<MigrationSimulatorState>) => void,
+    label: string,
+    detail: string,
+    write: (devTools: MigrationDevTools) => Promise<void>,
+) => {
+    const devTools = getProvider().migration.devTools
+    if (!devTools) return
+    set({ isWorking: true })
+    try {
+        await write(devTools)
+        set({
+            results: [
+                {
+                    dbName: label,
+                    outcome: { kind: 'done', detail, at: Date.now() },
+                },
+            ],
+        })
+    } catch (err) {
+        set({
+            results: [
+                {
+                    dbName: label,
+                    outcome: { kind: 'error', message: toError(err).message },
+                },
+            ],
+        })
+    } finally {
+        set({ isWorking: false })
+    }
+}
 
 export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
     (set, get) => ({
@@ -110,12 +150,14 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
         },
         setIncludeUnroutable: value => set({ includeUnroutable: value }),
         setIncludeAuthState: value => set({ includeAuthState: value }),
+        setStoreInAppSandbox: value => set({ storeInAppSandbox: value }),
         generate: async () => {
             const {
                 plans,
                 selectedVersions,
                 includeUnroutable,
                 includeAuthState,
+                storeInAppSandbox,
             } = get()
             const devTools = getProvider().migration.devTools
             if (!devTools || plans.length === 0) return
@@ -138,6 +180,7 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                         version,
                         includeUnroutableAccounts: includeUnroutable,
                         includeAuthState,
+                        storeInAppSandbox,
                     })
                     const at = Date.now()
                     next.push({
@@ -162,38 +205,20 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
             }))
         },
         generatePreSixxAccounts: async () => {
-            const devTools = getProvider().migration.devTools
-            if (!devTools) return
-            set({ isWorking: true })
-            try {
-                await devTools.simulatePreSixxAccounts()
-                set({
-                    results: [
-                        {
-                            dbName: 'pre-6.x accounts',
-                            outcome: {
-                                kind: 'done',
-                                detail: 'blob written',
-                                at: Date.now(),
-                            },
-                        },
-                    ],
-                })
-            } catch (err) {
-                set({
-                    results: [
-                        {
-                            dbName: 'pre-6.x accounts',
-                            outcome: {
-                                kind: 'error',
-                                message: toError(err).message,
-                            },
-                        },
-                    ],
-                })
-            } finally {
-                set({ isWorking: false })
-            }
+            await runFixture(
+                set,
+                'pre-6.x accounts',
+                'blob written',
+                devTools => devTools.simulatePreSixxAccounts(),
+            )
+        },
+        generateOrphanedSecrets: async () => {
+            await runFixture(
+                set,
+                'orphaned Keychain',
+                'secrets written, store deleted',
+                devTools => devTools.simulateOrphanedLegacySecrets(),
+            )
         },
         reset: async () => {
             set({ isWorking: true })

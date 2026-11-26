@@ -55,6 +55,7 @@ const buildMigrationService = (overrides: Partial<MigrationService> = {}) => {
         getMigrationPlans: vi.fn().mockResolvedValue([]),
         resetLegacyData: vi.fn().mockResolvedValue(undefined),
         wipeLegacyData: vi.fn().mockResolvedValue(undefined),
+        wipeOrphanedLegacySecrets: vi.fn().mockResolvedValue(false),
         getCompletedStepVersions: vi
             .fn()
             .mockImplementation(async () => storedStepVersions),
@@ -343,10 +344,32 @@ describe('step-version orchestration', () => {
             {
                 chainId: 'algorand',
                 steps: ['deviceIdentifiers'],
+                rerunSteps: [],
                 walletConnectSessionKeys: undefined,
             },
         )
         expect(result.completed).toBe(true)
+    })
+
+    it('marks a pending extras step as a re-run when it ran once before', async () => {
+        const service = buildMigrationService({
+            getCompletedStepVersions: vi.fn().mockResolvedValue({
+                ...allStepsAtTarget(),
+                preferences: 1,
+                swaps: 0,
+            }),
+        })
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+
+        await runMigration(service, buildDeps())
+
+        expect(mockedRunExtrasMigration).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({
+                steps: ['preferences', 'swaps'],
+                rerunSteps: ['preferences'],
+            }),
+        )
     })
 
     it('hands the WalletConnect session-key store to the extras step, not the account loop', async () => {

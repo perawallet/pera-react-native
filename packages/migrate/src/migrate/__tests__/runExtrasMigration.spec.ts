@@ -165,8 +165,24 @@ describe('runExtrasMigration > happy path', () => {
         expect(migratePreferences).toHaveBeenCalledWith(
             preferences,
             OPTIONS.chainId,
+            'overwrite',
         )
-        expect(migrateSwaps).toHaveBeenCalledWith(preferences)
+        expect(migrateSwaps).toHaveBeenCalledWith(preferences, 'overwrite')
+    })
+
+    it('only fills defaults for preference steps that already ran once', async () => {
+        const preferences = { rawFlags: {}, marker: 'p' } as never
+        await runExtrasMigration(buildData({ preferences }), {
+            ...OPTIONS,
+            rerunSteps: ['preferences', 'swaps'],
+        })
+
+        expect(migratePreferences).toHaveBeenCalledWith(
+            preferences,
+            OPTIONS.chainId,
+            'fillDefaults',
+        )
+        expect(migrateSwaps).toHaveBeenCalledWith(preferences, 'fillDefaults')
     })
 
     it('passes the legacy payload arrays/objects to their step handlers', async () => {

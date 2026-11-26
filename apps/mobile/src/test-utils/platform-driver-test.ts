@@ -192,6 +192,7 @@ const buildServices = (): PlatformServices => {
         getMigrationPlans: async () => [],
         resetLegacyData: async () => {},
         wipeLegacyData: async () => {},
+        wipeOrphanedLegacySecrets: async () => false,
         getCompletedStepVersions: async () => null,
         setCompletedStepVersions: async () => {},
     }

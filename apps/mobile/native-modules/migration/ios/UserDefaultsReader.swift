@@ -73,12 +73,9 @@ final class UserDefaultsReader {
     }
 
     private let defaults: UserDefaults
-    private let suiteName: String
 
-    init?(suiteName: String) {
-        guard let suite = UserDefaults(suiteName: suiteName) else { return nil }
-        self.defaults = suite
-        self.suiteName = suiteName
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
     }
 
     func read() -> Preferences {
@@ -196,15 +193,11 @@ final class UserDefaultsReader {
         for key in all.keys.sorted() {
             if out.count >= Self.rawFlagsMaxEntries { break }
             if Self.typedDefaultsKeys.contains(key) { continue }
-            if Self.isAppleSystemKey(key) { continue }
+            if !LegacyMigrationConstants.DefaultsKey.isPera6Key(key) { continue }
             guard let scalar = Self.scalarBridgeValue(all[key]) else { continue }
             out[key] = scalar
         }
         return out
-    }
-
-    private static func isAppleSystemKey(_ key: String) -> Bool {
-        key.hasPrefix("Apple") || key.hasPrefix("NS") || key.hasPrefix("com.apple")
     }
 
     private static func scalarBridgeValue(_ value: Any?) -> Any? {
@@ -263,11 +256,17 @@ final class UserDefaultsReader {
     ]
 
     private func string(_ key: String) -> String? {
-        defaults.object(forKey: key) as? String
+        defaults.object(forKey: key) as? String ?? jsonFragment(key) as? String
     }
 
     private func optionalBool(_ key: String) -> Bool? {
-        defaults.object(forKey: key) as? Bool
+        defaults.object(forKey: key) as? Bool ?? jsonFragment(key) as? Bool
+    }
+
+    // Pera 6's `@UserDefault` wrapper stores values as JSON-encoded Data (`true`, `"ADDR"`), unlike its Storable keys.
+    private func jsonFragment(_ key: String) -> Any? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
     }
 
     private func optionalInt(_ key: String) -> Int? {

@@ -22,8 +22,9 @@ final class LegacyDataWiper {
     func forceClear() {
         let log = LegacyMigrationConstants.logTag
         NSLog("[%@] clear() begin", log)
-        _ = wipeAppGroupContainer()
+        _ = wipeStores(at: AppGroupResolver.shared.storeCandidates())
         wipeUserDefaults()
+        wipeMigratedDefaults()
         // The user asked for everything to go, so a Face ID prompt here is expected.
         _ = wipeKeychain(allowsInteraction: true)
         AppGroupResolver.shared.invalidateCache()
@@ -31,44 +32,65 @@ final class LegacyDataWiper {
     }
 
     /// Post-migration wipe on a live wallet. The Core Data store goes last because it is what `hasLegacyData` checks, so a
-    /// failed or interrupted wipe is still detected and retried. The App Group suite also holds the passkey AutoFill
-    /// extension's records, so only Pera 6's own defaults keys are removed from it.
+    /// failed or interrupted wipe is still detected and retried. Pera 6's preferences live in standard defaults beside
+    /// Pera 7's own, so only Pera 6's keys are removed.
     func wipeMigrated() throws {
-        let keychainFailures = wipeKeychain(allowsInteraction: false)
-        guard keychainFailures.isEmpty else {
-            throw LegacyMigrationError.wipe(keychainFailures.joined(separator: "; "))
+        let keychain = wipeKeychain(allowsInteraction: false)
+        guard keychain.failures.isEmpty else {
+            throw LegacyMigrationError.wipe(keychain.failures.joined(separator: "; "))
         }
         wipeMigratedDefaults()
-        let storeFailures = wipeAppGroupContainer()
+        let storeFailures = wipeStores(at: AppGroupResolver.shared.storeCandidates())
         AppGroupResolver.shared.invalidateCache()
         guard storeFailures.isEmpty else {
             throw LegacyMigrationError.wipe(storeFailures.joined(separator: "; "))
         }
     }
 
-    private func wipeAppGroupContainer() -> [String] {
-        guard let resolved = AppGroupResolver.shared.resolve() else {
-            return []
+    /// Returns whether anything was deleted. Why these keys are wiped, not recovered: `MigrationService.wipeOrphanedLegacySecrets`.
+    func wipeOrphanedSecrets() throws -> Bool {
+        // A missing entitlement or an unreadable store file must never read as "Pera 6 was uninstalled".
+        let candidates = AppGroupResolver.shared.storeCandidates()
+        guard !candidates.isEmpty, !candidates.contains(where: storeFileExists) else {
+            return false
         }
+        // Pera 6's preferences can outlive its store, and with no store nothing will ever migrate them.
+        wipeMigratedDefaults()
+        let keychain = wipeKeychain(allowsInteraction: false)
+        guard keychain.failures.isEmpty else {
+            throw LegacyMigrationError.wipe(keychain.failures.joined(separator: "; "))
+        }
+        return keychain.deleted > 0
+    }
+
+    private func storeFileExists(at storeURL: URL) -> Bool {
+        ["-wal", "-shm", ""].contains { suffix in
+            FileManager.default.fileExists(atPath: storeURL.path + suffix)
+        }
+    }
+
+    private func wipeStores(at storeURLs: [URL]) -> [String] {
         var failures: [String] = []
         let fm = FileManager.default
-        let storeBase = resolved.containerURL.appendingPathComponent(
-            LegacyMigrationConstants.coreDataStoreFilename
-        )
-        // SQLite gotcha: delete WAL/SHM before the main DB or journals can replay into a fresh store.
-        for suffix in ["-wal", "-shm", ""] {
-            let url = URL(fileURLWithPath: storeBase.path + suffix)
-            guard fm.fileExists(atPath: url.path) else { continue }
-            do {
-                try fm.removeItem(at: url)
-            } catch {
-                NSLog(
-                    "[%@] failed to delete %@: %@",
-                    LegacyMigrationConstants.logTag,
-                    url.lastPathComponent,
-                    error.localizedDescription
-                )
-                failures.append("delete \(url.lastPathComponent)")
+        for storeBase in storeURLs {
+            // SQLite gotcha: delete WAL/SHM before the main DB or journals can replay into a fresh store. Core Data keeps
+            // large attribute values outside the DB in a hidden `.<store>_SUPPORT` folder beside it.
+            let supportFolder = storeBase.deletingLastPathComponent()
+                .appendingPathComponent(".\(storeBase.deletingPathExtension().lastPathComponent)_SUPPORT")
+            let urls = ["-wal", "-shm", ""].map { URL(fileURLWithPath: storeBase.path + $0) } + [supportFolder]
+            for url in urls {
+                guard fm.fileExists(atPath: url.path) else { continue }
+                do {
+                    try fm.removeItem(at: url)
+                } catch {
+                    NSLog(
+                        "[%@] failed to delete %@: %@",
+                        LegacyMigrationConstants.logTag,
+                        url.lastPathComponent,
+                        error.localizedDescription
+                    )
+                    failures.append("delete \(url.lastPathComponent)")
+                }
             }
         }
         return failures
@@ -85,21 +107,28 @@ final class LegacyDataWiper {
     }
 
     private func wipeMigratedDefaults() {
-        guard let resolved = AppGroupResolver.shared.resolve() else {
-            return
-        }
-        guard let defaults = UserDefaults(suiteName: resolved.appGroupId) else {
-            return
-        }
-        for key in LegacyMigrationConstants.DefaultsKey.all {
+        let defaults = UserDefaults.standard
+        for key in defaults.dictionaryRepresentation().keys where LegacyMigrationConstants.DefaultsKey.isPera6Key(key) {
             defaults.removeObject(forKey: key)
         }
     }
 
-    private func wipeKeychain(allowsInteraction: Bool) -> [String] {
+    private struct KeychainWipeResult {
+        var deleted = 0
+        var failures: [String] = []
+    }
+
+    private struct ServiceListing {
+        let service: String
+        let items: [[String: Any]]
+        /// Items behind Face ID were left out of `items` and still need deleting.
+        let hasGatedItems: Bool
+    }
+
+    private func wipeKeychain(allowsInteraction: Bool) -> KeychainWipeResult {
         // Security gate: only wipe Keychain groups whose suffix matches this build's bundle id, or it would nuke other variants' (prod/beta) legacy Keychain items.
         guard let bundleId = Bundle.main.bundleIdentifier else {
-            return ["no bundle identifier"]
+            return KeychainWipeResult(failures: ["no bundle identifier"])
         }
         let variantSuffix = "." + bundleId
 
@@ -108,28 +137,55 @@ final class LegacyDataWiper {
             LegacyMigrationConstants.KeychainService.hdwallet,
             LegacyMigrationConstants.KeychainService.biometricStorage,
         ]
-        return services.flatMap {
-            allowsInteraction
-                ? wipeKeychainServiceInteractively($0, variantSuffix: variantSuffix)
-                : wipeKeychainService($0, variantSuffix: variantSuffix)
+        var outcome = KeychainWipeResult()
+        var listings: [ServiceListing] = []
+        for service in services {
+            let listed = allowsInteraction ? listInteractively(service) : listSilently(service)
+            switch listed {
+            case .success(let listing): listings.append(listing)
+            case .failure(let failure): outcome.failures.append(failure.message)
+            }
         }
+        // Every service is listed before anything is deleted: a locked device fails some lookups, and leaving half of an
+        // account's secrets behind is worse than leaving all of them for the next launch.
+        guard outcome.failures.isEmpty else { return outcome }
+        for listing in listings {
+            let listed = deleteListed(
+                listing.items,
+                service: listing.service,
+                variantSuffix: variantSuffix,
+                isSilent: !allowsInteraction
+            )
+            outcome.deleted += listed.deleted
+            outcome.failures += listed.failures
+            if listing.hasGatedItems {
+                let gated = deleteGated(service: listing.service, variantSuffix: variantSuffix)
+                outcome.deleted += gated.deleted
+                outcome.failures += gated.failures
+            }
+        }
+        return outcome
     }
 
-    private func wipeKeychainServiceInteractively(_ service: String, variantSuffix: String) -> [String] {
+    private struct KeychainListFailure: Error {
+        let message: String
+    }
+
+    private func listInteractively(_ service: String) -> Result<ServiceListing, KeychainListFailure> {
         let listed = listItems(service: service, options: [:])
         switch listed.status {
         case errSecItemNotFound:
-            return []
+            return .success(ServiceListing(service: service, items: [], hasGatedItems: false))
         case errSecSuccess:
-            return deleteListed(listed.items, service: service, variantSuffix: variantSuffix, isSilent: false)
+            return .success(ServiceListing(service: service, items: listed.items, hasGatedItems: false))
         default:
             logFailure("SecItemCopyMatching", service: service, status: listed.status)
-            return ["list \(service) status=\(listed.status)"]
+            return .failure(KeychainListFailure(message: "list \(service) status=\(listed.status)"))
         }
     }
 
-    /// For the post-migration wipe, which runs unprompted: it never raises UI.
-    private func wipeKeychainService(_ service: String, variantSuffix: String) -> [String] {
+    /// For the wipes that run unprompted: it never raises UI.
+    private func listSilently(_ service: String) -> Result<ServiceListing, KeychainListFailure> {
         // Pera 6 sealed some items behind Face ID. Listing them with UI allowed raises the system prompt at
         // launch and holds the queue every Expo module shares until the user answers it.
         let listed = listItems(service: service, options: [
@@ -137,20 +193,20 @@ final class LegacyDataWiper {
         ])
         switch listed.status {
         case errSecItemNotFound:
-            return []
+            return .success(ServiceListing(service: service, items: [], hasGatedItems: false))
         case errSecSuccess:
-            return deleteListed(listed.items, service: service, variantSuffix: variantSuffix, isSilent: true)
+            return .success(ServiceListing(service: service, items: listed.items, hasGatedItems: false))
         case errSecInteractionNotAllowed:
             break
         default:
             logFailure("SecItemCopyMatching", service: service, status: listed.status)
-            return ["list \(service) status=\(listed.status)"]
+            return .failure(KeychainListFailure(message: "list \(service) status=\(listed.status)"))
         }
 
         // The same status comes back while the device is locked, and then nothing was read: fail so the wipe
         // runs again rather than deleting the store marker with the keys still in the Keychain.
         guard isProtectedDataAvailable() else {
-            return ["list \(service) device locked"]
+            return .failure(KeychainListFailure(message: "list \(service) device locked"))
         }
 
         // One gated item fails a whole kSecMatchLimitAll query; skipping UI returns everything else. Deprecated
@@ -158,17 +214,15 @@ final class LegacyDataWiper {
         let ungated = listItems(service: service, options: [
             kSecUseAuthenticationUI as String: kSecUseAuthenticationUISkip,
         ])
-        var failures: [String] = []
         switch ungated.status {
         case errSecSuccess:
-            failures += deleteListed(ungated.items, service: service, variantSuffix: variantSuffix, isSilent: true)
+            return .success(ServiceListing(service: service, items: ungated.items, hasGatedItems: true))
         case errSecItemNotFound:
-            break
+            return .success(ServiceListing(service: service, items: [], hasGatedItems: true))
         default:
             logFailure("SecItemCopyMatching (skipping UI)", service: service, status: ungated.status)
-            failures.append("list \(service) status=\(ungated.status)")
+            return .failure(KeychainListFailure(message: "list \(service) status=\(ungated.status)"))
         }
-        return failures + deleteGated(service: service, variantSuffix: variantSuffix)
     }
 
     private func listItems(
@@ -195,8 +249,8 @@ final class LegacyDataWiper {
         service: String,
         variantSuffix: String,
         isSilent: Bool
-    ) -> [String] {
-        var failures: [String] = []
+    ) -> KeychainWipeResult {
+        var outcome = KeychainWipeResult()
         for item in items {
             guard
                 let account = item[kSecAttrAccount as String] as? String,
@@ -213,24 +267,27 @@ final class LegacyDataWiper {
                 deleteQuery[kSecUseAuthenticationContext as String] = silentContext()
             }
             let deleteStatus = SecItemDelete(deleteQuery as CFDictionary)
-            if deleteStatus != errSecSuccess && deleteStatus != errSecItemNotFound {
+            if deleteStatus == errSecSuccess {
+                outcome.deleted += 1
+            } else if deleteStatus != errSecItemNotFound {
                 logFailure("SecItemDelete", service: service, status: deleteStatus)
-                failures.append("delete \(service) status=\(deleteStatus)")
+                outcome.failures.append("delete \(service) status=\(deleteStatus)")
             }
         }
-        return failures
+        return outcome
     }
 
     /// The items the UI-skipping list left out. Deleting doesn't evaluate an item's access control, so they go
-    /// without being listed, scoped to this build's own access group so other variants' items stay.
-    private func deleteGated(service: String, variantSuffix: String) -> [String] {
+    /// without being listed, scoped to this build's own access group so other variants' items stay. One delete
+    /// removes them all, so a success counts as one: callers only need to know whether anything went.
+    private func deleteGated(service: String, variantSuffix: String) -> KeychainWipeResult {
         guard let accessGroup = ownAccessGroup(), accessGroup.hasSuffix(variantSuffix) else {
             NSLog(
                 "[%@] no access group of this build to scope %@ deletes to; leaving its gated items",
                 LegacyMigrationConstants.logTag,
                 service
             )
-            return []
+            return KeychainWipeResult()
         }
         let deleteQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -240,8 +297,10 @@ final class LegacyDataWiper {
         ]
         let status = SecItemDelete(deleteQuery as CFDictionary)
         switch status {
-        case errSecSuccess, errSecItemNotFound:
-            return []
+        case errSecSuccess:
+            return KeychainWipeResult(deleted: 1)
+        case errSecItemNotFound:
+            return KeychainWipeResult()
         // Best effort: an item the OS won't delete without the user stays, rather than the wipe retrying it
         // on every launch.
         case errSecInteractionNotAllowed:
@@ -250,10 +309,10 @@ final class LegacyDataWiper {
                 LegacyMigrationConstants.logTag,
                 service
             )
-            return []
+            return KeychainWipeResult()
         default:
             logFailure("SecItemDelete (gated)", service: service, status: status)
-            return ["delete \(service) status=\(status)"]
+            return KeychainWipeResult(failures: ["delete \(service) status=\(status)"])
         }
     }
 

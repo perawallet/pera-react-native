@@ -18,7 +18,7 @@ import {
     PWText,
     PWView,
 } from '@components/core'
-import { isAndroid } from '@utils/platform'
+import { isAndroid, isIOS } from '@utils/platform'
 import { LegacyDatabaseCard } from './components/LegacyDatabaseCard'
 import { ResultLine } from './components/ResultLine'
 import { useStyles } from './styles'
@@ -36,7 +36,10 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
         setIncludeUnroutable,
         includeAuthState,
         setIncludeAuthState,
+        storeInAppSandbox,
+        setStoreInAppSandbox,
         generatePreSixxAccounts,
+        generateOrphanedSecrets,
         lastGenerated,
         results,
         isWorking,
@@ -94,6 +97,25 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
                     style: 'destructive',
                     onPress: () => {
                         void generatePreSixxAccounts()
+                    },
+                },
+            ],
+        )
+    }
+
+    const handleGenerateOrphanedPressed = () => {
+        Alert.alert(
+            'Simulate uninstalled Pera 6?',
+            'Deletes the legacy store and writes legacy Keychain secrets ' +
+                'only, as iOS leaves them after Pera 6 is uninstalled. ' +
+                'Existing legacy data will be lost.',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Generate',
+                    style: 'destructive',
+                    onPress: () => {
+                        void generateOrphanedSecrets()
                     },
                 },
             ],
@@ -203,6 +225,35 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
                     lockout, so the migrated app starts locked. Leave off to
                     open the app unlocked.
                 </PWText>
+
+                {isIOS() && (
+                    <>
+                        <PWCheckbox
+                            label={
+                                <PWText
+                                    variant='body'
+                                    style={styles.qaToggleLabel}
+                                >
+                                    Old store location — pre-6.8 (QA)
+                                </PWText>
+                            }
+                            isChecked={storeInAppSandbox}
+                            onPress={() =>
+                                setStoreInAppSandbox(!storeInAppSandbox)
+                            }
+                            isDisabled={isWorking}
+                            style={styles.qaToggleRow}
+                            boxStyle={styles.qaCheckboxContainer}
+                        />
+                        <PWText
+                            variant='caption'
+                            style={styles.qaToggleHint}
+                        >
+                            Writes the store in the app sandbox, where Pera 6
+                            kept it before 6.8.0, instead of the App Group.
+                        </PWText>
+                    </>
+                )}
             </PWView>
 
             <PWView style={styles.actionsRow}>
@@ -224,6 +275,22 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
                             variant='primary'
                             title={isWorking ? 'Working…' : 'Generate pre-6.x'}
                             onPress={handleGeneratePreSixxPressed}
+                            isDisabled={isWorking}
+                        />
+                    </PWView>
+                </PWView>
+            )}
+            {canSimulate && isIOS() && (
+                <PWView style={styles.actionsRow}>
+                    <PWView style={styles.actionButton}>
+                        <PWButton
+                            variant='primary'
+                            title={
+                                isWorking
+                                    ? 'Working…'
+                                    : 'Generate orphaned Keychain'
+                            }
+                            onPress={handleGenerateOrphanedPressed}
                             isDisabled={isWorking}
                         />
                     </PWView>

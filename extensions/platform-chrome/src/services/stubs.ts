@@ -115,6 +115,9 @@ export class ChromeMigrationService implements MigrationService {
     }
     async resetLegacyData(): Promise<void> {}
     async wipeLegacyData(): Promise<void> {}
+    async wipeOrphanedLegacySecrets(): Promise<boolean> {
+        return false
+    }
     async getCompletedStepVersions(): Promise<Nullable<MigrationStepVersions>> {
         return null
     }

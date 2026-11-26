@@ -62,6 +62,12 @@ export interface MigrationService {
      * iOS App Group defaults) and throws when anything could not be deleted.
      */
     wipeLegacyData(): Promise<void>
+    /**
+     * Deletes legacy (v6) secrets and preferences that outlived their store, as iOS leaves the secrets
+     * after Pera 6 is uninstalled. Product treats them as deleted: bringing back accounts the user
+     * removed with the app is unsettling. Does nothing while a store exists in either location.
+     */
+    wipeOrphanedLegacySecrets(): Promise<boolean>
     /** Returns the per-step version record, or `null` when no record has ever been written. */
     getCompletedStepVersions(): Promise<Nullable<MigrationStepVersions>>
     /** Persists the per-step version record. */
@@ -73,6 +79,8 @@ export interface MigrationDevTools {
     simulateLegacyDatabase(args: SimulateLegacyDatabaseArgs): Promise<void>
     /** Writes the pre-6.x encrypted account blob and clears the migration sentinel. */
     simulatePreSixxAccounts(): Promise<void>
+    /** Writes the legacy Keychain secrets with no store, as an uninstalled Pera 6 leaves them on iOS. */
+    simulateOrphanedLegacySecrets(): Promise<void>
 }
 
 export interface SimulateLegacyDatabaseArgs {
@@ -81,6 +89,8 @@ export interface SimulateLegacyDatabaseArgs {
     profile?: string
     includeUnroutableAccounts?: boolean
     includeAuthState?: boolean
+    /** iOS: writes the store where Pera 6 kept it before 6.8.0 (the app sandbox), not the App Group. */
+    storeInAppSandbox?: boolean
 }
 
 export interface MigrationPlanSummary {

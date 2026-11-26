@@ -124,6 +124,7 @@ export const installStubMigrationService = (
         getMigrationPlans: () => stub.getMigrationPlans(),
         resetLegacyData: () => stub.resetLegacyData(),
         wipeLegacyData: () => stub.wipeLegacyData(),
+        wipeOrphanedLegacySecrets: () => stub.wipeOrphanedLegacySecrets(),
         getCompletedStepVersions: () => stub.getCompletedStepVersions(),
         setCompletedStepVersions: versions =>
             stub.setCompletedStepVersions(versions),

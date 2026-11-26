@@ -17,6 +17,7 @@ struct SimulateLegacyDatabaseArgs: Record {
   @Field var version: Int = LegacyMigrationConstants.simulatorVersion
   @Field var includeUnroutableAccounts: Bool = false
   @Field var includeAuthState: Bool = false
+  @Field var storeInAppSandbox: Bool = false
 }
 
 public class LegacyMigrationModule: Module {
@@ -51,7 +52,8 @@ public class LegacyMigrationModule: Module {
         dbName: args.dbName,
         version: args.version,
         includeUnroutable: args.includeUnroutableAccounts,
-        includeAuthState: args.includeAuthState
+        includeAuthState: args.includeAuthState,
+        storeInAppSandbox: args.storeInAppSandbox
       )
     }
 
@@ -61,6 +63,14 @@ public class LegacyMigrationModule: Module {
 
     AsyncFunction("wipeMigratedLegacyData") { () throws in
       try LegacyDataWiper().wipeMigrated()
+    }
+
+    AsyncFunction("wipeOrphanedLegacySecrets") { () throws -> Bool in
+      try LegacyDataWiper().wipeOrphanedSecrets()
+    }
+
+    AsyncFunction("simulateOrphanedLegacySecrets") { () throws in
+      try MigrationSimulator.generateOrphanedSecrets()
     }
   }
 }

@@ -15,6 +15,7 @@ import type {
     LegacyMigrationData,
     MigrationService,
     MigrationStepName,
+    MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
@@ -119,10 +120,6 @@ export const runMigration = async (
             error: null,
         }
     }
-    // The accounts step has already run at least once when its recorded version
-    // is >= 1; the loop must then skip re-applying the legacy account order.
-    const isRerun = (resolved.accounts ?? 0) >= 1
-
     let data: LegacyMigrationData
     try {
         data = await migration.getLegacyData()
@@ -148,7 +145,7 @@ export const runMigration = async (
             options,
             data,
             pending,
-            isRerun,
+            resolved,
         )
     } finally {
         scrubLegacyPayloadSecrets(data)
@@ -160,8 +157,12 @@ const runMigrationWithLegacyData = async (
     options: MigrationRunOptions,
     data: LegacyMigrationData,
     pending: MigrationStepName[],
-    isRerun: boolean,
+    resolved: MigrationStepVersions,
 ): Promise<MigrationRunResult> => {
+    // A step whose recorded version is >= 1 has run before on this wallet.
+    const hasRun = (step: MigrationStepName) => (resolved[step] ?? 0) >= 1
+    // The accounts loop must then skip re-applying the legacy account order.
+    const isRerun = hasRun('accounts')
     const { walletConnectSessionKeys, ...accountOptions } = options
     const accountsPending = pending.includes('accounts')
     // Sound by construction: ExtrasMigrationStepName is defined as
@@ -202,6 +203,7 @@ const runMigrationWithLegacyData = async (
         extrasResult = await runExtrasMigration(data, {
             chainId: options.chainId,
             steps: pendingExtras,
+            rerunSteps: pendingExtras.filter(hasRun),
             walletConnectSessionKeys,
         })
     } catch (err) {

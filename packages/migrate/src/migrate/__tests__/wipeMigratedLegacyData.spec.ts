@@ -113,6 +113,7 @@ const watchAccount = (address: string): WalletAccount => ({
 const buildService = (
     overrides: {
         hasLegacyData?: boolean
+        hasOrphanedSecrets?: boolean
         stepVersions?: MigrationStepVersions
         data?: LegacyMigrationData
     } = {},
@@ -132,6 +133,9 @@ const buildService = (
                 ),
             isMigrationComplete: vi.fn().mockResolvedValue(true),
             wipeLegacyData: vi.fn().mockResolvedValue(undefined),
+            wipeOrphanedLegacySecrets: vi
+                .fn()
+                .mockResolvedValue(overrides.hasOrphanedSecrets ?? false),
         } as unknown as MigrationService,
     }
 }
@@ -233,6 +237,36 @@ describe('wipeMigratedLegacyData', () => {
         )
         expect(service.getLegacyData).not.toHaveBeenCalled()
         expect(service.wipeLegacyData).not.toHaveBeenCalled()
+    })
+
+    it('wipes secrets Pera 6 left without a store, without migrating them', async () => {
+        const { service } = buildService({
+            hasLegacyData: false,
+            hasOrphanedSecrets: true,
+        })
+
+        expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+            'orphaned-secrets-wiped',
+        )
+        expect(service.wipeOrphanedLegacySecrets).toHaveBeenCalledOnce()
+        expect(service.getLegacyData).not.toHaveBeenCalled()
+        expect(service.wipeLegacyData).not.toHaveBeenCalled()
+    })
+
+    it('leaves orphaned secrets alone while the store exists', async () => {
+        const { service } = buildService({ hasOrphanedSecrets: true })
+
+        expect(await wipeMigratedLegacyData(service, 'algorand')).toBe('wiped')
+        expect(service.wipeOrphanedLegacySecrets).not.toHaveBeenCalled()
+    })
+
+    it('reports failure instead of throwing when the orphan wipe throws', async () => {
+        const { service } = buildService({ hasLegacyData: false })
+        vi.mocked(service.wipeOrphanedLegacySecrets).mockRejectedValue(
+            new Error('keychain'),
+        )
+
+        expect(await wipeMigratedLegacyData(service, 'algorand')).toBe('failed')
     })
 
     it('waits for the accounts store to rehydrate before checking', async () => {

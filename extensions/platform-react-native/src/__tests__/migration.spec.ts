@@ -61,6 +61,8 @@ type NativeModule = {
     simulatePreSixxAccounts?: ReturnType<typeof vi.fn>
     resetLegacyData?: ReturnType<typeof vi.fn>
     wipeMigratedLegacyData?: ReturnType<typeof vi.fn>
+    wipeOrphanedLegacySecrets?: ReturnType<typeof vi.fn>
+    simulateOrphanedLegacySecrets?: ReturnType<typeof vi.fn>
 }
 
 const createNativeModule = (
@@ -73,6 +75,8 @@ const createNativeModule = (
     simulatePreSixxAccounts: vi.fn().mockResolvedValue(undefined),
     resetLegacyData: vi.fn().mockResolvedValue(undefined),
     wipeMigratedLegacyData: vi.fn().mockResolvedValue(undefined),
+    wipeOrphanedLegacySecrets: vi.fn().mockResolvedValue(false),
+    simulateOrphanedLegacySecrets: vi.fn().mockResolvedValue(undefined),
     ...overrides,
 })
 
@@ -972,6 +976,67 @@ describe('RNMigrationService', () => {
             })
 
             await expect(service.wipeLegacyData()).rejects.toThrow('keychain')
+        })
+    })
+
+    describe('wipeOrphanedLegacySecrets', () => {
+        test('reports nothing wiped when the native module is missing', async () => {
+            await expect(service.wipeOrphanedLegacySecrets()).resolves.toBe(
+                false,
+            )
+        })
+
+        test('reports nothing wiped where the platform has no orphan wipe (Android)', async () => {
+            nativeModulesMock.LegacyMigration = createNativeModule({
+                wipeOrphanedLegacySecrets: undefined,
+            })
+
+            await expect(service.wipeOrphanedLegacySecrets()).resolves.toBe(
+                false,
+            )
+        })
+
+        test('returns what the native wipe reports', async () => {
+            nativeModulesMock.LegacyMigration = createNativeModule({
+                wipeOrphanedLegacySecrets: vi.fn().mockResolvedValue(true),
+            })
+
+            await expect(service.wipeOrphanedLegacySecrets()).resolves.toBe(
+                true,
+            )
+        })
+
+        test('propagates a native wipe failure', async () => {
+            nativeModulesMock.LegacyMigration = createNativeModule({
+                wipeOrphanedLegacySecrets: vi
+                    .fn()
+                    .mockRejectedValue(new Error('[Migration:wipe] keychain')),
+            })
+
+            await expect(service.wipeOrphanedLegacySecrets()).rejects.toThrow(
+                'keychain',
+            )
+        })
+    })
+
+    describe('devTools.simulateOrphanedLegacySecrets', () => {
+        test('is a no-op where the platform has no fixture', async () => {
+            nativeModulesMock.LegacyMigration = createNativeModule({
+                simulateOrphanedLegacySecrets: undefined,
+            })
+
+            await expect(
+                service.devTools.simulateOrphanedLegacySecrets(),
+            ).resolves.toBeUndefined()
+        })
+
+        test('calls the native fixture writer', async () => {
+            const module = createNativeModule()
+            nativeModulesMock.LegacyMigration = module
+
+            await service.devTools.simulateOrphanedLegacySecrets()
+
+            expect(module.simulateOrphanedLegacySecrets).toHaveBeenCalledOnce()
         })
     })
 

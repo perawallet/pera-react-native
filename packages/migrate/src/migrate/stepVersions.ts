@@ -26,8 +26,10 @@ export const MIGRATION_STEP_TARGET_VERSIONS: Record<MigrationStepName, number> =
     {
         // v2: authAddress fidelity + watch-account reconciliation.
         accounts: 2,
-        preferences: 1,
-        swaps: 1,
+        // v2: Pera 6's iOS preferences live in standard defaults, which v1 never read. The re-run
+        // fills only settings still at their defaults.
+        preferences: 2,
+        swaps: 2,
         // v2: legacy single-id fallback.
         // v3: device-id origin flags so migrated-id replacement
         // is observable for users who migrated before the flags existed.
