@@ -26,7 +26,7 @@ export const useStyles = makeStyles(
         const isCompact = placement === 'sheet' || placement === 'inline'
         const gutter = {
             screen: theme.spacing.xl,
-            tab: 0,
+            tab: theme.spacing.xl,
             sheet: theme.spacing.lg,
             inline: 0,
         }[placement]
