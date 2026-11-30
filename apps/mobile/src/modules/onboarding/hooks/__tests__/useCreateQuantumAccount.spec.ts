@@ -135,6 +135,20 @@ describe('useCreateQuantumAccount', () => {
         expect(result.current.isCreatingQuantumAccount).toBe(false)
     })
 
+    it('shows the Quantum creating title while the key generates', () => {
+        mockBuildSingleKeyAccount.mockReturnValue(new Promise(() => {}))
+        const { result } = render()
+
+        act(() => {
+            result.current.createQuantumAccount()
+        })
+
+        expect(result.current.isCreatingQuantumAccount).toBe(true)
+        expect(result.current.creatingTitleKey).toBe(
+            'onboarding.add_account.quantum_creating_title',
+        )
+    })
+
     it('shows the error and lets the user try again when keygen throws', async () => {
         const error = new Error('keygen failed')
         mockBuildSingleKeyAccount.mockRejectedValue(error)

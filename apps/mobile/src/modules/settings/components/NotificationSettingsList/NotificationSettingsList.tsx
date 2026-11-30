@@ -42,10 +42,14 @@ export const NotificationSettingsList = ({
     const { dismissAll } = useBottomSheet()
 
     // The sheet renders in a portal above navigation, so a push would land
-    // underneath it.
+    // underneath it; navigate one frame out so the teardown commits first.
     const handleAddAccount = useCallback(() => {
-        if (inBottomSheet) dismissAll()
-        openAddAccount()
+        if (!inBottomSheet) {
+            openAddAccount()
+            return
+        }
+        dismissAll()
+        requestAnimationFrame(openAddAccount)
     }, [inBottomSheet, dismissAll, openAddAccount])
 
     const {

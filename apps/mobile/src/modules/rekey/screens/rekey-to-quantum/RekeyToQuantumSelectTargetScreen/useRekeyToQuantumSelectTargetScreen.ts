@@ -20,7 +20,10 @@ import {
     addressOn,
 } from '@perawallet/wallet-core-accounts'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import {
+    type ChainId,
+    type I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCreateQuantumAccount } from '@modules/onboarding'
@@ -35,6 +38,7 @@ export type UseRekeyToQuantumSelectTargetScreenResult = {
     handleSelect: (target: WalletAccount) => void
     canCreateQuantumAccount: boolean
     isCreatingQuantumAccount: boolean
+    creatingTitleKey: I18nKey
     handleCreateQuantumAccount: () => void
 }
 
@@ -61,6 +65,7 @@ export const useRekeyToQuantumSelectTargetScreen =
         const {
             canCreateQuantumAccount,
             isCreatingQuantumAccount,
+            creatingTitleKey,
             createQuantumAccount,
         } = useCreateQuantumAccount({
             chainId: scope.chainId,
@@ -95,6 +100,7 @@ export const useRekeyToQuantumSelectTargetScreen =
             handleSelect,
             canCreateQuantumAccount,
             isCreatingQuantumAccount,
+            creatingTitleKey,
             handleCreateQuantumAccount: createQuantumAccount,
         }
     }

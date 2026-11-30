@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { PWScreen } from '@components/core'
+import { PWLoadingOverlay, PWScreen } from '@components/core'
 import { ScreenHeader } from '@components/ScreenHeader'
 import { useLanguage } from '@hooks/useLanguage'
 import { AccountPicker } from '@components/AccountPicker'
@@ -24,38 +24,47 @@ export const RekeyToQuantumSelectTargetScreen = () => {
         handleSelect,
         canCreateQuantumAccount,
         isCreatingQuantumAccount,
+        creatingTitleKey,
         handleCreateQuantumAccount,
     } = useRekeyToQuantumSelectTargetScreen()
 
     return (
-        <PWScreen
-            scroll='never'
-            testID='rekey-to-quantum-select-target-screen'
-        >
-            <ScreenHeader
-                title={t('rekey.to_quantum.select.title')}
-                description={t('rekey.to_quantum.select.subtitle')}
-            />
+        <>
+            <PWScreen
+                scroll='never'
+                testID='rekey-to-quantum-select-target-screen'
+            >
+                <ScreenHeader
+                    title={t('rekey.to_quantum.select.title')}
+                    description={t('rekey.to_quantum.select.subtitle')}
+                />
 
-            <AccountPicker
-                accounts={targets}
-                onSelect={handleSelect}
-                emptyState={{
-                    visual: 'quantumAccounts',
-                    title: t('rekey.to_quantum.select.empty_title'),
-                    body: t('rekey.to_quantum.select.empty'),
-                    action: canCreateQuantumAccount
-                        ? {
-                              label: t('rekey.to_quantum.select.empty_action'),
-                              onPress: handleCreateQuantumAccount,
-                              isLoading: isCreatingQuantumAccount,
-                              testID: 'rekey_quantum_create_button',
-                          }
-                        : undefined,
-                }}
-                rowTestIDPrefix='rekey-target-row'
-                chainId={chainId}
+                <AccountPicker
+                    accounts={targets}
+                    onSelect={handleSelect}
+                    emptyState={{
+                        visual: 'quantumAccounts',
+                        title: t('rekey.to_quantum.select.empty_title'),
+                        body: t('rekey.to_quantum.select.empty'),
+                        action: canCreateQuantumAccount
+                            ? {
+                                  label: t(
+                                      'rekey.to_quantum.select.empty_action',
+                                  ),
+                                  onPress: handleCreateQuantumAccount,
+                                  testID: 'rekey_quantum_create_button',
+                              }
+                            : undefined,
+                    }}
+                    rowTestIDPrefix='rekey-target-row'
+                    chainId={chainId}
+                />
+            </PWScreen>
+
+            <PWLoadingOverlay
+                isVisible={isCreatingQuantumAccount}
+                title={t(creatingTitleKey)}
             />
-        </PWScreen>
+        </>
     )
 }

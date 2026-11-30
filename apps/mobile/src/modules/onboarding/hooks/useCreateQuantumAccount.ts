@@ -10,22 +10,18 @@
  limitations under the License
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback } from 'react'
 import {
     keyKindOptionsOf,
     postQuantumKeyKindOf,
     useCreateAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import type { ChainId, I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import { deferToNextCycle } from '@perawallet/wallet-core-shared'
-import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCapability } from '@hooks/useCapability'
-import { useErrorToast } from '@hooks/useErrorToast'
-import { useIsMounted } from '@hooks/useIsMounted'
-import { useLanguage } from '@hooks/useLanguage'
 import type { PostCreateReturnTarget } from '../routes/types'
 import { trackChainOnboardingEvent } from '../utils'
+import { useRunCreateAccount } from './useRunCreateAccount'
 
 export type UseCreateQuantumAccountParams = {
     chainId: ChainId
@@ -36,24 +32,20 @@ export type UseCreateQuantumAccountParams = {
 export type UseCreateQuantumAccountResult = {
     canCreateQuantumAccount: boolean
     isCreatingQuantumAccount: boolean
+    /** The overlay title while the key generates; Falcon keygen is slow enough to need one. */
+    creatingTitleKey: I18nKey
     createQuantumAccount: () => void
 }
 
-/** Mints a Quantum account as the Add Account option does, then hands it to naming. */
+/** The Add Account Quantum option, run from outside the AddAccount stack. */
 export const useCreateQuantumAccount = ({
     chainId,
     returnTo,
 }: UseCreateQuantumAccountParams): UseCreateQuantumAccountResult => {
-    const navigation = useAppNavigation()
-    const isMounted = useIsMounted()
-    const { showError } = useErrorToast()
-    const { t } = useLanguage()
     const scope = useSelectedScope(chainId)
     const { buildSingleKeyAccount } = useCreateAccount(scope)
-    const [isCreatingQuantumAccount, setIsCreatingQuantumAccount] =
-        useState(false)
-    // A ref, so two taps in one frame can't both pass before state re-renders.
-    const isCreatingRef = useRef(false)
+    const { isCreatingAccount, creatingTitleKey, runCreateAccount } =
+        useRunCreateAccount()
     const isQuantumEnabled = useCapability({
         platform: 'quantum',
         anyChain: 'quantumAccounts',
@@ -67,44 +59,28 @@ export const useCreateQuantumAccount = ({
 
     const createQuantumAccount = useCallback(() => {
         if (!canCreateQuantumAccount || !kind || !create) return
-        if (isCreatingRef.current) return
-        isCreatingRef.current = true
-        setIsCreatingQuantumAccount(true)
+        if (isCreatingAccount) return
         trackChainOnboardingEvent(create.analyticsEvent, chainId)
-        // Let the spinner paint before key generation blocks the JS thread.
-        void deferToNextCycle(async () => {
-            try {
-                const account = await buildSingleKeyAccount({ seed: kind.seed })
-                if (!isMounted() || !account) return
-                // push, not navigate: a stack already open below would be reused.
-                navigation.push('AddAccount', {
-                    screen: 'NameAccount',
-                    params: { account, returnTo, chainId },
-                })
-            } catch (error) {
-                if (!isMounted()) return
-                showError(error, t('onboarding.create_account.error_title'))
-            } finally {
-                isCreatingRef.current = false
-                if (isMounted()) setIsCreatingQuantumAccount(false)
-            }
-        })
+        runCreateAccount(
+            () => buildSingleKeyAccount({ seed: kind.seed }),
+            create.progressTitleKey,
+            { returnTo, chainId, shouldOpenAddAccount: true },
+        )
     }, [
         canCreateQuantumAccount,
         kind,
         create,
+        isCreatingAccount,
         chainId,
         returnTo,
         buildSingleKeyAccount,
-        navigation,
-        isMounted,
-        showError,
-        t,
+        runCreateAccount,
     ])
 
     return {
         canCreateQuantumAccount,
-        isCreatingQuantumAccount,
+        isCreatingQuantumAccount: isCreatingAccount,
+        creatingTitleKey,
         createQuantumAccount,
     }
 }
