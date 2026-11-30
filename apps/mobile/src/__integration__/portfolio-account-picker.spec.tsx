@@ -186,6 +186,13 @@ const seedBalances = async () => {
         nativeBalance: new Decimal(0),
         chainData: { family: 'evm', nonce: { latest: 0, pending: 0 } },
     })
+    // The joint account holds nothing; read from the node it would add to the
+    // total a value the served history leaves out.
+    await seedAlgorandAccountState({
+        accountAddress: REVIEW_RECEIVER_ADDRESS,
+        scope: ALGO_SCOPE,
+        nativeBalance: new Decimal(0),
+    })
 }
 
 // What Algorand was worth at the start of each window; it is $3 half an hour

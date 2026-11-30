@@ -734,6 +734,53 @@ describe('usePortfolioHistoryQuery', () => {
         expect(result.current.excludedChainIds).toEqual([])
     })
 
+    it('ends on the current value, stamped now, after the past points', async () => {
+        history.mockResolvedValue([point(1, '0'), point(2, '0')])
+
+        const { result } = renderHook(
+            () =>
+                usePortfolioHistoryQuery(
+                    [{ address: '0xeth', scope: ETHEREUM }],
+                    'one-week',
+                    ALGORAND,
+                    true,
+                    new Decimal('46.45'),
+                ),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.data).toHaveLength(3))
+        const last = result.current.data.at(-1)
+        expect(last?.preferredValue).toEqual(new Decimal('46.45'))
+        expect(last?.datetime.getTime()).toBeGreaterThan(2)
+    })
+
+    it('does not end on the current value while a chain is left out of the line', async () => {
+        history.mockImplementation(async (_addresses, _period, scope) => {
+            if (scope.chainId === ETHEREUM.chainId) {
+                throw new Error('history down')
+            }
+            return [point(1, '10')]
+        })
+
+        const { result } = renderHook(
+            () =>
+                usePortfolioHistoryQuery(
+                    both,
+                    'one-day',
+                    ALGORAND,
+                    true,
+                    new Decimal(999),
+                ),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isPartial).toBe(true))
+        expect(result.current.data).toEqual([
+            { datetime: new Date(1), preferredValue: new Decimal(20) },
+        ])
+    })
+
     it('does not fetch while disabled', () => {
         const { result } = renderHook(
             () =>

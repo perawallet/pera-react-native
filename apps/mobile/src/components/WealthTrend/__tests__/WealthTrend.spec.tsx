@@ -246,6 +246,7 @@ describe('WealthTrend', () => {
             'one-week',
             ALGORAND,
             true,
+            null,
         )
     })
 
@@ -281,7 +282,7 @@ describe('WealthTrend', () => {
             )
             expect(
                 vi.mocked(usePortfolioHistoryQuery),
-            ).toHaveBeenLastCalledWith([], 'one-month', ALGORAND, false)
+            ).toHaveBeenLastCalledWith([], 'one-month', ALGORAND, false, null)
         })
 
         it('reads a receive as no change when the price held still', () => {

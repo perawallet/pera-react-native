@@ -268,10 +268,11 @@ describe('Flow: Portfolio chart across Algorand and Ethereum', () => {
         renderMenu()
         fireEvent.click(await screen.findByText('portfolio.show_chart'))
 
-        // $1,500 at Ethereum's first point, $3,000 now.
+        // $1,500 at Ethereum's first point, and the $3,003 total now: the
+        // line ends on the total, Algorand's $3 with no past points included.
         await waitFor(
             () => {
-                expect(screen.getByText(/1,500\.00/)).toBeTruthy()
+                expect(screen.getByText(/1,503\.00/)).toBeTruthy()
             },
             { timeout: SLOW_WAIT_TIMEOUT_MS },
         )
