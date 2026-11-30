@@ -114,7 +114,7 @@ describe('titleKeyOf', () => {
                     },
                 }),
                 null,
-                { kind: 'bridge', amount },
+                { kind: 'bridge', amount, destinationName: 'Base' },
             ),
         ).toBe('transactions.list_item.bridge')
     })
@@ -193,9 +193,13 @@ describe('iconNameOf', () => {
                 isEntireBalance: false,
             } as EthereumContractActionPresentation),
         ).toBe('fund')
-        expect(iconNameOf(view(), null, { kind: 'bridge', amount })).toBe(
-            'outflow',
-        )
+        expect(
+            iconNameOf(view(), null, {
+                kind: 'bridge',
+                amount,
+                destinationName: 'Base',
+            }),
+        ).toBe('outflow')
     })
 
     it('uses the approval icon for an approval, even with an action', () => {
