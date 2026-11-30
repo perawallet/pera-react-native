@@ -3536,13 +3536,18 @@
     "settings": {
         "currency": {
             "title": "Main Currency",
-            "description": "Your main currency is <0>{{preferredCurrency}}</0>, and secondary currency is <0>{{fallbackCurrency}}</0>.",
+            "main_description": "Pera shows your balances, totals and asset values in <0>{{preferredCurrency}}</0>.",
             "search_placeholder": "Search",
             "no_results_title": "No matching currencies",
             "no_results_body": "Try a different currency name or code.",
             "offline_rate": {
                 "title": "Rate unavailable offline",
                 "body": "{{currency}} amounts can't be shown until you're back online. Your selection has been saved."
+            },
+            "secondary_crypto": {
+                "title": "Show totals in crypto too",
+                "picker": "Crypto currency",
+                "description": "Adds an approximate crypto value under your portfolio and account totals. Tap it to swap which one is shown large."
             }
         },
         "main": {

@@ -3552,13 +3552,18 @@
     "settings": {
         "currency": {
             "title": "Moeda principal",
-            "description": "Sua moeda principal é <0>{{preferredCurrency}}</0> e a moeda secundária é <0>{{fallbackCurrency}}</0>.",
+            "main_description": "A Pera mostra seus saldos, totais e valores de ativos em <0>{{preferredCurrency}}</0>.",
             "search_placeholder": "Buscar",
             "no_results_title": "Nenhuma moeda correspondente",
             "no_results_body": "Tente outro nome ou código de moeda.",
             "offline_rate": {
                 "title": "Cotação indisponível offline",
                 "body": "Os valores em {{currency}} não podem ser exibidos até você voltar a ficar online. Sua seleção foi salva."
+            },
+            "secondary_crypto": {
+                "title": "Mostrar totais também em cripto",
+                "picker": "Criptomoeda",
+                "description": "Adiciona um valor aproximado em cripto abaixo dos totais do seu portfólio e das suas contas. Toque nele para trocar qual aparece em destaque."
             }
         },
         "main": {

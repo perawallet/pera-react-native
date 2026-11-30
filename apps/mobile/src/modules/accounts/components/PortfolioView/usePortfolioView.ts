@@ -32,6 +32,8 @@ export type UsePortfolioViewResult = {
     portfolioPreferredValue: Nullable<Decimal>
     /** What the chart and its trend end on, stamped now: the total once it has settled, `null` before then or with no fiat total. */
     chartEndValue: Nullable<Decimal>
+    /** The same total in USD (display units). */
+    portfolioUsdValue: Nullable<Decimal>
     /** The total is a number that leaves out holdings without a price. */
     isPreferredValuePartial: boolean
     /** False on a test-tier scope, whose value never counts toward the fiat total. */
@@ -86,6 +88,7 @@ export const usePortfolioView = (): UsePortfolioViewResult => {
             hasFiatTotal,
             isPending,
         }),
+        portfolioUsdValue: portfolioFiatValue ?? null,
         isPreferredValuePartial:
             isPortfolioFiatValuePartial && portfolioPreferredValue !== null,
         hasFiatTotal,

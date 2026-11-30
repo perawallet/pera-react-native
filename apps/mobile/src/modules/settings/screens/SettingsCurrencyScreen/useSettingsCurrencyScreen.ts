@@ -36,7 +36,6 @@ type UseSettingsCurrencyScreenResult = {
     setSearch: (v?: string) => void
     filteredData: Currency[]
     preferredCurrency: string
-    fallbackCurrency: string
     /**
      * True when the device is offline AND the selected currency needs a fiat
      * rate we have no cached copy of — i.e. amounts elsewhere in the app
@@ -54,8 +53,7 @@ export const useSettingsCurrencyScreen =
     (): UseSettingsCurrencyScreenResult => {
         const scope = useHomeChainScope()
         const deployment = useWalletDeployment()
-        const { setCurrencyPreference, fallbackCurrency, preferredCurrency } =
-            useCurrency(scope)
+        const { setCurrencyPreference, preferredCurrency } = useCurrency(scope)
         const [search, setSearch] = useState<string>()
         const [filteredData, setFilteredData] = useState<Currency[]>([])
 
@@ -115,7 +113,6 @@ export const useSettingsCurrencyScreen =
             setSearch,
             filteredData,
             preferredCurrency,
-            fallbackCurrency,
             isRateUnavailableOffline,
             isOffline,
             isIntegrityBlocked,

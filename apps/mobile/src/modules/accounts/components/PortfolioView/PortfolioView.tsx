@@ -22,7 +22,7 @@ import {
 import { useStyles } from './styles'
 import { useLanguage } from '@hooks/useLanguage'
 
-import { PreferredAmount } from '@components/PreferredAmount'
+import { TotalWithSecondaryCrypto } from '@components/TotalWithSecondaryCrypto'
 import { WealthChart } from '@components/WealthChart'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { trackEvent, HomeEvent } from '@analytics'
@@ -53,6 +53,7 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
         scope,
         portfolioPreferredValue,
         chartEndValue,
+        portfolioUsdValue,
         isPreferredValuePartial,
         hasFiatTotal,
         chartSources,
@@ -134,16 +135,12 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
                     </PWView>
                     {hasFiatTotal ? (
                         <>
-                            <PreferredAmount
+                            <TotalWithSecondaryCrypto
                                 testID='portfolio_total_value'
                                 variant='h2'
-                                style={styles.primaryCurrency}
-                                value={
-                                    selectedPoint
-                                        ? selectedPoint.preferredValue
-                                        : portfolioPreferredValue
-                                }
-                                density='compact'
+                                usdValue={portfolioUsdValue}
+                                preferredValue={portfolioPreferredValue}
+                                selectedValue={selectedPoint?.preferredValue}
                                 isLoading={isPending}
                             />
                             {isPreferredValuePartial && !selectedPoint && (

@@ -35,7 +35,6 @@ export const SettingsCurrencyScreen = () => {
     const { t } = useLanguage()
     const {
         preferredCurrency,
-        fallbackCurrency,
         setCurrency,
         search,
         setSearch,
@@ -79,19 +78,13 @@ export const SettingsCurrencyScreen = () => {
         >
             <PWView style={styles.container}>
                 <PWText
-                    variant='bodyLarge'
-                    weight={500}
-                >
-                    {t('settings.currency.title')}
-                </PWText>
-                <PWText
                     variant='footnoteMedium'
                     weight={400}
                     style={styles.description}
                 >
                     <Trans
-                        i18nKey='settings.currency.description'
-                        values={{ preferredCurrency, fallbackCurrency }}
+                        i18nKey='settings.currency.main_description'
+                        values={{ preferredCurrency }}
                         components={[
                             <PWText
                                 key='emphasis'

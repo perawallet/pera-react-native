@@ -3536,13 +3536,18 @@
     "settings": {
         "currency": {
             "title": "Moneda principal",
-            "description": "Tu moneda principal es <0>{{preferredCurrency}}</0> y tu moneda secundaria es <0>{{fallbackCurrency}}</0>.",
+            "main_description": "Pera muestra tus saldos, totales y valores de activos en <0>{{preferredCurrency}}</0>.",
             "search_placeholder": "Buscar",
             "no_results_title": "No hay monedas coincidentes",
             "no_results_body": "Prueba con otro nombre o código de moneda.",
             "offline_rate": {
                 "title": "Tipo de cambio no disponible sin conexión",
                 "body": "No se pueden mostrar los importes en {{currency}} hasta que vuelvas a estar en línea. Tu selección se ha guardado."
+            },
+            "secondary_crypto": {
+                "title": "Mostrar totales también en cripto",
+                "picker": "Criptomoneda",
+                "description": "Añade un valor aproximado en cripto debajo de los totales de tu portafolio y de tus cuentas. Tócalo para cambiar cuál se muestra en grande."
             }
         },
         "main": {

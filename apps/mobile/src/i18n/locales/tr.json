@@ -3536,13 +3536,18 @@
     "settings": {
         "currency": {
             "title": "Ana para birimi",
-            "description": "Ana para birimin <0>{{preferredCurrency}}</0>, ikincil para birimin ise <0>{{fallbackCurrency}}</0>.",
+            "main_description": "Pera bakiyelerini, toplamlarını ve varlık değerlerini <0>{{preferredCurrency}}</0> cinsinden gösterir.",
             "search_placeholder": "Ara",
             "no_results_title": "Eşleşen para birimi yok",
             "no_results_body": "Farklı bir para birimi adı veya kodu dene.",
             "offline_rate": {
                 "title": "Çevrimdışıyken kur bilgisi yok",
                 "body": "{{currency}} tutarları yeniden çevrimiçi olana kadar gösterilemez. Seçimin kaydedildi."
+            },
+            "secondary_crypto": {
+                "title": "Toplamları kripto olarak da göster",
+                "picker": "Kripto para",
+                "description": "Portföy ve hesap toplamlarının altına yaklaşık bir kripto değeri ekler. Hangisinin büyük gösterileceğini değiştirmek için ona dokun."
             }
         },
         "main": {

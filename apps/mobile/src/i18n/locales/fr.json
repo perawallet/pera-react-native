@@ -3536,13 +3536,18 @@
     "settings": {
         "currency": {
             "title": "Devise principale",
-            "description": "Votre devise principale est <0>{{preferredCurrency}}</0> et votre devise secondaire est <0>{{fallbackCurrency}}</0>.",
+            "main_description": "Pera affiche vos soldes, totaux et valeurs d’actifs en <0>{{preferredCurrency}}</0>.",
             "search_placeholder": "Rechercher",
             "no_results_title": "Aucune devise correspondante",
             "no_results_body": "Essayez un autre nom ou code de devise.",
             "offline_rate": {
                 "title": "Taux indisponible hors ligne",
                 "body": "Les montants en {{currency}} ne peuvent pas être affichés tant que vous n’êtes pas de retour en ligne. Votre sélection a été enregistrée."
+            },
+            "secondary_crypto": {
+                "title": "Afficher aussi les totaux en crypto",
+                "picker": "Cryptomonnaie",
+                "description": "Ajoute une valeur approximative en crypto sous les totaux de votre portfolio et de vos comptes. Touchez-la pour choisir laquelle s’affiche en grand."
             }
         },
         "main": {

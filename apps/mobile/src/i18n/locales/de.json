@@ -3528,13 +3528,18 @@
     "settings": {
         "currency": {
             "title": "Hauptwährung",
-            "description": "Deine Hauptwährung ist <0>{{preferredCurrency}}</0>, und die Nebenwährung ist <0>{{fallbackCurrency}}</0>.",
+            "main_description": "Pera zeigt deine Guthaben, Summen und Asset-Werte in <0>{{preferredCurrency}}</0> an.",
             "search_placeholder": "Suchen",
             "no_results_title": "Keine passenden Währungen",
             "no_results_body": "Versuche es mit einem anderen Währungsnamen oder -code.",
             "offline_rate": {
                 "title": "Kurs offline nicht verfügbar",
                 "body": "{{currency}}-Beträge können erst angezeigt werden, wenn du wieder online bist. Deine Auswahl wurde gespeichert."
+            },
+            "secondary_crypto": {
+                "title": "Summen auch in Krypto anzeigen",
+                "picker": "Kryptowährung",
+                "description": "Zeigt unter deinen Portfolio- und Kontosummen einen ungefähren Krypto-Wert an. Tippe darauf, um zu wechseln, welcher Wert groß angezeigt wird."
             }
         },
         "main": {
