@@ -12,47 +12,80 @@
 
 import { makeStyles } from '@rneui/themed'
 import { Platform } from 'react-native'
+import type { EmptyViewPlacement } from './EmptyView'
 
 // PWText disables Android's font padding globally, which clips glyph descenders
 // (g, y, p) on the final line of a multi-line/centered message. Re-enable it
 // for the empty-state text so descenders aren't cut off. Computed inside
 // `makeStyles` (render time) rather than at module scope so importing this file
 // never evaluates `Platform.select` at import time.
-export const useStyles = makeStyles(theme => ({
-    container: {
-        flex: 1,
-        paddingHorizontal: theme.spacing.xl,
-        width: '100%',
-        minWidth: 0,
+type EmptyViewStylesProps = { placement: EmptyViewPlacement }
+
+export const useStyles = makeStyles(
+    (theme, { placement }: EmptyViewStylesProps) => {
+        const isCompact = placement === 'sheet' || placement === 'inline'
+        const gutter = {
+            screen: theme.spacing.xl,
+            tab: 0,
+            sheet: theme.spacing.lg,
+            inline: 0,
+        }[placement]
+        const paddingVertical = {
+            screen: 0,
+            tab: theme.spacing.xl,
+            sheet: theme.spacing.xl,
+            inline: theme.spacing.lg,
+        }[placement]
+        const circle = isCompact ? theme.spacing['3xl'] : theme.spacing['4xl']
+        const circleRadius = isCompact ? theme.spacing.xl : theme.spacing.xxl
+        const illustrationSize = isCompact
+            ? theme.spacing['4xl']
+            : theme.spacing['5xl']
+
+        return {
+            container: {
+                ...(isCompact ? undefined : { flex: 1 }),
+                paddingHorizontal: gutter,
+                paddingVertical,
+                width: '100%',
+                minWidth: 0,
+            },
+            content: {
+                ...(isCompact ? undefined : { flex: 1 }),
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: isCompact ? theme.spacing.lg : theme.spacing.xl,
+                width: '100%',
+                minWidth: 0,
+            },
+            iconContainer: {
+                width: circle,
+                height: circle,
+                justifyContent: 'center',
+                alignItems: 'center',
+                borderRadius: circleRadius,
+                backgroundColor: theme.colors.layerGrayLighter,
+            },
+            illustrationContainer: {
+                width: illustrationSize,
+                height: illustrationSize,
+                justifyContent: 'center',
+                alignItems: 'center',
+            },
+            text: {
+                color: theme.colors.textMain,
+                textAlign: 'center',
+                width: '100%',
+                minWidth: 0,
+                ...Platform.select({ android: { includeFontPadding: true } }),
+            },
+            titleText: {
+                color: theme.colors.textMain,
+                textAlign: 'center',
+                width: '100%',
+                minWidth: 0,
+                ...Platform.select({ android: { includeFontPadding: true } }),
+            },
+        } as const
     },
-    content: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: theme.spacing.xl,
-        width: '100%',
-        minWidth: 0,
-    },
-    iconContainer: {
-        width: theme.spacing['4xl'],
-        height: theme.spacing['4xl'],
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderRadius: theme.spacing.xxl,
-        backgroundColor: theme.colors.layerGrayLighter,
-    },
-    text: {
-        color: theme.colors.textMain,
-        textAlign: 'center',
-        width: '100%',
-        minWidth: 0,
-        ...Platform.select({ android: { includeFontPadding: true } }),
-    },
-    titleText: {
-        color: theme.colors.textMain,
-        textAlign: 'center',
-        width: '100%',
-        minWidth: 0,
-        ...Platform.select({ android: { includeFontPadding: true } }),
-    },
-}))
+)
