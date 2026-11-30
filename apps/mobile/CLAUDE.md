@@ -18,6 +18,10 @@ All external components (from `@rneui/themed`, `react-native`, third-party) **MU
 
 Exception: basic layout primitives used only inside PW components. Loading spinners are `PWLoadingIndicator`.
 
+### Empty States
+
+A screen, list, tab, sheet or section with nothing to show renders `EmptyState` from `@components/EmptyState`: a named visual, a title, a body and, where there is an obvious next step, a primary action. Pick the visual by name; `components/EmptyState/visuals.ts` is the only place that maps a name to an icon or illustration. `EmptyView` stays for errors, offline, retry and loading.
+
 ### Input Labels
 
 An input's label is `PWInput`'s `label` prop; a label over a field `PWInput` can't label (a row of inputs, a switch group) is `PWInputLabel`. Neither takes a style; `pera/no-input-label-style` fails a `labelStyle`.
