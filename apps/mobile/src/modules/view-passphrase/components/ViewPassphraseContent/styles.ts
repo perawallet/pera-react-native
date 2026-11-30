@@ -14,16 +14,8 @@ import { makeStyles } from '@rneui/themed'
 import { getTypography } from '@theme/typography'
 
 export const useStyles = makeStyles(theme => ({
-    container: {
-        // Bounds the scrolling body against the fixed-height sheet.
-        flex: 1,
-        paddingHorizontal: theme.spacing.xl,
-    },
     body: {
         gap: theme.spacing.lg,
-    },
-    title: {
-        textAlign: 'left',
     },
     description: {
         textAlign: 'left',
