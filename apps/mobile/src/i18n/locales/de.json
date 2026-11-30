@@ -62,7 +62,9 @@
             "no_results_body": "Versuche es mit einem anderen Namen oder einer anderen URL.",
             "assets_unavailable": "Die Asset-Suche ist momentan nicht verfügbar",
             "dapps_unavailable": "Die dApp-Suche ist momentan nicht verfügbar",
-            "unverified": "Nicht verifiziert"
+            "unverified": "Nicht verifiziert",
+            "suspicious": "Verdächtig",
+            "show_unverified": "Nicht verifizierte Ergebnisse anzeigen"
         },
         "news": {
             "title": "News",

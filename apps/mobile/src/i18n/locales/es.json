@@ -62,7 +62,9 @@
             "no_results_body": "Prueba con otro nombre u otra URL.",
             "assets_unavailable": "La búsqueda de activos no está disponible en este momento",
             "dapps_unavailable": "La búsqueda de dApps no está disponible en este momento",
-            "unverified": "No verificado"
+            "unverified": "No verificado",
+            "suspicious": "Sospechoso",
+            "show_unverified": "Mostrar resultados no verificados"
         },
         "news": {
             "title": "Noticias",

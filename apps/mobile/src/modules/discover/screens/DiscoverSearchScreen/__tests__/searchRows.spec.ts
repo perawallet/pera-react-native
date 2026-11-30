@@ -23,6 +23,7 @@ const typing = (overrides: Partial<Input>): Input => ({
     isWebSearchRowVisible: false,
     dappResults: [],
     assetResults: [],
+    hiddenUnvettedResults: [],
     isLoadingDapps: false,
     isDappSearchUnavailable: false,
     isLoadingAssets: false,
@@ -100,6 +101,69 @@ describe('toSearchRows', () => {
                 }),
             ),
         ).toEqual(['asset', 'loading', 'webSearch'])
+    })
+
+    it('offers the held-back unverified results under the listed ones, naming the first three', () => {
+        const named = (name: string) =>
+            ({
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+                asset: { assetId: name, name },
+            }) as Input['assetResults'][number]
+
+        const rows = toSearchRows(
+            typing({
+                isWebSearchRowVisible: true,
+                assetResults: [named('Uniswap')],
+                hiddenUnvettedResults: [
+                    named('Uniswap#0'),
+                    named('Black Uniswap Reaper'),
+                    named('Pedro in Uniswap'),
+                    named('uniswap.algo'),
+                ],
+            }),
+        )
+
+        expect(rows.map(row => row.kind)).toEqual([
+            'asset',
+            'showUnvetted',
+            'webSearch',
+        ])
+        expect(rows[1]).toMatchObject({
+            preview: 'Uniswap#0, Black Uniswap Reaper, Pedro in Uniswap',
+        })
+    })
+
+    it('names a nameless held-back asset by its unit name or id in the preview', () => {
+        const asset = (assetId: string, name: string, unitName?: string) =>
+            ({
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+                asset: { assetId, name, unitName },
+            }) as Input['assetResults'][number]
+
+        const rows = toSearchRows(
+            typing({
+                hiddenUnvettedResults: [
+                    asset('1', '', 'UNI0'),
+                    asset('2', ''),
+                    asset('3', 'Pedro in Uniswap'),
+                ],
+            }),
+        )
+
+        expect(rows.find(row => row.kind === 'showUnvetted')).toMatchObject({
+            preview: 'UNI0, 2, Pedro in Uniswap',
+        })
+    })
+
+    it('shows no No results row while the fold row stands for held-back results', () => {
+        const held = {
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+            asset: { assetId: '1', name: 'Uniswap#0' },
+        } as Input['assetResults'][number]
+
+        expect(kinds(typing({ hiddenUnvettedResults: [held] }))).toEqual([
+            'showUnvetted',
+        ])
     })
 
     it('shows No results under the dApps tab, which has no typed-url row', () => {

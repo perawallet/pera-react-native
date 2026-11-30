@@ -19,6 +19,7 @@ import {
     type RefObject,
 } from 'react'
 import {
+    PeraAssetVerificationTier,
     useAssetSearchAcrossScopesQuery,
     type ScopedAssetSearchResult,
 } from '@perawallet/wallet-core-assets'
@@ -74,6 +75,9 @@ const WEB_SEARCH_EVENT_PAYLOAD = { [Key.DappUrl]: 'https://duckduckgo.com/' }
 // it was: its end, or the read-ahead, would then ask again without limit.
 const MAX_PAGES_WITHOUT_A_NEW_ROW = 3
 
+const isVerifiedAsset = ({ asset }: ScopedAssetSearchResult): boolean =>
+    asset.peraMetadata?.verificationTier === PeraAssetVerificationTier.verified
+
 export type DiscoverSearchFilter = 'all' | 'markets' | 'dapps'
 
 export type UseDiscoverSearchScreenResult = {
@@ -89,6 +93,13 @@ export type UseDiscoverSearchScreenResult = {
     isWebSearchRowVisible: boolean
     dappResults: DiscoverDapp[]
     assetResults: ScopedAssetSearchResult[]
+    /**
+     * Unvetted assets (unverified or suspicious) held back while a vetted
+     * result answers the query: they often carry that result's name, and would
+     * crowd it off the screen.
+     */
+    hiddenUnvettedResults: ScopedAssetSearchResult[]
+    showUnvetted: () => void
     showChains: boolean
     isLoadingDapps: boolean
     isDappSearchUnavailable: boolean
@@ -206,45 +217,13 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         isFetchingNextPage: isFetchingMoreAssets,
         fetchNextPage: fetchMoreAssets,
     } = assetSearch
-    const assetResults = useMemo(() => {
+    const chipAssets = useMemo(() => {
         if (filter === 'dapps') return []
         if (filter === 'markets') {
             return rankedAssets.filter(result => !isCollectibleResult(result))
         }
         return rankedAssets
     }, [filter, rankedAssets])
-
-    const listedAssetCount = assetResults.length
-    const pagingKey = `${filter}:${debounced}`
-    const pageTurns = useRef({ key: pagingKey, listed: 0, asked: 0 })
-    const loadMoreAssets = useCallback(() => {
-        if (filter === 'dapps' || !hasMoreAssets || isFetchingMoreAssets) return
-        const turns = pageTurns.current
-        if (turns.key !== pagingKey || listedAssetCount > turns.listed) {
-            pageTurns.current = {
-                key: pagingKey,
-                listed: listedAssetCount,
-                asked: 0,
-            }
-        }
-        if (pageTurns.current.asked >= MAX_PAGES_WITHOUT_A_NEW_ROW) return
-        pageTurns.current.asked += 1
-        fetchMoreAssets()
-    }, [
-        filter,
-        hasMoreAssets,
-        isFetchingMoreAssets,
-        pagingKey,
-        listedAssetCount,
-        fetchMoreAssets,
-    ])
-
-    // A page can hold only rows this chip drops, with a match on the next
-    // one; reading on keeps that from showing as "No results".
-    const hasLoadedAssetPage = assetSearch.resultPages.length > 0
-    useEffect(() => {
-        if (listedAssetCount === 0 && hasLoadedAssetPage) loadMoreAssets()
-    }, [listedAssetCount, hasLoadedAssetPage, loadMoreAssets])
 
     const typedUrl = useMemo(
         () =>
@@ -272,6 +251,78 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         },
         [favorites],
     )
+
+    // Per query: a new search starts folded again.
+    const [unvettedShownFor, setUnvettedShownFor] =
+        useState<Nullable<string>>(null)
+    const showUnvetted = useCallback(
+        () => setUnvettedShownFor(debounced),
+        [debounced],
+    )
+    const hasVerifiedMatch =
+        chipAssets.some(isVerifiedAsset) ||
+        dappResults.some(dapp => isVerified(dapp.url))
+    // Decided once per query and chip, from the first asset page with the directory in:
+    // deciding on every page would fold rows the user has already scrolled
+    // past, and shrink the list under the paging budget.
+    const isFoldSettled =
+        assetSearch.resultPages.length > 0 && !directory.isLoading
+    // Per chip too: what answers the query differs between chips.
+    const pagingKey = `${filter}:${debounced}`
+    const [foldDecision, setFoldDecision] =
+        useState<Nullable<{ key: string; fold: boolean }>>(null)
+    if (isFoldSettled && foldDecision?.key !== pagingKey) {
+        setFoldDecision({ key: pagingKey, fold: hasVerifiedMatch })
+    }
+    const shouldFold =
+        foldDecision?.key === pagingKey ? foldDecision.fold : hasVerifiedMatch
+    const isFoldingUnvetted = shouldFold && unvettedShownFor !== debounced
+    const assetResults = useMemo(
+        () =>
+            isFoldingUnvetted ? chipAssets.filter(isVerifiedAsset) : chipAssets,
+        [isFoldingUnvetted, chipAssets],
+    )
+    const hiddenUnvettedResults = useMemo(
+        () =>
+            isFoldingUnvetted
+                ? chipAssets.filter(result => !isVerifiedAsset(result))
+                : [],
+        [isFoldingUnvetted, chipAssets],
+    )
+
+    const listedAssetCount = assetResults.length
+    const pageTurns = useRef({ key: pagingKey, listed: 0, asked: 0 })
+    const loadMoreAssets = useCallback(() => {
+        if (filter === 'dapps' || !hasMoreAssets || isFetchingMoreAssets) return
+        const turns = pageTurns.current
+        if (turns.key !== pagingKey || listedAssetCount !== turns.listed) {
+            pageTurns.current = {
+                key: pagingKey,
+                listed: listedAssetCount,
+                asked: 0,
+            }
+        }
+        if (pageTurns.current.asked >= MAX_PAGES_WITHOUT_A_NEW_ROW) return
+        pageTurns.current.asked += 1
+        fetchMoreAssets()
+    }, [
+        filter,
+        hasMoreAssets,
+        isFetchingMoreAssets,
+        pagingKey,
+        listedAssetCount,
+        fetchMoreAssets,
+    ])
+
+    // A page can hold only rows this chip drops, with a match on the next
+    // one; reading on keeps that from showing as "No results". A folded row
+    // already stands for the held-back results, so it needs no rescue.
+    const hasLoadedAssetPage = assetSearch.resultPages.length > 0
+    const hasNoAssetToShow =
+        listedAssetCount === 0 && hiddenUnvettedResults.length === 0
+    useEffect(() => {
+        if (hasNoAssetToShow && hasLoadedAssetPage) loadMoreAssets()
+    }, [hasNoAssetToShow, hasLoadedAssetPage, loadMoreAssets])
 
     const openAssetDetails = useCallback(
         (
@@ -432,15 +483,16 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         isWebSearchRowVisible: filter === 'all' && isTyping,
         dappResults,
         assetResults,
+        hiddenUnvettedResults,
+        showUnvetted,
         showChains: discoverChainIds.length > 1,
         isLoadingDapps: directory.isLoading,
         // An errored query with a cached list still searches that list.
         isDappSearchUnavailable:
             directory.isError && directory.projects.length === 0,
         isLoadingAssets:
-            assetSearch.isLoading ||
-            (isFetchingMoreAssets && listedAssetCount === 0),
-        isLoadingMoreAssets: isFetchingMoreAssets && listedAssetCount > 0,
+            assetSearch.isLoading || (isFetchingMoreAssets && hasNoAssetToShow),
+        isLoadingMoreAssets: isFetchingMoreAssets && !hasNoAssetToShow,
         // A later page that fails outright leaves the rows of the earlier ones.
         isAssetSearchIncomplete:
             assetSearch.isIncomplete ||

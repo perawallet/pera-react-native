@@ -26,6 +26,7 @@ export type SearchRow =
     | { key: string; kind: 'webSearch' }
     | { key: string; kind: 'dapp'; dapp: DiscoverDapp }
     | { key: string; kind: 'asset'; result: ScopedAssetSearchResult }
+    | { key: string; kind: 'showUnvetted'; preview: string }
     | { key: string; kind: 'incomplete' }
     | { key: string; kind: 'unavailable' }
     | { key: string; kind: 'dappsUnavailable' }
@@ -41,6 +42,7 @@ type RowsInput = Pick<
     | 'isWebSearchRowVisible'
     | 'dappResults'
     | 'assetResults'
+    | 'hiddenUnvettedResults'
     | 'isLoadingDapps'
     | 'isDappSearchUnavailable'
     | 'isLoadingAssets'
@@ -72,6 +74,16 @@ const isLoadingTab = (input: RowsInput): boolean => {
     if (input.filter === 'markets') return input.isLoadingAssets
     return input.isLoadingDapps || input.isLoadingAssets
 }
+
+const PREVIEWED_UNVETTED_COUNT = 3
+
+/** The first few held-back names, so the row says what it would bring in. */
+const unvettedPreview = (results: ScopedAssetSearchResult[]): string =>
+    results
+        .slice(0, PREVIEWED_UNVETTED_COUNT)
+        // Nameless assets come back with an empty name, not a missing one.
+        .map(({ asset }) => asset.name || asset.unitName || asset.assetId)
+        .join(', ')
 
 /** The flat list the search screen renders: recents when empty, results when typing. */
 export const toSearchRows = (input: RowsInput): SearchRow[] => {
@@ -110,6 +122,14 @@ export const toSearchRows = (input: RowsInput): SearchRow[] => {
         })
     }
 
+    if (input.hiddenUnvettedResults.length > 0) {
+        rows.push({
+            key: 'show-unvetted',
+            kind: 'showUnvetted',
+            preview: unvettedPreview(input.hiddenUnvettedResults),
+        })
+    }
+
     if (isLoadingTab(input) || input.isLoadingMoreAssets) {
         rows.push({ key: 'loading', kind: 'loading' })
     } else if (
@@ -117,7 +137,8 @@ export const toSearchRows = (input: RowsInput): SearchRow[] => {
         !isUnavailable &&
         !isDappsUnavailable &&
         input.dappResults.length === 0 &&
-        input.assetResults.length === 0
+        input.assetResults.length === 0 &&
+        input.hiddenUnvettedResults.length === 0
     ) {
         rows.push({ key: 'no-results', kind: 'noResults' })
     }

@@ -62,7 +62,9 @@
             "no_results_body": "Try a different name or URL.",
             "assets_unavailable": "Asset search is unavailable right now",
             "dapps_unavailable": "dApp search is unavailable right now",
-            "unverified": "Unverified"
+            "unverified": "Unverified",
+            "suspicious": "Suspicious",
+            "show_unverified": "Show unverified results"
         },
         "news": {
             "title": "News",
