@@ -59,7 +59,8 @@
             "no_results": "No results",
             "assets_unavailable": "Asset search is unavailable right now",
             "dapps_unavailable": "dApp search is unavailable right now",
-            "unverified": "Unverified"
+            "unverified": "Unverified",
+            "show_unverified": "Show unverified results"
         },
         "news": {
             "title": "News",

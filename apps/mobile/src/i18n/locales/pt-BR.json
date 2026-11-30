@@ -59,7 +59,8 @@
             "no_results": "Nenhum resultado",
             "assets_unavailable": "A pesquisa de ativos está indisponível no momento",
             "dapps_unavailable": "A pesquisa de dApps está indisponível no momento",
-            "unverified": "Não verificado"
+            "unverified": "Não verificado",
+            "show_unverified": "Mostrar resultados não verificados"
         },
         "news": {
             "title": "Notícias",

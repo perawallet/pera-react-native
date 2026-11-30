@@ -55,7 +55,7 @@ export const DiscoverSearchScreen = () => {
         onPress,
     }: {
         testID: string
-        icon: 'globe' | 'magnifying-glass'
+        icon: 'globe' | 'magnifying-glass' | 'chevron-down'
         title: string
         subtitle: string
         onPress: () => void
@@ -235,6 +235,15 @@ export const DiscoverSearchScreen = () => {
                         style={styles.assetRow}
                     />
                 )
+            }
+            case 'showUnverified': {
+                return renderLinkRow({
+                    testID: 'discover_search_show_unverified',
+                    icon: 'chevron-down',
+                    title: t('discover.search.show_unverified'),
+                    subtitle: item.preview,
+                    onPress: search.showUnverified,
+                })
             }
             case 'incomplete': {
                 return (

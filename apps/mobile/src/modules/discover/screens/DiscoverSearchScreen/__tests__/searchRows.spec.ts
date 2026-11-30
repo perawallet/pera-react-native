@@ -23,6 +23,7 @@ const typing = (overrides: Partial<Input>): Input => ({
     isWebSearchRowVisible: false,
     dappResults: [],
     assetResults: [],
+    hiddenUnverifiedResults: [],
     isLoadingDapps: false,
     isDappSearchUnavailable: false,
     isLoadingAssets: false,
@@ -100,6 +101,36 @@ describe('toSearchRows', () => {
                 }),
             ),
         ).toEqual(['asset', 'loading', 'webSearch'])
+    })
+
+    it('offers the held-back unverified results under the listed ones, naming the first three', () => {
+        const named = (name: string) =>
+            ({
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+                asset: { assetId: name, name },
+            }) as Input['assetResults'][number]
+
+        const rows = toSearchRows(
+            typing({
+                isWebSearchRowVisible: true,
+                assetResults: [named('Uniswap')],
+                hiddenUnverifiedResults: [
+                    named('Uniswap#0'),
+                    named('Black Uniswap Reaper'),
+                    named('Pedro in Uniswap'),
+                    named('uniswap.algo'),
+                ],
+            }),
+        )
+
+        expect(rows.map(row => row.kind)).toEqual([
+            'asset',
+            'showUnverified',
+            'webSearch',
+        ])
+        expect(rows[1]).toMatchObject({
+            preview: 'Uniswap#0, Black Uniswap Reaper, Pedro in Uniswap',
+        })
     })
 
     it('shows No results under the dApps tab, which has no typed-url row', () => {

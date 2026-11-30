@@ -19,6 +19,7 @@ import {
     type RefObject,
 } from 'react'
 import {
+    PeraAssetVerificationTier,
     useAssetSearchAcrossScopesQuery,
     type ScopedAssetSearchResult,
 } from '@perawallet/wallet-core-assets'
@@ -72,6 +73,9 @@ const WEB_SEARCH_EVENT_PAYLOAD = { [Key.DappUrl]: 'https://duckduckgo.com/' }
 // Pages read on their own while none has shown a row; past this the search ends as "No results".
 const MAX_PAGES_READ_FOR_FIRST_MATCH = 3
 
+const isVerifiedAsset = ({ asset }: ScopedAssetSearchResult): boolean =>
+    asset.peraMetadata?.verificationTier === PeraAssetVerificationTier.verified
+
 export type DiscoverSearchFilter = 'all' | 'markets' | 'dapps'
 
 export type UseDiscoverSearchScreenResult = {
@@ -87,6 +91,12 @@ export type UseDiscoverSearchScreenResult = {
     isWebSearchRowVisible: boolean
     dappResults: DiscoverDapp[]
     assetResults: ScopedAssetSearchResult[]
+    /**
+     * Unvetted assets held back while a vetted result answers the query: they
+     * often carry that result's name, and would crowd it off the screen.
+     */
+    hiddenUnverifiedResults: ScopedAssetSearchResult[]
+    showUnverified: () => void
     showChains: boolean
     isLoadingDapps: boolean
     isDappSearchUnavailable: boolean
@@ -204,11 +214,6 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         isFetchingNextPage: isFetchingMoreAssets,
         fetchNextPage: fetchMoreAssets,
     } = assetSearch
-    const loadMoreAssets = useCallback(() => {
-        if (filter === 'dapps' || !hasMoreAssets || isFetchingMoreAssets) return
-        fetchMoreAssets()
-    }, [filter, hasMoreAssets, isFetchingMoreAssets, fetchMoreAssets])
-
     // A page can hold only rows the relevance check drops, with a match on the
     // next one; reading on keeps that from showing as "No results".
     const loadedPageCount = assetSearch.resultPages.length
@@ -230,7 +235,7 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         fetchMoreAssets,
     ])
     const hasNoAssetYet = rankedAssets.length === 0
-    const assetResults = useMemo(() => {
+    const chipAssets = useMemo(() => {
         if (filter === 'dapps') return []
         if (filter === 'markets') {
             return rankedAssets.filter(result => !isCollectibleResult(result))
@@ -264,6 +269,59 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         },
         [favorites],
     )
+
+    // Per query: a new search starts folded again.
+    const [unverifiedShownFor, setUnverifiedShownFor] =
+        useState<Nullable<string>>(null)
+    const showUnverified = useCallback(
+        () => setUnverifiedShownFor(debounced),
+        [debounced],
+    )
+    const hasVerifiedMatch =
+        chipAssets.some(isVerifiedAsset) ||
+        dappResults.some(dapp => isVerified(dapp.url))
+    const isFoldingUnverified =
+        hasVerifiedMatch && unverifiedShownFor !== debounced
+    const assetResults = useMemo(
+        () =>
+            isFoldingUnverified
+                ? chipAssets.filter(isVerifiedAsset)
+                : chipAssets,
+        [isFoldingUnverified, chipAssets],
+    )
+    const hiddenUnverifiedResults = useMemo(
+        () =>
+            isFoldingUnverified
+                ? chipAssets.filter(result => !isVerifiedAsset(result))
+                : [],
+        [isFoldingUnverified, chipAssets],
+    )
+
+    // While rows are folded away, a page that brings only more of them leaves
+    // the list as short as it was, and its end would ask for the next page
+    // again and again.
+    const hasLastPageListedRow = (assetSearch.resultPages.at(-1) ?? []).some(
+        isVerifiedAsset,
+    )
+    const isPagingOnlyHiddenRows =
+        hiddenUnverifiedResults.length > 0 && !hasLastPageListedRow
+    const loadMoreAssets = useCallback(() => {
+        if (
+            filter === 'dapps' ||
+            !hasMoreAssets ||
+            isFetchingMoreAssets ||
+            isPagingOnlyHiddenRows
+        ) {
+            return
+        }
+        fetchMoreAssets()
+    }, [
+        filter,
+        hasMoreAssets,
+        isFetchingMoreAssets,
+        isPagingOnlyHiddenRows,
+        fetchMoreAssets,
+    ])
 
     const openAssetDetails = useCallback(
         (
@@ -424,6 +482,8 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         isWebSearchRowVisible: filter === 'all' && isTyping,
         dappResults,
         assetResults,
+        hiddenUnverifiedResults,
+        showUnverified,
         showChains: discoverChainIds.length > 1,
         isLoadingDapps: directory.isLoading,
         // An errored query with a cached list still searches that list.

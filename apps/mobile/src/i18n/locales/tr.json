@@ -59,7 +59,8 @@
             "no_results": "Sonuç yok",
             "assets_unavailable": "Varlık araması şu anda kullanılamıyor",
             "dapps_unavailable": "dApp araması şu anda kullanılamıyor",
-            "unverified": "Doğrulanmamış"
+            "unverified": "Doğrulanmamış",
+            "show_unverified": "Doğrulanmamış sonuçları göster"
         },
         "news": {
             "title": "Haberler",
