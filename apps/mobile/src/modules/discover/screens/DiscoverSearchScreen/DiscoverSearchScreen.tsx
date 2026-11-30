@@ -334,6 +334,7 @@ export const DiscoverSearchScreen = () => {
                 data={rows}
                 renderItem={renderRow}
                 keyExtractor={row => row.key}
+                onEndReached={search.loadMoreAssets}
                 // Rows differ in kind and carry their own spacing.
                 ItemSeparatorComponent={null}
                 // Results land above the rows already on screen; anchoring

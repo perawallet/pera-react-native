@@ -26,6 +26,7 @@ const typing = (overrides: Partial<Input>): Input => ({
     isLoadingDapps: false,
     isDappSearchUnavailable: false,
     isLoadingAssets: false,
+    isLoadingMoreAssets: false,
     isAssetSearchIncomplete: false,
     isAssetSearchUnavailable: false,
     recents: [],
@@ -82,6 +83,23 @@ describe('toSearchRows', () => {
                 typing({ isWebSearchRowVisible: true, isLoadingAssets: true }),
             ),
         ).toEqual(['loading', 'webSearch'])
+    })
+
+    it('shows the loading rows under the results while more of them load', () => {
+        const asset = {
+            scope: { chainId: 'ethereum', networkId: 'mainnet' },
+            asset: { assetId: '0x1', name: 'Aave' },
+        } as Input['assetResults'][number]
+
+        expect(
+            kinds(
+                typing({
+                    isWebSearchRowVisible: true,
+                    assetResults: [asset],
+                    isLoadingMoreAssets: true,
+                }),
+            ),
+        ).toEqual(['asset', 'loading', 'webSearch'])
     })
 
     it('shows No results under the dApps tab, which has no typed-url row', () => {

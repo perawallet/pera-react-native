@@ -69,6 +69,11 @@ const WEB_SEARCH_URL_PREFIX = 'https://duckduckgo.com/?q='
 // Analytics never receives the searched text, only that the web search ran.
 const WEB_SEARCH_EVENT_PAYLOAD = { [Key.DappUrl]: 'https://duckduckgo.com/' }
 
+// Pages asked for in a row without the list gaining a row. A request can fail,
+// or bring only rows this screen drops, and either leaves the list as short as
+// it was: its end, or the read-ahead, would then ask again without limit.
+const MAX_PAGES_WITHOUT_A_NEW_ROW = 3
+
 export type DiscoverSearchFilter = 'all' | 'markets' | 'dapps'
 
 export type UseDiscoverSearchScreenResult = {
@@ -88,6 +93,8 @@ export type UseDiscoverSearchScreenResult = {
     isLoadingDapps: boolean
     isDappSearchUnavailable: boolean
     isLoadingAssets: boolean
+    /** More asset results are loading below the ones already listed. */
+    isLoadingMoreAssets: boolean
     isAssetSearchIncomplete: boolean
     isAssetSearchUnavailable: boolean
     recents: RecentSearch[]
@@ -103,6 +110,7 @@ export type UseDiscoverSearchScreenResult = {
     toggleTypedUrlFavorite: () => void
     removeRecent: (key: string) => void
     clearRecents: () => void
+    loadMoreAssets: () => void
     cancel: () => void
     listRef: RefObject<Nullable<PWFlatListRef>>
 }
@@ -179,16 +187,25 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         enabled: debounced.trim().length > 0,
     })
     // Ranked once for both chips; Markets then drops what is not a token.
+    // Each page is ranked on its own, so a later page lands below the rows
+    // already read instead of reordering them.
     const rankedAssets = useMemo(
         () =>
-            rankSearchAssets(
-                assetSearch.results.filter(result =>
-                    isRelevantSearchResult(result, debounced),
+            assetSearch.resultPages.flatMap(page =>
+                rankSearchAssets(
+                    page.filter(result =>
+                        isRelevantSearchResult(result, debounced),
+                    ),
+                    debounced,
                 ),
-                debounced,
             ),
-        [assetSearch.results, debounced],
+        [assetSearch.resultPages, debounced],
     )
+    const {
+        hasNextPage: hasMoreAssets,
+        isFetchingNextPage: isFetchingMoreAssets,
+        fetchNextPage: fetchMoreAssets,
+    } = assetSearch
     const assetResults = useMemo(() => {
         if (filter === 'dapps') return []
         if (filter === 'markets') {
@@ -196,6 +213,38 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         }
         return rankedAssets
     }, [filter, rankedAssets])
+
+    const listedAssetCount = assetResults.length
+    const pagingKey = `${filter}:${debounced}`
+    const pageTurns = useRef({ key: pagingKey, listed: 0, asked: 0 })
+    const loadMoreAssets = useCallback(() => {
+        if (filter === 'dapps' || !hasMoreAssets || isFetchingMoreAssets) return
+        const turns = pageTurns.current
+        if (turns.key !== pagingKey || listedAssetCount > turns.listed) {
+            pageTurns.current = {
+                key: pagingKey,
+                listed: listedAssetCount,
+                asked: 0,
+            }
+        }
+        if (pageTurns.current.asked >= MAX_PAGES_WITHOUT_A_NEW_ROW) return
+        pageTurns.current.asked += 1
+        fetchMoreAssets()
+    }, [
+        filter,
+        hasMoreAssets,
+        isFetchingMoreAssets,
+        pagingKey,
+        listedAssetCount,
+        fetchMoreAssets,
+    ])
+
+    // A page can hold only rows this chip drops, with a match on the next
+    // one; reading on keeps that from showing as "No results".
+    const hasLoadedAssetPage = assetSearch.resultPages.length > 0
+    useEffect(() => {
+        if (listedAssetCount === 0 && hasLoadedAssetPage) loadMoreAssets()
+    }, [listedAssetCount, hasLoadedAssetPage, loadMoreAssets])
 
     const typedUrl = useMemo(
         () =>
@@ -388,8 +437,14 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         // An errored query with a cached list still searches that list.
         isDappSearchUnavailable:
             directory.isError && directory.projects.length === 0,
-        isLoadingAssets: assetSearch.isLoading,
-        isAssetSearchIncomplete: assetSearch.isIncomplete,
+        isLoadingAssets:
+            assetSearch.isLoading ||
+            (isFetchingMoreAssets && listedAssetCount === 0),
+        isLoadingMoreAssets: isFetchingMoreAssets && listedAssetCount > 0,
+        // A later page that fails outright leaves the rows of the earlier ones.
+        isAssetSearchIncomplete:
+            assetSearch.isIncomplete ||
+            (assetSearch.isError && hasLoadedAssetPage),
         isAssetSearchUnavailable: assetSearch.isUnavailable,
         recents,
         isFavorite,
@@ -404,6 +459,7 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         toggleTypedUrlFavorite,
         removeRecent,
         clearRecents,
+        loadMoreAssets,
         cancel,
         listRef,
     }
