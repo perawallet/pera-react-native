@@ -54,6 +54,8 @@ export type WealthTrendProps = {
           /** Trended as one summed series. */
           sources: AccountHoldingSource[]
           currencyScope: ChainScope
+          /** The total shown beside the trend, in the preferred currency: the trend runs to it. */
+          currentValue?: Nullable<Decimal>
           holding?: never
           amountOf?: never
           selectedAt?: never
@@ -66,6 +68,7 @@ export type WealthTrendProps = {
           selectedAt?: Maybe<Date>
           sources?: never
           currencyScope?: never
+          currentValue?: never
       }
 )
 
@@ -105,6 +108,7 @@ export const WealthTrend = (props: WealthTrendProps) => {
         period,
         holding ? holding.scope : props.currencyScope,
         !holding,
+        props.currentValue ?? null,
     )
     const holdingHistory = useAccountsAssetsBalanceHistoryQuery(
         holding?.account ?? null,

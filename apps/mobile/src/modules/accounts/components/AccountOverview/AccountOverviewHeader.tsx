@@ -54,6 +54,7 @@ export const AccountOverviewHeader = ({
         chartSources,
         currencyScope,
         portfolioPreferredValue,
+        chartEndValue,
         hasFiatTotal,
         isPending,
         period,
@@ -132,6 +133,7 @@ export const AccountOverviewHeader = ({
                                     sources={chartSources}
                                     currencyScope={currencyScope}
                                     period={trendPeriod}
+                                    currentValue={chartEndValue}
                                     selectedValue={
                                         selectedPoint?.preferredValue
                                     }
@@ -148,6 +150,7 @@ export const AccountOverviewHeader = ({
                                 period={period}
                                 onSelectionChanged={handleChartSelectionChange}
                                 enabled={isChartShown}
+                                currentValue={chartEndValue}
                             />
                             <ChartPeriodSelection
                                 value={period}
@@ -191,6 +194,7 @@ export const AccountOverviewHeader = ({
         styles,
         selectedPoint,
         portfolioPreferredValue,
+        chartEndValue,
         hasFiatTotal,
         isPending,
         isBalanceComplete,

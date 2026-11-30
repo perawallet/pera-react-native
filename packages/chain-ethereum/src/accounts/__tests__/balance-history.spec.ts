@@ -552,10 +552,7 @@ describe('the adapter methods', () => {
         expect(asked?.asset_ids.sort()).toEqual([ETH, USDC_CAIP19].sort())
         expect(
             points.map(p => [p.usdValue.toFixed(), p.nativeValue.toFixed()]),
-        ).toEqual([
-            ['1001', '0.5005'],
-            ['2002', '1.001'],
-        ])
+        ).toEqual([['1001', '0.5005']])
     })
 
     it('leaves a whitelisted token out of the past points for the account that hid it, and counts it for another', async () => {
@@ -661,12 +658,12 @@ describe('the adapter methods', () => {
                 }),
             )
         const portfolio = async () =>
-            (await ops().fetchPortfolioHistory!([ALICE], 'one-month', SCOPE))
-                .slice(0, -1)
-                .map(p => [
-                    new Date(p.timestamp).toISOString(),
-                    p.usdValue.toFixed(),
-                ])
+            (
+                await ops().fetchPortfolioHistory!([ALICE], 'one-month', SCOPE)
+            ).map(p => [
+                new Date(p.timestamp).toISOString(),
+                p.usdValue.toFixed(),
+            ])
 
         beforeEach(() => {
             stored.holdings[ALICE] = [
@@ -881,7 +878,7 @@ describe('the adapter methods', () => {
                         ?.toLowerCase() === USDC_CAIP19,
             )
 
-        it('counts the token at its spot price in every portfolio point', async () => {
+        it('counts the token at its spot price in the portfolio', async () => {
             serveQuietToken()
             stored.spotPrices = { [USDC]: '1.5' }
 
@@ -891,10 +888,7 @@ describe('the adapter methods', () => {
                 SCOPE,
             )
 
-            expect(points?.map(p => p.usdValue.toFixed())).toEqual([
-                '2003',
-                '2003',
-            ])
+            expect(points?.map(p => p.usdValue.toFixed())).toEqual(['2003'])
         })
 
         it("reads a longer period's own chart after a quiet day, rather than flattening it at the spot price", async () => {
@@ -924,10 +918,7 @@ describe('the adapter methods', () => {
             )
 
             expect(usdcChartRequests(requests)).toHaveLength(1)
-            expect(year?.map(p => p.usdValue.toFixed())).toEqual([
-                '2002',
-                '2002',
-            ])
+            expect(year?.map(p => p.usdValue.toFixed())).toEqual(['2002'])
         })
 
         it('values a token with no chart at all at its spot price without asking again within the hour', async () => {
@@ -959,10 +950,7 @@ describe('the adapter methods', () => {
             )
 
             expect(usdcChartRequests(requests)).toHaveLength(0)
-            expect(again?.map(p => p.usdValue.toFixed())).toEqual([
-                '2003',
-                '2003',
-            ])
+            expect(again?.map(p => p.usdValue.toFixed())).toEqual(['2003'])
         })
     })
 
@@ -1013,10 +1001,7 @@ describe('the adapter methods', () => {
                 SCOPE,
             )
 
-            expect(points?.map(p => p.usdValue.toFixed())).toEqual([
-                '2000',
-                '2000',
-            ])
+            expect(points?.map(p => p.usdValue.toFixed())).toEqual(['2000'])
         })
 
         const chartRequestsFor = (requests: Request[], caip19: string) =>
@@ -1151,7 +1136,7 @@ describe('the adapter methods', () => {
             SCOPE,
         )
 
-        expect(points.map(p => p.usdValue.toFixed())).toEqual(['2', '0'])
+        expect(points.map(p => p.usdValue.toFixed())).toEqual(['2'])
     })
 
     it('sends no balance or price request once its signal has aborted', async () => {

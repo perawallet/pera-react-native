@@ -52,6 +52,7 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
     const {
         scope,
         portfolioPreferredValue,
+        chartEndValue,
         isPreferredValuePartial,
         hasFiatTotal,
         chartSources,
@@ -80,6 +81,7 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
         isChartShown,
         isEnabled: hasFiatTotal && hasBalanceHistory && isDrawerOpen,
         selectedValue: selectedPoint?.preferredValue,
+        currentValue: chartEndValue,
     })
 
     const { chartSelectionChanged } = usePortfolioChart({
@@ -185,6 +187,7 @@ export const PortfolioView = ({ ...props }: PortfolioViewProps) => {
                                 currencyScope={scope}
                                 period={period}
                                 enabled={isChartShown && isDrawerOpen}
+                                currentValue={chartEndValue}
                                 onSelectionChanged={chartSelectionChanged}
                             />
                             <ChartPeriodSelection

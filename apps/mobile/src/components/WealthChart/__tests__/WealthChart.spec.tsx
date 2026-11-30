@@ -163,6 +163,23 @@ describe('WealthChart', () => {
             'one-week',
             ALGORAND,
             false,
+            null,
+        )
+    })
+
+    it('ends the line on the total shown beside it', () => {
+        render(
+            <WealthChart
+                sources={SOURCES}
+                currencyScope={ALGORAND}
+                period='one-week'
+                onSelectionChanged={vi.fn()}
+                currentValue={new Decimal('46.45')}
+            />,
+        )
+
+        expect(vi.mocked(usePortfolioHistoryQuery).mock.lastCall?.[4]).toEqual(
+            new Decimal('46.45'),
         )
     })
 

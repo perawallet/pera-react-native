@@ -23,12 +23,15 @@ import { useChainCapabilityCheck } from '@perawallet/wallet-core-chain-shared'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
+import { chartEndValueOf } from '@modules/accounts/utils/chartEndValue'
 import { useAccountDrawerControls } from '../AccountDrawer/AccountDrawerContext'
 
 export type UsePortfolioViewResult = {
     scope: ChainScope
     /** `null` when the total is unknown or the rate is unresolved — renders as a placeholder, not 0. */
     portfolioPreferredValue: Nullable<Decimal>
+    /** What the chart and its trend end on, stamped now: the total once it has settled, `null` before then or with no fiat total. */
+    chartEndValue: Nullable<Decimal>
     /** The total is a number that leaves out holdings without a price. */
     isPreferredValuePartial: boolean
     /** False on a test-tier scope, whose value never counts toward the fiat total. */
@@ -78,6 +81,11 @@ export const usePortfolioView = (): UsePortfolioViewResult => {
     return {
         scope,
         portfolioPreferredValue,
+        chartEndValue: chartEndValueOf({
+            total: portfolioPreferredValue,
+            hasFiatTotal,
+            isPending,
+        }),
         isPreferredValuePartial:
             isPortfolioFiatValuePartial && portfolioPreferredValue !== null,
         hasFiatTotal,

@@ -182,12 +182,15 @@ export const usePortfolioTrend = (
     currencyScope: ChainScope,
     enabled: boolean,
     selectedValue?: Maybe<Decimal>,
+    /** The total shown beside the trend, in the preferred currency: the trend runs to it. */
+    currentValue: Nullable<Decimal> = null,
 ): UsePortfolioTrendResult => {
     const history = usePortfolioHistoryQuery(
         sources,
         period,
         currencyScope,
         enabled,
+        currentValue,
     )
     return useHistoryTrend(
         history,

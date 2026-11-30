@@ -335,6 +335,31 @@ describe('useAccountOverviewHeader', () => {
         )
     })
 
+    it('ends the chart on the fiat total once it has settled', () => {
+        const { result } = renderHook(
+            () => useAccountOverviewHeader(mockAccount, false),
+            { wrapper },
+        )
+
+        expect(result.current.chartEndValue?.toString()).toBe('300')
+    })
+
+    it('does not end the chart on a total that is still loading', async () => {
+        const { useAccountValueTotalsQuery } =
+            await import('@perawallet/wallet-core-accounts')
+        vi.mocked(useAccountValueTotalsQuery).mockReturnValue({
+            accountValueTotals: new Map(),
+            isPending: true,
+        } as unknown as ReturnType<typeof useAccountValueTotalsQuery>)
+
+        const { result } = renderHook(
+            () => useAccountOverviewHeader(mockAccount, false),
+            { wrapper },
+        )
+
+        expect(result.current.chartEndValue).toBeNull()
+    })
+
     it('has no fiat total when every chain the account is on is a test network', () => {
         registerEthereumChain()
         act(() => useNetworkStore.getState().setMode('developer'))

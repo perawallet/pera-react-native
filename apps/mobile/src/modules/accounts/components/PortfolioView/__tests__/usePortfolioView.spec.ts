@@ -117,6 +117,31 @@ describe('usePortfolioView', () => {
         expect(result.current.portfolioPreferredValue).toEqual(new Decimal(60))
     })
 
+    it('ends the chart on the fiat total once it has settled', () => {
+        vi.mocked(useAccountValueTotalsQuery).mockReturnValue({
+            ...totals(new Decimal(10), new Decimal(30)),
+            hasFiatTotal: true,
+        })
+
+        const { result } = renderHook(() => usePortfolioView())
+
+        expect(result.current.chartEndValue).toEqual(new Decimal(60))
+    })
+
+    it.each([
+        ['the total is still loading', { hasFiatTotal: true, isPending: true }],
+        ['there is no fiat total', { hasFiatTotal: false, isPending: false }],
+    ])('does not end the chart on the total while %s', (_, state) => {
+        vi.mocked(useAccountValueTotalsQuery).mockReturnValue({
+            ...totals(new Decimal(10), new Decimal(30)),
+            ...state,
+        })
+
+        const { result } = renderHook(() => usePortfolioView())
+
+        expect(result.current.chartEndValue).toBeNull()
+    })
+
     it('leaves the total unknown, not zero, when nothing counted is priced', () => {
         vi.mocked(useAccountValueTotalsQuery).mockReturnValue(
             totals(new Decimal(10), null),
