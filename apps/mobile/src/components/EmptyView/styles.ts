@@ -30,8 +30,10 @@ export const useStyles = makeStyles(
             sheet: theme.spacing.lg,
             inline: 0,
         }[placement]
+        // No key at all for 'screen': a `paddingVertical: 0` would beat a
+        // caller's own `padding` in the flattened style.
         const paddingVertical = {
-            screen: 0,
+            screen: undefined,
             tab: theme.spacing.xl,
             sheet: theme.spacing.xl,
             inline: theme.spacing.lg,
@@ -46,7 +48,9 @@ export const useStyles = makeStyles(
             container: {
                 ...(isCompact ? undefined : { flex: 1 }),
                 paddingHorizontal: gutter,
-                paddingVertical,
+                ...(paddingVertical === undefined
+                    ? undefined
+                    : { paddingVertical }),
                 width: '100%',
                 minWidth: 0,
             },

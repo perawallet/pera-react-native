@@ -3524,6 +3524,8 @@
             "title": "Hauptwährung",
             "description": "Deine Hauptwährung ist <0>{{preferredCurrency}}</0>, und die Nebenwährung ist <0>{{fallbackCurrency}}</0>.",
             "search_placeholder": "Suchen",
+            "no_results_title": "Keine passenden Währungen",
+            "no_results_body": "Versuche es mit einem anderen Währungsnamen oder -code.",
             "offline_rate": {
                 "title": "Kurs offline nicht verfügbar",
                 "body": "{{currency}}-Beträge können erst angezeigt werden, wenn du wieder online bist. Deine Auswahl wurde gespeichert."

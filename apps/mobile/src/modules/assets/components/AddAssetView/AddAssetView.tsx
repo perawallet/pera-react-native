@@ -164,7 +164,7 @@ export const AddAssetView = ({
                     >
                         <EmptyState
                             visual='search'
-                            placement='screen'
+                            placement='sheet'
                             title={t('add_asset.no_results')}
                             body={t('add_asset.no_results_body')}
                         />

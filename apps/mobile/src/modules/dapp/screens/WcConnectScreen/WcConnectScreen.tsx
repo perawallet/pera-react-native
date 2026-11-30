@@ -115,7 +115,7 @@ export const WcConnectScreen = (): React.JSX.Element => {
                     ListEmptyComponent={
                         <EmptyState
                             visual='accounts'
-                            placement='sheet'
+                            placement='inline'
                             title={t('walletconnect.request.no_accounts_title')}
                             body={noAccountsNote}
                             testID='dapp_connect_no_accounts'

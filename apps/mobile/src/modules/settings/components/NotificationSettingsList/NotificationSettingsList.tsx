@@ -14,9 +14,10 @@ import { PWFlatList, PWSwitch, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { useOpenAddAccount } from '@hooks/useOpenAddAccount'
 import { useSettingsNotificationsScreen } from '@modules/settings/screens/SettingsNotificationsScreen/useSettingsNotificationsScreen'
+import { useBottomSheet } from '@modules/bottom-sheet'
 import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useStyles } from './styles'
 import type { StyleProp, ViewStyle } from 'react-native'
 import { AccountNotificationItem } from './AccountNotificationItem'
@@ -38,6 +39,14 @@ export const NotificationSettingsList = ({
     const { t } = useLanguage()
     const styles = useStyles()
     const { openAddAccount } = useOpenAddAccount()
+    const { dismissAll } = useBottomSheet()
+
+    // The sheet renders in a portal above navigation, so a push would land
+    // underneath it.
+    const handleAddAccount = useCallback(() => {
+        if (inBottomSheet) dismissAll()
+        openAddAccount()
+    }, [inBottomSheet, dismissAll, openAddAccount])
 
     const {
         isSystemNotificationEnabled,
@@ -77,7 +86,7 @@ export const NotificationSettingsList = ({
                     body={t('settings.notifications.no_accounts_body')}
                     action={{
                         label: t('common.add_account.label'),
-                        onPress: openAddAccount,
+                        onPress: handleAddAccount,
                         testID: 'notification_settings_add_account_button',
                     }}
                 />

@@ -119,6 +119,7 @@ describe('useExitAccountFlow', () => {
         expect(mockNavigate).toHaveBeenCalledWith(
             returnTo.name,
             returnTo.params,
+            { pop: true },
         )
         expect(mockReset).not.toHaveBeenCalled()
         expect(mockSetIsOnboarding).not.toHaveBeenCalled()

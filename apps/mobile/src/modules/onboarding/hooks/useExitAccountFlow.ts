@@ -42,9 +42,12 @@ export const useExitAccountFlow = (): UseExitAccountFlowResult => {
     const navigateOut = useCallback(
         (returnTo?: PostCreateReturnTarget) => {
             if (returnTo) {
+                // `pop` returns to the caller's existing route instead of pushing a
+                // second copy above the finished naming screen.
                 navigation.navigate(
                     returnTo.name as never,
                     returnTo.params as never,
+                    { pop: true },
                 )
             } else if (isOnboarding) {
                 setIsOnboarding(false)

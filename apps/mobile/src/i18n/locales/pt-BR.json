@@ -3548,6 +3548,8 @@
             "title": "Moeda principal",
             "description": "Sua moeda principal é <0>{{preferredCurrency}}</0> e a moeda secundária é <0>{{fallbackCurrency}}</0>.",
             "search_placeholder": "Buscar",
+            "no_results_title": "Nenhuma moeda correspondente",
+            "no_results_body": "Tente outro nome ou código de moeda.",
             "offline_rate": {
                 "title": "Cotação indisponível offline",
                 "body": "Os valores em {{currency}} não podem ser exibidos até você voltar a ficar online. Sua seleção foi salva."

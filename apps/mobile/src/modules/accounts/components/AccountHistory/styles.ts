@@ -73,8 +73,11 @@ export const useStyles = makeStyles(theme => ({
         width: theme.spacing['4xl'],
         borderRadius: theme.spacing.xs,
     },
+    // Fills the space under the title so the empty message centers; the
+    // horizontal inset comes from stateContainer, so zero the view's own gutter.
     emptyView: {
         flex: 1,
+        paddingHorizontal: 0,
     },
     loadingFooter: {
         paddingVertical: theme.spacing.lg,
