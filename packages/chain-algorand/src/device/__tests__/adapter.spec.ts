@@ -47,6 +47,10 @@ describe('algorandDeviceAdapter', () => {
         expect(algorandDeviceAdapter.isOnV3DevicesApi).toBe(true)
     })
 
+    it('mutes through its account items, since muted_chains refuses its id', () => {
+        expect(algorandDeviceAdapter.muteChannel).toBe('accountItems')
+    })
+
     it('spells every account type the way the devices API expects', () => {
         expect(Object.values(ALGORAND_DEVICE_ACCOUNT_TYPES).sort()).toEqual(
             WIRE.map(([wire]) => wire).sort(),

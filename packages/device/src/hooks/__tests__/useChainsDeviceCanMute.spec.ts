@@ -14,7 +14,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import { deviceChainAdapters } from '../../registrations/chain-adapter'
+import {
+    deviceChainAdapters,
+    type DeviceChainMuteChannel,
+} from '../../registrations/chain-adapter'
 import { useChainsDeviceCanMute } from '../useChainsDeviceCanMute'
 
 const mocks = vi.hoisted(() => ({
@@ -33,13 +36,26 @@ vi.mock('../registrationApi', () => ({
     isDeviceRegistrationV4Enabled: () => mocks.isV4,
 }))
 
-const register = (chainId: ChainId, canMuteChain?: boolean) =>
+const register = (
+    chainId: ChainId,
+    muteChannel?: DeviceChainMuteChannel,
+    isOnV3DevicesApi?: boolean,
+) =>
     deviceChainAdapters.register({
         chainId,
         accountTypeOf: () => 'hdWallet',
         rankOf: () => 0,
-        ...(canMuteChain === undefined ? {} : { canMuteChain }),
+        ...(muteChannel === undefined ? {} : { muteChannel }),
+        ...(isOnV3DevicesApi === undefined ? {} : { isOnV3DevicesApi }),
     })
+
+const holding = (...chainIds: ChainId[]) => [
+    {
+        chains: Object.fromEntries(
+            chainIds.map(chainId => [chainId, { address: `addr-${chainId}` }]),
+        ),
+    },
+]
 
 describe('useChainsDeviceCanMute', () => {
     beforeEach(() => {
@@ -48,39 +64,58 @@ describe('useChainsDeviceCanMute', () => {
         deviceChainAdapters.reset()
     })
 
-    it('lists the chains whose adapter can mute, in registry order', () => {
-        register('ethereum', true)
-        register('algorand', true)
+    it('lists the chains the device can mute that an account holds, in registry order', () => {
+        register('ethereum', 'mutedChains')
+        register('algorand', 'accountItems', true)
+        const accounts = holding('ethereum', 'algorand')
 
-        const { result } = renderHook(() => useChainsDeviceCanMute())
+        const { result } = renderHook(() => useChainsDeviceCanMute(accounts))
 
         expect(result.current).toEqual(['algorand', 'ethereum'])
     })
 
-    it('leaves out a chain whose adapter does not say it can mute', () => {
-        register('algorand')
-        register('ethereum', true)
+    it('leaves out a chain no account holds', () => {
+        register('algorand', 'accountItems', true)
+        register('ethereum', 'mutedChains')
+        const accounts = holding('ethereum')
 
-        const { result } = renderHook(() => useChainsDeviceCanMute())
+        const { result } = renderHook(() => useChainsDeviceCanMute(accounts))
 
         expect(result.current).toEqual(['ethereum'])
     })
 
-    it('is empty while v4 registration is off, and follows the flag when it flips', () => {
-        register('ethereum', true)
+    it('leaves out a chain whose adapter has no mute channel', () => {
+        register('algorand')
+        register('ethereum', 'mutedChains')
+        const accounts = holding('ethereum', 'algorand')
+
+        const { result } = renderHook(() => useChainsDeviceCanMute(accounts))
+
+        expect(result.current).toEqual(['ethereum'])
+    })
+
+    it('lists only the account-items chain while v4 registration is off, and follows the flag when it flips', () => {
+        register('ethereum', 'mutedChains')
+        register('algorand', 'accountItems', true)
+        const accounts = holding('ethereum', 'algorand')
         mocks.isV4 = false
-        const { result, rerender } = renderHook(() => useChainsDeviceCanMute())
-        expect(result.current).toEqual([])
+        const { result, rerender } = renderHook(() =>
+            useChainsDeviceCanMute(accounts),
+        )
+        expect(result.current).toEqual(['algorand'])
 
         mocks.isV4 = true
         rerender()
 
-        expect(result.current).toEqual(['ethereum'])
+        expect(result.current).toEqual(['algorand', 'ethereum'])
     })
 
     it('keeps its identity while the set is unchanged', () => {
-        register('ethereum', true)
-        const { result, rerender } = renderHook(() => useChainsDeviceCanMute())
+        register('ethereum', 'mutedChains')
+        const accounts = holding('ethereum')
+        const { result, rerender } = renderHook(() =>
+            useChainsDeviceCanMute(accounts),
+        )
         const first = result.current
 
         rerender()
@@ -91,9 +126,10 @@ describe('useChainsDeviceCanMute', () => {
     it('drops a chain once its network is refused, without another render cause', async () => {
         const { markPeraScopeRefused } =
             await import('@perawallet/wallet-core-config')
-        register('algorand', true)
-        register('ethereum', true)
-        const { result } = renderHook(() => useChainsDeviceCanMute())
+        register('algorand', 'accountItems', true)
+        register('ethereum', 'mutedChains')
+        const accounts = holding('ethereum', 'algorand')
+        const { result } = renderHook(() => useChainsDeviceCanMute(accounts))
         expect(result.current).toEqual(['algorand', 'ethereum'])
 
         mocks.refusedChains.add('ethereum')
