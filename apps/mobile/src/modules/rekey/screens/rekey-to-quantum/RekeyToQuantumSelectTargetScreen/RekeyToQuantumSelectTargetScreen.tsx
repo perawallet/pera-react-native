@@ -44,8 +44,7 @@ export const RekeyToQuantumSelectTargetScreen = () => {
                     visual: 'quantumAccounts',
                     title: t('rekey.to_quantum.select.empty_title'),
                     body: t('rekey.to_quantum.select.empty'),
-                    action:
-                        canCreateQuantumAccount
+                    action: canCreateQuantumAccount
                         ? {
                               label: t('rekey.to_quantum.select.empty_action'),
                               onPress: handleCreateQuantumAccount,

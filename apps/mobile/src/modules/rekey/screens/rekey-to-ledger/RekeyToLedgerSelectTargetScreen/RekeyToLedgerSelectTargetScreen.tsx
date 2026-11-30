@@ -38,8 +38,7 @@ export const RekeyToLedgerSelectTargetScreen = () => {
                     visual: 'ledgerAccounts',
                     title: t('rekey.to_ledger.select.empty_title'),
                     body: t('rekey.to_ledger.select.empty'),
-                    action:
-                        {
+                    action: {
                         label: t('rekey.to_ledger.select.empty_action'),
                         onPress: handleImportLedgerAccount,
                         testID: 'rekey_ledger_import_button',

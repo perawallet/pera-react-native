@@ -12,7 +12,6 @@
 
 import { Decimal } from 'decimal.js'
 import type { AssetWithAccountBalance } from '@perawallet/wallet-core-accounts'
-import { PWButton } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import { AccountAssetSelectionList } from '@modules/assets'

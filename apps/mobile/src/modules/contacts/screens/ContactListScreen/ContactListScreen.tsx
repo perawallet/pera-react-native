@@ -10,12 +10,7 @@
  limitations under the License
  */
 
-import {
-    PWFlatList,
-    PWScreen,
-    PWTouchableIcon,
-    PWView,
-} from '@components/core'
+import { PWFlatList, PWScreen, PWTouchableIcon, PWView } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { SearchInput } from '@components/SearchInput'
 import { useLanguage } from '@hooks/useLanguage'

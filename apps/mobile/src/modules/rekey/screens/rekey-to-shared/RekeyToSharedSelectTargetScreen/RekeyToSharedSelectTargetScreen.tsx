@@ -38,8 +38,7 @@ export const RekeyToSharedSelectTargetScreen = () => {
                     visual: 'sharedAccounts',
                     title: t('rekey.to_shared.select.empty_title'),
                     body: t('rekey.to_shared.select.empty'),
-                    action:
-                        {
+                    action: {
                         label: t('rekey.to_shared.select.empty_action'),
                         onPress: handleCreateSharedAccount,
                         testID: 'rekey_shared_create_button',

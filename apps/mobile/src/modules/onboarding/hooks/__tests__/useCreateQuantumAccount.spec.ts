@@ -29,7 +29,7 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
             chainState.mintsPostQuantumKind
                 ? actual.postQuantumKeyKindOf(chainId)
                 : undefined,
-            useCreateAccount: () => ({
+        useCreateAccount: () => ({
             buildSingleKeyAccount: mockBuildSingleKeyAccount,
         }),
     }

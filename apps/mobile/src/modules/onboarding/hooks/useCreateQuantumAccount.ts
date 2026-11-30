@@ -60,7 +60,9 @@ export const useCreateQuantumAccount = ({
     })
 
     const kind = postQuantumKeyKindOf(chainId)
-    const create = kind ? keyKindOptionsOf(chainId, kind.seed)?.create : undefined
+    const create = kind
+        ? keyKindOptionsOf(chainId, kind.seed)?.create
+        : undefined
     const canCreateQuantumAccount = isQuantumEnabled && !!kind && !!create
 
     const createQuantumAccount = useCallback(() => {

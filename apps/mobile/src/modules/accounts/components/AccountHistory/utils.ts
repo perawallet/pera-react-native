@@ -106,7 +106,11 @@ export const emptyHistoryCopy = ({
 }: {
     isFiltered: boolean
     networkChainId: Nullable<ChainId>
-}): { titleKey: I18nKey; bodyKey: I18nKey; params?: Record<string, string> } => {
+}): {
+    titleKey: I18nKey
+    bodyKey: I18nKey
+    params?: Record<string, string>
+} => {
     if (isFiltered) {
         return {
             titleKey: i18nKey(
@@ -126,7 +130,9 @@ export const emptyHistoryCopy = ({
     }
     return {
         titleKey,
-        bodyKey: i18nKey('asset_details.transaction_list.empty_on_network_body'),
+        bodyKey: i18nKey(
+            'asset_details.transaction_list.empty_on_network_body',
+        ),
         params: {
             network: chainDisplayNameOf(networkChainId) ?? networkChainId,
         },

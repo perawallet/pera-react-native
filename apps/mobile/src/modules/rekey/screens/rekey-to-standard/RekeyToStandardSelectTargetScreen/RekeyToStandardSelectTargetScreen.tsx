@@ -38,8 +38,7 @@ export const RekeyToStandardSelectTargetScreen = () => {
                     visual: 'accounts',
                     title: t('rekey.to_standard.select.empty_title'),
                     body: t('rekey.to_standard.select.empty'),
-                    action:
-                        {
+                    action: {
                         label: t('common.add_account.label'),
                         onPress: handleAddAccount,
                         testID: 'rekey_standard_add_account_button',

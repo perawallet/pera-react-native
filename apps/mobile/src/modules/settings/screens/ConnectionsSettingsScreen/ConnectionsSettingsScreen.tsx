@@ -10,13 +10,7 @@
  limitations under the License
  */
 
-import {
-    PWButton,
-    PWFlatList,
-    PWIcon,
-    PWScreen,
-    PWView,
-} from '@components/core'
+import { PWFlatList, PWIcon, PWScreen, PWView } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { QRScannerView } from '@components/QRScannerView'
 import { useLanguage } from '@hooks/useLanguage'

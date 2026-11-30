@@ -71,7 +71,9 @@ export const useRekeyToLedgerSelectTargetScreen =
         )
 
         const handleImportLedgerAccount = useCallback(() => {
-            navigation.navigate('AddAccount', { screen: 'ImportAccountOptions' })
+            navigation.navigate('AddAccount', {
+                screen: 'ImportAccountOptions',
+            })
         }, [navigation])
 
         return {
