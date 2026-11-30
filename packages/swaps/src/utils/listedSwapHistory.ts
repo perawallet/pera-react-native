@@ -10,14 +10,22 @@
  limitations under the License
  */
 
-import type { SwapStatus } from '@perawallet/wallet-core-swaps'
+import type { SwapAsset, SwapHistoryItem, SwapStatus } from '../models'
 
 // Expired and cancelled orders stay out: they usually end before the wallet
 // pays, and the Swap screen's tracked-orders banner follows one that didn't.
-export const VISIBLE_SWAP_STATUSES: SwapStatus[] = [
+export const VISIBLE_SWAP_STATUSES: readonly SwapStatus[] = [
     'pending',
     'in_progress',
     'completed',
     'failed',
     'refunded',
 ]
+
+/** A swap the history list shows: a visible status, with both assets resolved. */
+export const isListedSwap = (
+    item: SwapHistoryItem,
+): item is SwapHistoryItem & { assetIn: SwapAsset; assetOut: SwapAsset } =>
+    VISIBLE_SWAP_STATUSES.includes(item.status) &&
+    item.assetIn !== null &&
+    item.assetOut !== null

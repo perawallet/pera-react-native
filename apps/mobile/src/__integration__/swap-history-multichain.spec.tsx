@@ -466,6 +466,42 @@ describe('Flow: Swap History across chains', () => {
         ).toBeNull()
     })
 
+    it('Given a first swap still paying out, when the Swap screen loads, then See all is offered with no chip yet', async () => {
+        useRemoteConfigStore
+            .getState()
+            .setConfigOverride('enable_device_registration_v4', true)
+        server.use(
+            http.get('*/api/v4/swap/history/', () =>
+                HttpResponse.json({
+                    next: null,
+                    results: [
+                        {
+                            ...order(
+                                'first-cross-algo-to-eth',
+                                '2026-11-25T22:00:00Z',
+                                MAIN_ALGO_CAIP10,
+                                ALGO_ASSET,
+                                ETH_ASSET,
+                            ),
+                            status: 'in_progress',
+                        },
+                    ],
+                }),
+            ),
+        )
+
+        renderWithNavigation(HistoryHost, 'Swap')
+
+        expect(
+            await screen.findByTestId(
+                'swap-pair-history-see-all',
+                {},
+                FORM_TIMEOUT,
+            ),
+        ).toBeTruthy()
+        expect(screen.queryByTestId(/^swap-pair-chip-/)).toBeNull()
+    })
+
     it('Given a cross-chain pair, when its chip is pressed, then the swap form restores the destination network too', async () => {
         useRemoteConfigStore
             .getState()

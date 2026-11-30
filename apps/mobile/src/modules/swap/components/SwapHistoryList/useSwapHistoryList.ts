@@ -16,6 +16,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { formatAssetAmount } from '@perawallet/wallet-core-assets'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
+    isListedSwap,
     swapAccountKey,
     swapPayoutOf,
     swapTransactionOf,
@@ -23,6 +24,7 @@ import {
     useSwapAccountsAddresses,
     useSwapHistoryInfiniteQuery,
     useSwapSigningAccounts,
+    VISIBLE_SWAP_STATUSES,
     type SwapAsset,
     type SwapHistoryItem,
     type SwapPayoutRef,
@@ -32,8 +34,6 @@ import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import type { FilterOption } from '@components/FilterSelection'
 import { useLanguage } from '@hooks/useLanguage'
 import type { AppStackParamList } from '@routes/types'
-
-import { VISIBLE_SWAP_STATUSES } from '../../constants'
 
 export type SwapTransactionDetailsTarget = SwapTransactionRef & {
     /** The payer's address as the wallet stores it on `scope`, which the details screen reads history from. */
@@ -54,11 +54,6 @@ export type ListedSwapHistoryItem = SwapHistoryItem & {
     /** Absent until the router lists the swap's own transaction, or when the payer isn't one of the wallet's swap accounts. */
     detailsTarget: Optional<SwapTransactionDetailsTarget>
 }
-
-const hasAssets = (
-    item: SwapHistoryItem,
-): item is SwapHistoryItem & { assetIn: SwapAsset; assetOut: SwapAsset } =>
-    item.assetIn !== null && item.assetOut !== null
 
 const NO_AMOUNT = '-'
 
@@ -164,7 +159,7 @@ export const useSwapHistoryList = ({
         const nameById = new Map(
             namedAccounts.map(({ accountId, name }) => [accountId, name]),
         )
-        return loaded.filter(hasAssets).map(item => {
+        return loaded.filter(isListedSwap).map(item => {
             const payer = item.sourceAccount
                 ? payerByKey.get(swapAccountKey(item.sourceAccount))
                 : undefined

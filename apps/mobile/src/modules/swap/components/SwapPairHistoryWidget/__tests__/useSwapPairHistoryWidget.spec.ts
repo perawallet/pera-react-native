@@ -38,6 +38,7 @@ const {
         },
         recent: {
             pairs: [] as SwapHistoryPair[],
+            hasHistory: false,
             isLoading: false,
             isError: false,
             isEnabled: true,
@@ -106,6 +107,7 @@ describe('useSwapPairHistoryWidget', () => {
         }
         state.recent = {
             pairs: [],
+            hasHistory: false,
             isLoading: false,
             isError: false,
             isEnabled: true,
@@ -116,6 +118,7 @@ describe('useSwapPairHistoryWidget', () => {
         const pair = pairPaidBy('main')
         state.recent = {
             pairs: [pair],
+            hasHistory: true,
             isLoading: true,
             isError: true,
             isEnabled: false,
@@ -125,6 +128,7 @@ describe('useSwapPairHistoryWidget', () => {
 
         expect(result.current).toMatchObject({
             pairs: [pair],
+            hasHistory: true,
             isLoading: true,
             isError: true,
             isEnabled: false,
