@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import {
     toScopeKey,
@@ -112,6 +112,12 @@ export const useAssetSearchAcrossScopesQuery = (
         [pages],
     )
 
+    const { fetchNextPage: fetchNextQueryPage } = infiniteQuery
+    const fetchNextPage = useCallback(
+        () => void fetchNextQueryPage(),
+        [fetchNextQueryPage],
+    )
+
     return {
         results: pages?.flatMap(page => page.results) ?? [],
         resultPages,
@@ -123,7 +129,7 @@ export const useAssetSearchAcrossScopesQuery = (
         isPaused: infiniteQuery.fetchStatus === 'paused',
         isFetchingNextPage: infiniteQuery.isFetchingNextPage,
         hasNextPage: infiniteQuery.hasNextPage,
-        fetchNextPage: () => void infiniteQuery.fetchNextPage(),
+        fetchNextPage,
         isIncomplete:
             infiniteQuery.data?.pages.some(
                 page => page.failedScopes.length > 0,

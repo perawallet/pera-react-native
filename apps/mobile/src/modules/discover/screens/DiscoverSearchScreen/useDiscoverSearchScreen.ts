@@ -69,8 +69,10 @@ const WEB_SEARCH_URL_PREFIX = 'https://duckduckgo.com/?q='
 // Analytics never receives the searched text, only that the web search ran.
 const WEB_SEARCH_EVENT_PAYLOAD = { [Key.DappUrl]: 'https://duckduckgo.com/' }
 
-// Pages read on their own while none has shown a row; past this the search ends as "No results".
-const MAX_PAGES_READ_FOR_FIRST_MATCH = 3
+// Pages asked for in a row without the list gaining a row. A request can fail,
+// or bring only rows this screen drops, and either leaves the list as short as
+// it was: its end, or the read-ahead, would then ask again without limit.
+const MAX_PAGES_WITHOUT_A_NEW_ROW = 3
 
 export type DiscoverSearchFilter = 'all' | 'markets' | 'dapps'
 
@@ -204,32 +206,6 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         isFetchingNextPage: isFetchingMoreAssets,
         fetchNextPage: fetchMoreAssets,
     } = assetSearch
-    const loadMoreAssets = useCallback(() => {
-        if (filter === 'dapps' || !hasMoreAssets || isFetchingMoreAssets) return
-        fetchMoreAssets()
-    }, [filter, hasMoreAssets, isFetchingMoreAssets, fetchMoreAssets])
-
-    // A page can hold only rows the relevance check drops, with a match on the
-    // next one; reading on keeps that from showing as "No results".
-    const loadedPageCount = assetSearch.resultPages.length
-    useEffect(() => {
-        if (
-            rankedAssets.length === 0 &&
-            loadedPageCount > 0 &&
-            loadedPageCount < MAX_PAGES_READ_FOR_FIRST_MATCH &&
-            hasMoreAssets &&
-            !isFetchingMoreAssets
-        ) {
-            fetchMoreAssets()
-        }
-    }, [
-        rankedAssets.length,
-        loadedPageCount,
-        hasMoreAssets,
-        isFetchingMoreAssets,
-        fetchMoreAssets,
-    ])
-    const hasNoAssetYet = rankedAssets.length === 0
     const assetResults = useMemo(() => {
         if (filter === 'dapps') return []
         if (filter === 'markets') {
@@ -237,6 +213,38 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         }
         return rankedAssets
     }, [filter, rankedAssets])
+
+    const listedAssetCount = assetResults.length
+    const pagingKey = `${filter}:${debounced}`
+    const pageTurns = useRef({ key: pagingKey, listed: 0, asked: 0 })
+    const loadMoreAssets = useCallback(() => {
+        if (filter === 'dapps' || !hasMoreAssets || isFetchingMoreAssets) return
+        const turns = pageTurns.current
+        if (turns.key !== pagingKey || listedAssetCount > turns.listed) {
+            pageTurns.current = {
+                key: pagingKey,
+                listed: listedAssetCount,
+                asked: 0,
+            }
+        }
+        if (pageTurns.current.asked >= MAX_PAGES_WITHOUT_A_NEW_ROW) return
+        pageTurns.current.asked += 1
+        fetchMoreAssets()
+    }, [
+        filter,
+        hasMoreAssets,
+        isFetchingMoreAssets,
+        pagingKey,
+        listedAssetCount,
+        fetchMoreAssets,
+    ])
+
+    // A page can hold only rows this chip drops, with a match on the next
+    // one; reading on keeps that from showing as "No results".
+    const hasLoadedAssetPage = assetSearch.resultPages.length > 0
+    useEffect(() => {
+        if (listedAssetCount === 0 && hasLoadedAssetPage) loadMoreAssets()
+    }, [listedAssetCount, hasLoadedAssetPage, loadMoreAssets])
 
     const typedUrl = useMemo(
         () =>
@@ -430,10 +438,13 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         isDappSearchUnavailable:
             directory.isError && directory.projects.length === 0,
         isLoadingAssets:
-            assetSearch.isLoading || (isFetchingMoreAssets && hasNoAssetYet),
-        isLoadingMoreAssets:
-            isFetchingMoreAssets && !hasNoAssetYet && filter !== 'dapps',
-        isAssetSearchIncomplete: assetSearch.isIncomplete,
+            assetSearch.isLoading ||
+            (isFetchingMoreAssets && listedAssetCount === 0),
+        isLoadingMoreAssets: isFetchingMoreAssets && listedAssetCount > 0,
+        // A later page that fails outright leaves the rows of the earlier ones.
+        isAssetSearchIncomplete:
+            assetSearch.isIncomplete ||
+            (assetSearch.isError && hasLoadedAssetPage),
         isAssetSearchUnavailable: assetSearch.isUnavailable,
         recents,
         isFavorite,

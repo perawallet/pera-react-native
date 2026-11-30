@@ -440,18 +440,123 @@ describe('useDiscoverSearchScreen', () => {
                 expect(result.current.isLoadingMoreAssets).toBe(false)
             })
 
-            it('stops reading on after three pages with no row', () => {
+            // A page on its way, then settled with the list no longer: what a
+            // failed request, or a page of dropped rows, looks like from here.
+            const settleAPage = (
+                rerender: () => void,
+                state: Parameters<typeof assetQuery>[0],
+            ) => {
+                assetQuery({ ...state, isFetchingNextPage: true })
+                rerender()
+                assetQuery(state)
+                rerender()
+            }
+
+            it('gives up reading on when three requests in a row add no row', () => {
+                const fetchNextPage = vi.fn()
+                const state = {
+                    resultPages: [[noise]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                }
+                assetQuery(state)
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+
+                for (let i = 0; i < 6; i += 1) settleAPage(rerender, state)
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(3)
+                expect(result.current.assetResults).toEqual([])
+            })
+
+            it('gives up at the list end too when it keeps adding no row', () => {
+                const fetchNextPage = vi.fn()
+                const state = {
+                    resultPages: [[aave]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                }
+                assetQuery(state)
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+
+                for (let i = 0; i < 6; i += 1) {
+                    act(() => result.current.loadMoreAssets())
+                    settleAPage(rerender, state)
+                }
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(3)
+            })
+
+            it('pages on again once a page adds a row', () => {
+                const fetchNextPage = vi.fn()
+                const stuck = {
+                    resultPages: [[aave]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                }
+                assetQuery(stuck)
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+                for (let i = 0; i < 3; i += 1) {
+                    act(() => result.current.loadMoreAssets())
+                    settleAPage(rerender, stuck)
+                }
+
+                assetQuery({ ...stuck, resultPages: [[aave], [lookalike]] })
+                rerender()
+                act(() => result.current.loadMoreAssets())
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(4)
+            })
+
+            it('reads on under Markets when a page holds only collectibles', () => {
+                const nft: ScopedAssetSearchResult = {
+                    scope: { chainId: 'algorand', networkId: 'mainnet' },
+                    asset: {
+                        assetId: '7',
+                        name: 'Aave Reaper',
+                        peraMetadata: {
+                            verificationTier: 'unverified',
+                            type: 'collectible',
+                        },
+                    },
+                }
                 const fetchNextPage = vi.fn()
                 assetQuery({
-                    resultPages: [[noise], [noise], [noise]],
+                    resultPages: [[nft]],
                     hasNextPage: true,
                     fetchNextPage,
                 })
                 const { result } = setup()
                 typeQuery(result, 'aave')
+                expect(fetchNextPage).not.toHaveBeenCalled()
+
+                act(() => result.current.setFilter('markets'))
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(1)
+            })
+
+            it('reads nothing on under dApps', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    resultPages: [[noise]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                })
+                const { result } = setup()
+                act(() => result.current.setFilter('dapps'))
+                typeQuery(result, 'aave')
 
                 expect(fetchNextPage).not.toHaveBeenCalled()
-                expect(result.current.assetResults).toEqual([])
+            })
+
+            it('says results may be missing when a later page fails', () => {
+                assetQuery({ resultPages: [[aave]], isError: true })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+
+                expect(result.current.isAssetSearchIncomplete).toBe(true)
             })
         })
 
