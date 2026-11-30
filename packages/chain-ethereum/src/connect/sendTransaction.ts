@@ -103,7 +103,8 @@ const readQuantity = (value: unknown): Optional<bigint> =>
         ? BigInt(value)
         : undefined
 
-// Uniswap's async submission sends chainId (and type) as JSON numbers; amounts stay hex-only, since a JS number past 2^53 has already lost precision.
+// Uniswap's async submission sends chainId and type as JSON numbers. Amounts
+// stay hex-only: a JS number past 2^53 has already lost precision.
 const readIdentifierQuantity = (value: unknown): Optional<bigint> => {
     if (typeof value === 'number') {
         return Number.isSafeInteger(value) && value >= 0
