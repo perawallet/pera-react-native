@@ -28,6 +28,7 @@ export const TokenApprovalsScreen = () => {
         scope,
         items,
         isPending,
+        isPreparing,
         loadError,
         canRevoke,
         revokingId,
@@ -47,6 +48,14 @@ export const TokenApprovalsScreen = () => {
     )
 
     const renderEmpty = () => {
+        if (isPreparing) {
+            return (
+                <EmptyView
+                    title={t('token_approvals.preparing_title')}
+                    body={t('token_approvals.preparing_body')}
+                />
+            )
+        }
         if (isPending) return <AssetRowSkeleton count={SKELETON_ROWS} />
         if (loadError === 'unavailable') {
             return (

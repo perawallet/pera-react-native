@@ -67,6 +67,8 @@ export type UseTokenApprovalsScreenResult = {
     scope: ChainScope
     items: TokenApprovalItem[]
     isPending: boolean
+    /** Pending while the backend sets up a newly watched account, which can take a minute. */
+    isPreparing: boolean
     /** Null unless the list read failed; `unavailable` can't be fixed by retrying. */
     loadError: Nullable<TokenApprovalsLoadError>
     /** A watch account's list is shown, but it holds no key to revoke with. */
@@ -90,6 +92,11 @@ const loadErrorOf = (
 ): Nullable<TokenApprovalsLoadError> => {
     if (!error) return null
     if (isPeraServiceUnavailableError(error)) return 'unavailable'
+    if (
+        isPeraNetworkError(error) &&
+        error.backendCode === 'approvals_not_supported'
+    )
+        return 'unavailable'
     // An empty account gets a 200, so a bare 404 means the endpoint isn't deployed; a coded one (invalid_cursor) is a real answer to retry.
     if (
         isPeraNetworkError(error) &&
@@ -101,8 +108,12 @@ const loadErrorOf = (
     return 'failed'
 }
 
+// The same token and spender can hold one allowance on the token and another in Permit2.
 const approvalIdOf = (approval: TokenApproval): string =>
-    `${approval.kind === 'allowance' ? approval.assetRef.assetId : approval.collection}:${approval.spender}`.toLowerCase()
+    (approval.kind === 'allowance'
+        ? `${approval.assetRef.assetId}:${approval.spender}:${approval.via?.contract ?? ''}`
+        : `${approval.collection}:${approval.spender}`
+    ).toLowerCase()
 
 export const useTokenApprovalsScreen = (): UseTokenApprovalsScreenResult => {
     const { t } = useLanguage()
@@ -180,6 +191,7 @@ export const useTokenApprovalsScreen = (): UseTokenApprovalsScreenResult => {
         scope,
         items,
         isPending: approvals.isPending,
+        isPreparing: approvals.isPreparing,
         loadError: loadErrorOf(approvals.error),
         canRevoke,
         revokingId: revokingApproval ? approvalIdOf(revokingApproval) : null,

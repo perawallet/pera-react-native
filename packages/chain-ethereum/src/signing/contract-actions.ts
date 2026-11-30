@@ -67,7 +67,7 @@ const AAVE_GATEWAY_FUNCTIONS = parseAbi([
     'function repayETH(address pool, uint256 amount, address onBehalfOf)',
 ])
 
-const PERMIT2_FUNCTIONS = parseAbi([
+export const PERMIT2_FUNCTIONS = parseAbi([
     'function approve(address token, address spender, uint160 amount, uint48 expiration)',
 ])
 
@@ -445,7 +445,7 @@ export const decodeEvmContractAction = (
 /**
  * A Permit2 `approve`, or undefined unless the calldata re-encodes to exactly
  * it and the call sends no ether. `amount` is in base units of `token`. Never
- * throws. Review doesn't read it: Permit2 stays a plain contract call there.
+ * throws. Review reads only a zero one, as a revoke (`permit2RevocationOf`).
  */
 export const decodePermit2Approval = (call: {
     data: Hex

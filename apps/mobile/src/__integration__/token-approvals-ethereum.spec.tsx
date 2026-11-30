@@ -27,6 +27,7 @@ import {
 import React from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
 import type {
     ChainId,
     ChainScope,
@@ -95,6 +96,7 @@ const {
     EvmRpcErrorFixture,
     evmApprovalCallResponder,
     evmOperatorCandidate,
+    evmPermit2Candidate,
     evmRpcHandlers,
     evmRpcTransaction,
     evmTransactionReceipt,
@@ -125,8 +127,10 @@ const {
     APPROVAL_APES: APES,
     APPROVAL_DAI: DAI,
     APPROVAL_OWNER: OWNER,
+    APPROVAL_PERMIT2: PERMIT2,
     APPROVAL_ROUTER: ROUTER,
     APPROVAL_SEAPORT: SEAPORT,
+    APPROVAL_UNIVERSAL_ROUTER: UNIVERSAL_ROUTER,
     APPROVAL_USDC: USDC,
     MAX_UINT256,
     readSentRevoke,
@@ -155,6 +159,14 @@ const chain = {
     operators: {
         [APES]: [{ owner: OWNER, operator: SEAPORT }],
     },
+    names: { [APES]: 'Bored Ape Yacht Club' },
+    permit2: [] as {
+        owner: string
+        token: string
+        spender: string
+        amount: bigint
+        expiration: number
+    }[],
 }
 
 // What the chain adapter reads of a token it lists.
@@ -171,6 +183,10 @@ const sentRawTransactions: string[] = []
 
 const applyRevoke = (raw: string): void => {
     const { to, functionName } = readSentRevoke(raw)
+    if (functionName === 'permit2Approve') {
+        chain.permit2 = []
+        return
+    }
     const contract = Object.keys(
         functionName === 'approve' ? chain.allowances : chain.operators,
     ).find(key => key.toLowerCase() === to)
@@ -239,6 +255,7 @@ describe('Flow: list and revoke an Ethereum account’s token approvals', () => 
             [DAI]: [],
         }
         chain.operators = { [APES]: [{ owner: OWNER, operator: SEAPORT }] }
+        chain.permit2 = []
         vi.spyOn(kmsCore, 'sign').mockImplementation(signWithOwnerKey)
         server.use(
             ...evmRpcHandlers({
@@ -424,8 +441,61 @@ describe('Flow: list and revoke an Ethereum account’s token approvals', () => 
         )
     })
 
+    it('Given a USDC allowance held in Permit2, when the user revokes it and confirms, then approve(token, spender, 0, 0) reaches Permit2, is reviewed as a revoke, and the entry disappears once it confirms', async () => {
+        chain.permit2 = [
+            {
+                owner: OWNER,
+                token: USDC,
+                spender: UNIVERSAL_ROUTER,
+                amount: 10n ** 9n,
+                expiration: Math.floor(Date.now() / 1000) + 3600,
+            },
+        ]
+        server.use(
+            ...peraEvmHandlers({
+                baseUrl: PERA_URL,
+                approvals: {
+                    [OWNER.toLowerCase()]: [
+                        [
+                            evmPermit2Candidate({
+                                token: USDC,
+                                spender: UNIVERSAL_ROUTER,
+                            }),
+                        ],
+                    ],
+                },
+            }),
+        )
+        const result = renderApprovals()
+        await waitFor(() => expect(result.current.list.data).toHaveLength(1), {
+            timeout: 10_000,
+        })
+        expect(result.current.list.data[0]).toMatchObject({
+            kind: 'allowance',
+            via: { contract: PERMIT2, name: 'Permit2' },
+        })
+        await waitFor(
+            () => expect(result.current.assets.data.has(USDC)).toBe(true),
+            { timeout: 10_000 },
+        )
+
+        const sent = await revokeAndConfirm(
+            result,
+            result.current.list.data[0]!,
+        )
+
+        expect(sent).toEqual({
+            to: PERMIT2.toLowerCase(),
+            functionName: 'permit2Approve',
+            args: [USDC, UNIVERSAL_ROUTER, 0n, 0],
+        })
+        await waitFor(() => expect(result.current.list.data).toEqual([]), {
+            timeout: 10_000,
+        })
+    })
+
     describe('on the Token Approvals screen', () => {
-        const USDC_ROW = `${USDC}:${ROUTER}`.toLowerCase()
+        const USDC_ROW = `${USDC}:${ROUTER}:`.toLowerCase()
         const APES_ROW = `${APES}:${SEAPORT}`.toLowerCase()
 
         // The review opens over the screen, in the one sheet manager.
@@ -463,7 +533,7 @@ describe('Flow: list and revoke an Ethereum account’s token approvals', () => 
             expect(screen.getByText('token_approvals.all_items')).toBeTruthy()
             expect(
                 screen.queryByTestId(
-                    `token_approval_revoke_${DAI}:${ROUTER}`.toLowerCase(),
+                    `token_approval_revoke_${DAI}:${ROUTER}:`.toLowerCase(),
                 ),
             ).toBeNull()
         })
@@ -569,6 +639,42 @@ describe('Flow: list and revoke an Ethereum account’s token approvals', () => 
             ).toBeTruthy()
             expect(
                 screen.getByText('token_approvals.unavailable_body'),
+            ).toBeTruthy()
+            expect(screen.queryByTestId('token_approvals_retry')).toBeNull()
+        })
+
+        const answerApprovals = (status: number, code: string) =>
+            server.use(
+                http.get(
+                    `${PERA_URL}/api/v3/evm/:chainId/accounts/:address/approvals/`,
+                    () => HttpResponse.json({ error: code, code }, { status }),
+                ),
+            )
+
+        it('Given the backend is still setting up the account, when the screen opens, then it says the approvals are being prepared rather than failing', async () => {
+            answerApprovals(503, 'approvals_not_ready')
+            renderScreen()
+
+            expect(
+                await screen.findByText(
+                    'token_approvals.preparing_title',
+                    {},
+                    { timeout: 10_000 },
+                ),
+            ).toBeTruthy()
+            expect(screen.queryByTestId('token_approvals_retry')).toBeNull()
+        })
+
+        it('Given the backend has not switched approvals on for the chain, when the screen opens, then it says approvals are not available and offers no retry', async () => {
+            answerApprovals(422, 'approvals_not_supported')
+            renderScreen()
+
+            expect(
+                await screen.findByText(
+                    'token_approvals.unavailable_title',
+                    {},
+                    { timeout: 10_000 },
+                ),
             ).toBeTruthy()
             expect(screen.queryByTestId('token_approvals_retry')).toBeNull()
         })

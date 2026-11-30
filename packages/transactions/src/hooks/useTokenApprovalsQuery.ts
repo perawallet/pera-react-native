@@ -15,7 +15,11 @@ import type {
     ChainScope,
     TokenApproval,
 } from '@perawallet/wallet-core-chain-contract'
-import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import {
+    isPeraNetworkError,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { transferChainAdapters } from '../transfer-adapter'
 import { getTokenApprovalsQueryKey } from './querykeys'
 
@@ -27,10 +31,20 @@ export type UseTokenApprovalsQueryParams = {
 export type UseTokenApprovalsQueryResult = {
     data: TokenApproval[]
     isPending: boolean
+    /** Still pending because the backend is setting up a newly watched account; it clears on its own. */
+    isPreparing: boolean
     isError: boolean
     error: Nullable<Error>
     refetch: () => void
 }
+
+// The backend answers 503 `approvals_not_ready` for about a minute after it
+// starts watching an account, so that one error is waited out.
+const isNotReady = (error: Nullable<Error>): boolean =>
+    isPeraNetworkError(error) && error.backendCode === 'approvals_not_ready'
+
+const NOT_READY_RETRY_MS = 10_000
+const NOT_READY_RETRIES = 9
 
 export const useTokenApprovalsQuery = ({
     scope,
@@ -50,7 +64,9 @@ export const useTokenApprovalsQuery = ({
         // A paused read would hold the skeleton up offline instead of
         // letting the screen offer a retry.
         networkMode: 'always',
-        retry: false,
+        retry: (failureCount, error) =>
+            isNotReady(error) && failureCount < NOT_READY_RETRIES,
+        retryDelay: NOT_READY_RETRY_MS,
         // A grant made elsewhere since the last read must show, so every open
         // reads the chain again.
         staleTime: 0,
@@ -61,6 +77,8 @@ export const useTokenApprovalsQuery = ({
         data: query.data ?? [],
         // A disabled query reports pending too.
         isPending: isEnabled && query.isPending,
+        isPreparing:
+            isEnabled && query.isPending && isNotReady(query.failureReason),
         isError: query.isError,
         error: query.error ?? null,
         refetch: () => void query.refetch(),

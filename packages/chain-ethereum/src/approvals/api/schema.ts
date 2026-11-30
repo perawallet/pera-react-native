@@ -27,7 +27,11 @@ export const approvalCandidateSchema = z.discriminatedUnion('kind', [
         kind: z.literal('operator'),
         collection: evmAddress,
         operator: evmAddress,
-        collection_name: z.string().nullish(),
+    }),
+    z.object({
+        kind: z.literal('permit2'),
+        token: evmAddress,
+        spender: evmAddress,
     }),
 ])
 
@@ -41,10 +45,5 @@ export const approvalCandidatesPageSchema = z.object({
 })
 
 export type EvmApprovalCandidate =
-    | { kind: 'allowance'; token: Address; spender: Address }
-    | {
-          kind: 'operator'
-          collection: Address
-          operator: Address
-          collectionName?: string
-      }
+    | { kind: 'allowance' | 'permit2'; token: Address; spender: Address }
+    | { kind: 'operator'; collection: Address; operator: Address }
