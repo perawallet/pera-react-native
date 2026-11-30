@@ -60,6 +60,7 @@
             "assets_unavailable": "Asset search is unavailable right now",
             "dapps_unavailable": "dApp search is unavailable right now",
             "unverified": "Unverified",
+            "suspicious": "Suspicious",
             "show_unverified": "Show unverified results"
         },
         "news": {

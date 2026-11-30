@@ -329,7 +329,7 @@ describe('useDiscoverSearchScreen', () => {
             assetQuery({ results: [nft, lookalike, uni] })
             const { result } = setup()
             typeQuery(result, 'uniswap')
-            act(() => result.current.showUnverified())
+            act(() => result.current.showUnvetted())
 
             expect(result.current.assetResults).toEqual([uni, lookalike, nft])
 
@@ -367,7 +367,7 @@ describe('useDiscoverSearchScreen', () => {
             const token = (
                 assetId: string,
                 name: string,
-                tier: 'verified' | 'unverified',
+                tier: 'verified' | 'unverified' | 'suspicious',
             ): ScopedAssetSearchResult => ({
                 scope: { chainId: 'ethereum', networkId: 'mainnet' },
                 asset: {
@@ -389,13 +389,123 @@ describe('useDiscoverSearchScreen', () => {
                 expect(result.current.assetResults).toEqual([lookalike, later])
             })
 
+            it('loads the next page when the list reaches its end', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({ hasNextPage: true, fetchNextPage })
+                const { result } = setup()
+                typeQuery(result, 'usdc')
+
+                act(() => result.current.loadMoreAssets())
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(1)
+            })
+
+            it('loads nothing more under dApps, or while a page is on its way', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    hasNextPage: true,
+                    isFetchingNextPage: true,
+                    fetchNextPage,
+                })
+                const { result } = setup()
+                typeQuery(result, 'usdc')
+                act(() => result.current.loadMoreAssets())
+                expect(result.current.isLoadingMoreAssets).toBe(true)
+
+                assetQuery({ hasNextPage: true, fetchNextPage })
+                act(() => result.current.setFilter('dapps'))
+                act(() => result.current.loadMoreAssets())
+
+                expect(fetchNextPage).not.toHaveBeenCalled()
+            })
+
+            it('reads on when a page shows no row, and keeps loading meanwhile', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    resultPages: [[noise]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                })
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+                expect(fetchNextPage).toHaveBeenCalledTimes(1)
+
+                assetQuery({
+                    resultPages: [[noise]],
+                    hasNextPage: true,
+                    isFetchingNextPage: true,
+                    fetchNextPage,
+                })
+                rerender()
+
+                expect(result.current.isLoadingAssets).toBe(true)
+                expect(result.current.isLoadingMoreAssets).toBe(false)
+            })
+
+            it('keeps the fold decided by the first page when a later page brings a verified row', () => {
+                assetQuery({ resultPages: [[lookalike]], hasNextPage: true })
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+                expect(result.current.assetResults).toEqual([lookalike])
+
+                assetQuery({ resultPages: [[lookalike], [aave]] })
+                rerender()
+
+                expect(result.current.assetResults).toEqual([lookalike, aave])
+                expect(result.current.hiddenUnvettedResults).toEqual([])
+            })
+
+            it('decides the fold again for a new query', () => {
+                assetQuery({ resultPages: [[lookalike]] })
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+                expect(result.current.hiddenUnvettedResults).toEqual([])
+
+                assetQuery({ resultPages: [[aave, lookalike]] })
+                rerender()
+                typeQuery(result, 'aav')
+
+                expect(result.current.hiddenUnvettedResults).toEqual([
+                    lookalike,
+                ])
+            })
+
+            it('reads nothing on when a verified dApp answers and every asset is held back', () => {
+                mockDirectory(['https://app.uniswap.org'])
+                const clone = token('0x7', 'Uniswap Clone', 'unverified')
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    resultPages: [[clone]],
+                    hasNextPage: true,
+                    isFetchingNextPage: false,
+                    fetchNextPage,
+                })
+                const { result } = setup()
+                typeQuery(result, 'uniswap')
+
+                expect(result.current.hiddenUnvettedResults).toEqual([clone])
+                expect(fetchNextPage).not.toHaveBeenCalled()
+                expect(result.current.isLoadingAssets).toBe(false)
+            })
+
+            it('holds back suspicious assets with the unverified ones', () => {
+                const suspicious = token('0x8', 'Aave Airdrop', 'suspicious')
+                assetQuery({ resultPages: [[aave, suspicious]] })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+
+                expect(result.current.hiddenUnvettedResults).toEqual([
+                    suspicious,
+                ])
+            })
+
             it('folds unverified results away while a verified one answers the query', () => {
                 assetQuery({ resultPages: [[aave, lookalike]] })
                 const { result } = setup()
                 typeQuery(result, 'aave')
 
                 expect(result.current.assetResults).toEqual([aave])
-                expect(result.current.hiddenUnverifiedResults).toEqual([
+                expect(result.current.hiddenUnvettedResults).toEqual([
                     lookalike,
                 ])
             })
@@ -405,13 +515,13 @@ describe('useDiscoverSearchScreen', () => {
                 const { result } = setup()
                 typeQuery(result, 'aave')
 
-                act(() => result.current.showUnverified())
+                act(() => result.current.showUnvetted())
 
                 expect(result.current.assetResults).toEqual([aave, lookalike])
-                expect(result.current.hiddenUnverifiedResults).toEqual([])
+                expect(result.current.hiddenUnvettedResults).toEqual([])
 
                 typeQuery(result, 'aav')
-                expect(result.current.hiddenUnverifiedResults).toEqual([
+                expect(result.current.hiddenUnvettedResults).toEqual([
                     lookalike,
                 ])
             })
@@ -422,7 +532,7 @@ describe('useDiscoverSearchScreen', () => {
                 typeQuery(result, 'aave')
 
                 expect(result.current.assetResults).toEqual([lookalike])
-                expect(result.current.hiddenUnverifiedResults).toEqual([])
+                expect(result.current.hiddenUnvettedResults).toEqual([])
             })
 
             it('folds them away under a verified dApp too', () => {
@@ -433,7 +543,7 @@ describe('useDiscoverSearchScreen', () => {
                 typeQuery(result, 'uniswap')
 
                 expect(result.current.assetResults).toEqual([])
-                expect(result.current.hiddenUnverifiedResults).toEqual([clone])
+                expect(result.current.hiddenUnvettedResults).toEqual([clone])
             })
 
             // A page on its way, then settled with the list no longer: what a
@@ -523,7 +633,7 @@ describe('useDiscoverSearchScreen', () => {
                 }
                 expect(fetchNextPage).toHaveBeenCalledTimes(3)
 
-                act(() => result.current.showUnverified())
+                act(() => result.current.showUnvetted())
                 act(() => result.current.loadMoreAssets())
 
                 expect(fetchNextPage).toHaveBeenCalledTimes(4)

@@ -23,7 +23,7 @@ const typing = (overrides: Partial<Input>): Input => ({
     isWebSearchRowVisible: false,
     dappResults: [],
     assetResults: [],
-    hiddenUnverifiedResults: [],
+    hiddenUnvettedResults: [],
     isLoadingDapps: false,
     isDappSearchUnavailable: false,
     isLoadingAssets: false,
@@ -114,7 +114,7 @@ describe('toSearchRows', () => {
             typing({
                 isWebSearchRowVisible: true,
                 assetResults: [named('Uniswap')],
-                hiddenUnverifiedResults: [
+                hiddenUnvettedResults: [
                     named('Uniswap#0'),
                     named('Black Uniswap Reaper'),
                     named('Pedro in Uniswap'),
@@ -125,11 +125,33 @@ describe('toSearchRows', () => {
 
         expect(rows.map(row => row.kind)).toEqual([
             'asset',
-            'showUnverified',
+            'showUnvetted',
             'webSearch',
         ])
         expect(rows[1]).toMatchObject({
             preview: 'Uniswap#0, Black Uniswap Reaper, Pedro in Uniswap',
+        })
+    })
+
+    it('names a nameless held-back asset by its unit name or id in the preview', () => {
+        const asset = (assetId: string, name: string, unitName?: string) =>
+            ({
+                scope: { chainId: 'algorand', networkId: 'mainnet' },
+                asset: { assetId, name, unitName },
+            }) as Input['assetResults'][number]
+
+        const rows = toSearchRows(
+            typing({
+                hiddenUnvettedResults: [
+                    asset('1', '', 'UNI0'),
+                    asset('2', ''),
+                    asset('3', 'Pedro in Uniswap'),
+                ],
+            }),
+        )
+
+        expect(rows.find(row => row.kind === 'showUnvetted')).toMatchObject({
+            preview: 'UNI0, 2, Pedro in Uniswap',
         })
     })
 

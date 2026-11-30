@@ -60,6 +60,7 @@
             "assets_unavailable": "La búsqueda de activos no está disponible en este momento",
             "dapps_unavailable": "La búsqueda de dApps no está disponible en este momento",
             "unverified": "No verificado",
+            "suspicious": "Sospechoso",
             "show_unverified": "Mostrar resultados no verificados"
         },
         "news": {

@@ -26,7 +26,7 @@ export type SearchRow =
     | { key: string; kind: 'webSearch' }
     | { key: string; kind: 'dapp'; dapp: DiscoverDapp }
     | { key: string; kind: 'asset'; result: ScopedAssetSearchResult }
-    | { key: string; kind: 'showUnverified'; preview: string }
+    | { key: string; kind: 'showUnvetted'; preview: string }
     | { key: string; kind: 'incomplete' }
     | { key: string; kind: 'unavailable' }
     | { key: string; kind: 'dappsUnavailable' }
@@ -42,7 +42,7 @@ type RowsInput = Pick<
     | 'isWebSearchRowVisible'
     | 'dappResults'
     | 'assetResults'
-    | 'hiddenUnverifiedResults'
+    | 'hiddenUnvettedResults'
     | 'isLoadingDapps'
     | 'isDappSearchUnavailable'
     | 'isLoadingAssets'
@@ -75,13 +75,14 @@ const isLoadingTab = (input: RowsInput): boolean => {
     return input.isLoadingDapps || input.isLoadingAssets
 }
 
-const PREVIEWED_UNVERIFIED_COUNT = 3
+const PREVIEWED_UNVETTED_COUNT = 3
 
 /** The first few held-back names, so the row says what it would bring in. */
-const unverifiedPreview = (results: ScopedAssetSearchResult[]): string =>
+const unvettedPreview = (results: ScopedAssetSearchResult[]): string =>
     results
-        .slice(0, PREVIEWED_UNVERIFIED_COUNT)
-        .map(({ asset }) => asset.name ?? asset.unitName ?? asset.assetId)
+        .slice(0, PREVIEWED_UNVETTED_COUNT)
+        // Nameless assets come back with an empty name, not a missing one.
+        .map(({ asset }) => asset.name || asset.unitName || asset.assetId)
         .join(', ')
 
 /** The flat list the search screen renders: recents when empty, results when typing. */
@@ -121,11 +122,11 @@ export const toSearchRows = (input: RowsInput): SearchRow[] => {
         })
     }
 
-    if (input.hiddenUnverifiedResults.length > 0) {
+    if (input.hiddenUnvettedResults.length > 0) {
         rows.push({
-            key: 'show-unverified',
-            kind: 'showUnverified',
-            preview: unverifiedPreview(input.hiddenUnverifiedResults),
+            key: 'show-unvetted',
+            kind: 'showUnvetted',
+            preview: unvettedPreview(input.hiddenUnvettedResults),
         })
     }
 

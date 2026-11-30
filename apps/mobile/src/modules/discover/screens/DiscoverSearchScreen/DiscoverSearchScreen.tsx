@@ -21,6 +21,7 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import { ChainNotice } from '@components/ChainNotice'
 import { FilterSelection } from '@components/FilterSelection'
 import { LoadingView } from '@components/LoadingView'
@@ -88,6 +89,27 @@ export const DiscoverSearchScreen = () => {
             </PWView>
         </PWTouchableOpacity>
     )
+
+    // A suspicious asset is marked at least as plainly as an unverified one.
+    const renderTierBadge = (tier: Optional<string>): ReactElement | undefined => {
+        if (tier === PeraAssetVerificationTier.suspicious) {
+            return (
+                <PWBadge
+                    variant='alert'
+                    value={t('discover.search.suspicious')}
+                />
+            )
+        }
+        if (tier === PeraAssetVerificationTier.unverified) {
+            return (
+                <PWBadge
+                    variant='secondary'
+                    value={t('discover.search.unverified')}
+                />
+            )
+        }
+        return undefined
+    }
 
     const renderRecent = (
         recent: RecentSearch,
@@ -222,27 +244,21 @@ export const DiscoverSearchScreen = () => {
                         chainId={item.result.scope.chainId}
                         showChainBadge={search.showChains}
                         // An unvetted asset can carry a known project's name, so it says what it is.
-                        titleAccessory={
-                            item.result.asset.peraMetadata?.verificationTier ===
-                            PeraAssetVerificationTier.unverified ? (
-                                <PWBadge
-                                    variant='secondary'
-                                    value={t('discover.search.unverified')}
-                                />
-                            ) : undefined
-                        }
+                        titleAccessory={renderTierBadge(
+                            item.result.asset.peraMetadata?.verificationTier,
+                        )}
                         onPress={() => search.openAsset(item.result)}
                         style={styles.assetRow}
                     />
                 )
             }
-            case 'showUnverified': {
+            case 'showUnvetted': {
                 return renderLinkRow({
-                    testID: 'discover_search_show_unverified',
+                    testID: 'discover_search_show_unvetted',
                     icon: 'chevron-down',
                     title: t('discover.search.show_unverified'),
                     subtitle: item.preview,
-                    onPress: search.showUnverified,
+                    onPress: search.showUnvetted,
                 })
             }
             case 'incomplete': {

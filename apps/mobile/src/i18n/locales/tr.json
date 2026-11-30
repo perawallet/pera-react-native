@@ -60,6 +60,7 @@
             "assets_unavailable": "Varlık araması şu anda kullanılamıyor",
             "dapps_unavailable": "dApp araması şu anda kullanılamıyor",
             "unverified": "Doğrulanmamış",
+            "suspicious": "Şüpheli",
             "show_unverified": "Doğrulanmamış sonuçları göster"
         },
         "news": {
