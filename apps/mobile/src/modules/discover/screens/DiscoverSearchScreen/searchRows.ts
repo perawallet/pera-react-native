@@ -137,7 +137,8 @@ export const toSearchRows = (input: RowsInput): SearchRow[] => {
         !isUnavailable &&
         !isDappsUnavailable &&
         input.dappResults.length === 0 &&
-        input.assetResults.length === 0
+        input.assetResults.length === 0 &&
+        input.hiddenUnvettedResults.length === 0
     ) {
         rows.push({ key: 'no-results', kind: 'noResults' })
     }

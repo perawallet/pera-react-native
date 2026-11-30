@@ -155,6 +155,17 @@ describe('toSearchRows', () => {
         })
     })
 
+    it('shows no No results row while the fold row stands for held-back results', () => {
+        const held = {
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+            asset: { assetId: '1', name: 'Uniswap#0' },
+        } as Input['assetResults'][number]
+
+        expect(kinds(typing({ hiddenUnvettedResults: [held] }))).toEqual([
+            'showUnvetted',
+        ])
+    })
+
     it('shows No results under the dApps tab, which has no typed-url row', () => {
         expect(kinds(typing({ filter: 'dapps' }))).toEqual(['noResults'])
     })

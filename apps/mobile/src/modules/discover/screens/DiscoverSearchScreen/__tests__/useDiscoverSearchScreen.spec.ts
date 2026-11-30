@@ -488,6 +488,22 @@ describe('useDiscoverSearchScreen', () => {
                 expect(result.current.isLoadingAssets).toBe(false)
             })
 
+            it('decides the fold again when the chip changes', () => {
+                mockDirectory(['https://app.uniswap.org'])
+                const clone = token('0x9', 'Uniswap Clone', 'unverified')
+                assetQuery({ resultPages: [[clone]] })
+                const { result } = setup()
+                typeQuery(result, 'uniswap')
+                expect(result.current.hiddenUnvettedResults).toEqual([clone])
+
+                act(() => result.current.setFilter('markets'))
+                expect(result.current.assetResults).toEqual([clone])
+                expect(result.current.hiddenUnvettedResults).toEqual([])
+
+                act(() => result.current.setFilter('all'))
+                expect(result.current.hiddenUnvettedResults).toEqual([clone])
+            })
+
             it('holds back suspicious assets with the unverified ones', () => {
                 const suspicious = token('0x8', 'Aave Airdrop', 'suspicious')
                 assetQuery({ resultPages: [[aave, suspicious]] })

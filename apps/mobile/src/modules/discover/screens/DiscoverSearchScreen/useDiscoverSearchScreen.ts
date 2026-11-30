@@ -262,18 +262,20 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
     const hasVerifiedMatch =
         chipAssets.some(isVerifiedAsset) ||
         dappResults.some(dapp => isVerified(dapp.url))
-    // Decided once per query, from the first asset page with the directory in:
+    // Decided once per query and chip, from the first asset page with the directory in:
     // deciding on every page would fold rows the user has already scrolled
     // past, and shrink the list under the paging budget.
     const isFoldSettled =
         assetSearch.resultPages.length > 0 && !directory.isLoading
+    // Per chip too: what answers the query differs between chips.
+    const pagingKey = `${filter}:${debounced}`
     const [foldDecision, setFoldDecision] =
-        useState<Nullable<{ query: string; fold: boolean }>>(null)
-    if (isFoldSettled && foldDecision?.query !== debounced) {
-        setFoldDecision({ query: debounced, fold: hasVerifiedMatch })
+        useState<Nullable<{ key: string; fold: boolean }>>(null)
+    if (isFoldSettled && foldDecision?.key !== pagingKey) {
+        setFoldDecision({ key: pagingKey, fold: hasVerifiedMatch })
     }
     const shouldFold =
-        foldDecision?.query === debounced ? foldDecision.fold : hasVerifiedMatch
+        foldDecision?.key === pagingKey ? foldDecision.fold : hasVerifiedMatch
     const isFoldingUnvetted = shouldFold && unvettedShownFor !== debounced
     const assetResults = useMemo(
         () =>
@@ -289,7 +291,6 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
     )
 
     const listedAssetCount = assetResults.length
-    const pagingKey = `${filter}:${debounced}`
     const pageTurns = useRef({ key: pagingKey, listed: 0, asked: 0 })
     const loadMoreAssets = useCallback(() => {
         if (filter === 'dapps' || !hasMoreAssets || isFetchingMoreAssets) return
