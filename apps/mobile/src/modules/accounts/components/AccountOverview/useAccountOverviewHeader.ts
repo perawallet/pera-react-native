@@ -64,6 +64,8 @@ export type UseAccountOverviewHeaderResult = {
     portfolioPreferredValue: Nullable<Decimal>
     /** What the chart and its trend end on, stamped now: the total once it has settled, `null` before then or with no fiat total. */
     chartEndValue: Nullable<Decimal>
+    /** The same total in USD (display units). */
+    portfolioUsdValue: Nullable<Decimal>
     /** False when every chain the account is on is a test network: there's no fiat total to show. */
     hasFiatTotal: boolean
     /** False while held assets are still enriching — the total is still settling. */
@@ -188,6 +190,7 @@ export const useAccountOverviewHeader = (
             hasFiatTotal,
             isPending,
         }),
+        portfolioUsdValue: portfolioFiatValue,
         hasFiatTotal,
         isBalanceComplete: isComplete,
         isPending,
