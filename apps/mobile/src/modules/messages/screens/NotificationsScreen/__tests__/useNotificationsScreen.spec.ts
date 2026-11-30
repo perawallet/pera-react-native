@@ -216,6 +216,27 @@ describe('useNotificationsScreen', () => {
             expect(result.current.isFetchingNextPage).toBe(false)
         })
 
+        it('pages on once a refetch in flight settles', () => {
+            hideAll()
+            const fetchNextPage = vi.fn()
+            mockList([notification('42')], {
+                hasNextPage: true,
+                isRefetching: true,
+                fetchNextPage,
+            })
+            const { rerender } = renderHook(() => useNotificationsScreen())
+            expect(fetchNextPage).not.toHaveBeenCalled()
+
+            mockList([notification('42')], {
+                hasNextPage: true,
+                isRefetching: false,
+                fetchNextPage,
+            })
+            rerender()
+
+            expect(fetchNextPage).toHaveBeenCalledTimes(1)
+        })
+
         it.each([
             ['there is no next page', { hasNextPage: false }],
             ['the query failed', { hasNextPage: true, isError: true }],

@@ -87,8 +87,10 @@ export const useNotificationsScreen = (): UseNotificationsScreenResult => {
     const namedNotifications = useCounterpartyNamedNotifications(data)
     const notifications = useNotificationsOnUnmutedNetworks(namedNotifications)
 
-    // A page holds 50 rows and can be hidden whole, which leaves the list too
-    // short to fire onEndReached, so paging continues here.
+    // With every loaded row hidden the list is empty and never fires
+    // onEndReached, so paging continues here. A refetch in flight would hand
+    // fetchNextPage its own promise without toggling isFetchingNextPage, so
+    // the effect waits for it to settle.
     const isLoadingPastHiddenRows =
         notifications.length === 0 &&
         data.length > 0 &&
@@ -96,10 +98,19 @@ export const useNotificationsScreen = (): UseNotificationsScreenResult => {
         hasInternet &&
         !isError
     useEffect(() => {
-        if (isLoadingPastHiddenRows && !isFetchingQueryNextPage) {
+        if (
+            isLoadingPastHiddenRows &&
+            !isFetchingQueryNextPage &&
+            !isRefetching
+        ) {
             fetchNextPage()
         }
-    }, [isLoadingPastHiddenRows, isFetchingQueryNextPage, fetchNextPage])
+    }, [
+        isLoadingPastHiddenRows,
+        isFetchingQueryNextPage,
+        isRefetching,
+        fetchNextPage,
+    ])
     const isFetchingNextPage =
         isFetchingQueryNextPage && notifications.length > 0
 

@@ -121,15 +121,21 @@ export const findAccountByAddressOn = (
         return held !== undefined && isSameAddress(chainId, held, address)
     })
 
-/** The chain `account` holds `address` on, compared through that chain's codec. */
-export const chainIdOfAddress = (
+/** Every chain `account` holds `address` on, compared through that chain's codec. */
+export const chainIdsOfAddress = (
     account: WalletAccount,
     address: string,
-): Optional<ChainId> =>
-    (Object.keys(account.chains) as ChainId[]).find(chainId => {
+): ChainId[] =>
+    (Object.keys(account.chains) as ChainId[]).filter(chainId => {
         const held = chainAccountOf(account, chainId)?.address
         return held !== undefined && isSameAddress(chainId, held, address)
     })
+
+/** The first chain `account` holds `address` on. Use `chainIdsOfAddress` when the address may sit on several. */
+export const chainIdOfAddress = (
+    account: WalletAccount,
+    address: string,
+): Optional<ChainId> => chainIdsOfAddress(account, address)[0]
 
 /** The account holding `address` on any of its chains, compared per chain through that chain's codec. */
 export const findAccountByAnyChainAddress = (

@@ -14,6 +14,10 @@ import { renderHook } from '@test-utils/render'
 import { act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useDeviceStore } from '@perawallet/wallet-core-device'
+import {
+    useAllAccounts,
+    type WalletAccount,
+} from '@perawallet/wallet-core-accounts'
 
 const mocks = vi.hoisted(() => ({
     canMute: ['ethereum', 'base'] as string[],
@@ -135,11 +139,16 @@ describe('useNetworkNotificationsSection', () => {
     })
 
     it("asks the device which of the held accounts' networks it can mute", () => {
+        const accounts = [
+            { id: 'account-1', chains: {} },
+        ] as unknown as WalletAccount[]
+        vi.mocked(useAllAccounts).mockReturnValue(accounts)
+
         renderHook(() =>
             useNetworkNotificationsSection({ isPushEnabled: true }),
         )
 
-        expect(mocks.canMuteArgs).toHaveBeenCalledWith(expect.any(Array))
+        expect(mocks.canMuteArgs).toHaveBeenCalledWith(accounts)
     })
 
     it('disables every network and ignores toggles while push is off, keeping stored values', () => {

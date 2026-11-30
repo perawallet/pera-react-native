@@ -11,7 +11,7 @@
  */
 
 import {
-    chainIdOfAddress,
+    chainIdsOfAddress,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
@@ -37,8 +37,9 @@ export const notificationChainOf = (
     if (!address) return undefined
     const held = new Set<ChainId>()
     for (const account of accounts) {
-        const chainId = chainIdOfAddress(account, address)
-        if (chainId !== undefined) held.add(chainId)
+        for (const chainId of chainIdsOfAddress(account, address)) {
+            held.add(chainId)
+        }
     }
     return held.size === 1 ? [...held][0] : undefined
 }

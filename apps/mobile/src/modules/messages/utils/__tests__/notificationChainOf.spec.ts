@@ -82,6 +82,14 @@ describe('notificationChainOf', () => {
         expect(chainId).toBeUndefined()
     })
 
+    it('names no chain for one account holding the address on several chains', () => {
+        const chainId = notificationChainOf(row({ accountAddress: '0xabc' }), [
+            account(['ethereum', '0xabc'], ['base', '0xabc']),
+        ])
+
+        expect(chainId).toBeUndefined()
+    })
+
     it('names no chain without a link target or an address', () => {
         expect(notificationChainOf(row(), [account(['algorand', 'A'])])).toBe(
             undefined,

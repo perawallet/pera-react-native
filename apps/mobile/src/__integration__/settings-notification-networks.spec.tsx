@@ -11,7 +11,13 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+    act,
+    fireEvent,
+    renderHook,
+    screen,
+    waitFor,
+} from '@testing-library/react'
 
 // Same platform and chain setup as settings-notifications.spec.tsx and
 // device-registration-v4.spec.tsx: the in-memory driver serves
@@ -303,11 +309,18 @@ describe('Flow: Settings → Notifications → Networks', () => {
 
         it('Given Ethereum was switched off earlier, then every network switch is disabled and keeps its stored value', async () => {
             useDeviceStore.getState().setChainMuted('ethereum', true)
+            const registrations = recordRegistrations()
+            server.use(mockRegisterDevice({ response: DEVICE }))
             renderScreen()
 
             await waitFor(() => {
                 expect(getPermissionsAsync).toHaveBeenCalled()
             })
+            await act(async () => {
+                await vi.mocked(getPermissionsAsync).mock.results[0].value
+            })
+            fireEvent.click(networkSwitch('algorand'))
+            expect(registrations).toHaveLength(0)
             expect(networkSwitch('algorand').disabled).toBe(true)
             expect(networkSwitch('ethereum').disabled).toBe(true)
             expect(networkSwitch('algorand').checked).toBe(true)

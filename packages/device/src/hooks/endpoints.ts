@@ -44,6 +44,16 @@ export const isOnV3DevicesApi = (chainId: ChainId): boolean =>
     deviceChainAdapters.has(chainId) &&
     deviceChainAdapters.get(chainId).isOnV3DevicesApi === true
 
+const isChainSentInRegistration = (
+    chainId: ChainId,
+    deployment: WalletMode,
+    isV4: boolean,
+): boolean =>
+    isV4
+        ? registrationChainOf(getProvider().chains, chainId, deployment) !==
+          null
+        : isOnV3DevicesApi(chainId)
+
 /**
  * Whether registering on `deployment` sends the account's address on `chainId`,
  * so a push can reach it there. The chain's `notifications` capability plays no
@@ -61,10 +71,7 @@ export const isSentInDeviceRegistration = (
     if (deviceChainAdapters.get(chainId).accountTypeOf(account) === null) {
         return false
     }
-    return isV4
-        ? registrationChainOf(getProvider().chains, chainId, deployment) !==
-              null
-        : isOnV3DevicesApi(chainId)
+    return isChainSentInRegistration(chainId, deployment, isV4)
 }
 
 /**
@@ -80,11 +87,7 @@ export const deviceMuteChannelOf = (
     const channel = deviceChainAdapters.get(chainId).muteChannel
     if (channel === undefined) return null
     if (channel === 'mutedChains' && !isV4) return null
-    const isSent = isV4
-        ? registrationChainOf(getProvider().chains, chainId, deployment) !==
-          null
-        : isOnV3DevicesApi(chainId)
-    return isSent ? channel : null
+    return isChainSentInRegistration(chainId, deployment, isV4) ? channel : null
 }
 
 /**
