@@ -22,6 +22,7 @@ import {
     PWView,
 } from '@components/core'
 import { ChainNotice } from '@components/ChainNotice'
+import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { LoadingView } from '@components/LoadingView'
 import { SearchInput } from '@components/SearchInput'
@@ -163,12 +164,13 @@ export const DiscoverSearchScreen = () => {
             }
             case 'noRecent': {
                 return (
-                    <PWText
-                        style={styles.emptyText}
+                    <EmptyState
+                        visual='search'
+                        placement='inline'
+                        title={t('discover.search.no_recent')}
+                        body={t('discover.search.no_recent_body')}
                         testID='discover_search_no_recent'
-                    >
-                        {t('discover.search.no_recent')}
-                    </PWText>
+                    />
                 )
             }
             case 'recent': {
@@ -268,12 +270,13 @@ export const DiscoverSearchScreen = () => {
             }
             case 'noResults': {
                 return (
-                    <PWText
-                        style={styles.emptyText}
+                    <EmptyState
+                        visual='search'
+                        placement='inline'
+                        title={t('discover.search.no_results')}
+                        body={t('discover.search.no_results_body')}
                         testID='discover_search_no_results'
-                    >
-                        {t('discover.search.no_results')}
-                    </PWText>
+                    />
                 )
             }
             case 'loading': {

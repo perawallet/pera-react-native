@@ -18,7 +18,7 @@ import type {
 } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { PWButton, PWText } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { AccountAssetItemView, AssetSelectionList } from '@modules/assets'
 import { scopedAssetKey } from '@utils/scopedAssetKey'
@@ -110,7 +110,9 @@ export const SwapFromAssetSelectionList = ({
     const renderListEmpty = () => {
         if (debouncedSearchFilter) {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='search'
+                    placement='sheet'
                     title={emptyResultTitle}
                     body={emptyResultBody}
                 />
@@ -119,7 +121,9 @@ export const SwapFromAssetSelectionList = ({
         if (isError) return undefined
         // Without chips (one network or none can pay), the list would otherwise be blank.
         return selectedChainId !== null || chainOptions.length === 0 ? (
-            <EmptyView
+            <EmptyState
+                visual='search'
+                placement='sheet'
                 title={emptyResultTitle}
                 body={emptyChainResultBody}
             />

@@ -336,6 +336,9 @@ describe('useAccountHistory', () => {
             const { result } = renderHook(() => useAccountHistory())
 
             expect(result.current.isEmpty).toBe(true)
+            expect(result.current.emptyTitle).toBe(
+                'asset_details.transaction_list.empty_filtered_title',
+            )
             expect(result.current.emptyBody).toBe(
                 'asset_details.transaction_list.empty_filtered_body',
             )

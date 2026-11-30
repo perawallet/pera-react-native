@@ -14,6 +14,7 @@ import { useCallback } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ConnectionProposal } from '@perawallet/wallet-core-connections'
 import { PWButton, PWFlatList, PWText, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import { SiteSafetyGate } from '@modules/site-safety'
 import { useStyles } from '@components/ConnectionApproval/styles'
@@ -133,12 +134,13 @@ export const ConnectionApprovalView = ({
                 }
                 ListEmptyComponent={
                     hasAccountList || evmChainId === undefined ? (
-                        <PWText
-                            style={styles.noAccounts}
+                        <EmptyState
+                            visual='accounts'
+                            placement='sheet'
+                            title={t('walletconnect.request.no_accounts_title')}
+                            body={noAccountsNote}
                             testID='wc_connection_no_accounts'
-                        >
-                            {noAccountsNote}
-                        </PWText>
+                        />
                     ) : null
                 }
                 showsVerticalScrollIndicator={false}

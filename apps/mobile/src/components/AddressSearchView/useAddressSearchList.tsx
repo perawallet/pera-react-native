@@ -15,7 +15,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { PWView } from '@components/core'
 import { ChainBadge } from '@components/ChainBadge'
 import { ChainNotice } from '@components/ChainNotice'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import type { SearchableListSearchProps } from '@components/SearchableList'
 import { useLanguage } from '@hooks/useLanguage'
 import type { Optional } from '@perawallet/wallet-core-shared'
@@ -37,6 +37,7 @@ export type UseAddressSearchListProps = {
     showAddIcon: boolean
     emptyStateMessage: Optional<{ title: string; body: string }>
     searchNotice: Optional<AddressSearchNotice>
+    inBottomSheet?: boolean
 }
 
 export type UseAddressSearchListResult = {
@@ -58,6 +59,7 @@ export const useAddressSearchList = ({
     showAddIcon,
     emptyStateMessage,
     searchNotice,
+    inBottomSheet,
 }: UseAddressSearchListProps): UseAddressSearchListResult => {
     const styles = useStyles()
     const { t } = useLanguage()
@@ -114,18 +116,21 @@ export const useAddressSearchList = ({
     const emptyComponent = useCallback(
         () =>
             emptyStateMessage ? (
-                <EmptyView
+                <EmptyState
+                    visual='search'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={emptyStateMessage.title}
                     body={emptyStateMessage.body}
-                    shouldTruncateBody={false}
                 />
             ) : (
-                <EmptyView
+                <EmptyState
+                    visual='search'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={t('address_entry.no_accounts_found')}
                     body={t('address_entry.no_accounts_body')}
                 />
             ),
-        [t, emptyStateMessage],
+        [t, emptyStateMessage, inBottomSheet],
     )
 
     const searchAccessory = useMemo(

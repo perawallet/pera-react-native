@@ -25,6 +25,7 @@ import {
     PWView,
 } from '@components/core'
 import { DiscoverEvent } from '@analytics'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
 import { SearchInputTrigger } from '@components/SearchInputTrigger'
@@ -98,12 +99,13 @@ export const DiscoverHomeScreen = () => {
         }
         if (topDapps.dapps.length === 0) {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='dapps'
+                    placement='inline'
+                    title={t('discover.home.dapps_empty_title')}
                     body={t('discover.home.dapps_empty_open_url', {
                         chain: home.selectedChainName,
                     })}
-                    shouldTruncateBody={false}
-                    style={styles.emptyDapps}
                     testID='discover_home_dapps_empty'
                 />
             )

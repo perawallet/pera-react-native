@@ -17,6 +17,7 @@ import {
     PWLoadingIndicator,
     PWView,
 } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
 import type { Nullable } from '@perawallet/wallet-core-shared'
@@ -88,8 +89,9 @@ export const SwapHistoryList = ({
         return (
             <PWView style={styles.container}>
                 {accountFilter}
-                <EmptyView
-                    icon='info'
+                <EmptyState
+                    visual='swaps'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={t('swap.history.list.not_on_device.title')}
                     body={t('swap.history.list.not_on_device.body')}
                 />
@@ -114,8 +116,9 @@ export const SwapHistoryList = ({
         return (
             <PWView style={styles.container}>
                 {accountFilter}
-                <EmptyView
-                    icon='swap'
+                <EmptyState
+                    visual='swaps'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={t('swap.history.list.empty.title')}
                     body={t('swap.history.list.empty.body')}
                 />

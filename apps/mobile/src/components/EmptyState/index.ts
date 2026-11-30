@@ -10,14 +10,11 @@
  limitations under the License
  */
 
-import { makeStyles } from '@rneui/themed'
-
-export const useStyles = makeStyles(() => {
-    return {
-        emptyView: {
-            flexGrow: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
-        },
-    }
-})
+export { EmptyState } from './EmptyState'
+export type {
+    EmptyStateProps,
+    EmptyStateAction,
+    EmptyStatePlacement,
+} from './EmptyState'
+export { EMPTY_STATE_VISUALS } from './visuals'
+export type { EmptyStateVisualName, EmptyStateVisualSource } from './visuals'

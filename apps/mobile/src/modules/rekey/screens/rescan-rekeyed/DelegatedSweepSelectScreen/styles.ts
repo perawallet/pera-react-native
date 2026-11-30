@@ -21,9 +21,6 @@ export const useStyles = makeStyles(theme => ({
         gap: theme.spacing.md,
         paddingHorizontal: theme.spacing.xl,
     },
-    emptyView: {
-        paddingHorizontal: theme.spacing.xl,
-    },
     statusText: {
         color: theme.colors.textGray,
         textAlign: 'center',

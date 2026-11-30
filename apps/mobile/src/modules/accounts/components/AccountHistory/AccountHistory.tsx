@@ -47,6 +47,7 @@ export const AccountHistory = ({ scrollEnabled }: AccountHistoryProps) => {
         historyFeeds,
         failedNetworkNames,
         unavailableNetworkNames,
+        emptyTitle,
         emptyBody,
         isOfflineEmpty,
         isRefreshing,
@@ -111,6 +112,7 @@ export const AccountHistory = ({ scrollEnabled }: AccountHistoryProps) => {
                             isSearchPaused={isSearchPaused}
                             onSearchOlder={handleSearchOlder}
                             isOfflineEmpty={isOfflineEmpty}
+                            emptyTitle={emptyTitle}
                             emptyBody={emptyBody}
                             style={styles.emptyView}
                         />

@@ -21,7 +21,7 @@ import {
 import { AssetAmount } from '@components/AssetAmount'
 import { KeyValueRow } from '@components/KeyValueRow'
 import { ConfirmAction, CONFIRM_ACTION_LAYOUT } from '@components/ConfirmAction'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
 import { useRemoveAssetsScreen } from './useRemoveAssetsScreen'
 
@@ -95,7 +95,9 @@ export const RemoveAssetsScreen = () => {
                 renderItem={renderItem}
                 keyExtractor={item => item.assetId}
                 ListEmptyComponent={
-                    <EmptyView
+                    <EmptyState
+                        visual='assets'
+                        placement='screen'
                         title={t('remove_assets.empty_title')}
                         body={t('remove_assets.empty_body')}
                     />

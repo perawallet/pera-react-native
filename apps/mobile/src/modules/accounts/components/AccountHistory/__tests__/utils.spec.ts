@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { emptyBodyCopy } from '../utils'
+import { emptyHistoryCopy } from '../utils'
 
 vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
     ...(await importOriginal<object>()),
@@ -19,24 +19,31 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
         chainId === 'ethereum' ? 'Ethereum' : undefined,
 }))
 
-describe('emptyBodyCopy', () => {
+describe('emptyHistoryCopy', () => {
     it('says the filter matched nothing before anything else', () => {
         expect(
-            emptyBodyCopy({ isFiltered: true, networkChainId: 'ethereum' }),
-        ).toEqual({ key: 'asset_details.transaction_list.empty_filtered_body' })
+            emptyHistoryCopy({ isFiltered: true, networkChainId: 'ethereum' }),
+        ).toEqual({
+            titleKey: 'asset_details.transaction_list.empty_filtered_title',
+            bodyKey: 'asset_details.transaction_list.empty_filtered_body',
+        })
     })
 
     it('gives the plain empty message on All', () => {
         expect(
-            emptyBodyCopy({ isFiltered: false, networkChainId: null }).key,
-        ).toBe('asset_details.transaction_list.empty_body')
+            emptyHistoryCopy({ isFiltered: false, networkChainId: null }),
+        ).toEqual({
+            titleKey: 'asset_details.transaction_list.empty_title',
+            bodyKey: 'asset_details.transaction_list.empty_body',
+        })
     })
 
     it('names the network the history is narrowed to', () => {
         expect(
-            emptyBodyCopy({ isFiltered: false, networkChainId: 'ethereum' }),
+            emptyHistoryCopy({ isFiltered: false, networkChainId: 'ethereum' }),
         ).toEqual({
-            key: 'asset_details.transaction_list.empty_on_network_body',
+            titleKey: 'asset_details.transaction_list.empty_title',
+            bodyKey: 'asset_details.transaction_list.empty_on_network_body',
             params: { network: 'Ethereum' },
         })
     })

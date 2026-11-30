@@ -58,7 +58,11 @@ export const OptInAccountSelectionContent = ({
                 accounts={signableAccounts}
                 onSelect={handleSelect}
                 highlightedAddress={highlightedAddress}
-                emptyBody={t('add_asset.select_account.empty')}
+                emptyState={{
+                    visual: 'accounts',
+                    title: t('add_asset.select_account.empty_title'),
+                    body: t('add_asset.select_account.empty'),
+                }}
                 rowTestIDPrefix='opt_in_account'
                 chainId={chainId}
                 isEmbedded

@@ -43,8 +43,4 @@ export const useStyles = makeStyles(theme => ({
         alignSelf: 'flex-start',
         marginTop: theme.spacing.sm,
     },
-    emptyState: {
-        flex: 1,
-        justifyContent: 'center',
-    },
 }))

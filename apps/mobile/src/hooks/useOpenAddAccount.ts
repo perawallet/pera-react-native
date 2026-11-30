@@ -10,25 +10,17 @@
  limitations under the License
  */
 
-import { makeStyles } from '@rneui/themed'
+import { useCallback } from 'react'
+import { useAppNavigation } from '@hooks/useAppNavigation'
 
-export const useStyles = makeStyles(theme => ({
-    container: {
-        alignItems: 'center',
-        gap: theme.spacing.md,
-        paddingHorizontal: theme.spacing.xl,
-        paddingTop: theme.spacing.xxl,
-    },
-    text: {
-        textAlign: 'center',
-    },
-    body: {
-        color: theme.colors.textGray,
-        textAlign: 'center',
-    },
-    actions: {
-        alignSelf: 'stretch',
-        gap: theme.spacing.md,
-        marginTop: theme.spacing.md,
-    },
-}))
+export type UseOpenAddAccountResult = { openAddAccount: () => void }
+
+export const useOpenAddAccount = (): UseOpenAddAccountResult => {
+    const navigation = useAppNavigation()
+
+    const openAddAccount = useCallback(() => {
+        navigation.navigate('AddAccount', { screen: 'AddAccountHome' })
+    }, [navigation])
+
+    return { openAddAccount }
+}

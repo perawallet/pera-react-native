@@ -16,7 +16,7 @@ import {
 } from '@react-navigation/native'
 
 import type { AssetRef } from '@perawallet/wallet-core-chain-contract'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { LoadingView } from '@components/LoadingView'
 import { TransactionErrorBoundary } from '@modules/transactions/components/TransactionErrorBoundary/TransactionErrorBoundary'
 import { useLanguage } from '@hooks/useLanguage'
@@ -48,7 +48,9 @@ export const SendFundsContent = ({ asset }: SendFundsContentProps) => {
     const renderContent = () => {
         if (!selectedAccount) {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='accounts'
+                    placement='sheet'
                     title={t('send_funds.bottom_sheet.no_account_title')}
                     body={t('send_funds.bottom_sheet.no_account_body')}
                 />

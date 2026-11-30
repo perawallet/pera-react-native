@@ -98,6 +98,7 @@ export const AddressSearchView = ({
         showAddIcon,
         emptyStateMessage,
         searchNotice,
+        inBottomSheet,
     })
 
     // An excluded address (the send's own account) can leave nothing to list

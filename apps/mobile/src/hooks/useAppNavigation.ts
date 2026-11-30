@@ -30,8 +30,15 @@ type NavigationMethod = <RouteName extends keyof AppStackParamList>(
     ...args: NavigationArgs<RouteName>
 ) => void
 
+type NavigateOptions = { merge?: boolean; pop?: boolean }
+
+type NavigateMethod = <RouteName extends keyof AppStackParamList>(
+    screen: RouteName,
+    ...args: [...NavigationArgs<RouteName>, options?: NavigateOptions]
+) => void
+
 export type UseAppNavigation = {
-    navigate: NavigationMethod
+    navigate: NavigateMethod
     push: NavigationMethod
     replace: NavigationMethod
     goBack: () => void
@@ -47,7 +54,7 @@ export function useAppNavigation(): UseAppNavigation {
     // fresh object every render would rebuild every handler built from it.
     return useMemo(
         () => ({
-            navigate: navigation.navigate as NavigationMethod,
+            navigate: navigation.navigate as NavigateMethod,
             push: navigation.push as NavigationMethod,
             replace: navigation.replace as NavigationMethod,
             goBack: navigation.goBack,

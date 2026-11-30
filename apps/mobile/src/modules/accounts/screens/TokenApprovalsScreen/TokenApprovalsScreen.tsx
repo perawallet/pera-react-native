@@ -11,6 +11,7 @@
  */
 
 import { PWButton, PWFlatList, PWScreen } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
 import { AssetRowSkeleton } from '@modules/assets'
@@ -50,7 +51,9 @@ export const TokenApprovalsScreen = () => {
         if (isPending) return <AssetRowSkeleton count={SKELETON_ROWS} />
         if (loadError === 'unavailable') {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='approvals'
+                    placement='screen'
                     title={t('token_approvals.unavailable_title')}
                     body={t('token_approvals.unavailable_body')}
                 />
@@ -77,7 +80,9 @@ export const TokenApprovalsScreen = () => {
             )
         }
         return (
-            <EmptyView
+            <EmptyState
+                visual='approvals'
+                placement='screen'
                 title={t('token_approvals.empty_title')}
                 body={t('token_approvals.empty_body')}
             />

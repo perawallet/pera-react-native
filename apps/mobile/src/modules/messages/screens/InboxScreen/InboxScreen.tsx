@@ -12,17 +12,15 @@
 
 import { useCallback } from 'react'
 
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { PWFlatList, PWRefreshControl, PWScreen } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { InboxItem } from '@modules/messages/components/InboxItem/InboxItem'
-import { useStyles } from './styles'
 import { useInboxScreen, type InboxEntry } from './useInboxScreen'
 
 export const InboxScreen = () => {
-    const styles = useStyles()
     const { t } = useLanguage()
 
     const {
@@ -68,13 +66,12 @@ export const InboxScreen = () => {
                         isError={isError}
                         onRetry={refetch}
                     >
-                        <EmptyView
+                        <EmptyState
+                            visual='inbox'
+                            placement='screen'
                             isLoading={isPending || isAwaitingRegistration}
-                            style={styles.emptyView}
-                            icon='inbox'
                             title={t('messages.inbox.empty_title')}
                             body={t('messages.inbox.empty_body')}
-                            shouldTruncateBody={false}
                             testID='inbox_empty_state'
                         />
                     </OfflineTolerantView>

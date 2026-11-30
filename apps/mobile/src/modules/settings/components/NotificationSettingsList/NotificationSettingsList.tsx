@@ -12,10 +12,12 @@
 
 import { PWFlatList, PWSwitch, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { useOpenAddAccount } from '@hooks/useOpenAddAccount'
 import { useSettingsNotificationsScreen } from '@modules/settings/screens/SettingsNotificationsScreen/useSettingsNotificationsScreen'
-import { EmptyView } from '@components/EmptyView'
+import { useBottomSheet } from '@modules/bottom-sheet'
+import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useStyles } from './styles'
 import type { StyleProp, ViewStyle } from 'react-native'
 import { AccountNotificationItem } from './AccountNotificationItem'
@@ -36,6 +38,19 @@ export const NotificationSettingsList = ({
 }: NotificationSettingsListProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
+    const { openAddAccount } = useOpenAddAccount()
+    const { dismissAll } = useBottomSheet()
+
+    // The sheet renders in a portal above navigation, so a push would land
+    // underneath it; navigate one frame out so the teardown commits first.
+    const handleAddAccount = useCallback(() => {
+        if (!inBottomSheet) {
+            openAddAccount()
+            return
+        }
+        dismissAll()
+        requestAnimationFrame(openAddAccount)
+    }, [inBottomSheet, dismissAll, openAddAccount])
 
     const {
         isSystemNotificationEnabled,
@@ -68,9 +83,16 @@ export const NotificationSettingsList = ({
             testID={testID}
             ItemSeparatorComponent={ListItemDivider}
             ListEmptyComponent={
-                <EmptyView
+                <EmptyState
+                    visual='accounts'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={t('settings.notifications.no_accounts')}
                     body={t('settings.notifications.no_accounts_body')}
+                    action={{
+                        label: t('common.add_account.label'),
+                        onPress: handleAddAccount,
+                        testID: 'notification_settings_add_account_button',
+                    }}
                 />
             }
             renderItem={({ item }) => (

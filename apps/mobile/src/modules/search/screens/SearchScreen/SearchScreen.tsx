@@ -12,7 +12,7 @@
 
 import { PWFlatList, PWIcon, PWScreen, PWView } from '@components/core'
 import { SearchInput } from '@components/SearchInput'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { LoadingView } from '@components/LoadingView'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
@@ -73,8 +73,9 @@ export const SearchScreen = () => {
     const renderListEmpty = () => {
         if (showNoResults) {
             return (
-                <EmptyView
-                    icon='magnifying-glass'
+                <EmptyState
+                    visual='search'
+                    placement='screen'
                     title={t('search.no_results_title')}
                     body={t('search.no_results_body')}
                 />
@@ -95,8 +96,9 @@ export const SearchScreen = () => {
             )
         }
         return (
-            <EmptyView
-                icon='magnifying-glass'
+            <EmptyState
+                visual='search'
+                placement='screen'
                 title={t('search.empty_prompt_title')}
                 body={t('search.empty_prompt_body')}
             />

@@ -21,6 +21,7 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 import { scopeOfSwapAsset } from '@perawallet/wallet-core-swaps'
 import { PWButton, PWText } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
 import { AssetSelectionList } from '@modules/assets'
@@ -122,20 +123,20 @@ export const SwapToAssetSelectionList = ({
     const renderEmptyView = () => {
         if (crossNetworkEmptyState) {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='search'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={crossNetworkEmptyState.title}
                     body={crossNetworkEmptyState.body}
-                    shouldTruncateBody={false}
                     testID='swap_to_cross_network_empty'
-                    button={
-                        crossNetworkEmptyState.actionLabel ? (
-                            <PWButton
-                                variant='primary'
-                                title={crossNetworkEmptyState.actionLabel}
-                                onPress={handleSwapOnSelectedNetwork}
-                                testID='swap_to_switch_network_button'
-                            />
-                        ) : undefined
+                    action={
+                        crossNetworkEmptyState.actionLabel
+                            ? {
+                                  label: crossNetworkEmptyState.actionLabel,
+                                  onPress: handleSwapOnSelectedNetwork,
+                                  testID: 'swap_to_switch_network_button',
+                              }
+                            : undefined
                     }
                 />
             )
@@ -161,7 +162,9 @@ export const SwapToAssetSelectionList = ({
             return undefined
         }
         return (
-            <EmptyView
+            <EmptyState
+                visual='search'
+                placement={inBottomSheet ? 'sheet' : 'screen'}
                 title={emptyResultTitle}
                 body={
                     debouncedSearchFilter

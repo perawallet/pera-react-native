@@ -22,6 +22,7 @@ import {
     PWText,
 } from '@components/core'
 import { ListItemDivider } from '@components/ListItemDivider'
+import { EmptyState } from '@components/EmptyState'
 import { InfoCallout } from '@components/InfoCallout'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { SearchInput } from '@components/SearchInput'
@@ -131,7 +132,19 @@ export const SettingsCurrencyScreen = () => {
                             offlineTestID='settings_currency_offline'
                             errorTestID='settings_currency_error'
                         >
-                            {null}
+                            {search ? (
+                                <EmptyState
+                                    visual='search'
+                                    placement='screen'
+                                    title={t(
+                                        'settings.currency.no_results_title',
+                                    )}
+                                    body={t(
+                                        'settings.currency.no_results_body',
+                                    )}
+                                    testID='settings_currency_empty'
+                                />
+                            ) : null}
                         </OfflineTolerantView>
                     }
                     testID='settings_currency_list'
