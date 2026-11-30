@@ -13,12 +13,12 @@
 import {
     PWButton,
     PWInput,
-    PWScrollView,
+    PWSheetLayout,
     PWText,
     PWView,
 } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { useBottomSheetResult } from '@modules/bottom-sheet'
+import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import {
     INVALID_ENDPOINT_MESSAGE_KEY,
     type CustomNodeFormProps,
@@ -30,7 +30,7 @@ export const AlgorandCustomNodeForm = ({ chainId }: CustomNodeFormProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
     const sheet = useAlgorandCustomNodeForm(chainId)
-    const { resolve, dismiss } = useBottomSheetResult<void>()
+    const { resolve } = useBottomSheetResult<void>()
 
     const handleSaveAndClose = async () => {
         if (await sheet.handleSave()) {
@@ -39,139 +39,154 @@ export const AlgorandCustomNodeForm = ({ chainId }: CustomNodeFormProps) => {
     }
 
     return (
-        <PWScrollView
-            inBottomSheet
-            contentContainerStyle={styles.sheetContent}
+        <PWSheetLayout
             testID='custom_network_sheet'
-        >
-            <PWText variant='h3'>
-                {t('settings.developer.node_settings.custom_sheet_title')}
-            </PWText>
-
-            <PWInput
-                testID='custom_network_algod_url_input'
-                label={t('settings.developer.node_settings.algod_url_label')}
-                value={sheet.draft.algodUrl}
-                onChangeText={text => sheet.handleFieldChange('algodUrl', text)}
-                errorMessage={
-                    sheet.errors.algodUrl
-                        ? t(INVALID_ENDPOINT_MESSAGE_KEY)
-                        : undefined
-                }
-                autoCapitalize='none'
-                autoCorrect={false}
-                keyboardType='url'
-            />
-            <PWInput
-                testID='custom_network_algod_token_input'
-                label={t('settings.developer.node_settings.algod_token_label')}
-                value={sheet.draft.algodToken}
-                onChangeText={text =>
-                    sheet.handleFieldChange('algodToken', text)
-                }
-                autoCapitalize='none'
-                autoCorrect={false}
-            />
-
-            <PWButton
-                testID='custom_network_fetch_button'
-                variant='secondary'
-                title={t('settings.developer.node_settings.fetch_from_node')}
-                onPress={() => void sheet.handleFetchGenesis()}
-                isLoading={sheet.isFetching}
-                style={styles.fetchButton}
-            />
-            {sheet.errors.fetch && (
-                <PWText
-                    variant='caption'
-                    style={styles.errorText}
-                >
-                    {t('settings.developer.node_settings.fetch_failed')}
-                </PWText>
-            )}
-
-            <PWInput
-                testID='custom_network_indexer_url_input'
-                label={t('settings.developer.node_settings.indexer_url_label')}
-                value={sheet.draft.indexerUrl}
-                onChangeText={text =>
-                    sheet.handleFieldChange('indexerUrl', text)
-                }
-                errorMessage={
-                    sheet.errors.indexerUrl
-                        ? t(INVALID_ENDPOINT_MESSAGE_KEY)
-                        : undefined
-                }
-                autoCapitalize='none'
-                autoCorrect={false}
-                keyboardType='url'
-            />
-            <PWInput
-                testID='custom_network_indexer_token_input'
-                label={t(
-                    'settings.developer.node_settings.indexer_token_label',
-                )}
-                value={sheet.draft.indexerToken}
-                onChangeText={text =>
-                    sheet.handleFieldChange('indexerToken', text)
-                }
-                autoCapitalize='none'
-                autoCorrect={false}
-            />
-
-            <PWInput
-                testID='custom_network_genesis_hash_input'
-                label={t('settings.developer.node_settings.genesis_hash_label')}
-                value={sheet.draft.genesisHash}
-                onChangeText={text =>
-                    sheet.handleFieldChange('genesisHash', text)
-                }
-                errorMessage={
-                    sheet.errors.genesisHash
-                        ? t('settings.developer.node_settings.genesis_required')
-                        : undefined
-                }
-                autoCapitalize='none'
-                autoCorrect={false}
-            />
-            <PWInput
-                testID='custom_network_genesis_id_input'
-                label={t('settings.developer.node_settings.genesis_id_label')}
-                value={sheet.draft.genesisId}
-                onChangeText={text =>
-                    sheet.handleFieldChange('genesisId', text)
-                }
-                errorMessage={
-                    sheet.errors.genesisId
-                        ? t(
-                              'settings.developer.node_settings.genesis_id_required',
-                          )
-                        : undefined
-                }
-                autoCapitalize='none'
-                autoCorrect={false}
-            />
-
-            <PWButton
-                testID='custom_network_save_button'
-                variant='primary'
-                title={t('settings.developer.node_settings.save')}
-                onPress={() => void handleSaveAndClose()}
-            />
-            <PWView style={styles.actionsRow}>
-                <PWButton
-                    testID='custom_network_cancel_button'
-                    variant='linkNeutral'
-                    title={t('settings.developer.node_settings.cancel')}
-                    onPress={dismiss}
+            header={
+                <SheetHeader
+                    title={t(
+                        'settings.developer.node_settings.custom_sheet_title',
+                    )}
+                    testID='custom_network_sheet_header'
                 />
+            }
+            footer={
+                <PWView style={styles.footer}>
+                    <PWButton
+                        testID='custom_network_save_button'
+                        variant='primary'
+                        title={t('settings.developer.node_settings.save')}
+                        onPress={() => void handleSaveAndClose()}
+                    />
+                    <PWButton
+                        testID='custom_network_reset_button'
+                        variant='secondary'
+                        title={t('settings.developer.node_settings.reset')}
+                        onPress={sheet.handleReset}
+                    />
+                </PWView>
+            }
+        >
+            <PWView style={styles.body}>
+                <PWInput
+                    testID='custom_network_algod_url_input'
+                    label={t(
+                        'settings.developer.node_settings.algod_url_label',
+                    )}
+                    value={sheet.draft.algodUrl}
+                    onChangeText={text =>
+                        sheet.handleFieldChange('algodUrl', text)
+                    }
+                    errorMessage={
+                        sheet.errors.algodUrl
+                            ? t(INVALID_ENDPOINT_MESSAGE_KEY)
+                            : undefined
+                    }
+                    autoCapitalize='none'
+                    autoCorrect={false}
+                    keyboardType='url'
+                />
+                <PWInput
+                    testID='custom_network_algod_token_input'
+                    label={t(
+                        'settings.developer.node_settings.algod_token_label',
+                    )}
+                    value={sheet.draft.algodToken}
+                    onChangeText={text =>
+                        sheet.handleFieldChange('algodToken', text)
+                    }
+                    autoCapitalize='none'
+                    autoCorrect={false}
+                />
+
                 <PWButton
-                    testID='custom_network_reset_button'
-                    variant='linkNeutral'
-                    title={t('settings.developer.node_settings.reset')}
-                    onPress={sheet.handleReset}
+                    testID='custom_network_fetch_button'
+                    variant='secondary'
+                    title={t(
+                        'settings.developer.node_settings.fetch_from_node',
+                    )}
+                    onPress={() => void sheet.handleFetchGenesis()}
+                    isLoading={sheet.isFetching}
+                    style={styles.fetchButton}
+                />
+                {sheet.errors.fetch && (
+                    <PWText
+                        variant='caption'
+                        style={styles.errorText}
+                    >
+                        {t('settings.developer.node_settings.fetch_failed')}
+                    </PWText>
+                )}
+
+                <PWInput
+                    testID='custom_network_indexer_url_input'
+                    label={t(
+                        'settings.developer.node_settings.indexer_url_label',
+                    )}
+                    value={sheet.draft.indexerUrl}
+                    onChangeText={text =>
+                        sheet.handleFieldChange('indexerUrl', text)
+                    }
+                    errorMessage={
+                        sheet.errors.indexerUrl
+                            ? t(INVALID_ENDPOINT_MESSAGE_KEY)
+                            : undefined
+                    }
+                    autoCapitalize='none'
+                    autoCorrect={false}
+                    keyboardType='url'
+                />
+                <PWInput
+                    testID='custom_network_indexer_token_input'
+                    label={t(
+                        'settings.developer.node_settings.indexer_token_label',
+                    )}
+                    value={sheet.draft.indexerToken}
+                    onChangeText={text =>
+                        sheet.handleFieldChange('indexerToken', text)
+                    }
+                    autoCapitalize='none'
+                    autoCorrect={false}
+                />
+
+                <PWInput
+                    testID='custom_network_genesis_hash_input'
+                    label={t(
+                        'settings.developer.node_settings.genesis_hash_label',
+                    )}
+                    value={sheet.draft.genesisHash}
+                    onChangeText={text =>
+                        sheet.handleFieldChange('genesisHash', text)
+                    }
+                    errorMessage={
+                        sheet.errors.genesisHash
+                            ? t(
+                                  'settings.developer.node_settings.genesis_required',
+                              )
+                            : undefined
+                    }
+                    autoCapitalize='none'
+                    autoCorrect={false}
+                />
+                <PWInput
+                    testID='custom_network_genesis_id_input'
+                    label={t(
+                        'settings.developer.node_settings.genesis_id_label',
+                    )}
+                    value={sheet.draft.genesisId}
+                    onChangeText={text =>
+                        sheet.handleFieldChange('genesisId', text)
+                    }
+                    errorMessage={
+                        sheet.errors.genesisId
+                            ? t(
+                                  'settings.developer.node_settings.genesis_id_required',
+                              )
+                            : undefined
+                    }
+                    autoCapitalize='none'
+                    autoCorrect={false}
                 />
             </PWView>
-        </PWScrollView>
+        </PWSheetLayout>
     )
 }

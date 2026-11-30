@@ -27,6 +27,7 @@ import {
 } from '@perawallet/wallet-core-chain-shared'
 import { config } from '@perawallet/wallet-core-config'
 import { server } from '@test-utils/msw-server'
+import { pressIcon } from '@test-utils/pressIcon'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { waitPastDoublePressGuard } from '@test-utils/rnw'
 import { SettingsDeveloperNodeSettingsScreen } from '@modules/settings/screens/developer/SettingsDeveloperNodeSettingsScreen/SettingsDeveloperNodeSettingsScreen'
@@ -179,5 +180,49 @@ describe('Flow: Settings → Developer Mode → Override RPC', () => {
         expect(useNetworkStore.getState().endpointOverridesByChain).toEqual({
             ethereum: {},
         })
+    })
+
+    it('Given the override sheet is open for a network with no override, then it shows the header and only Save, and the header close dismisses without saving', async () => {
+        renderWithNavigation(
+            SettingsDeveloperNodeSettingsScreen,
+            'NodeSettings',
+        )
+        await waitFor(() => {
+            expect(screen.getByTestId('node_settings_screen')).toBeTruthy()
+        })
+        fireEvent.click(
+            within(
+                screen.getByTestId('node_settings_developer_mode_row'),
+            ).getByRole('switch'),
+        )
+        await waitFor(() => {
+            expect(endpointText('ethereum', 'sepolia')).toBe(
+                hostOf(SEPOLIA_RPC),
+            )
+        })
+
+        await openOverrideSheet()
+
+        expect(
+            screen.getByTestId('endpoint_override_sheet_header-title'),
+        ).toBeTruthy()
+        expect(screen.getByTestId('endpoint_override_save_button')).toBeTruthy()
+        expect(
+            screen.queryByTestId('endpoint_override_reset_button'),
+        ).toBeNull()
+
+        fireEvent.change(screen.getByTestId('endpoint_override_url_input'), {
+            target: { value: SEPOLIA_OVERRIDE },
+        })
+        await waitPastDoublePressGuard()
+        pressIcon('endpoint_override_sheet_header-close')
+
+        await waitFor(() => {
+            expect(
+                screen.queryByTestId('endpoint_override_url_input'),
+            ).toBeNull()
+        })
+        expect(useNetworkStore.getState().endpointOverridesByChain).toEqual({})
+        expect(endpointText('ethereum', 'sepolia')).toBe(hostOf(SEPOLIA_RPC))
     })
 })
