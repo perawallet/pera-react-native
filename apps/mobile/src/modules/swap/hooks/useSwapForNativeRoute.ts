@@ -25,6 +25,7 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     canSwapCrossChain,
     isSwapChain,
+    rankSwapPayAssets,
     swapPayoutAddressOn,
     useSwapFeeReservesQuery,
     useSwapScope,
@@ -34,7 +35,6 @@ import {
     type SpendableBalanceInput,
 } from '@perawallet/wallet-core-transactions'
 import type { SwapScreenParams } from '../routes/types'
-import { rankSwapPayAssets } from '../utils/rankSwapPayAssets'
 
 export type UseSwapForNativeRouteResult = {
     /** Opens a cross-chain swap into `chainId`'s native coin; null when none can. */

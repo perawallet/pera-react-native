@@ -24,10 +24,11 @@ import {
     type SwapPayHolding,
 } from '../utils/groupSwapPayHoldings'
 import { isSwappableAsset } from '../utils/isSwappableAsset'
+import { bySwapPayPriority } from '../utils/orderSwapPayHoldings'
 import { useSwapSourceChainsByAccount } from './useSwapSourceChainsByAccount'
 
 export type UseSwapPayHoldingsResult = {
-    /** Empty until every account's holdings are read. */
+    /** Empty until every account's holdings are read; native coins first, then by fiat value. */
     holdings: SwapPayHolding[]
     /** Every chain some account can pay a swap from. */
     sourceChainIds: ChainId[]
@@ -60,7 +61,9 @@ export const useSwapPayHoldings = (): UseSwapPayHoldingsResult => {
                     holding.scope,
                 ).includes(holding.assetId)
             )
-        return groupSwapPayHoldings(assetBalances.filter(isPayable))
+        return groupSwapPayHoldings(assetBalances.filter(isPayable)).sort(
+            bySwapPayPriority,
+        )
     }, [assetBalances, sourceChainsByAccount, hiddenTokens])
 
     return {
