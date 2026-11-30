@@ -13,8 +13,10 @@
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
-import type { SwapHistoryItem } from '@perawallet/wallet-core-swaps'
-import { VISIBLE_SWAP_STATUSES } from '../../../constants'
+import {
+    VISIBLE_SWAP_STATUSES,
+    type SwapHistoryItem,
+} from '@perawallet/wallet-core-swaps'
 import { useSwapHistoryList } from '../useSwapHistoryList'
 
 const { SCOPE, ETH_SCOPE } = vi.hoisted(() => ({
@@ -43,30 +45,36 @@ const {
     },
 }))
 
-vi.mock('@perawallet/wallet-core-swaps', () => ({
-    swapTransactionOf: mockTransactionOf,
-    swapPayoutOf: mockPayoutOf,
-    useSwapHistoryInfiniteQuery: mockHistory,
-    useSwapSigningAccounts: () => wallet.accounts,
-    useSwapAccountNames: (accounts: { id: string; name: string }[]) => {
-        const names = accounts
-            .filter(account =>
-                (wallet.addresses as { accountId: string }[]).some(
-                    entry => entry.accountId === account.id,
-                ),
-            )
-            .map(account => ({ accountId: account.id, name: account.name }))
-        return { names, isMultiAccount: names.length > 1 }
-    },
-    useSwapAccountsAddresses: () => wallet.addresses,
-    swapAccountKey: ({
-        scope,
-        address,
-    }: {
-        scope: { chainId: string }
-        address: string
-    }) => `${scope.chainId}|${address.toLowerCase()}`,
-}))
+vi.mock('@perawallet/wallet-core-swaps', async importOriginal => {
+    const actual =
+        await importOriginal<typeof import('@perawallet/wallet-core-swaps')>()
+    return {
+        VISIBLE_SWAP_STATUSES: actual.VISIBLE_SWAP_STATUSES,
+        isListedSwap: actual.isListedSwap,
+        swapTransactionOf: mockTransactionOf,
+        swapPayoutOf: mockPayoutOf,
+        useSwapHistoryInfiniteQuery: mockHistory,
+        useSwapSigningAccounts: () => wallet.accounts,
+        useSwapAccountNames: (accounts: { id: string; name: string }[]) => {
+            const names = accounts
+                .filter(account =>
+                    (wallet.addresses as { accountId: string }[]).some(
+                        entry => entry.accountId === account.id,
+                    ),
+                )
+                .map(account => ({ accountId: account.id, name: account.name }))
+            return { names, isMultiAccount: names.length > 1 }
+        },
+        useSwapAccountsAddresses: () => wallet.addresses,
+        swapAccountKey: ({
+            scope,
+            address,
+        }: {
+            scope: { chainId: string }
+            address: string
+        }) => `${scope.chainId}|${address.toLowerCase()}`,
+    }
+})
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
     formatAssetAmount: mockFormatAssetAmount,
@@ -96,6 +104,7 @@ const USDC = {
 
 const item = {
     orderId: 'order-1',
+    status: 'completed',
     assetIn: ALGO,
     assetOut: USDC,
     amountIn: new Decimal('1000000'),

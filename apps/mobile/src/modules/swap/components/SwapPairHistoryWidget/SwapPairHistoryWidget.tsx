@@ -35,6 +35,7 @@ export const SwapPairHistoryWidget = ({
     const styles = useStyles()
     const {
         pairs,
+        hasHistory,
         isLoading,
         isError,
         isEnabled,
@@ -79,7 +80,7 @@ export const SwapPairHistoryWidget = ({
         )
     }
 
-    if (pairs.length === 0) return null
+    if (!hasHistory) return null
 
     return (
         <PWView
@@ -102,16 +103,18 @@ export const SwapPairHistoryWidget = ({
                     testID='swap-pair-history-see-all'
                 />
             </PWView>
-            <PWFlatList
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                data={pairs}
-                renderItem={renderPair}
-                keyExtractor={keyExtractor}
-                ItemSeparatorComponent={renderSeparator}
-                style={styles.list}
-                contentContainerStyle={styles.listContent}
-            />
+            {pairs.length > 0 && (
+                <PWFlatList
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    data={pairs}
+                    renderItem={renderPair}
+                    keyExtractor={keyExtractor}
+                    ItemSeparatorComponent={renderSeparator}
+                    style={styles.list}
+                    contentContainerStyle={styles.listContent}
+                />
+            )}
         </PWView>
     )
 }

@@ -74,6 +74,7 @@ describe('swaps/useRecentSwapPairsQuery', () => {
         mocks.history.mockReset()
         mocks.history.mockReturnValue({
             data: undefined,
+            hasHistory: false,
             isLoading: false,
             isError: false,
         })
@@ -202,6 +203,20 @@ describe('swaps/useRecentSwapPairsQuery', () => {
             [],
             'ethereum',
         )
+    })
+
+    test('reports history that has no completed pair yet', () => {
+        mocks.history.mockReturnValue({
+            data: [],
+            hasHistory: true,
+            isLoading: false,
+            isError: false,
+        })
+
+        const { result } = renderHook(() => useRecentSwapPairsQuery())
+
+        expect(result.current.hasHistory).toBe(true)
+        expect(result.current.pairs).toEqual([])
     })
 
     test('is off when no account can sign a swap', () => {
