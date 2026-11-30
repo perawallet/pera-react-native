@@ -43,14 +43,12 @@ export const ContactPhotoPicker = ({
                 size='xl'
                 contact={{ name: '', addresses: {}, image: imageUri }}
             />
-            <PWView style={styles.badgeRing}>
-                <PWView style={styles.badgeDisc}>
-                    <PWIcon
-                        name={imageUri ? 'pen-solid' : 'plus'}
-                        variant='buttonPrimary'
-                        size='sm'
-                    />
-                </PWView>
+            <PWView style={styles.badge}>
+                <PWIcon
+                    name={imageUri ? 'pen-solid' : 'plus'}
+                    variant='buttonPrimary'
+                    size='sm'
+                />
             </PWView>
         </PWTouchableOpacity>
     )

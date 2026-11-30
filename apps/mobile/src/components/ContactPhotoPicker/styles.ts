@@ -16,21 +16,17 @@ export const useStyles = makeStyles(theme => ({
     container: {
         alignSelf: 'center',
     },
-    // RN sizes are border-box, so the ring wraps the disc rather than bordering it.
-    badgeRing: {
+    badge: {
         position: 'absolute',
         right: 0,
         bottom: 0,
+        width: theme.spacing.xl,
+        height: theme.spacing.xl,
         borderRadius: theme.borderRadius.full,
         borderWidth: theme.borders.md,
         borderColor: theme.colors.background,
-    },
-    badgeDisc: {
-        width: theme.spacing.xl,
-        height: theme.spacing.xl,
+        backgroundColor: theme.colors.buttonPrimaryBg,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: theme.borderRadius.full,
-        backgroundColor: theme.colors.buttonPrimaryBg,
     },
 }))

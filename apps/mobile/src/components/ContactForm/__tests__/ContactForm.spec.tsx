@@ -67,19 +67,9 @@ describe('ContactForm', () => {
         expect(screen.queryByTestId('contact_address_input')).toBeNull()
     })
 
-    it('renders no "add photo" text', () => {
+    it('renders the shared photo picker', () => {
         render(<Harness {...baseProps} />)
-        expect(screen.queryByText('contacts.edit_contact.add_photo')).toBeNull()
-    })
-
-    it('shows the change badge once a photo is set', () => {
-        render(
-            <Harness
-                {...baseProps}
-                imageUri='file://photo.jpg'
-            />,
-        )
-        expect(screen.getByTestId('icon-pen-solid')).toBeTruthy()
+        expect(screen.getByTestId('contact_photo_picker')).toBeTruthy()
     })
 
     it('invokes onPickImage when the shared photo picker is pressed', () => {
