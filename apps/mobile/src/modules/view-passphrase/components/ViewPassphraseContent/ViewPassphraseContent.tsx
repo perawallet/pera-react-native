@@ -11,9 +11,9 @@
  */
 
 import { mnemonicIndexToWord } from '@perawallet/wallet-core-kms'
-import { PWSheetLayout, PWText, PWView } from '@components/core'
+import { PWHeader, PWScrollView, PWText, PWView } from '@components/core'
 import { LoadingView } from '@components/LoadingView'
-import { SheetHeader } from '@modules/bottom-sheet'
+import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
 import { usePassphraseReach } from '@modules/backup'
@@ -37,6 +37,7 @@ export const ViewPassphraseContent = ({
 }: ViewPassphraseContentProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
+    const { dismiss } = useBottomSheetResult<void>()
     const { wordIndices, isLoading, error } = useViewPassphraseContent({
         address,
         accountId,
@@ -52,11 +53,25 @@ export const ViewPassphraseContent = ({
     usePreventScreenCapture(SCREEN_CAPTURE_TAG, true)
 
     return (
-        <PWSheetLayout
-            testID={testID}
-            header={<SheetHeader title={t('view_passphrase.screen.title')} />}
-        >
-            <PWView style={styles.body}>
+        <PWView style={styles.container}>
+            <PWHeader
+                leftIcon='cross'
+                onLeftPress={dismiss}
+            />
+            {/* 25 words overflow the fixed-height sheet on the extension's
+                short viewport, so the body has to scroll. */}
+            <PWScrollView
+                inBottomSheet
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.body}
+                testID={testID}
+            >
+                <PWText
+                    variant='h3'
+                    style={styles.title}
+                >
+                    {t('view_passphrase.screen.title')}
+                </PWText>
                 <PWText
                     variant='body'
                     style={styles.description}
@@ -142,7 +157,7 @@ export const ViewPassphraseContent = ({
                         />
                     </>
                 )}
-            </PWView>
-        </PWSheetLayout>
+            </PWScrollView>
+        </PWView>
     )
 }

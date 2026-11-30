@@ -48,11 +48,7 @@ export const useReplaceTransaction = (
         if (!record) return
         const result = await requestBottomSheet<ReplaceTransactionResult>({
             contents: <ReplaceTransactionContent isBlocked={isBlocked} />,
-            options: {
-                size: 'auto',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
+            options: { size: 'auto', enablePanDownToClose: true },
         })
         if (!result) return
         const { scope, id: txId } = record

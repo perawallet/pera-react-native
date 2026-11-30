@@ -11,9 +11,9 @@
  */
 
 import type { TransactionReplacementKind } from '@perawallet/wallet-core-transactions'
-import { PWButton, PWSheetLayout, PWText, PWView } from '@components/core'
+import { PWButton, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
+import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useStyles } from './styles'
 
 export type ReplaceTransactionResult = {
@@ -33,46 +33,17 @@ export const ReplaceTransactionContent = ({
     const { resolve } = useBottomSheetResult<ReplaceTransactionResult>()
 
     return (
-        <PWSheetLayout
-            header={
-                <SheetHeader
-                    title={t(
-                        isBlocked
-                            ? 'transactions.replacement.blocked_title'
-                            : 'transactions.replacement.title',
-                    )}
-                />
-            }
-            footer={
-                // A re-priced or cancelled send still waits behind the gap, so
-                // blocked offers only the fill.
-                <PWView style={styles.footer}>
-                    {isBlocked ? (
-                        <PWButton
-                            testID='replace_transaction_unblock'
-                            variant='primary'
-                            title={t('transactions.replacement.unblock')}
-                            onPress={() => resolve({ kind: 'unblock' })}
-                        />
-                    ) : (
-                        <>
-                            <PWButton
-                                testID='replace_transaction_speed_up'
-                                variant='primary'
-                                title={t('transactions.replacement.speed_up')}
-                                onPress={() => resolve({ kind: 'speed-up' })}
-                            />
-                            <PWButton
-                                testID='replace_transaction_cancel'
-                                variant='secondary'
-                                title={t('transactions.replacement.cancel')}
-                                onPress={() => resolve({ kind: 'cancel' })}
-                            />
-                        </>
-                    )}
-                </PWView>
-            }
-        >
+        <PWView style={styles.container}>
+            <PWText
+                variant='h3'
+                style={styles.title}
+            >
+                {t(
+                    isBlocked
+                        ? 'transactions.replacement.blocked_title'
+                        : 'transactions.replacement.title',
+                )}
+            </PWText>
             <PWText style={styles.body}>
                 {t(
                     isBlocked
@@ -80,6 +51,33 @@ export const ReplaceTransactionContent = ({
                         : 'transactions.replacement.body',
                 )}
             </PWText>
-        </PWSheetLayout>
+            {/* A re-priced or cancelled send still waits behind the gap, so
+                blocked offers only the fill. */}
+            <PWView style={styles.actions}>
+                {isBlocked ? (
+                    <PWButton
+                        testID='replace_transaction_unblock'
+                        variant='primary'
+                        title={t('transactions.replacement.unblock')}
+                        onPress={() => resolve({ kind: 'unblock' })}
+                    />
+                ) : (
+                    <>
+                        <PWButton
+                            testID='replace_transaction_speed_up'
+                            variant='primary'
+                            title={t('transactions.replacement.speed_up')}
+                            onPress={() => resolve({ kind: 'speed-up' })}
+                        />
+                        <PWButton
+                            testID='replace_transaction_cancel'
+                            variant='secondary'
+                            title={t('transactions.replacement.cancel')}
+                            onPress={() => resolve({ kind: 'cancel' })}
+                        />
+                    </>
+                )}
+            </PWView>
+        </PWView>
     )
 }

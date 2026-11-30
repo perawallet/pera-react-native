@@ -13,10 +13,18 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
+    container: {
+        padding: theme.spacing.xl,
+        gap: theme.spacing.lg,
+    },
+    title: {
+        textAlign: 'center',
+    },
     body: {
+        textAlign: 'center',
         color: theme.colors.textGray,
     },
-    footer: {
+    actions: {
         gap: theme.spacing.md,
     },
 }))
