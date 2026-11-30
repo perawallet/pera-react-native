@@ -10,7 +10,14 @@
  limitations under the License
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type RefObject,
+} from 'react'
 import {
     useAssetSearchAcrossScopesQuery,
     type ScopedAssetSearchResult,
@@ -28,6 +35,7 @@ import {
     trackEvent,
 } from '@analytics'
 import { toValidatedBrowserUrl } from '@modules/webview'
+import type { PWFlatListRef } from '@components/core'
 import type { FilterOption } from '@components/FilterSelection'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCapableChainIds } from '@hooks/useCapableChainIds'
@@ -96,6 +104,7 @@ export type UseDiscoverSearchScreenResult = {
     removeRecent: (key: string) => void
     clearRecents: () => void
     cancel: () => void
+    listRef: RefObject<Nullable<PWFlatListRef>>
 }
 
 export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
@@ -130,6 +139,13 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
 
     const [query, setQuery] = useState('')
     const [filter, setFilter] = useState<DiscoverSearchFilter>('all')
+    const listRef = useRef<PWFlatListRef>(null)
+
+    // The list keeps its offset when its rows change, so a short result set
+    // would sit above the viewport and read as empty.
+    useEffect(() => {
+        listRef.current?.scrollToOffset({ offset: 0, animated: false })
+    }, [query, filter])
     const debounced = useDebouncedValue(query, SEARCH_DEBOUNCE_TIME)
     const isTyping = query.trim() !== ''
 
@@ -389,5 +405,6 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         removeRecent,
         clearRecents,
         cancel,
+        listRef,
     }
 }
