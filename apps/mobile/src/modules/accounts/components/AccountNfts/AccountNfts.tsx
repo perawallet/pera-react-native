@@ -32,6 +32,7 @@ import { useAccountNfts } from './useAccountNfts'
 import { useIsPageOnScreen } from '../../hooks/useIsPageOnScreen'
 import { NftEmptyState } from '../NftEmptyState'
 import { GallerySkeleton } from './GallerySkeleton'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { type AccountCollectibleLiteRow } from '@perawallet/wallet-core-accounts'
 import { GRID_COLUMNS } from './constants'
@@ -262,15 +263,15 @@ export const AccountNfts = ({ offset, pageIndex }: AccountNftsProps) => {
                                 />
                             }
                             ListEmptyComponent={
-                                <EmptyView
-                                    title={listEmptyTitle}
-                                    body={listEmptyBody}
-                                    loadingView={
-                                        <GallerySkeleton isGrid={isGrid} />
-                                    }
-                                    isLoading={isPending}
-                                    button={
-                                        isLoadFailed ? (
+                                isLoadFailed ? (
+                                    <EmptyView
+                                        title={listEmptyTitle}
+                                        body={listEmptyBody}
+                                        loadingView={
+                                            <GallerySkeleton isGrid={isGrid} />
+                                        }
+                                        isLoading={isPending}
+                                        button={
                                             <PWButton
                                                 variant='secondary'
                                                 title={t('common.retry.label')}
@@ -278,9 +279,20 @@ export const AccountNfts = ({ offset, pageIndex }: AccountNftsProps) => {
                                                 isLoading={isRetrying}
                                                 testID='nft_load_retry'
                                             />
-                                        ) : undefined
-                                    }
-                                />
+                                        }
+                                    />
+                                ) : (
+                                    <EmptyState
+                                        visual='nfts'
+                                        placement='tab'
+                                        title={listEmptyTitle}
+                                        body={listEmptyBody}
+                                        loadingView={
+                                            <GallerySkeleton isGrid={isGrid} />
+                                        }
+                                        isLoading={isPending}
+                                    />
+                                )
                             }
                         />
                     </>

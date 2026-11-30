@@ -10,9 +10,8 @@
  limitations under the License
  */
 
-import { PWButton, PWText, PWView } from '@components/core'
+import { EmptyState, type EmptyStateAction } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
-import { useStyles } from './styles'
 import {
     useNetworkFundingState,
     type NetworkFundingStateProps,
@@ -21,7 +20,6 @@ import {
 export type { NetworkFundingStateProps }
 
 export const NetworkFundingState = (props: NetworkFundingStateProps) => {
-    const styles = useStyles()
     const { t } = useLanguage()
     const {
         title,
@@ -35,45 +33,40 @@ export const NetworkFundingState = (props: NetworkFundingStateProps) => {
         handleSwap,
     } = useNetworkFundingState(props)
 
+    const secondaryActions: EmptyStateAction[] = []
+    if (canBuy) {
+        secondaryActions.push({
+            label: t('asset_details.action_buttons.buy'),
+            onPress: handleBuy,
+            testID: 'network_funding_buy_button',
+        })
+    }
+    if (canSwap) {
+        secondaryActions.push({
+            label: swapTitle,
+            onPress: handleSwap,
+            testID: 'network_funding_swap_button',
+        })
+    }
+
     return (
-        <PWView
-            style={styles.container}
+        <EmptyState
+            visual='assets'
+            placement='inline'
+            title={title}
+            body={body}
+            action={
+                canReceive
+                    ? {
+                          label: t('asset_details.action_buttons.receive'),
+                          icon: 'inflow',
+                          onPress: handleReceive,
+                          testID: 'network_funding_receive_button',
+                      }
+                    : undefined
+            }
+            secondaryActions={secondaryActions}
             testID='network_funding_state'
-        >
-            <PWText
-                variant='h3'
-                style={styles.text}
-            >
-                {title}
-            </PWText>
-            <PWText style={styles.body}>{body}</PWText>
-            <PWView style={styles.actions}>
-                {canReceive && (
-                    <PWButton
-                        title={t('asset_details.action_buttons.receive')}
-                        icon='inflow'
-                        variant='primary'
-                        onPress={handleReceive}
-                        testID='network_funding_receive_button'
-                    />
-                )}
-                {canBuy && (
-                    <PWButton
-                        title={t('asset_details.action_buttons.buy')}
-                        variant='secondary'
-                        onPress={handleBuy}
-                        testID='network_funding_buy_button'
-                    />
-                )}
-                {canSwap && (
-                    <PWButton
-                        title={swapTitle}
-                        variant='secondary'
-                        onPress={handleSwap}
-                        testID='network_funding_swap_button'
-                    />
-                )}
-            </PWView>
-        </PWView>
+        />
     )
 }

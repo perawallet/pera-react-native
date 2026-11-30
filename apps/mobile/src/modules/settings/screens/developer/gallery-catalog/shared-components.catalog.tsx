@@ -23,6 +23,7 @@ import { ContactAvatar } from '@components/ContactAvatar'
 import { CopyableText } from '@components/CopyableText'
 import { CurrencyAmount } from '@components/CurrencyAmount'
 import { CurrencyInput } from '@components/CurrencyInput'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { ExpandablePanel } from '@components/ExpandablePanel'
 import { ExpandableText } from '@components/ExpandableText'
@@ -431,6 +432,84 @@ registerPreview({
                                     onPress={() => undefined}
                                 />
                             }
+                        />
+                    ),
+                },
+            ]}
+        />
+    ),
+})
+
+registerPreview({
+    id: 'comp-empty-state',
+    render: () => (
+        <VariantPreview
+            items={[
+                {
+                    label: 'screen',
+                    node: (
+                        <EmptyState
+                            visual='accounts'
+                            placement='screen'
+                            title='No accounts yet'
+                            body='Add an account to get started.'
+                            action={{
+                                label: 'Add Account',
+                                onPress: () => undefined,
+                            }}
+                        />
+                    ),
+                },
+                {
+                    label: 'tab',
+                    node: (
+                        <EmptyState
+                            visual='transactions'
+                            placement='tab'
+                            title='No transactions yet'
+                            body='Transactions you send and receive will appear here.'
+                        />
+                    ),
+                },
+                {
+                    label: 'sheet',
+                    node: (
+                        <EmptyState
+                            visual='search'
+                            placement='sheet'
+                            title='No results'
+                            body='Try a different name or URL.'
+                        />
+                    ),
+                },
+                {
+                    label: 'inline, primary and secondary actions',
+                    node: (
+                        <EmptyState
+                            visual='assets'
+                            placement='inline'
+                            title='No assets on this network yet'
+                            body='Receive some to start sending.'
+                            action={{
+                                label: 'Receive',
+                                icon: 'inflow',
+                                onPress: () => undefined,
+                            }}
+                            secondaryActions={[
+                                { label: 'Buy', onPress: () => undefined },
+                                { label: 'Swap', onPress: () => undefined },
+                            ]}
+                        />
+                    ),
+                },
+                {
+                    label: 'illustration',
+                    node: (
+                        <EmptyState
+                            visual='passkeys'
+                            placement='screen'
+                            title='No passkeys yet'
+                            body='Passkeys you save with Pera Wallet will appear here.'
                         />
                     ),
                 },
@@ -861,6 +940,11 @@ export const getSharedComponentSections = (): GallerySection[] => [
             {
                 id: 'comp-empty-view',
                 label: 'EmptyView',
+                launch: { kind: 'preview' },
+            },
+            {
+                id: 'comp-empty-state',
+                label: 'EmptyState',
                 launch: { kind: 'preview' },
             },
             {

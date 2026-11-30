@@ -12,8 +12,9 @@
 
 import { PWFlatList, PWSwitch, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { useOpenAddAccount } from '@hooks/useOpenAddAccount'
 import { useSettingsNotificationsScreen } from '@modules/settings/screens/SettingsNotificationsScreen/useSettingsNotificationsScreen'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
 import { useMemo } from 'react'
 import { useStyles } from './styles'
@@ -36,6 +37,7 @@ export const NotificationSettingsList = ({
 }: NotificationSettingsListProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
+    const { openAddAccount } = useOpenAddAccount()
 
     const {
         isSystemNotificationEnabled,
@@ -68,9 +70,16 @@ export const NotificationSettingsList = ({
             testID={testID}
             ItemSeparatorComponent={ListItemDivider}
             ListEmptyComponent={
-                <EmptyView
+                <EmptyState
+                    visual='accounts'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={t('settings.notifications.no_accounts')}
                     body={t('settings.notifications.no_accounts_body')}
+                    action={{
+                        label: t('common.add_account.label'),
+                        onPress: openAddAccount,
+                        testID: 'notification_settings_add_account_button',
+                    }}
                 />
             }
             renderItem={({ item }) => (

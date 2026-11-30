@@ -20,7 +20,7 @@ import type {
     WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { SearchableList } from '@components/SearchableList'
 import { AssetRowSkeleton, groupedHoldingItemKey } from '@modules/assets'
@@ -231,7 +231,9 @@ export const AccountAssetList = ({
                 searchAccessory={chainFilter}
                 ListEmptyComponent={
                     hasNoHoldingSource ? null : (
-                        <EmptyView
+                        <EmptyState
+                            visual='assets'
+                            placement='tab'
                             title={getEmptyTitle()}
                             body={getEmptyBody()}
                         />

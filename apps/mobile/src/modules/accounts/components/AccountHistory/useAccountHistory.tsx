@@ -41,7 +41,7 @@ import { useAccountHistoryCsvExport } from './useAccountHistoryCsvExport'
 import { useAccountHistoryFilter } from './useAccountHistoryFilter'
 import { useAccountHistoryRows } from './useAccountHistoryRows'
 import { useWalkPastHiddenRows } from './useWalkPastHiddenRows'
-import { emptyBodyCopy } from './utils'
+import { emptyHistoryCopy } from './utils'
 
 export type UseAccountHistoryResult = {
     rows: TransactionListRow[]
@@ -89,6 +89,7 @@ export type UseAccountHistoryResult = {
     /** Networks without a history service: named apart from failures, with no retry. */
     unavailableNetworkNames: string[]
     /** What an empty history says, naming the network when narrowed to one. */
+    emptyTitle: string
     emptyBody: string
     /**
      * Empty *because* nothing is cached and we're offline, rather than because
@@ -244,14 +245,15 @@ export const useAccountHistory = (): UseAccountHistoryResult => {
         rows.length === 0 &&
         (!isFetched || hasNextPage)
 
-    const emptyCopy = emptyBodyCopy({
+    const emptyCopy = emptyHistoryCopy({
         isFiltered:
             activeFilter !== TransactionFilter.AllTime ||
             (canFilterByType && historyType !== null) ||
             transactionCount > 0,
         networkChainId,
     })
-    const emptyBody = t(emptyCopy.key, emptyCopy.params)
+    const emptyTitle = t(emptyCopy.titleKey)
+    const emptyBody = t(emptyCopy.bodyKey, emptyCopy.params)
 
     const renderItem = useCallback(
         ({ item }: { item: TransactionListRow }) => (
@@ -323,6 +325,7 @@ export const useAccountHistory = (): UseAccountHistoryResult => {
         historyFeeds,
         failedNetworkNames,
         unavailableNetworkNames,
+        emptyTitle,
         emptyBody,
         isOfflineEmpty,
         handleExportCsv,

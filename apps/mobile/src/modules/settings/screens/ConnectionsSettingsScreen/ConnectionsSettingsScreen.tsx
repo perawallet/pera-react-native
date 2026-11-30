@@ -17,7 +17,7 @@ import {
     PWScreen,
     PWView,
 } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { QRScannerView } from '@components/QRScannerView'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
@@ -72,23 +72,22 @@ export const ConnectionsSettingsScreen = () => {
                 keyExtractor={keyExtractor}
                 renderItem={renderItem}
                 ListEmptyComponent={
-                    <EmptyView
-                        style={styles.emptyView}
-                        icon='globe'
+                    <EmptyState
+                        visual='connections'
+                        placement='screen'
                         isLoading={!isHydrated}
                         title={t('settings.connections.empty_title')}
                         body={t('settings.connections.empty_body')}
-                        button={
-                            canConnect ? (
-                                <PWButton
-                                    title={t(
-                                        'walletconnect.settings.empty_button',
-                                    )}
-                                    variant='primary'
-                                    onPress={scannerState.open}
-                                    testID='connections_settings_connect_button'
-                                />
-                            ) : undefined
+                        action={
+                            canConnect
+                                ? {
+                                      label: t(
+                                          'walletconnect.settings.empty_button',
+                                      ),
+                                      onPress: scannerState.open,
+                                      testID: 'connections_settings_connect_button',
+                                  }
+                                : undefined
                         }
                     />
                 }

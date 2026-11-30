@@ -41,9 +41,4 @@ export const useStyles = makeStyles(theme => ({
     loadingView: {
         justifyContent: 'flex-start',
     },
-    emptyView: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
 }))

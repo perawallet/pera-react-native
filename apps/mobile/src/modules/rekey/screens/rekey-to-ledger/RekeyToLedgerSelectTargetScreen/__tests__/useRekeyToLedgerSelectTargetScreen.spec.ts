@@ -110,4 +110,18 @@ describe('useRekeyToLedgerSelectTargetScreen', () => {
             },
         })
     })
+
+    it('handleImportLedgerAccount opens the import options', () => {
+        const { result } = renderHook(() =>
+            useRekeyToLedgerSelectTargetScreen(),
+        )
+
+        act(() => {
+            result.current.handleImportLedgerAccount()
+        })
+
+        expect(mockNavigate).toHaveBeenCalledWith('AddAccount', {
+            screen: 'ImportAccountOptions',
+        })
+    })
 })

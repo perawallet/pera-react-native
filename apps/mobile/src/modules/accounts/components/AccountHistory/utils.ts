@@ -100,23 +100,33 @@ export const getFilterTimes = (
 }
 
 /** What an empty history says, naming the network when narrowed to one. */
-export const emptyBodyCopy = ({
+export const emptyHistoryCopy = ({
     isFiltered,
     networkChainId,
 }: {
     isFiltered: boolean
     networkChainId: Nullable<ChainId>
-}): { key: I18nKey; params?: Record<string, string> } => {
+}): { titleKey: I18nKey; bodyKey: I18nKey; params?: Record<string, string> } => {
     if (isFiltered) {
         return {
-            key: i18nKey('asset_details.transaction_list.empty_filtered_body'),
+            titleKey: i18nKey(
+                'asset_details.transaction_list.empty_filtered_title',
+            ),
+            bodyKey: i18nKey(
+                'asset_details.transaction_list.empty_filtered_body',
+            ),
         }
     }
+    const titleKey = i18nKey('asset_details.transaction_list.empty_title')
     if (networkChainId === null) {
-        return { key: i18nKey('asset_details.transaction_list.empty_body') }
+        return {
+            titleKey,
+            bodyKey: i18nKey('asset_details.transaction_list.empty_body'),
+        }
     }
     return {
-        key: i18nKey('asset_details.transaction_list.empty_on_network_body'),
+        titleKey,
+        bodyKey: i18nKey('asset_details.transaction_list.empty_on_network_body'),
         params: {
             network: chainDisplayNameOf(networkChainId) ?? networkChainId,
         },

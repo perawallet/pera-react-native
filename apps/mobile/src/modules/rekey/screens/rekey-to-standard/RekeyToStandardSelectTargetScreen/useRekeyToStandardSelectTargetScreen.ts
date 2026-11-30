@@ -23,6 +23,7 @@ import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { type ChainId } from '@perawallet/wallet-core-chain-contract'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useOpenAddAccount } from '@hooks/useOpenAddAccount'
 
 import type { RekeyToStandardStackParamList } from '@modules/rekey/routes/rekey-to-standard/types'
 
@@ -32,6 +33,7 @@ export type UseRekeyToStandardSelectTargetScreenResult = {
     /** The chain the new authority's address is on, so target rows show that address and balance. */
     chainId: ChainId
     handleSelect: (target: WalletAccount) => void
+    handleAddAccount: () => void
 }
 
 export const useRekeyToStandardSelectTargetScreen =
@@ -46,6 +48,7 @@ export const useRekeyToStandardSelectTargetScreen =
             >()
         const sourceAddress = route.params.sourceAddress
         const scope = useSelectedScope(ALGORAND_CHAIN_ID)
+        const { openAddAccount } = useOpenAddAccount()
         const source = useFindAccountByAddress(sourceAddress, scope)
 
         const targets = useAuthorityTargets(
@@ -74,5 +77,6 @@ export const useRekeyToStandardSelectTargetScreen =
             targets,
             chainId: scope.chainId,
             handleSelect,
+            handleAddAccount: openAddAccount,
         }
     }

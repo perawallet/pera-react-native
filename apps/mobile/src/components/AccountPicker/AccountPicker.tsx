@@ -17,15 +17,20 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { PWFlatList } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState, type EmptyStateProps } from '@components/EmptyState'
 import { SelectableAccountRow } from '@components/SelectableAccountRow'
+
+export type AccountPickerEmptyState = Pick<
+    EmptyStateProps,
+    'visual' | 'title' | 'body' | 'action'
+>
 
 export type AccountPickerProps = {
     accounts: WalletAccount[]
     onSelect: (account: WalletAccount) => void
     highlightedAddress?: string
-    /** Body text for the empty state; omit to render no empty state. */
-    emptyBody?: string
+    /** The empty state shown when there are no accounts; omit to render none. */
+    emptyState?: AccountPickerEmptyState
     rowTestIDPrefix?: string
     /**
      * Lays the list out inside a parent scroll (e.g. `PWSheetLayout`) instead
@@ -44,7 +49,7 @@ const AccountPickerComponent = ({
     accounts,
     onSelect,
     highlightedAddress,
-    emptyBody,
+    emptyState,
     rowTestIDPrefix,
     isEmbedded = false,
     chainId,
@@ -70,8 +75,14 @@ const AccountPickerComponent = ({
     )
 
     const renderEmpty = useCallback(
-        () => <EmptyView body={emptyBody ?? ''} />,
-        [emptyBody],
+        () =>
+            emptyState ? (
+                <EmptyState
+                    {...emptyState}
+                    placement={isEmbedded ? 'sheet' : 'screen'}
+                />
+            ) : null,
+        [emptyState, isEmbedded],
     )
 
     return (
@@ -80,7 +91,7 @@ const AccountPickerComponent = ({
             data={accounts}
             renderItem={renderItem}
             keyExtractor={keyExtractor}
-            ListEmptyComponent={emptyBody != null ? renderEmpty : undefined}
+            ListEmptyComponent={emptyState ? renderEmpty : undefined}
             inBottomSheet={isEmbedded ? false : undefined}
             scrollEnabled={!isEmbedded}
         />

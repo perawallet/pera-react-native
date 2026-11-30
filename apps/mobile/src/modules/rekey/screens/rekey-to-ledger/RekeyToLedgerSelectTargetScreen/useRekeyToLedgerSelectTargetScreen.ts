@@ -32,6 +32,7 @@ export type UseRekeyToLedgerSelectTargetScreenResult = {
     /** The chain the new authority's address is on, so target rows show that address and balance. */
     chainId: ChainId
     handleSelect: (target: WalletAccount) => void
+    handleImportLedgerAccount: () => void
 }
 
 export const useRekeyToLedgerSelectTargetScreen =
@@ -69,10 +70,15 @@ export const useRekeyToLedgerSelectTargetScreen =
             [navigation, scope, sourceAddress],
         )
 
+        const handleImportLedgerAccount = useCallback(() => {
+            navigation.navigate('AddAccount', { screen: 'ImportAccountOptions' })
+        }, [navigation])
+
         return {
             sourceAddress,
             targets,
             chainId: scope.chainId,
             handleSelect,
+            handleImportLedgerAccount,
         }
     }

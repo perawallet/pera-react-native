@@ -13,7 +13,7 @@ import { PWButton, PWDivider, PWScreen, PWText, PWView } from '@components/core'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { AssetAmount } from '@components/AssetAmount'
 import { AssetIcon } from '@components/AssetIcon'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { InfoCallout } from '@components/InfoCallout'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { useLanguage } from '@hooks/useLanguage'
@@ -38,7 +38,9 @@ export const TokenRequestDetailScreen = () => {
 
     if (!token) {
         return (
-            <EmptyView
+            <EmptyState
+                visual='inbox'
+                placement='screen'
                 isLoading={isPending}
                 title={t('asset_inbox.requests.empty_title')}
                 body={t('asset_inbox.requests.empty_body')}

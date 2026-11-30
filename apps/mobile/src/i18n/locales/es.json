@@ -41,7 +41,8 @@
             "see_chain_dapps_count": "Ver dApps en {{chain}} ({{count}})",
             "news": "Noticias",
             "dapps_error": "No se pudieron cargar las dApps destacadas",
-            "dapps_empty_open_url": "Aún no hay dApps listadas en {{chain}}. Abre cualquier dApp escribiendo su URL arriba."
+            "dapps_empty_open_url": "Aún no hay dApps listadas en {{chain}}. Abre cualquier dApp escribiendo su URL arriba.",
+            "dapps_empty_title": "Aún no hay dApps en la lista"
         },
         "dapp_row": {
             "favorite": "Añadir a favoritos",
@@ -52,11 +53,13 @@
             "recent_title": "Búsquedas recientes",
             "clear_all": "Borrar todo",
             "no_recent": "Sin búsquedas recientes",
+            "no_recent_body": "Los sitios y dApps que busques aparecerán aquí.",
             "filter_all": "Todo",
             "filter_markets": "Mercados",
             "filter_dapps": "dApps",
             "search_web": "Buscar en la web",
             "no_results": "Sin resultados",
+            "no_results_body": "Prueba con otro nombre u otra URL.",
             "assets_unavailable": "La búsqueda de activos no está disponible en este momento",
             "dapps_unavailable": "La búsqueda de dApps no está disponible en este momento",
             "unverified": "No verificado"
@@ -181,6 +184,7 @@
         "search_placeholder_evm": "Busca por nombre, símbolo o dirección del contrato",
         "search_placeholder_all": "Busca por nombre, símbolo, ID de activo o dirección",
         "no_results": "No se encontraron activos",
+        "no_results_body": "Revisa el nombre o el ID del activo e inténtalo de nuevo.",
         "partial_results": "No se pudo buscar en algunas redes, así que podrían faltar resultados.",
         "not_listed": {
             "title": "Aún no disponible",
@@ -195,7 +199,8 @@
         },
         "select_account": {
             "title": "Selecciona una cuenta",
-            "empty": "No hay cuentas disponibles para añadir el activo"
+            "empty": "No hay cuentas disponibles para añadir el activo",
+            "empty_title": "No hay cuentas disponibles"
         },
         "confirmation": {
             "title": "Añadiendo activo",
@@ -512,14 +517,17 @@
         },
         "transaction_list": {
             "title": "Transacciones",
-            "empty_body": "No se encontraron transacciones",
+            "empty_body": "Las transacciones que envíes y recibas aparecerán aquí.",
+            "empty_title": "Aún no hay transacciones",
             "empty_filtered_body": "Ninguna transacción coincide con este filtro",
-            "empty_on_network_body": "Aún no hay transacciones en {{network}}",
+            "empty_filtered_title": "No hay transacciones que coincidan",
+            "empty_on_network_body": "Las transacciones en {{network}} aparecerán aquí.",
             "network_failed": "No se pudieron cargar las transacciones en {{networks}}",
             "network_unavailable": "El historial completo no está disponible en {{networks}}",
             "offline_empty_title": "Estás sin conexión",
             "offline_empty_body": "Todavía no hay transacciones guardadas en este dispositivo. Aparecerán cuando vuelvas a estar en línea.",
             "search_paused_body": "No se encontraron transacciones en el historial reciente.",
+            "search_paused_title": "Nada en el historial reciente",
             "search_older": "Buscar más antiguas",
             "filter": "Filtrar",
             "csv": "CSV"
@@ -1343,6 +1351,7 @@
         },
         "wealth_chart": {
             "empty_body": "Aquí verás un gráfico cuando tengas historial de saldo",
+            "empty_title": "Aún no hay historial",
             "asset_empty_body": "Aquí verás un gráfico cuando tengas historial de saldo de este activo en esta cuenta",
             "excludes_networks": "Este gráfico aún no incluye los activos de {{networks}}",
             "failed_networks": "No se pudo cargar el historial de {{networks}}, así que este gráfico no lo incluye",
@@ -1372,6 +1381,9 @@
             "million": "{{amount}} M",
             "billion": "{{amount}} mil M",
             "trillion": "{{amount}} B"
+        },
+        "add_account": {
+            "label": "Añadir cuenta"
         }
     },
     "contacts": {
@@ -1715,7 +1727,8 @@
             "refunds": "Reembolsos",
             "transactions_title": "Transacciones",
             "show_all": "Ver todo",
-            "transactions_empty": "Todavía no tienes transacciones.",
+            "transactions_empty": "Las compras que hagas con tu tarjeta aparecerán aquí.",
+            "transactions_empty_title": "Aún no hay transacciones",
             "transaction_fallback": "Transacción",
             "reveal_card_details": "Mostrar datos de la tarjeta",
             "hide_card_details": "Ocultar datos de la tarjeta",
@@ -3020,7 +3033,8 @@
             "select": {
                 "title": "Seleccionar cuenta",
                 "subtitle": "Elige la cuenta a la que quieres hacer rekey. La cuenta que selecciones aquí será la responsable de firmar todas las transacciones de la cuenta de origen.",
-                "empty": "No se encontraron cuentas"
+                "empty": "Añade primero una cuenta estándar y luego vuelve para hacer rekey a ella.",
+                "empty_title": "No hay cuentas disponibles"
             },
             "confirm": {
                 "title": "Confirmar el rekey",
@@ -3058,7 +3072,9 @@
             "select": {
                 "title": "Seleccionar cuenta cuántica",
                 "subtitle": "Elige la cuenta cuántica a la que quieres hacer rekey. La cuenta que selecciones aquí será la responsable de firmar todas las transacciones de la cuenta de origen.",
-                "empty": "No se encontraron cuentas cuánticas. Crea o importa primero una cuenta cuántica."
+                "empty": "No se encontraron cuentas cuánticas. Crea o importa primero una cuenta cuántica.",
+                "empty_title": "Aún no hay cuentas cuánticas",
+                "empty_action": "Crear cuenta cuántica"
             },
             "confirm": {
                 "title": "Confirmar el rekey",
@@ -3095,7 +3111,9 @@
             "select": {
                 "title": "Seleccionar cuenta compartida",
                 "subtitle": "Elige la cuenta compartida a la que quieres hacer rekey. La cuenta que selecciones aquí será la responsable de firmar todas las transacciones de la cuenta de origen.",
-                "empty": "No se encontraron cuentas compartidas. Crea primero una cuenta compartida."
+                "empty": "No se encontraron cuentas compartidas. Crea primero una cuenta compartida.",
+                "empty_title": "Aún no hay cuentas compartidas",
+                "empty_action": "Crear cuenta compartida"
             },
             "confirm": {
                 "title": "Confirmar el rekey",
@@ -3133,7 +3151,9 @@
             "select": {
                 "title": "Seleccionar cuenta de Ledger",
                 "subtitle": "Elige la cuenta de Ledger a la que quieres hacer rekey. La cuenta que selecciones aquí será la responsable de firmar todas las transacciones de la cuenta de origen.",
-                "empty": "No se encontraron cuentas de Ledger. Importa primero una cuenta de Ledger."
+                "empty": "No se encontraron cuentas de Ledger. Importa primero una cuenta de Ledger.",
+                "empty_title": "Aún no hay cuentas Ledger",
+                "empty_action": "Importar cuenta Ledger"
             },
             "confirm": {
                 "title": "Confirmar el rekey",
@@ -3695,6 +3715,7 @@
         },
         "passkeys": {
             "empty_title": "Aún no hay passkeys",
+            "empty_body": "Las passkeys que guardes con Pera Wallet aparecerán aquí.",
             "disabled_body_ios": "Guarda tus passkeys de cualquier sitio web directamente en tu Pera Wallet y úsalas para iniciar sesión con TouchID o FaceID.",
             "disabled_body_android": "Guarda tus passkeys de cualquier sitio web directamente en tu Pera Wallet y úsalas para iniciar sesión con huella o reconocimiento facial.",
             "disabled_info_header": "Activar passkeys",
@@ -4309,6 +4330,7 @@
             "origin_verified": "Verificado por WalletConnect",
             "accounts_title": "SELECCIONAR CUENTAS",
             "no_accounts": "Ninguna de tus cuentas puede conectarse en esta red.",
+            "no_accounts_title": "No hay cuentas para conectar",
             "success_sheet_title": "Te has conectado a {{name}}",
             "success_sheet_body": "Vuelve a {{name}} para continuar y finalizar la operación. Puedes ver todas las sesiones conectadas en la página de ajustes correspondiente.",
             "success_sheet_return_to_dapp": "Volver a {{name}}",
@@ -4655,7 +4677,8 @@
         "pair_selection": {
             "title_to": "A",
             "search": "Buscar",
-            "empty": "No hay tokens disponibles"
+            "empty": "No hay tokens disponibles",
+            "empty_body": "Prueba con otra red o vuelve más tarde."
         },
         "source_selection": {
             "title": "De",
@@ -4668,7 +4691,8 @@
             "crypto_section": "Cripto",
             "see_all_fiat": "Ver todas las monedas fiat",
             "network_suffix": "{{symbol}} · {{network}}",
-            "empty": "No hay activos disponibles"
+            "empty": "No hay activos disponibles",
+            "empty_body": "Prueba con otra red o vuelve más tarde."
         },
         "provider": {
             "title": "Seleccionar proveedor",

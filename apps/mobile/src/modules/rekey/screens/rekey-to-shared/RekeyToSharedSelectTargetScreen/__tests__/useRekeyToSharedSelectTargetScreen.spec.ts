@@ -110,4 +110,19 @@ describe('useRekeyToSharedSelectTargetScreen', () => {
             },
         })
     })
+
+    it('handleCreateSharedAccount opens the account options on the chain', () => {
+        const { result } = renderHook(() =>
+            useRekeyToSharedSelectTargetScreen(),
+        )
+
+        act(() => {
+            result.current.handleCreateSharedAccount()
+        })
+
+        expect(mockNavigate).toHaveBeenCalledWith('AddAccount', {
+            screen: 'AddAccountOptions',
+            params: { chainId: 'algorand' },
+        })
+    })
 })

@@ -18,7 +18,7 @@ import { useRekeyToStandardSelectTargetScreen } from './useRekeyToStandardSelect
 
 export const RekeyToStandardSelectTargetScreen = () => {
     const { t } = useLanguage()
-    const { targets, chainId, handleSelect } =
+    const { targets, chainId, handleSelect, handleAddAccount } =
         useRekeyToStandardSelectTargetScreen()
 
     return (
@@ -34,7 +34,17 @@ export const RekeyToStandardSelectTargetScreen = () => {
             <AccountPicker
                 accounts={targets}
                 onSelect={handleSelect}
-                emptyBody={t('rekey.to_standard.select.empty')}
+                emptyState={{
+                    visual: 'accounts',
+                    title: t('rekey.to_standard.select.empty_title'),
+                    body: t('rekey.to_standard.select.empty'),
+                    action:
+                        {
+                        label: t('common.add_account.label'),
+                        onPress: handleAddAccount,
+                        testID: 'rekey_standard_add_account_button',
+                    },
+                }}
                 rowTestIDPrefix='rekey-target-row'
                 chainId={chainId}
             />

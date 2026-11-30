@@ -32,6 +32,7 @@ export type UseRekeyToSharedSelectTargetScreenResult = {
     /** The chain the new authority's address is on, so target rows show that address and balance. */
     chainId: ChainId
     handleSelect: (target: WalletAccount) => void
+    handleCreateSharedAccount: () => void
 }
 
 export const useRekeyToSharedSelectTargetScreen =
@@ -69,10 +70,18 @@ export const useRekeyToSharedSelectTargetScreen =
             [navigation, scope, sourceAddress],
         )
 
+        const handleCreateSharedAccount = useCallback(() => {
+            navigation.navigate('AddAccount', {
+                screen: 'AddAccountOptions',
+                params: { chainId: scope.chainId },
+            })
+        }, [navigation, scope.chainId])
+
         return {
             sourceAddress,
             targets,
             chainId: scope.chainId,
             handleSelect,
+            handleCreateSharedAccount,
         }
     }

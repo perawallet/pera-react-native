@@ -22,7 +22,8 @@ import { useAccountScreenAnimation } from './useAccountScreenAnimation'
 import { useStyles } from './styles'
 import { useAccountDrawerPickerKind } from '@modules/accounts/components/AccountDrawer'
 import { AccountHeaderToolbar } from '@modules/accounts/components/AccountHeaderToolbar'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
+import { useOpenAddAccount } from '@hooks/useOpenAddAccount'
 import { useLanguage } from '@hooks/useLanguage'
 import { ConfettiAnimation } from '@modules/accounts/components/ConfettiAnimation'
 import { AccountTabNavigator } from '@modules/accounts/components/AccountTabNavigator'
@@ -52,14 +53,23 @@ export const AccountScreen = () => {
     const hasHomeBanner = visibleBanners.length > 0
     const { animatedCornerStyle } = useAccountScreenAnimation(hasHomeBanner)
 
+    const { openAddAccount } = useOpenAddAccount()
+
     // Shapes the shared tab-shell drawer while this screen is focused.
     useAccountDrawerPickerKind('portfolio')
 
     if (!account) {
         return (
-            <EmptyView
+            <EmptyState
+                visual='accounts'
+                placement='screen'
                 title={t('account_details.main_screen.no_account_title')}
                 body={t('account_details.main_screen.no_account_body')}
+                action={{
+                    label: t('common.add_account.label'),
+                    onPress: openAddAccount,
+                    testID: 'account_screen_add_account_button',
+                }}
             />
         )
     }

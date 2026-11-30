@@ -14,6 +14,7 @@ import { useMemo } from 'react'
 import { LineChart } from 'react-native-gifted-charts'
 import { useTheme } from '@rneui/themed'
 import { PWButton, PWText, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { IntegrityBlockedView } from '@components/OfflineTolerantView'
 import { LoadingView } from '@components/LoadingView'
@@ -223,8 +224,10 @@ export const BalanceLineChart = <T,>({
             }
             case 'empty': {
                 return (
-                    <EmptyView
-                        title=''
+                    <EmptyState
+                        visual='chart'
+                        placement='inline'
+                        title={t('common.wealth_chart.empty_title')}
                         body={emptyBody}
                     />
                 )

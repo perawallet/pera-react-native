@@ -27,6 +27,14 @@ vi.mock('@hooks/useAppNavigation', () => ({
     useAppNavigation: () => ({ navigate: vi.fn() }),
 }))
 
+vi.mock('@modules/onboarding', () => ({
+    useCreateQuantumAccount: () => ({
+        canCreateQuantumAccount: false,
+        isCreatingQuantumAccount: false,
+        createQuantumAccount: vi.fn(),
+    }),
+}))
+
 vi.mock('@react-navigation/native', () => ({
     useRoute: () => ({ params: { sourceAddress: 'SRC' } }),
 }))

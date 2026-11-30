@@ -11,8 +11,7 @@
  */
 
 import React from 'react'
-import { PWButton } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 
 type NftEmptyStateProps = {
@@ -36,8 +35,9 @@ export const NftEmptyState = ({
 
     if (unsupportedNetworkNames !== undefined) {
         return (
-            <EmptyView
-                icon='grid-view'
+            <EmptyState
+                visual='nfts'
+                placement='tab'
                 title={t('account_details.nfts.empty_title')}
                 body={t('account_details.nfts.empty_body_unsupported', {
                     chains: unsupportedNetworkNames,
@@ -47,28 +47,25 @@ export const NftEmptyState = ({
     }
 
     return (
-        <EmptyView
-            icon='grid-view'
+        <EmptyState
+            visual='nfts'
+            placement='tab'
             title={t('account_details.nfts.empty_title')}
             body={
                 isMultiChain
                     ? t('account_details.nfts.empty_body_multichain')
                     : t('account_details.nfts.empty_body')
             }
-            shouldTruncateBody={!isMultiChain}
-            button={
-                onOptInPress ? (
-                    <PWButton
-                        title={
-                            isMultiChain
-                                ? t('account_details.nfts.empty_optin_algorand')
-                                : t('account_details.nfts.empty_optin')
-                        }
-                        icon='plus'
-                        variant='primary'
-                        onPress={onOptInPress}
-                    />
-                ) : undefined
+            action={
+                onOptInPress
+                    ? {
+                          label: isMultiChain
+                              ? t('account_details.nfts.empty_optin_algorand')
+                              : t('account_details.nfts.empty_optin'),
+                          icon: 'plus',
+                          onPress: onOptInPress,
+                      }
+                    : undefined
             }
         />
     )

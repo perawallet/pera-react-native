@@ -17,12 +17,6 @@ export const useStyles = makeStyles(theme => {
         listContainer: {
             flexGrow: 1,
         },
-        emptyView: {
-            flex: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
-            backgroundColor: theme.colors.background,
-        },
         listFooter: {
             flex: 1,
             justifyContent: 'flex-end',

@@ -110,4 +110,18 @@ describe('useRekeyToStandardSelectTargetScreen', () => {
             },
         })
     })
+
+    it('handleAddAccount opens the Add Account home', () => {
+        const { result } = renderHook(() =>
+            useRekeyToStandardSelectTargetScreen(),
+        )
+
+        act(() => {
+            result.current.handleAddAccount()
+        })
+
+        expect(mockNavigate).toHaveBeenCalledWith('AddAccount', {
+            screen: 'AddAccountHome',
+        })
+    })
 })

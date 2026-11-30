@@ -18,8 +18,14 @@ import { useRekeyToQuantumSelectTargetScreen } from './useRekeyToQuantumSelectTa
 
 export const RekeyToQuantumSelectTargetScreen = () => {
     const { t } = useLanguage()
-    const { targets, chainId, handleSelect } =
-        useRekeyToQuantumSelectTargetScreen()
+    const {
+        targets,
+        chainId,
+        handleSelect,
+        canCreateQuantumAccount,
+        isCreatingQuantumAccount,
+        handleCreateQuantumAccount,
+    } = useRekeyToQuantumSelectTargetScreen()
 
     return (
         <PWScreen
@@ -34,7 +40,20 @@ export const RekeyToQuantumSelectTargetScreen = () => {
             <AccountPicker
                 accounts={targets}
                 onSelect={handleSelect}
-                emptyBody={t('rekey.to_quantum.select.empty')}
+                emptyState={{
+                    visual: 'quantumAccounts',
+                    title: t('rekey.to_quantum.select.empty_title'),
+                    body: t('rekey.to_quantum.select.empty'),
+                    action:
+                        canCreateQuantumAccount
+                        ? {
+                              label: t('rekey.to_quantum.select.empty_action'),
+                              onPress: handleCreateQuantumAccount,
+                              isLoading: isCreatingQuantumAccount,
+                              testID: 'rekey_quantum_create_button',
+                          }
+                        : undefined,
+                }}
                 rowTestIDPrefix='rekey-target-row'
                 chainId={chainId}
             />

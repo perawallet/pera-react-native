@@ -10,14 +10,17 @@
  limitations under the License
  */
 
-import { makeStyles } from '@rneui/themed'
+import { useCallback } from 'react'
+import { useAppNavigation } from '@hooks/useAppNavigation'
 
-export const useStyles = makeStyles(() => {
-    return {
-        emptyView: {
-            flexGrow: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
-        },
-    }
-})
+export type UseOpenAddAccountResult = { openAddAccount: () => void }
+
+export const useOpenAddAccount = (): UseOpenAddAccountResult => {
+    const navigation = useAppNavigation()
+
+    const openAddAccount = useCallback(() => {
+        navigation.navigate('AddAccount', { screen: 'AddAccountHome' })
+    }, [navigation])
+
+    return { openAddAccount }
+}

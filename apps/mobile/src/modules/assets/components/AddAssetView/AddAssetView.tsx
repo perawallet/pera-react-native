@@ -13,7 +13,7 @@
 import React, { useCallback } from 'react'
 import { PWIcon, PWText, PWView } from '@components/core'
 import { ChainNotice } from '@components/ChainNotice'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { AssetSearchItem } from '@modules/assets/components/AssetSearchItem'
@@ -162,10 +162,11 @@ export const AddAssetView = ({
                         unavailableTitle={unavailableTitle}
                         unavailableBody={unavailableBody}
                     >
-                        <EmptyView
+                        <EmptyState
+                            visual='search'
+                            placement='screen'
                             title={t('add_asset.no_results')}
-                            body=''
-                            icon='magnifying-glass'
+                            body={t('add_asset.no_results_body')}
                         />
                     </OfflineTolerantView>
                 }

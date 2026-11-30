@@ -18,7 +18,7 @@ import { useRekeyToLedgerSelectTargetScreen } from './useRekeyToLedgerSelectTarg
 
 export const RekeyToLedgerSelectTargetScreen = () => {
     const { t } = useLanguage()
-    const { targets, chainId, handleSelect } =
+    const { targets, chainId, handleSelect, handleImportLedgerAccount } =
         useRekeyToLedgerSelectTargetScreen()
 
     return (
@@ -34,7 +34,17 @@ export const RekeyToLedgerSelectTargetScreen = () => {
             <AccountPicker
                 accounts={targets}
                 onSelect={handleSelect}
-                emptyBody={t('rekey.to_ledger.select.empty')}
+                emptyState={{
+                    visual: 'ledgerAccounts',
+                    title: t('rekey.to_ledger.select.empty_title'),
+                    body: t('rekey.to_ledger.select.empty'),
+                    action:
+                        {
+                        label: t('rekey.to_ledger.select.empty_action'),
+                        onPress: handleImportLedgerAccount,
+                        testID: 'rekey_ledger_import_button',
+                    },
+                }}
                 rowTestIDPrefix='rekey-target-row'
                 chainId={chainId}
             />

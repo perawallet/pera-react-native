@@ -10,27 +10,19 @@
  limitations under the License
  */
 
-import { PWText, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
-import { PasskeysHero } from '../PasskeysHero'
-import { useStyles } from './styles'
 
 export const PasskeysEmptyState = () => {
-    const styles = useStyles()
     const { t } = useLanguage()
 
     return (
-        <PWView
-            style={styles.centered}
+        <EmptyState
+            visual='passkeys'
+            placement='screen'
+            title={t('settings.passkeys.empty_title')}
+            body={t('settings.passkeys.empty_body')}
             testID='settings_passkeys_empty_state'
-        >
-            <PasskeysHero />
-            <PWText
-                variant='h3'
-                style={styles.centeredText}
-            >
-                {t('settings.passkeys.empty_title')}
-            </PWText>
-        </PWView>
+        />
     )
 }

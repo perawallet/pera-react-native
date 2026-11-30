@@ -72,9 +72,4 @@ export const useStyles = makeStyles(theme => ({
     notice: {
         marginVertical: theme.spacing.sm,
     },
-    emptyText: {
-        color: theme.colors.textGray,
-        paddingVertical: theme.spacing.xl,
-        textAlign: 'center',
-    },
 }))
