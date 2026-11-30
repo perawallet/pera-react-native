@@ -21,6 +21,8 @@ export type {
     UseCreateQuantumAccountResult,
 } from './useCreateQuantumAccount'
 export { useExitAccountFlow } from './useExitAccountFlow'
+export { useOpenAddAccountFlow } from './useOpenAddAccountFlow'
+export type { UseOpenAddAccountFlowResult } from './useOpenAddAccountFlow'
 export { usePrivateKeyImportChainId } from './usePrivateKeyImportChainId'
 export { useWatchableChainIds } from './useWatchableChainIds'
 export { useAsbImportFlowStore } from './asbImportFlowStore'

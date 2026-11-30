@@ -27,6 +27,21 @@ vi.mock('@hooks/useAppNavigation', () => ({
     }),
 }))
 
+const mockOpenAddAccountFlow = vi.fn()
+vi.mock('@modules/onboarding', () => ({
+    useOpenAddAccountFlow: () => ({
+        openAddAccountFlow: mockOpenAddAccountFlow,
+    }),
+}))
+
+const RETURN_TO = {
+    name: 'RekeyToStandard',
+    params: {
+        screen: 'RekeyToStandardSelectTarget',
+        params: { sourceAddress: 'SRC' },
+    },
+}
+
 vi.mock('@react-navigation/native', () => ({
     useRoute: () => ({
         params: { sourceAddress: 'SRC' },
@@ -120,8 +135,11 @@ describe('useRekeyToStandardSelectTargetScreen', () => {
             result.current.handleAddAccount()
         })
 
-        expect(mockNavigate).toHaveBeenCalledWith('AddAccount', {
-            screen: 'AddAccountHome',
-        })
+        expect(mockOpenAddAccountFlow).toHaveBeenCalledWith(
+            {
+                screen: 'AddAccountHome',
+            },
+            RETURN_TO,
+        )
     })
 })

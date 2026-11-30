@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
     AuthorityTargetCategories,
@@ -23,6 +23,7 @@ import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { type ChainId } from '@perawallet/wallet-core-chain-contract'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useOpenAddAccountFlow } from '@modules/onboarding'
 
 import type { RekeyToLedgerStackParamList } from '@modules/rekey/routes/rekey-to-ledger/types'
 
@@ -48,6 +49,18 @@ export const useRekeyToLedgerSelectTargetScreen =
         const sourceAddress = route.params.sourceAddress
         const scope = useSelectedScope(ALGORAND_CHAIN_ID)
         const source = useFindAccountByAddress(sourceAddress, scope)
+        const { openAddAccountFlow } = useOpenAddAccountFlow()
+        // Finishing any path in Add Account returns here, where the new account is a target.
+        const returnTo = useMemo(
+            () => ({
+                name: 'RekeyToLedger',
+                params: {
+                    screen: 'RekeyToLedgerSelectTarget',
+                    params: { sourceAddress },
+                },
+            }),
+            [sourceAddress],
+        )
 
         const targets = useAuthorityTargets(
             source,
@@ -71,10 +84,8 @@ export const useRekeyToLedgerSelectTargetScreen =
         )
 
         const handleImportLedgerAccount = useCallback(() => {
-            navigation.navigate('AddAccount', {
-                screen: 'ImportAccountOptions',
-            })
-        }, [navigation])
+            openAddAccountFlow({ screen: 'ImportAccountOptions' }, returnTo)
+        }, [openAddAccountFlow, returnTo])
 
         return {
             sourceAddress,

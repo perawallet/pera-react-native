@@ -33,6 +33,7 @@ vi.mock('@modules/onboarding', () => ({
         isCreatingQuantumAccount: false,
         createQuantumAccount: vi.fn(),
     }),
+    useOpenAddAccountFlow: () => ({ openAddAccountFlow: vi.fn() }),
 }))
 
 vi.mock('@react-navigation/native', () => ({

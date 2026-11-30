@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
     AuthorityTargetCategories,
@@ -23,6 +23,7 @@ import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { type ChainId } from '@perawallet/wallet-core-chain-contract'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useOpenAddAccountFlow } from '@modules/onboarding'
 
 import type { RekeyToSharedStackParamList } from '@modules/rekey/routes/rekey-to-shared/types'
 
@@ -48,6 +49,18 @@ export const useRekeyToSharedSelectTargetScreen =
         const sourceAddress = route.params.sourceAddress
         const scope = useSelectedScope(ALGORAND_CHAIN_ID)
         const source = useFindAccountByAddress(sourceAddress, scope)
+        const { openAddAccountFlow } = useOpenAddAccountFlow()
+        // Finishing any path in Add Account returns here, where the new account is a target.
+        const returnTo = useMemo(
+            () => ({
+                name: 'RekeyToShared',
+                params: {
+                    screen: 'RekeyToSharedSelectTarget',
+                    params: { sourceAddress },
+                },
+            }),
+            [sourceAddress],
+        )
 
         const targets = useAuthorityTargets(
             source,
@@ -71,11 +84,14 @@ export const useRekeyToSharedSelectTargetScreen =
         )
 
         const handleCreateSharedAccount = useCallback(() => {
-            navigation.navigate('AddAccount', {
-                screen: 'AddAccountOptions',
-                params: { chainId: scope.chainId },
-            })
-        }, [navigation, scope.chainId])
+            openAddAccountFlow(
+                {
+                    screen: 'AddAccountOptions',
+                    params: { chainId: scope.chainId },
+                },
+                returnTo,
+            )
+        }, [openAddAccountFlow, scope.chainId, returnTo])
 
         return {
             sourceAddress,
