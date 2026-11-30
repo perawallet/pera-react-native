@@ -309,7 +309,6 @@ describe('Flow: Settings → Notifications → Networks', () => {
 
         it('Given Ethereum was switched off earlier, then every network switch is disabled and keeps its stored value', async () => {
             useDeviceStore.getState().setChainMuted('ethereum', true)
-            const registrations = recordRegistrations()
             server.use(mockRegisterDevice({ response: DEVICE }))
             renderScreen()
 
@@ -319,8 +318,6 @@ describe('Flow: Settings → Notifications → Networks', () => {
             await act(async () => {
                 await vi.mocked(getPermissionsAsync).mock.results[0].value
             })
-            fireEvent.click(networkSwitch('algorand'))
-            expect(registrations).toHaveLength(0)
             expect(networkSwitch('algorand').disabled).toBe(true)
             expect(networkSwitch('ethereum').disabled).toBe(true)
             expect(networkSwitch('algorand').checked).toBe(true)

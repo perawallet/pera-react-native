@@ -10,9 +10,6 @@
  limitations under the License
  */
 
-// The backend writes a list row for a muted chain and skips only the push, so
-// the list hides a switched-off network's rows on the client.
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import {

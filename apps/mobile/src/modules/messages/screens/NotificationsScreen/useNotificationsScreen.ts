@@ -118,9 +118,9 @@ export const useNotificationsScreen = (): UseNotificationsScreenResult => {
     // per-item unread dots stay visible the whole time the user is viewing the
     // list instead of clearing the instant the screen gains focus. The cleanup
     // runs once on unmount, so we read the latest values from a ref rather than
-    // closing over a stale first-render snapshot.
-    // The newest loaded row counts whether or not a muted network hides it,
-    // so a hidden row can't keep the unread state alive.
+    // closing over a stale first-render snapshot. The newest loaded row counts
+    // whether or not a muted network hides it, so a hidden row can't keep the
+    // unread state alive.
     const latestRef = useRef({ data, hasUnreadNotifications })
     latestRef.current = { data, hasUnreadNotifications }
 

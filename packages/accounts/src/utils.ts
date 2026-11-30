@@ -135,7 +135,11 @@ export const chainIdsOfAddress = (
 export const chainIdOfAddress = (
     account: WalletAccount,
     address: string,
-): Optional<ChainId> => chainIdsOfAddress(account, address)[0]
+): Optional<ChainId> =>
+    (Object.keys(account.chains) as ChainId[]).find(chainId => {
+        const held = chainAccountOf(account, chainId)?.address
+        return held !== undefined && isSameAddress(chainId, held, address)
+    })
 
 /** The account holding `address` on any of its chains, compared per chain through that chain's codec. */
 export const findAccountByAnyChainAddress = (
