@@ -43,6 +43,7 @@ export const useRequireVaultPassword = (): UseRequireVaultPasswordResult => {
                     size: 'auto',
                     enablePanDownToClose: false,
                     enableCloseOnBackdropPress: false,
+                    autoCreateContainer: false,
                 },
             })
             return verified === true
