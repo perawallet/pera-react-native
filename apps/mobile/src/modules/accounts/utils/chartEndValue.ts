@@ -10,14 +10,16 @@
  limitations under the License
  */
 
-import type { SwapStatus } from '@perawallet/wallet-core-swaps'
+import type { Decimal } from 'decimal.js'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
-// Expired and cancelled orders stay out: they usually end before the wallet
-// pays, and the Swap screen's tracked-orders banner follows one that didn't.
-export const VISIBLE_SWAP_STATUSES: SwapStatus[] = [
-    'pending',
-    'in_progress',
-    'completed',
-    'failed',
-    'refunded',
-]
+/** What a wealth chart and its trend end on, stamped now. A total still loading reads as 0, and the line would drop to it. */
+export const chartEndValueOf = ({
+    total,
+    hasFiatTotal,
+    isPending,
+}: {
+    total: Nullable<Decimal>
+    hasFiatTotal: boolean
+    isPending: boolean
+}): Nullable<Decimal> => (hasFiatTotal && !isPending ? total : null)

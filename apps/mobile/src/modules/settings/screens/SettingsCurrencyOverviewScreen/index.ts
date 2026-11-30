@@ -10,14 +10,4 @@
  limitations under the License
  */
 
-import { makeStyles } from '@rneui/themed'
-
-export const useStyles = makeStyles(() => {
-    return {
-        emptyView: {
-            flexGrow: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
-        },
-    }
-})
+export { SettingsCurrencyOverviewScreen } from './SettingsCurrencyOverviewScreen'

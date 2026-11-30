@@ -33,6 +33,7 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { LoadingView } from '@components/LoadingView'
 import { TransactionDateHeader } from '@modules/transactions'
@@ -210,9 +211,11 @@ export const useCardTransactions = (): UseCardTransactionsResult => {
             )
         }
         return (
-            <EmptyView
+            <EmptyState
+                visual='cardTransactions'
+                placement='screen'
+                title={t('peraCard.account.transactions_empty_title')}
                 body={t('peraCard.account.transactions_empty')}
-                style={styles.emptyView}
                 testID='card_transactions_empty'
             />
         )

@@ -17,7 +17,7 @@ import {
     type ChainAssetBalance,
 } from '@perawallet/wallet-core-accounts'
 import type { AssetRef, ChainId } from '@perawallet/wallet-core-chain-contract'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { AssetSelectionList } from '@modules/assets/components'
 import { scopedAssetKey } from '@utils/scopedAssetKey'
 import { AccountAssetItemView } from '../AssetItem/AccountAssetItemView'
@@ -112,7 +112,9 @@ export const AccountAssetSelectionList = ({
     const renderListEmpty = () => {
         if (debouncedSearchFilter) {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='search'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={emptyResultTitle}
                     body={emptyResultBody}
                 />

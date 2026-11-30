@@ -33,7 +33,7 @@ export const swapQueryKeys = {
     // invalidation still finds the key.
     historyInfinite: (
         accounts: SwapAccountAddress[],
-        statuses?: SwapStatus[],
+        statuses?: readonly SwapStatus[],
     ) =>
         [
             MODULE_PREFIX,

@@ -13,14 +13,20 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
-    centered: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: theme.spacing.xl,
-        gap: theme.spacing.lg,
+    container: {
+        flexShrink: 1,
+        minWidth: 0,
     },
-    centeredText: {
-        textAlign: 'center',
+    primary: {
+        color: theme.colors.textMain,
+    },
+    secondary: {
+        color: theme.colors.textGray,
+    },
+    secondaryLine: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: theme.spacing.xs,
     },
 }))

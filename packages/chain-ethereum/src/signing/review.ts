@@ -61,6 +61,7 @@ import { readEvmReviewTransaction, readEvmTransaction } from './adapter'
 import {
     contractActionSummary,
     decodeEvmContractAction,
+    decodePermit2Approval,
     hidesUnknownContractNotice,
 } from './contract-actions'
 import {
@@ -385,18 +386,37 @@ const viewOf = (
     ...(action && { action }),
 })
 
+// A zero Permit2 `approve` withdraws the spender's allowance whatever its
+// expiration, so it reads as the token's own zero `approve`. A non-zero one
+// stays a plain contract call: its expiration has no place in an allowance.
+const permit2RevocationOf = (call: Call): Optional<EvmStandardCall> => {
+    const permit2 = decodePermit2Approval(call)
+    return permit2?.amount === 0n
+        ? {
+              kind: 'approve',
+              contract: permit2.token,
+              spender: permit2.spender,
+              value: new Decimal(0),
+          }
+        : undefined
+}
+
 // `eip155ChainId` is unset where the network is unknown: with no chain there is
 // no registry to look the target up in.
 const contractCallView = (
     call: Call,
     eip155ChainId?: number,
 ): EthereumTransactionView => {
-    const standard = decodeEvmStandardCall(call)
     const { to } = call
     const known =
         eip155ChainId !== undefined && to
             ? findKnownEvmContract(eip155ChainId, to)
             : undefined
+    const standard =
+        decodeEvmStandardCall(call) ??
+        (known?.kind === 'uniswap-permit2'
+            ? permit2RevocationOf(call)
+            : undefined)
     const spender =
         standard?.kind === 'approve' || standard?.kind === 'increase-allowance'
             ? knownSpenderOf(eip155ChainId, standard.spender)

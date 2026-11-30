@@ -18,13 +18,20 @@ export {
     TermsAcceptancePrompt,
 } from './components/TermsAndConditionsSheet'
 export {
+    useCreateQuantumAccount,
     useExitAccountFlow,
     useIsOnboarding,
     useMnemonicWordEntry,
+    useOpenAddAccountFlow,
     usePeraWebImportFlowStore,
     useShouldPlayConfetti,
 } from './hooks'
 export { useTermsAcceptance } from './hooks/useTermsAcceptance'
+export type {
+    UseCreateQuantumAccountParams,
+    UseCreateQuantumAccountResult,
+    UseOpenAddAccountFlowResult,
+} from './hooks'
 export type { WatchAccountCopy } from './types'
 export type {
     AddAccountStackParamList,

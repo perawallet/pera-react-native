@@ -10,25 +10,11 @@
  limitations under the License
  */
 
-import { makeStyles } from '@rneui/themed'
-
-export const useStyles = makeStyles(theme => ({
-    container: {
-        alignItems: 'center',
-        gap: theme.spacing.md,
-        paddingHorizontal: theme.spacing.xl,
-        paddingTop: theme.spacing.xxl,
-    },
-    text: {
-        textAlign: 'center',
-    },
-    body: {
-        color: theme.colors.textGray,
-        textAlign: 'center',
-    },
-    actions: {
-        alignSelf: 'stretch',
-        gap: theme.spacing.md,
-        marginTop: theme.spacing.md,
-    },
-}))
+export { EmptyState } from './EmptyState'
+export type {
+    EmptyStateProps,
+    EmptyStateAction,
+    EmptyStatePlacement,
+} from './EmptyState'
+export { EMPTY_STATE_VISUALS } from './visuals'
+export type { EmptyStateVisualName, EmptyStateVisualSource } from './visuals'

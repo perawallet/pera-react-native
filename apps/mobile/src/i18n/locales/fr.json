@@ -41,7 +41,8 @@
             "see_chain_dapps_count": "Voir les dApps sur {{chain}} ({{count}})",
             "news": "Actualités",
             "dapps_error": "Échec du chargement des dApps en vedette",
-            "dapps_empty_open_url": "Aucune dApp répertoriée sur {{chain}} pour le moment. Ouvrez n’importe quelle dApp en saisissant son URL ci-dessus."
+            "dapps_empty_open_url": "Aucune dApp répertoriée sur {{chain}} pour le moment. Ouvrez n’importe quelle dApp en saisissant son URL ci-dessus.",
+            "dapps_empty_title": "Aucune dApp répertoriée pour l’instant"
         },
         "dapp_row": {
             "favorite": "Ajouter aux favoris",
@@ -52,14 +53,18 @@
             "recent_title": "Recherches récentes",
             "clear_all": "Tout effacer",
             "no_recent": "Aucune recherche récente",
+            "no_recent_body": "Les sites et dApps que vous recherchez apparaîtront ici.",
             "filter_all": "Tout",
             "filter_markets": "Marchés",
             "filter_dapps": "dApps",
             "search_web": "Rechercher sur le web",
             "no_results": "Aucun résultat",
+            "no_results_body": "Essayez un autre nom ou une autre URL.",
             "assets_unavailable": "La recherche d’actifs est indisponible pour le moment",
             "dapps_unavailable": "La recherche de dApps est indisponible pour le moment",
-            "unverified": "Non vérifié"
+            "unverified": "Non vérifié",
+            "suspicious": "Suspect",
+            "show_unverified": "Afficher les résultats non vérifiés"
         },
         "news": {
             "title": "Actualités",
@@ -181,6 +186,7 @@
         "search_placeholder_evm": "Rechercher par nom, symbole ou adresse du contrat",
         "search_placeholder_all": "Rechercher par nom, symbole, ID d’actif ou adresse",
         "no_results": "Aucun actif trouvé",
+        "no_results_body": "Vérifiez le nom ou l’ID de l’actif, puis réessayez.",
         "partial_results": "Certains réseaux n’ont pas pu être consultés, des résultats peuvent donc manquer.",
         "not_listed": {
             "title": "Pas encore disponible",
@@ -195,7 +201,8 @@
         },
         "select_account": {
             "title": "Sélectionner un compte",
-            "empty": "Aucun compte disponible pour l’ajout"
+            "empty": "Aucun compte disponible pour l’ajout",
+            "empty_title": "Aucun compte disponible"
         },
         "confirmation": {
             "title": "Ajout de l’actif",
@@ -263,11 +270,14 @@
     "token_approvals": {
         "title": "Autorisations des jetons",
         "unlimited": "Illimité",
+        "via": "Via {{contract}}",
         "all_items": "Tous les éléments de {{collection}}",
         "revoke": "Révoquer",
         "revoke_unavailable": "Les informations du jeton n'ont pas pu être chargées ; la révocation est impossible ici.",
         "empty_title": "Aucune autorisation ouverte",
         "empty_body": "Aucune autorisation ouverte de jeton ou de collection n'a été trouvée pour ce compte.",
+        "preparing_title": "Préparation des autorisations",
+        "preparing_body": "Pera consulte l'historique de ce compte pour la première fois. Cela peut prendre jusqu'à une minute.",
         "error_title": "Impossible de charger les autorisations",
         "error_body": "Un problème est survenu lors du chargement. Réessayez dans un instant.",
         "offline_body": "Vérifiez votre connexion et réessayez.",
@@ -484,6 +494,7 @@
         "markets": {
             "something_went_wrong_title": "Une erreur est survenue",
             "something_went_wrong_body": "Nous n’avons pas pu charger les détails de cet actif. Vérifiez votre connexion et réessayez.",
+            "no_market_data": "Aucune donnée de marché disponible pour cet actif",
             "title": "Marchés",
             "stats": "Statistiques",
             "price": "Prix",
@@ -511,14 +522,17 @@
         },
         "transaction_list": {
             "title": "Transactions",
-            "empty_body": "Aucune transaction trouvée",
+            "empty_body": "Les transactions que vous envoyez et recevez apparaîtront ici.",
+            "empty_title": "Aucune transaction pour l’instant",
             "empty_filtered_body": "Aucune transaction ne correspond à ce filtre",
-            "empty_on_network_body": "Aucune transaction pour le moment sur {{network}}",
+            "empty_filtered_title": "Aucune transaction correspondante",
+            "empty_on_network_body": "Les transactions sur {{network}} apparaîtront ici.",
             "network_failed": "Impossible de charger les transactions sur {{networks}}",
             "network_unavailable": "L’historique complet n’est pas disponible sur {{networks}}",
             "offline_empty_title": "Vous êtes hors ligne",
             "offline_empty_body": "Aucune transaction n’est encore enregistrée sur cet appareil. Elles apparaîtront dès que vous serez de retour en ligne.",
             "search_paused_body": "Aucune transaction trouvée dans l’historique récent.",
+            "search_paused_title": "Rien dans l’historique récent",
             "search_older": "Rechercher les plus anciennes",
             "filter": "Filtrer",
             "csv": "CSV"
@@ -1342,6 +1356,7 @@
         },
         "wealth_chart": {
             "empty_body": "Un graphique apparaîtra ici dès que vous aurez un historique de solde",
+            "empty_title": "Pas encore d’historique",
             "asset_empty_body": "Un graphique apparaîtra ici dès que vous aurez un historique de solde pour cet actif sur ce compte",
             "excludes_networks": "Ce graphique n'inclut pas encore les actifs {{networks}}",
             "failed_networks": "Impossible de charger l'historique {{networks}}, ce graphique ne l'inclut donc pas",
@@ -1371,6 +1386,9 @@
             "million": "{{amount}} M",
             "billion": "{{amount}} Md",
             "trillion": "{{amount}} Bn"
+        },
+        "add_account": {
+            "label": "Ajouter un compte"
         }
     },
     "contacts": {
@@ -1378,6 +1396,7 @@
             "name_label": "Nom",
             "address_label": "Adresse",
             "add_photo": "Ajouter une photo",
+            "change_photo": "Modifier la photo",
             "add_contact": "Ajouter un contact",
             "done": "Terminé",
             "delete_this": "Supprimer ce contact",
@@ -1714,7 +1733,8 @@
             "refunds": "Remboursements",
             "transactions_title": "Transactions",
             "show_all": "Tout afficher",
-            "transactions_empty": "Vous n’avez pas encore de transactions.",
+            "transactions_empty": "Les achats effectués avec votre carte apparaîtront ici.",
+            "transactions_empty_title": "Aucune transaction pour l’instant",
             "transaction_fallback": "Transaction",
             "reveal_card_details": "Afficher les détails",
             "hide_card_details": "Masquer les détails",
@@ -3019,7 +3039,8 @@
             "select": {
                 "title": "Sélectionner un compte",
                 "subtitle": "Choisissez le compte vers lequel effectuer le rekey. Le compte que vous sélectionnez ici sera responsable de la signature de toutes les transactions du compte source.",
-                "empty": "Aucun compte trouvé"
+                "empty": "Ajoutez d’abord un compte standard, puis revenez pour effectuer le rekey vers celui-ci.",
+                "empty_title": "Aucun compte disponible"
             },
             "confirm": {
                 "title": "Confirmer le rekey",
@@ -3057,7 +3078,9 @@
             "select": {
                 "title": "Sélectionner un compte quantique",
                 "subtitle": "Choisissez le compte quantique vers lequel effectuer le rekey. Le compte que vous sélectionnez ici sera responsable de la signature de toutes les transactions du compte source.",
-                "empty": "Aucun compte quantique trouvé. Créez ou importez d’abord un compte quantique."
+                "empty": "Aucun compte quantique trouvé. Créez ou importez d’abord un compte quantique.",
+                "empty_title": "Aucun compte quantique pour l’instant",
+                "empty_action": "Créer un compte quantique"
             },
             "confirm": {
                 "title": "Confirmer le rekey",
@@ -3094,7 +3117,9 @@
             "select": {
                 "title": "Sélectionner un compte partagé",
                 "subtitle": "Choisissez le compte partagé vers lequel effectuer le rekey. Le compte que vous sélectionnez ici sera responsable de la signature de toutes les transactions du compte source.",
-                "empty": "Aucun compte partagé trouvé. Créez d’abord un compte partagé."
+                "empty": "Aucun compte partagé trouvé. Créez d’abord un compte partagé.",
+                "empty_title": "Aucun compte partagé pour l’instant",
+                "empty_action": "Créer un compte partagé"
             },
             "confirm": {
                 "title": "Confirmer le rekey",
@@ -3132,7 +3157,9 @@
             "select": {
                 "title": "Sélectionner un compte Ledger",
                 "subtitle": "Choisissez le compte Ledger vers lequel effectuer le rekey. Le compte que vous sélectionnez ici sera responsable de la signature de toutes les transactions du compte source.",
-                "empty": "Aucun compte Ledger trouvé. Importez d’abord un compte Ledger."
+                "empty": "Aucun compte Ledger trouvé. Importez d’abord un compte Ledger.",
+                "empty_title": "Aucun compte Ledger pour l’instant",
+                "empty_action": "Importer un compte Ledger"
             },
             "confirm": {
                 "title": "Confirmer le rekey",
@@ -3509,11 +3536,18 @@
     "settings": {
         "currency": {
             "title": "Devise principale",
-            "description": "Votre devise principale est <0>{{preferredCurrency}}</0> et votre devise secondaire est <0>{{fallbackCurrency}}</0>.",
+            "main_description": "Pera affiche vos soldes, totaux et valeurs d’actifs en <0>{{preferredCurrency}}</0>.",
             "search_placeholder": "Rechercher",
+            "no_results_title": "Aucune devise correspondante",
+            "no_results_body": "Essayez un autre nom ou code de devise.",
             "offline_rate": {
                 "title": "Taux indisponible hors ligne",
                 "body": "Les montants en {{currency}} ne peuvent pas être affichés tant que vous n’êtes pas de retour en ligne. Votre sélection a été enregistrée."
+            },
+            "secondary_crypto": {
+                "title": "Afficher aussi les totaux en crypto",
+                "picker": "Cryptomonnaie",
+                "description": "Ajoute une valeur approximative en crypto sous les totaux de votre portfolio et de vos comptes. Touchez-la pour choisir laquelle s’affiche en grand."
             }
         },
         "main": {
@@ -3694,6 +3728,7 @@
         },
         "passkeys": {
             "empty_title": "Aucun passkey pour l’instant",
+            "empty_body": "Les passkeys que vous enregistrez avec Pera Wallet apparaîtront ici.",
             "disabled_body_ios": "Enregistrez vos passkeys pour n’importe quel site directement dans votre Pera Wallet et utilisez-les pour vous connecter avec TouchID ou FaceID.",
             "disabled_body_android": "Enregistrez vos passkeys pour n’importe quel site directement dans votre Pera Wallet et utilisez-les pour vous connecter avec votre empreinte digitale ou la reconnaissance faciale.",
             "disabled_info_header": "Activer les passkeys",
@@ -4315,6 +4350,7 @@
             "origin_verified": "Vérifié par WalletConnect",
             "accounts_title": "SÉLECTIONNER LES COMPTES",
             "no_accounts": "Aucun de vos comptes ne peut se connecter sur ce réseau.",
+            "no_accounts_title": "Aucun compte à connecter",
             "success_sheet_title": "Connexion établie avec {{name}}",
             "success_sheet_body": "Veuillez retourner dans {{name}} pour continuer et terminer votre opération. Vous trouverez toutes les sessions connectées dans la page de paramètres dédiée.",
             "success_sheet_return_to_dapp": "Retourner dans {{name}}",
@@ -4467,6 +4503,7 @@
             "no_results_body": "Aucun actif ne correspond à votre recherche",
             "no_chain_results_body": "Aucun actif disponible sur ce réseau",
             "total_across_accounts": "Total sur {{accounts}} comptes",
+            "show_zero_balance": "Afficher les actifs sans solde",
             "cross_network_empty_title": "Échange de {{asset}} vers {{network}} impossible",
             "cross_network_empty_body": "{{asset}} sur {{payNetwork}} ne peut pas encore être échangé contre des actifs sur {{network}}. Pour en obtenir, payez avec un actif sur {{network}}.",
             "cross_network_empty_body_other_account": "{{asset}} sur {{payNetwork}} ne peut pas encore être échangé contre des actifs sur {{network}}. Pour en obtenir, passez à un compte sur {{network}} et payez avec l’un de ses actifs.",
@@ -4661,7 +4698,8 @@
         "pair_selection": {
             "title_to": "Vers",
             "search": "Rechercher",
-            "empty": "Aucun token disponible"
+            "empty": "Aucun token disponible",
+            "empty_body": "Essayez un autre réseau ou revenez plus tard."
         },
         "source_selection": {
             "title": "De",
@@ -4674,7 +4712,8 @@
             "crypto_section": "Crypto",
             "see_all_fiat": "Voir toutes les devises fiat",
             "network_suffix": "{{symbol}} · {{network}}",
-            "empty": "Aucun actif disponible"
+            "empty": "Aucun actif disponible",
+            "empty_body": "Essayez un autre réseau ou revenez plus tard."
         },
         "provider": {
             "title": "Sélectionner un fournisseur",

@@ -68,6 +68,7 @@ const assetQuery = (
 ) =>
     vi.mocked(useAssetSearchAcrossScopesQuery).mockReturnValue({
         results: [usdc],
+        resultPages: over.resultPages ?? [over.results ?? [usdc]],
         isLoading: false,
         isError: false,
         error: null,
@@ -328,6 +329,7 @@ describe('useDiscoverSearchScreen', () => {
             assetQuery({ results: [nft, lookalike, uni] })
             const { result } = setup()
             typeQuery(result, 'uniswap')
+            act(() => result.current.showUnvetted())
 
             expect(result.current.assetResults).toEqual([uni, lookalike, nft])
 
@@ -359,6 +361,348 @@ describe('useDiscoverSearchScreen', () => {
             typeQuery(result, 'aave')
 
             expect(result.current.assetResults).toEqual([aave])
+        })
+
+        describe('more than one page', () => {
+            const token = (
+                assetId: string,
+                name: string,
+                tier: 'verified' | 'unverified' | 'suspicious',
+            ): ScopedAssetSearchResult => ({
+                scope: { chainId: 'ethereum', networkId: 'mainnet' },
+                asset: {
+                    assetId,
+                    name,
+                    peraMetadata: { verificationTier: tier },
+                },
+            })
+            const lookalike = token('0x1', 'Aave Clone', 'unverified')
+            const aave = token('0x2', 'Aave', 'verified')
+            const noise = token('0x3', 'Saavedra', 'unverified')
+
+            it('lists a later page below the rows already read', () => {
+                const later = token('0x4', 'Aave Token', 'unverified')
+                assetQuery({ resultPages: [[lookalike], [later]] })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+
+                expect(result.current.assetResults).toEqual([lookalike, later])
+            })
+
+            it('loads the next page when the list reaches its end', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({ hasNextPage: true, fetchNextPage })
+                const { result } = setup()
+                typeQuery(result, 'usdc')
+
+                act(() => result.current.loadMoreAssets())
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(1)
+            })
+
+            it('loads nothing more under dApps, or while a page is on its way', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    hasNextPage: true,
+                    isFetchingNextPage: true,
+                    fetchNextPage,
+                })
+                const { result } = setup()
+                typeQuery(result, 'usdc')
+                act(() => result.current.loadMoreAssets())
+                expect(result.current.isLoadingMoreAssets).toBe(true)
+
+                assetQuery({ hasNextPage: true, fetchNextPage })
+                act(() => result.current.setFilter('dapps'))
+                act(() => result.current.loadMoreAssets())
+
+                expect(fetchNextPage).not.toHaveBeenCalled()
+            })
+
+            it('reads on when a page shows no row, and keeps loading meanwhile', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    resultPages: [[noise]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                })
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+                expect(fetchNextPage).toHaveBeenCalledTimes(1)
+
+                assetQuery({
+                    resultPages: [[noise]],
+                    hasNextPage: true,
+                    isFetchingNextPage: true,
+                    fetchNextPage,
+                })
+                rerender()
+
+                expect(result.current.isLoadingAssets).toBe(true)
+                expect(result.current.isLoadingMoreAssets).toBe(false)
+            })
+
+            it('keeps the fold decided by the first page when a later page brings a verified row', () => {
+                assetQuery({ resultPages: [[lookalike]], hasNextPage: true })
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+                expect(result.current.assetResults).toEqual([lookalike])
+
+                assetQuery({ resultPages: [[lookalike], [aave]] })
+                rerender()
+
+                expect(result.current.assetResults).toEqual([lookalike, aave])
+                expect(result.current.hiddenUnvettedResults).toEqual([])
+            })
+
+            it('decides the fold again for a new query', () => {
+                assetQuery({ resultPages: [[lookalike]] })
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+                expect(result.current.hiddenUnvettedResults).toEqual([])
+
+                assetQuery({ resultPages: [[aave, lookalike]] })
+                rerender()
+                typeQuery(result, 'aav')
+
+                expect(result.current.hiddenUnvettedResults).toEqual([
+                    lookalike,
+                ])
+            })
+
+            it('reads nothing on when a verified dApp answers and every asset is held back', () => {
+                mockDirectory(['https://app.uniswap.org'])
+                const clone = token('0x7', 'Uniswap Clone', 'unverified')
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    resultPages: [[clone]],
+                    hasNextPage: true,
+                    isFetchingNextPage: false,
+                    fetchNextPage,
+                })
+                const { result } = setup()
+                typeQuery(result, 'uniswap')
+
+                expect(result.current.hiddenUnvettedResults).toEqual([clone])
+                expect(fetchNextPage).not.toHaveBeenCalled()
+                expect(result.current.isLoadingAssets).toBe(false)
+            })
+
+            it('decides the fold again when the chip changes', () => {
+                mockDirectory(['https://app.uniswap.org'])
+                const clone = token('0x9', 'Uniswap Clone', 'unverified')
+                assetQuery({ resultPages: [[clone]] })
+                const { result } = setup()
+                typeQuery(result, 'uniswap')
+                expect(result.current.hiddenUnvettedResults).toEqual([clone])
+
+                act(() => result.current.setFilter('markets'))
+                expect(result.current.assetResults).toEqual([clone])
+                expect(result.current.hiddenUnvettedResults).toEqual([])
+
+                act(() => result.current.setFilter('all'))
+                expect(result.current.hiddenUnvettedResults).toEqual([clone])
+            })
+
+            it('holds back suspicious assets with the unverified ones', () => {
+                const suspicious = token('0x8', 'Aave Airdrop', 'suspicious')
+                assetQuery({ resultPages: [[aave, suspicious]] })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+
+                expect(result.current.hiddenUnvettedResults).toEqual([
+                    suspicious,
+                ])
+            })
+
+            it('folds unverified results away while a verified one answers the query', () => {
+                assetQuery({ resultPages: [[aave, lookalike]] })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+
+                expect(result.current.assetResults).toEqual([aave])
+                expect(result.current.hiddenUnvettedResults).toEqual([
+                    lookalike,
+                ])
+            })
+
+            it('brings them back in place when asked, until the query changes', () => {
+                assetQuery({ resultPages: [[lookalike, aave]] })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+
+                act(() => result.current.showUnvetted())
+
+                expect(result.current.assetResults).toEqual([aave, lookalike])
+                expect(result.current.hiddenUnvettedResults).toEqual([])
+
+                typeQuery(result, 'aav')
+                expect(result.current.hiddenUnvettedResults).toEqual([
+                    lookalike,
+                ])
+            })
+
+            it('keeps unverified results listed when nothing verified matches', () => {
+                assetQuery({ resultPages: [[lookalike]] })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+
+                expect(result.current.assetResults).toEqual([lookalike])
+                expect(result.current.hiddenUnvettedResults).toEqual([])
+            })
+
+            it('folds them away under a verified dApp too', () => {
+                mockDirectory(['https://app.uniswap.org'])
+                const clone = token('0x5', 'Uniswap Clone', 'unverified')
+                assetQuery({ resultPages: [[clone]] })
+                const { result } = setup()
+                typeQuery(result, 'uniswap')
+
+                expect(result.current.assetResults).toEqual([])
+                expect(result.current.hiddenUnvettedResults).toEqual([clone])
+            })
+
+            // A page on its way, then settled with the list no longer: what a
+            // failed request, or a page of dropped rows, looks like from here.
+            const settleAPage = (
+                rerender: () => void,
+                state: Parameters<typeof assetQuery>[0],
+            ) => {
+                assetQuery({ ...state, isFetchingNextPage: true })
+                rerender()
+                assetQuery(state)
+                rerender()
+            }
+
+            it('gives up reading on when three requests in a row add no row', () => {
+                const fetchNextPage = vi.fn()
+                const state = {
+                    resultPages: [[noise]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                }
+                assetQuery(state)
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+
+                for (let i = 0; i < 6; i += 1) settleAPage(rerender, state)
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(3)
+                expect(result.current.assetResults).toEqual([])
+            })
+
+            it('gives up at the list end too when it keeps adding no row', () => {
+                const fetchNextPage = vi.fn()
+                const state = {
+                    resultPages: [[aave]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                }
+                assetQuery(state)
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+
+                for (let i = 0; i < 6; i += 1) {
+                    act(() => result.current.loadMoreAssets())
+                    settleAPage(rerender, state)
+                }
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(3)
+            })
+
+            it('pages on again once a page adds a row', () => {
+                const fetchNextPage = vi.fn()
+                const stuck = {
+                    resultPages: [[aave]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                }
+                assetQuery(stuck)
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+                for (let i = 0; i < 3; i += 1) {
+                    act(() => result.current.loadMoreAssets())
+                    settleAPage(rerender, stuck)
+                }
+
+                const more = token('0x6', 'Aave Token', 'verified')
+                assetQuery({ ...stuck, resultPages: [[aave], [more]] })
+                rerender()
+                act(() => result.current.loadMoreAssets())
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(4)
+            })
+
+            it('counts pages of only held-back rows as adding none, until they are shown', () => {
+                const fetchNextPage = vi.fn()
+                const folded = {
+                    resultPages: [[aave], [lookalike]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                }
+                assetQuery(folded)
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+                for (let i = 0; i < 5; i += 1) {
+                    act(() => result.current.loadMoreAssets())
+                    settleAPage(rerender, folded)
+                }
+                expect(fetchNextPage).toHaveBeenCalledTimes(3)
+
+                act(() => result.current.showUnvetted())
+                act(() => result.current.loadMoreAssets())
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(4)
+            })
+
+            it('reads on under Markets when a page holds only collectibles', () => {
+                const nft: ScopedAssetSearchResult = {
+                    scope: { chainId: 'algorand', networkId: 'mainnet' },
+                    asset: {
+                        assetId: '7',
+                        name: 'Aave Reaper',
+                        peraMetadata: {
+                            verificationTier: 'unverified',
+                            type: 'collectible',
+                        },
+                    },
+                }
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    resultPages: [[nft]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+                expect(fetchNextPage).not.toHaveBeenCalled()
+
+                act(() => result.current.setFilter('markets'))
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(1)
+            })
+
+            it('reads nothing on under dApps', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    resultPages: [[noise]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                })
+                const { result } = setup()
+                act(() => result.current.setFilter('dapps'))
+                typeQuery(result, 'aave')
+
+                expect(fetchNextPage).not.toHaveBeenCalled()
+            })
+
+            it('says results may be missing when a later page fails', () => {
+                assetQuery({ resultPages: [[aave]], isError: true })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+
+                expect(result.current.isAssetSearchIncomplete).toBe(true)
+            })
         })
 
         it('drops the dapp row for the typed domain on All, keeping it on dApps', () => {
@@ -644,6 +988,21 @@ describe('useDiscoverSearchScreen', () => {
             const { result } = setup()
             act(() => result.current.cancel())
             expect(goBack).toHaveBeenCalled()
+        })
+    })
+
+    it('scrolls the list back to the top when the query or the chip changes', () => {
+        const scrollToOffset = vi.fn()
+        const { result } = setup()
+        result.current.listRef.current = { scrollToOffset } as never
+
+        act(() => result.current.setQuery('uni'))
+        act(() => result.current.setFilter('dapps'))
+
+        expect(scrollToOffset).toHaveBeenCalledTimes(2)
+        expect(scrollToOffset).toHaveBeenLastCalledWith({
+            offset: 0,
+            animated: false,
         })
     })
 })

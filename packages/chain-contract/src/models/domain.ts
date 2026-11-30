@@ -376,6 +376,11 @@ export type TokenApproval =
           /** Base units of the token; absent when unlimited. */
           amount?: Decimal
           knownSpender?: KnownSpender
+          /**
+           * The contract holding the allowance when it isn't the token's own,
+           * such as Permit2; revoking it is a call to this contract.
+           */
+          via?: { contract: string; name: string }
       }
     | {
           kind: 'collection'

@@ -23,6 +23,7 @@ import {
 } from '@components/core'
 import { FullScreenLoadingView } from '@components/FullScreenLoadingView'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import { SiteSafetyGate } from '@modules/site-safety'
 import { ConnectionApprovalAccountRow } from '@modules/walletconnect'
@@ -112,12 +113,13 @@ export const WcConnectScreen = (): React.JSX.Element => {
                         />
                     }
                     ListEmptyComponent={
-                        <PWText
-                            style={styles.noAccounts}
+                        <EmptyState
+                            visual='accounts'
+                            placement='inline'
+                            title={t('walletconnect.request.no_accounts_title')}
+                            body={noAccountsNote}
                             testID='dapp_connect_no_accounts'
-                        >
-                            {noAccountsNote}
-                        </PWText>
+                        />
                     }
                     showsVerticalScrollIndicator={false}
                 />

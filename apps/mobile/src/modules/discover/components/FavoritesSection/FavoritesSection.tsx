@@ -12,7 +12,7 @@
 
 import FavoritesIcon from '@assets/icons/discover/favorites.svg'
 import { PWText, PWView } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import type { DiscoverFavorite } from '../../types'
 import { DiscoverSectionHeader } from '../DiscoverSectionHeader'
@@ -41,10 +41,11 @@ export const FavoritesSection = () => {
     const renderEmpty = () => {
         if (section.suggestions.length === 0) {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='favorites'
+                    placement='inline'
                     title={t('discover.favorites.empty_title')}
                     body={t('discover.favorites.empty_body')}
-                    style={styles.empty}
                     testID='discover_home_favorites_empty'
                 />
             )

@@ -20,9 +20,13 @@ import {
     addressOn,
 } from '@perawallet/wallet-core-accounts'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import { type ChainId } from '@perawallet/wallet-core-chain-contract'
+import {
+    type ChainId,
+    type I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useAppNavigation } from '@hooks/useAppNavigation'
+import { useCreateQuantumAccount } from '@modules/onboarding'
 
 import type { RekeyToQuantumStackParamList } from '@modules/rekey/routes/rekey-to-quantum/types'
 
@@ -32,6 +36,10 @@ export type UseRekeyToQuantumSelectTargetScreenResult = {
     /** The chain the new authority's address is on, so target rows show that address and balance. */
     chainId: ChainId
     handleSelect: (target: WalletAccount) => void
+    canCreateQuantumAccount: boolean
+    isCreatingQuantumAccount: boolean
+    creatingTitleKey: I18nKey
+    handleCreateQuantumAccount: () => void
 }
 
 export const useRekeyToQuantumSelectTargetScreen =
@@ -53,6 +61,23 @@ export const useRekeyToQuantumSelectTargetScreen =
             scope,
         )
 
+        // Naming the new account returns here, where it now appears as a target.
+        const {
+            canCreateQuantumAccount,
+            isCreatingQuantumAccount,
+            creatingTitleKey,
+            createQuantumAccount,
+        } = useCreateQuantumAccount({
+            chainId: scope.chainId,
+            returnTo: {
+                name: 'RekeyToQuantum',
+                params: {
+                    screen: 'RekeyToQuantumSelectTarget',
+                    params: { sourceAddress },
+                },
+            },
+        })
+
         const handleSelect = useCallback(
             (target: WalletAccount) => {
                 const targetAddress = addressOn(target, scope)
@@ -73,5 +98,9 @@ export const useRekeyToQuantumSelectTargetScreen =
             targets,
             chainId: scope.chainId,
             handleSelect,
+            canCreateQuantumAccount,
+            isCreatingQuantumAccount,
+            creatingTitleKey,
+            handleCreateQuantumAccount: createQuantumAccount,
         }
     }

@@ -11,10 +11,10 @@
  */
 
 import type { PWViewProps } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { useLanguage } from '@hooks/useLanguage'
-import { TransactionHistorySearchOlder } from '../TransactionHistorySearchOlder'
 
 export type TransactionHistoryLoadStateProps = {
     isLoadFailed: boolean
@@ -28,7 +28,9 @@ export type TransactionHistoryLoadStateProps = {
     onSearchOlder: () => void
     /** Offline with nothing cached: not the same claim as an empty history. */
     isOfflineEmpty: boolean
-    /** Replaces the default empty-history copy. */
+    /** Replaces the default empty-history title. */
+    emptyTitle?: string
+    /** Replaces the default empty-history body. */
     emptyBody?: string
     /** Renders the empty view's loading state in place of its copy. */
     isLoading?: boolean
@@ -46,6 +48,7 @@ export const TransactionHistoryLoadState = ({
     isSearchPaused,
     onSearchOlder,
     isOfflineEmpty,
+    emptyTitle,
     emptyBody,
     isLoading,
     style,
@@ -55,15 +58,20 @@ export const TransactionHistoryLoadState = ({
     const renderEmptyState = () => {
         if (isSearchPaused) {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='transactions'
+                    placement='tab'
+                    title={t(
+                        'asset_details.transaction_list.search_paused_title',
+                    )}
                     body={t(
                         'asset_details.transaction_list.search_paused_body',
                     )}
-                    button={
-                        <TransactionHistorySearchOlder
-                            onPress={onSearchOlder}
-                        />
-                    }
+                    action={{
+                        label: t('asset_details.transaction_list.search_older'),
+                        onPress: onSearchOlder,
+                        testID: 'history_search_older_button',
+                    }}
                     style={style}
                 />
             )
@@ -82,7 +90,13 @@ export const TransactionHistoryLoadState = ({
             )
         }
         return (
-            <EmptyView
+            <EmptyState
+                visual='transactions'
+                placement='tab'
+                title={
+                    emptyTitle ??
+                    t('asset_details.transaction_list.empty_title')
+                }
                 body={
                     emptyBody ?? t('asset_details.transaction_list.empty_body')
                 }

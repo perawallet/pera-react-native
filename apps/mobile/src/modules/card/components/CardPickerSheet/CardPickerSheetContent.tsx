@@ -21,6 +21,7 @@ import {
 } from '@components/core'
 import { SheetHeader } from '@modules/bottom-sheet'
 import { SearchInput } from '@components/SearchInput'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { useStyles } from './styles'
 
@@ -120,7 +121,9 @@ export const CardPickerSheetContent = <T,>({
                     style={styles.list}
                     keyboardShouldPersistTaps='handled'
                     ListEmptyComponent={
-                        <EmptyView
+                        <EmptyState
+                            visual='search'
+                            placement='sheet'
                             title={copy.emptyTitle}
                             body={copy.emptyBody}
                         />

@@ -21,6 +21,7 @@ import type {
 } from '../models'
 import { distinctSwapPairs } from '../utils/distinctSwapPairs'
 import { isSwapHistoryRow } from '../utils/isSwapHistoryRow'
+import { isListedSwap } from '../utils/listedSwapHistory'
 import { swapHistoryBatchesOf } from '../utils/swapHistoryBatches'
 import { swapQueryKeys } from './querykeys'
 
@@ -29,6 +30,8 @@ const HISTORY_PAGE_SIZE = 50
 
 export type UseDistinctPairsHistoryQueryResult = {
     data: SwapDistinctPairItem[]
+    /** Any swap the See all list would show, pending and failed included, which `data` leaves out. */
+    hasHistory: boolean
     /** True only while nothing has loaded yet. */
     isLoading: boolean
     /** True only when every batch failed; a failed batch alone leaves the others' pairs and retries on its own. */
@@ -52,6 +55,7 @@ export const useDistinctPairsHistoryQuery = (
             const rows = results.flatMap(result => result.data ?? [])
             return {
                 data: distinctSwapPairs(rows),
+                hasHistory: rows.some(isListedSwap),
                 isLoading:
                     rows.length === 0 &&
                     results.some(result => result.isLoading),

@@ -16,9 +16,6 @@ export const useStyles = makeStyles(theme => ({
     section: {
         gap: theme.spacing.md,
     },
-    empty: {
-        paddingVertical: theme.spacing.md,
-    },
     suggestions: {
         gap: theme.spacing.lg,
     },

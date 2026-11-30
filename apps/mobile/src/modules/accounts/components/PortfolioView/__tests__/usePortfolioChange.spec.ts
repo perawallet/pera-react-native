@@ -61,6 +61,7 @@ type Params = {
     isChartShown: boolean
     isEnabled: boolean
     selectedValue?: Decimal
+    currentValue?: Decimal
 }
 
 const renderChange = (params: Params) =>
@@ -113,6 +114,17 @@ describe('usePortfolioChange', () => {
 
         expect(result.current.changePeriod).toBe('one-month')
         expect(lastQuery()?.[1]).toBe('one-month')
+    })
+
+    it('ends the history it measures on the headline total', () => {
+        renderChange({
+            chartPeriod: 'one-week',
+            isChartShown: true,
+            isEnabled: true,
+            currentValue: new Decimal('46.45'),
+        })
+
+        expect(lastQuery()?.[4]).toEqual(new Decimal('46.45'))
     })
 
     it('does not fetch when the card cannot show a change', () => {

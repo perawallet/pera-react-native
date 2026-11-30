@@ -79,7 +79,7 @@ const exhaustedPage = (
 
 const visibleOf = (
     page: RawPage,
-    statuses: Optional<SwapStatus[]>,
+    statuses: Optional<readonly SwapStatus[]>,
 ): SwapHistoryBatchPage => ({
     accounts: page.accounts,
     results: page.results.filter(
@@ -93,7 +93,7 @@ const visibleOf = (
 
 const fetchVisiblePage = async (
     fetchPage: (param: Optional<PageCursor>) => Promise<RawPage>,
-    statuses: Optional<SwapStatus[]>,
+    statuses: Optional<readonly SwapStatus[]>,
     param: Optional<PageCursor>,
 ): Promise<SwapHistoryBatchPage> => {
     let page = await fetchPage(param)
@@ -117,7 +117,7 @@ const fetchVisiblePage = async (
  */
 export const useSwapHistoryInfiniteQuery = (
     accounts: SwapAccountAddressOnDevice[],
-    statuses?: SwapStatus[],
+    statuses?: readonly SwapStatus[],
     isEnabled: boolean = true,
 ): UseSwapHistoryInfiniteQueryResult => {
     const onDevice = useMemo(

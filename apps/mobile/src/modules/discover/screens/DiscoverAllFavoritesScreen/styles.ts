@@ -18,7 +18,4 @@ export const useStyles = makeStyles(theme => ({
         gap: theme.spacing.lg,
         paddingBottom: theme.spacing.sm,
     },
-    empty: {
-        paddingVertical: theme.spacing.xl,
-    },
 }))

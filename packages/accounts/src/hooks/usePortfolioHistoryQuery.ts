@@ -11,6 +11,7 @@
  */
 
 import { useCallback, useMemo, useRef } from 'react'
+import type { Decimal } from 'decimal.js'
 import { hashKey, useQueries, type UseQueryResult } from '@tanstack/react-query'
 import type {
     ChainId,
@@ -30,7 +31,7 @@ import {
     fetchPortfolioHistory,
     type PortfolioHistoryPoint,
 } from '../chain-adapter'
-import { sumPortfolioHistories } from '../portfolio-history'
+import { sumPortfolioHistories, withCurrentValue } from '../portfolio-history'
 import { getAccountBalancesHistoryQueryKey } from './querykeys'
 
 export type UsePortfolioHistoryQueryResult = {
@@ -79,12 +80,17 @@ const groupByScope = (sources: AccountHoldingSource[]): ScopeGroup[] => {
     return [...groups.values()]
 }
 
-/** The summed fiat history of every source, one request per scope. */
+/**
+ * The summed fiat history of every source, one request per scope.
+ * `currentValue` is the total shown beside the chart, in the preferred
+ * currency: the series ends on it, stamped now.
+ */
 export const usePortfolioHistoryQuery = (
     sources: AccountHoldingSource[],
     period: HistoryPeriod,
     currencyScope: ChainScope,
     enabled = true,
+    currentValue: Nullable<Decimal> = null,
 ): UsePortfolioHistoryQueryResult => {
     const check = useChainCapabilityCheck()
     const groups = useMemo(() => groupByScope(sources), [sources])
@@ -257,11 +263,26 @@ export const usePortfolioHistoryQuery = (
     const failedChainIds = isUnavailableOnNetwork
         ? EMPTY_CHAIN_IDS
         : combined.failedChainIds
+    const isPartial = excludedChainIds.length > 0 || failedChainIds.length > 0
+
+    // The total counts a chain the chart leaves out, so ending a partial line
+    // on it would draw a jump that never happened.
+    const data = useMemo(
+        () =>
+            isUnavailableOnNetwork
+                ? []
+                : withCurrentValue(
+                      combined.data,
+                      isPartial ? null : currentValue,
+                      new Date(),
+                  ),
+        [isUnavailableOnNetwork, combined.data, isPartial, currentValue],
+    )
 
     return {
         // A disabled query keeps its cached (and persisted) points; the chart
         // draws data ahead of the unavailable state, so a kill switch must drop them.
-        data: isUnavailableOnNetwork ? [] : combined.data,
+        data,
         // TanStack reports a disabled query with no data as pending; it's idle, not loading.
         isPending:
             !enabled || isUnavailableOnNetwork || groups.length === 0
@@ -276,7 +297,7 @@ export const usePortfolioHistoryQuery = (
         failedChainIds,
         isRetryingFailed:
             failedChainIds.length > 0 && combined.isRetryingFailed,
-        isPartial: excludedChainIds.length > 0 || failedChainIds.length > 0,
+        isPartial,
         refetch: combined.refetchServed,
         refetchFailed: combined.refetchFailed,
     }

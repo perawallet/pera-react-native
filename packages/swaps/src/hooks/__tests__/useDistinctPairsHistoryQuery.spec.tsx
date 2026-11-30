@@ -124,6 +124,57 @@ describe('swaps/useDistinctPairsHistoryQuery', () => {
         expect(result.current.data?.[0].sourceAccount).toEqual(paidBy)
     })
 
+    test('reports history when every swap is pending or failed', async () => {
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [
+                makeSwapHistoryItem({ orderId: 'a', status: 'pending' }),
+                makeSwapHistoryItem({ orderId: 'b', status: 'failed' }),
+            ],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.hasHistory).toBe(true))
+        expect(result.current.data).toEqual([])
+    })
+
+    test('reports no history when every order expired or was cancelled', async () => {
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [
+                makeSwapHistoryItem({ orderId: 'a', status: 'expired' }),
+                makeSwapHistoryItem({ orderId: 'b', status: 'cancelled' }),
+            ],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(result.current.hasHistory).toBe(false)
+    })
+
+    test('reports no history before any swap', async () => {
+        vi.mocked(fetchSwapHistory).mockResolvedValue({
+            results: [],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () => useDistinctPairsHistoryQuery([ACCOUNT]),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(result.current.hasHistory).toBe(false)
+    })
+
     test('names the accounts in batches and merges their pairs newest first', async () => {
         const accounts = Array.from({ length: 25 }, (_, index) => ({
             scope: SCOPE,

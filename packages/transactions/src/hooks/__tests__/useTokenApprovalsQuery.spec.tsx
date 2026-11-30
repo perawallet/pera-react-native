@@ -16,6 +16,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TokenApproval } from '@perawallet/wallet-core-chain-contract'
+import { PeraNetworkError } from '@perawallet/wallet-core-shared'
 import {
     transferChainAdapters,
     type TransferChainAdapter,
@@ -132,5 +133,45 @@ describe('useTokenApprovalsQuery', () => {
         await waitFor(() => expect(result.current.data).toEqual([APPROVAL]))
         expect(result.current.isError).toBe(false)
         expect(result.current.error).toBeNull()
+    })
+
+    it('waits out a backend still setting up the account, then lists it', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        try {
+            listApprovals.mockRejectedValueOnce(
+                new PeraNetworkError('server', {
+                    status: 503,
+                    backendCode: 'approvals_not_ready',
+                }),
+            )
+            listApprovals.mockResolvedValueOnce([APPROVAL])
+
+            const { result } = renderQuery()
+
+            await waitFor(() => expect(result.current.isPreparing).toBe(true))
+            expect(result.current.isError).toBe(false)
+
+            await vi.advanceTimersByTimeAsync(10_000)
+
+            await waitFor(() => expect(result.current.data).toEqual([APPROVAL]))
+            expect(result.current.isPreparing).toBe(false)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('fails at once on any other backend error', async () => {
+        listApprovals.mockRejectedValue(
+            new PeraNetworkError('server', {
+                status: 503,
+                backendCode: 'upstream_unavailable',
+            }),
+        )
+
+        const { result } = renderQuery()
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(listApprovals).toHaveBeenCalledTimes(1)
+        expect(result.current.isPreparing).toBe(false)
     })
 })

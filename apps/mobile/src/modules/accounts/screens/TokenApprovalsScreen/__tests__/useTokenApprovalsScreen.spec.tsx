@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => {
         approvals: {
             data: [] as unknown[],
             isPending: false,
+            isPreparing: false,
             isError: false,
             error: null as unknown,
         },
@@ -51,6 +52,7 @@ const ADDRESS = '0x00000000000000000000000000000000000000aa'
 const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const APES = '0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d'
 const SPENDER = '0xE592427A0AEce92De3Edee1F18E0157C05861564'
+const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3'
 
 const account: WalletAccount = {
     id: 'eth-1',
@@ -137,6 +139,7 @@ describe('useTokenApprovalsScreen', () => {
         mocks.approvals = {
             data: [],
             isPending: false,
+            isPreparing: false,
             isError: false,
             error: null,
         }
@@ -153,7 +156,7 @@ describe('useTokenApprovalsScreen', () => {
 
         expect(result.current.items).toEqual([
             {
-                id: `${USDC}:${SPENDER}`.toLowerCase(),
+                id: `${USDC}:${SPENDER}:`.toLowerCase(),
                 approval: unlimited,
                 asset: USDC_ASSET,
                 isTokenPending: false,
@@ -169,6 +172,18 @@ describe('useTokenApprovalsScreen', () => {
                 amount: null,
             },
         ])
+    })
+
+    it('keeps an allowance held in Permit2 apart from the same pair approved on the token', () => {
+        const throughPermit2: TokenApproval = {
+            ...unlimited,
+            via: { contract: PERMIT2, name: 'Permit2' },
+        }
+        mocks.approvals.data = [unlimited, throughPermit2]
+
+        const ids = render().current.items.map(item => item.id)
+
+        expect(new Set(ids).size).toBe(2)
     })
 
     it('shows a limited allowance in display units of its token', () => {
@@ -254,7 +269,7 @@ describe('useTokenApprovalsScreen', () => {
         mocks.revokingApproval = unlimited
 
         expect(render().current.revokingId).toBe(
-            `${USDC}:${SPENDER}`.toLowerCase(),
+            `${USDC}:${SPENDER}:`.toLowerCase(),
         )
     })
 
@@ -299,6 +314,17 @@ describe('useTokenApprovalsScreen', () => {
         expect(mocks.refetch).toHaveBeenCalledOnce()
     })
 
+    it('reports the backend still setting up the account', () => {
+        mocks.approvals.isPending = true
+        mocks.approvals.isPreparing = true
+
+        expect(render().current).toMatchObject({
+            isPending: true,
+            isPreparing: true,
+            loadError: null,
+        })
+    })
+
     it('reports no load error while the list is readable', () => {
         expect(render().current.loadError).toBeNull()
     })
@@ -311,6 +337,14 @@ describe('useTokenApprovalsScreen', () => {
         [
             'an approvals endpoint the backend has not deployed',
             () => new PeraNetworkError('client', { status: 404 }),
+        ],
+        [
+            'a chain the backend has not switched approvals on for',
+            () =>
+                new PeraNetworkError('client', {
+                    status: 422,
+                    backendCode: 'approvals_not_supported',
+                }),
         ],
     ])('says approvals are unavailable for %s', (_name, makeError) => {
         mocks.approvals.isError = true

@@ -33,6 +33,7 @@ import { useStyles } from './styles'
 
 export type UseSwapPairHistoryWidgetResult = {
     pairs: SwapHistoryPair[]
+    hasHistory: boolean
     isLoading: boolean
     isError: boolean
     isEnabled: boolean
@@ -58,7 +59,8 @@ export const useSwapPairHistoryWidget = (
     const { request: requestBottomSheet } = useBottomSheet()
     const styles = useStyles()
 
-    const { pairs, isLoading, isError, isEnabled } = useRecentSwapPairsQuery()
+    const { pairs, hasHistory, isLoading, isError, isEnabled } =
+        useRecentSwapPairsQuery()
 
     const handlePairPress = useCallback(
         (pair: SwapHistoryPair) => {
@@ -122,6 +124,7 @@ export const useSwapPairHistoryWidget = (
 
     return {
         pairs,
+        hasHistory,
         isLoading,
         isError,
         isEnabled,

@@ -82,6 +82,7 @@ describe('usePortfolioTrend', () => {
             'one-day',
             SCOPE,
             true,
+            null,
         )
     })
 

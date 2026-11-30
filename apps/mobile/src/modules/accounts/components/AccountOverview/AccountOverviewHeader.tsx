@@ -28,7 +28,7 @@ import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import { useLanguage } from '@hooks/useLanguage'
 import { NoFundsButtonPanel } from '../NoFundsButtonPanel'
 import { WatchAccountButtonPanel } from '../WatchAccountButtonPanel'
-import { PreferredAmount } from '@components/PreferredAmount'
+import { TotalWithSecondaryCrypto } from '@components/TotalWithSecondaryCrypto'
 import { ChainUnavailableNotice } from '@components/ChainNotice'
 import { ExpandablePanel } from '@components/ExpandablePanel'
 import { useAccountOverviewHeader } from './useAccountOverviewHeader'
@@ -54,6 +54,8 @@ export const AccountOverviewHeader = ({
         chartSources,
         currencyScope,
         portfolioPreferredValue,
+        chartEndValue,
+        portfolioUsdValue,
         hasFiatTotal,
         isPending,
         period,
@@ -94,16 +96,14 @@ export const AccountOverviewHeader = ({
                     >
                         <PWView style={styles.valueBar}>
                             {hasFiatTotal ? (
-                                <PreferredAmount
+                                <TotalWithSecondaryCrypto
                                     testID='portfolio_primary_value'
                                     variant='h1'
-                                    value={
-                                        selectedPoint
-                                            ? selectedPoint.preferredValue
-                                            : portfolioPreferredValue
+                                    usdValue={portfolioUsdValue}
+                                    preferredValue={portfolioPreferredValue}
+                                    selectedValue={
+                                        selectedPoint?.preferredValue
                                     }
-                                    style={styles.primaryCurrency}
-                                    density='compact'
                                     isLoading={isPending}
                                 />
                             ) : (
@@ -132,6 +132,7 @@ export const AccountOverviewHeader = ({
                                     sources={chartSources}
                                     currencyScope={currencyScope}
                                     period={trendPeriod}
+                                    currentValue={chartEndValue}
                                     selectedValue={
                                         selectedPoint?.preferredValue
                                     }
@@ -148,6 +149,7 @@ export const AccountOverviewHeader = ({
                                 period={period}
                                 onSelectionChanged={handleChartSelectionChange}
                                 enabled={isChartShown}
+                                currentValue={chartEndValue}
                             />
                             <ChartPeriodSelection
                                 value={period}
@@ -191,6 +193,8 @@ export const AccountOverviewHeader = ({
         styles,
         selectedPoint,
         portfolioPreferredValue,
+        chartEndValue,
+        portfolioUsdValue,
         hasFiatTotal,
         isPending,
         isBalanceComplete,

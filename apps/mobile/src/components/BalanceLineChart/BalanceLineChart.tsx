@@ -16,6 +16,7 @@ import { Area, CartesianChart, Line, useChartPressState } from 'victory-native'
 import { useTheme } from '@rneui/themed'
 import { PWButton, PWView } from '@components/core'
 import { BaseErrorBoundary } from '@components/BaseErrorBoundary'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { IntegrityBlockedView } from '@components/OfflineTolerantView'
 import { LoadingView } from '@components/LoadingView'
@@ -295,8 +296,10 @@ export const BalanceLineChart = <T,>({
             }
             case 'empty': {
                 return (
-                    <EmptyView
-                        title=''
+                    <EmptyState
+                        visual='chart'
+                        placement='inline'
+                        title={t('common.wealth_chart.empty_title')}
                         body={emptyBody}
                     />
                 )

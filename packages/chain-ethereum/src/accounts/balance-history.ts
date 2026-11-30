@@ -351,9 +351,9 @@ export const createEthereumBalanceHistoryOps = (
     const caip19Of = (scope: ChainScope, assetId: string) =>
         toCaip19(assetId, scope, chain).toLowerCase()
 
-    // The backend never answers "now": the stored holdings the account screen
-    // shows make that point, valued at the spot price ending a range that
-    // reaches today.
+    // The backend never answers "now": for one holding's chart, the stored
+    // holdings the account screen shows make that point, valued at the spot
+    // price ending a range that reaches today.
     const readHoldings = async (
         scope: ChainScope,
         addresses: string[],
@@ -577,16 +577,14 @@ export const createEthereumBalanceHistoryOps = (
             )
             if (grid === null) return holdsNothing(holdings) ? [] : null
             if (grid.length === 0) return []
-            const points = [
-                ...grid,
-                { timestamp: now(), balances: sumBalances(scope, holdings) },
-            ]
+            // No "now" point: the chart ends on the total the app shows, at
+            // render time, so a persisted series can't keep an old one.
 
             // Only what was ever held needs a chart; the native coin always
             // does, as the unit of nativeValue. An unreadable balance may have
             // been held: its price decides whether the point can be valued.
             const held = new Set([nativeCaip19])
-            for (const { balances, unreadable } of points) {
+            for (const { balances, unreadable } of grid) {
                 for (const [id, amount] of balances) {
                     if (!amount.isZero()) held.add(id)
                 }
@@ -597,12 +595,12 @@ export const createEthereumBalanceHistoryOps = (
                 new Map(
                     [...assetIdByCaip19].filter(([caip19]) => held.has(caip19)),
                 ),
-                points,
+                grid,
                 period,
                 { shouldSkipFailedTokens: true, limit: gatedChartRequest },
                 signal,
             )
-            return valuePortfolio(points, assets, nativeCaip19)
+            return valuePortfolio(grid, assets, nativeCaip19)
         }
 
     const fetchHoldingBalanceHistory: AccountsChainAdapter['fetchHoldingBalanceHistory'] =

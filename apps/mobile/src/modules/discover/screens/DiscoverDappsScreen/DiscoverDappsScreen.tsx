@@ -19,6 +19,7 @@ import {
     PWText,
     PWView,
 } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
 import { SearchInputTrigger } from '@components/SearchInputTrigger'
@@ -81,16 +82,21 @@ export const DiscoverDappsScreen = () => {
             )
         }
         return (
-            <EmptyView
-                body={
+            <EmptyState
+                visual={screen.selectedChainId === null ? 'search' : 'dapps'}
+                placement='screen'
+                title={
                     screen.selectedChainId === null
                         ? t('discover.search.no_results')
+                        : t('discover.home.dapps_empty_title')
+                }
+                body={
+                    screen.selectedChainId === null
+                        ? t('discover.search.no_results_body')
                         : t('discover.home.dapps_empty_open_url', {
                               chain: screen.selectedChainName,
                           })
                 }
-                shouldTruncateBody={false}
-                style={styles.empty}
                 testID='discover_dapps_empty'
             />
         )

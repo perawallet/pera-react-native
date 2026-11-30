@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { Decimal } from 'decimal.js'
 import type { PortfolioHistoryPoint } from '../chain-adapter'
-import { sumPortfolioHistories } from '../portfolio-history'
+import { sumPortfolioHistories, withCurrentValue } from '../portfolio-history'
 
 const point = (timestamp: number, usd: string): PortfolioHistoryPoint => ({
     timestamp,
@@ -95,5 +95,45 @@ describe('sumPortfolioHistories', () => {
         ])
 
         expect(values(result)).toEqual([[1, '9007199254740993.03']])
+    })
+})
+
+describe('withCurrentValue', () => {
+    const now = new Date(1_000)
+    const past = [
+        { datetime: new Date(100), preferredValue: new Decimal(0) },
+        { datetime: new Date(200), preferredValue: new Decimal(0) },
+    ]
+
+    it('ends the series on the current value, stamped now', () => {
+        const result = withCurrentValue(past, new Decimal('46.45'), now)
+
+        expect(result).toEqual([
+            ...past,
+            { datetime: now, preferredValue: new Decimal('46.45') },
+        ])
+    })
+
+    it('ends a zero balance on 0 stamped now, not on the last past date', () => {
+        const result = withCurrentValue(past, new Decimal(0), now)
+
+        expect(result.at(-1)).toEqual({
+            datetime: now,
+            preferredValue: new Decimal(0),
+        })
+    })
+
+    it('leaves the series as it is while the current value is unknown', () => {
+        expect(withCurrentValue(past, null, now)).toBe(past)
+    })
+
+    it('leaves an empty series empty', () => {
+        expect(withCurrentValue([], new Decimal(5), now)).toEqual([])
+    })
+
+    it('adds nothing when the last point is not before now', () => {
+        const series = [{ datetime: now, preferredValue: new Decimal(1) }]
+
+        expect(withCurrentValue(series, new Decimal(5), now)).toBe(series)
     })
 })

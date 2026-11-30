@@ -18,15 +18,8 @@ import {
     type FieldValues,
 } from 'react-hook-form'
 
-import {
-    PWIcon,
-    PWInput,
-    PWText,
-    PWTouchableOpacity,
-    PWView,
-} from '@components/core'
-import { ContactAvatar } from '@components/ContactAvatar'
-import { useLanguage } from '@hooks/useLanguage'
+import { PWInput, PWView } from '@components/core'
+import { ContactPhotoPicker } from '@components/ContactPhotoPicker'
 import { useStyles } from './styles'
 
 type ContactFormProps<T extends FieldValues> = {
@@ -39,7 +32,7 @@ type ContactFormProps<T extends FieldValues> = {
     address?: string
     addressLabel?: string
     imageUri?: string
-    onPickImage?: () => void
+    onPickImage: () => void
     children?: ReactNode
 }
 
@@ -54,74 +47,41 @@ export const ContactForm = <T extends FieldValues>({
     onPickImage,
     children,
 }: ContactFormProps<T>) => {
-    const { t } = useLanguage()
     const styles = useStyles()
 
-    const renderAvatar = () => (
-        <ContactAvatar
-            size='xxl'
-            contact={{ name: '', addresses: {}, image: imageUri }}
-        />
-    )
-
     return (
-        <>
-            <PWView style={styles.avatarWrapper}>
-                {onPickImage ? (
-                    <PWTouchableOpacity
-                        onPress={onPickImage}
-                        style={styles.avatarTouchable}
-                    >
-                        {renderAvatar()}
-                        <PWView style={styles.avatarBadge}>
-                            <PWIcon
-                                name={imageUri ? 'pen-solid' : 'plus'}
-                                variant='buttonPrimary'
-                                size='md'
-                            />
-                        </PWView>
-                    </PWTouchableOpacity>
-                ) : (
-                    renderAvatar()
+        <PWView style={styles.container}>
+            <ContactPhotoPicker
+                imageUri={imageUri}
+                onPress={onPickImage}
+            />
+            <Controller
+                control={control}
+                name={'name' as FieldPath<T>}
+                render={({ field: { onChange, onBlur, value } }) => (
+                    <PWInput
+                        label={nameLabel}
+                        value={value ?? ''}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        errorMessage={nameError}
+                        autoCapitalize='none'
+                        autoCorrect={false}
+                        returnKeyType='done'
+                        testID='contact_name_input'
+                    />
                 )}
-                {!!onPickImage && !imageUri && (
-                    <PWText
-                        variant='h3'
-                        style={styles.addPhotoLabel}
-                    >
-                        {t('contacts.edit_contact.add_photo')}
-                    </PWText>
-                )}
-            </PWView>
-            <PWView style={styles.formContainer}>
-                <Controller
-                    control={control}
-                    name={'name' as FieldPath<T>}
-                    render={({ field: { onChange, onBlur, value } }) => (
-                        <PWInput
-                            label={nameLabel}
-                            value={value ?? ''}
-                            onChangeText={onChange}
-                            onBlur={onBlur}
-                            errorMessage={nameError}
-                            autoCapitalize='none'
-                            autoCorrect={false}
-                            returnKeyType='done'
-                            testID='contact_name_input'
-                        />
-                    )}
-                />
-                {addressSection ??
-                    (address !== undefined && (
-                        <PWInput
-                            label={addressLabel}
-                            value={address}
-                            editable={false}
-                            testID='contact_address_input'
-                        />
-                    ))}
-                {children}
-            </PWView>
-        </>
+            />
+            {addressSection ??
+                (address !== undefined && (
+                    <PWInput
+                        label={addressLabel}
+                        value={address}
+                        editable={false}
+                        testID='contact_address_input'
+                    />
+                ))}
+            {children}
+        </PWView>
     )
 }

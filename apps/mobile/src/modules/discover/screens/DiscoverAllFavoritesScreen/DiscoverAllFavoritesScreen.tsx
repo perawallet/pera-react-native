@@ -19,7 +19,7 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { SearchInput } from '@components/SearchInput'
 import { useLanguage } from '@hooks/useLanguage'
 import { DappRow } from '../../components/DappRow'
@@ -75,13 +75,19 @@ export const DiscoverAllFavoritesScreen = () => {
                 data={screen.dapps}
                 keyExtractor={dapp => dapp.url}
                 ListEmptyComponent={
-                    <EmptyView
-                        body={
+                    <EmptyState
+                        visual={screen.isFilteredOut ? 'search' : 'favorites'}
+                        placement='screen'
+                        title={
                             screen.isFilteredOut
                                 ? t('discover.search.no_results')
+                                : t('discover.favorites.empty_title')
+                        }
+                        body={
+                            screen.isFilteredOut
+                                ? t('discover.search.no_results_body')
                                 : t('discover.favorites.empty_body')
                         }
-                        style={styles.empty}
                         testID='discover_all_favorites_dapp_empty'
                     />
                 }

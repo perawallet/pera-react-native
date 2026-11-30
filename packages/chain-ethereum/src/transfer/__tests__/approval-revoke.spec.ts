@@ -11,10 +11,12 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { getAddress } from 'viem'
+import { decodeFunctionData, getAddress } from 'viem'
 import type { TokenApproval } from '@perawallet/wallet-core-chain-contract'
 import { InvalidSendParamsError } from '@perawallet/wallet-core-transactions'
 import { BASE, ETHEREUM } from '../../__tests__/evm-chains'
+import { PERMIT2_FUNCTIONS } from '../../signing/contract-actions'
+import { PERMIT2_ADDRESS } from '../../signing/known-contracts'
 import { toEvmApprovalRevoke } from '../approval-revoke'
 
 const USDC = getAddress('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48')
@@ -45,6 +47,22 @@ describe('toEvmApprovalRevoke', () => {
         expect(revoke.data).toBe(`0x095ea7b3${SPENDER_WORD}${WORD}`)
     })
 
+    it('revokes an allowance held in Permit2 with approve(token, spender, 0, 0) on Permit2', () => {
+        const revoke = toEvmApprovalRevoke(
+            {
+                ...allowance,
+                via: { contract: PERMIT2_ADDRESS, name: 'Permit2' },
+            },
+            ETHEREUM,
+        )
+
+        expect(revoke.to).toBe(PERMIT2_ADDRESS)
+        expect(
+            decodeFunctionData({ abi: PERMIT2_FUNCTIONS, data: revoke.data })
+                .args,
+        ).toEqual([USDC, SPENDER, 0n, 0])
+    })
+
     it('revokes a collection approval with setApprovalForAll(operator, false) on the collection', () => {
         const revoke = toEvmApprovalRevoke(collection, ETHEREUM)
 
@@ -73,6 +91,10 @@ describe('toEvmApprovalRevoke', () => {
                 ...allowance,
                 assetRef: { chainId: 'ethereum', assetId: '0xUSDC' },
             },
+        ],
+        [
+            'an allowance held in a contract other than Permit2',
+            { ...allowance, via: { contract: SPENDER, name: 'Elsewhere' } },
         ],
         [
             'a collection that is not an address',

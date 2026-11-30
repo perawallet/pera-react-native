@@ -41,7 +41,8 @@
             "see_chain_dapps_count": "{{chain}} ağındaki dApp’leri gör ({{count}})",
             "news": "Haberler",
             "dapps_error": "Öne çıkan dApp’ler yüklenemedi",
-            "dapps_empty_open_url": "{{chain}} için henüz listelenmiş dApp yok. Herhangi bir dApp’i açmak için URL’sini yukarıya yaz."
+            "dapps_empty_open_url": "{{chain}} için henüz listelenmiş dApp yok. Herhangi bir dApp’i açmak için URL’sini yukarıya yaz.",
+            "dapps_empty_title": "Henüz listelenen dApp yok"
         },
         "dapp_row": {
             "favorite": "Favorilere ekle",
@@ -52,14 +53,18 @@
             "recent_title": "Son aramalar",
             "clear_all": "Tümünü temizle",
             "no_recent": "Son arama yok",
+            "no_recent_body": "Aradığın siteler ve dApp’ler burada görünür.",
             "filter_all": "Tümü",
             "filter_markets": "Piyasalar",
             "filter_dapps": "dApp’ler",
             "search_web": "Web’de ara",
             "no_results": "Sonuç yok",
+            "no_results_body": "Farklı bir ad veya URL dene.",
             "assets_unavailable": "Varlık araması şu anda kullanılamıyor",
             "dapps_unavailable": "dApp araması şu anda kullanılamıyor",
-            "unverified": "Doğrulanmamış"
+            "unverified": "Doğrulanmamış",
+            "suspicious": "Şüpheli",
+            "show_unverified": "Doğrulanmamış sonuçları göster"
         },
         "news": {
             "title": "Haberler",
@@ -181,6 +186,7 @@
         "search_placeholder_evm": "Ad, sembol veya kontrat adresine göre ara",
         "search_placeholder_all": "Ad, sembol, varlık ID’si veya adrese göre ara",
         "no_results": "Varlık bulunamadı",
+        "no_results_body": "Adı veya varlık ID’sini kontrol et ve tekrar dene.",
         "partial_results": "Bazı ağlarda arama yapılamadı, bu yüzden bazı sonuçlar eksik olabilir.",
         "not_listed": {
             "title": "Henüz kullanılamıyor",
@@ -195,7 +201,8 @@
         },
         "select_account": {
             "title": "Bir hesap seç",
-            "empty": "Opt-in için uygun hesap yok"
+            "empty": "Opt-in için uygun hesap yok",
+            "empty_title": "Uygun hesap yok"
         },
         "confirmation": {
             "title": "Varlık ekleniyor",
@@ -263,11 +270,14 @@
     "token_approvals": {
         "title": "Token onayları",
         "unlimited": "Sınırsız",
+        "via": "{{contract}} üzerinden",
         "all_items": "{{collection}} içindeki tüm öğeler",
         "revoke": "İptal et",
         "revoke_unavailable": "Token bilgileri yüklenemedi, bu yüzden burada iptal edilemiyor.",
         "empty_title": "Açık onay yok",
         "empty_body": "Bu hesap için açık token veya koleksiyon onayı bulunamadı.",
+        "preparing_title": "Onaylar hazırlanıyor",
+        "preparing_body": "Pera bu hesabın geçmişini ilk kez kontrol ediyor. Bu işlem bir dakika kadar sürebilir.",
         "error_title": "Onaylar yüklenemedi",
         "error_body": "Yüklenirken bir sorun oluştu. Birazdan tekrar dene.",
         "offline_body": "Bağlantını kontrol et ve tekrar dene.",
@@ -484,6 +494,7 @@
         "markets": {
             "something_went_wrong_title": "Bir şeyler ters gitti",
             "something_went_wrong_body": "Bu varlığın detaylarını yükleyemedik. Lütfen bağlantını kontrol edip tekrar dene.",
+            "no_market_data": "Bu varlık için piyasa verisi yok",
             "title": "Piyasalar",
             "stats": "İstatistikler",
             "price": "Fiyat",
@@ -511,14 +522,17 @@
         },
         "transaction_list": {
             "title": "İşlemler",
-            "empty_body": "İşlem bulunamadı",
+            "empty_body": "Gönderdiğin ve aldığın işlemler burada görünür.",
+            "empty_title": "Henüz işlem yok",
             "empty_filtered_body": "Bu filtreyle eşleşen işlem yok",
-            "empty_on_network_body": "{{network}} ağında henüz işlem yok",
+            "empty_filtered_title": "Eşleşen işlem yok",
+            "empty_on_network_body": "{{network}} ağındaki işlemler burada görünür.",
             "network_failed": "{{networks}} ağındaki işlemler yüklenemedi",
             "network_unavailable": "{{networks}} ağında geçmişin tamamı kullanılamıyor",
             "offline_empty_title": "Çevrimdışısın",
             "offline_empty_body": "Bu cihazda henüz kayıtlı işlem yok. Yeniden çevrimiçi olduğunda görünecekler.",
             "search_paused_body": "Yakın geçmişte işlem bulunamadı.",
+            "search_paused_title": "Yakın geçmişte bir şey yok",
             "search_older": "Daha eskileri ara",
             "filter": "Filtrele",
             "csv": "CSV"
@@ -1342,6 +1356,7 @@
         },
         "wealth_chart": {
             "empty_body": "Bakiye geçmişin olduğunda burada bir grafik göreceksin",
+            "empty_title": "Henüz geçmiş yok",
             "asset_empty_body": "Bu hesapta bu varlık için bakiye geçmişin olduğunda burada bir grafik göreceksin",
             "excludes_networks": "Bu grafik henüz {{networks}} varlıklarını içermiyor",
             "failed_networks": "{{networks}} geçmişi yüklenemedi, bu yüzden bu grafikte yer almıyor",
@@ -1371,6 +1386,9 @@
             "million": "{{amount}} Mn",
             "billion": "{{amount}} Mr",
             "trillion": "{{amount}} Tn"
+        },
+        "add_account": {
+            "label": "Hesap ekle"
         }
     },
     "contacts": {
@@ -1378,6 +1396,7 @@
             "name_label": "Ad",
             "address_label": "Adres",
             "add_photo": "Fotoğraf ekle",
+            "change_photo": "Fotoğrafı değiştir",
             "add_contact": "Kişi ekle",
             "done": "Bitti",
             "delete_this": "Bu kişiyi sil",
@@ -1714,7 +1733,8 @@
             "refunds": "İadeler",
             "transactions_title": "İşlemler",
             "show_all": "Tümünü göster",
-            "transactions_empty": "Henüz hiç işlemin yok.",
+            "transactions_empty": "Kartınla yaptığın alışverişler burada görünür.",
+            "transactions_empty_title": "Henüz işlem yok",
             "transaction_fallback": "İşlem",
             "reveal_card_details": "Kart bilgilerini göster",
             "hide_card_details": "Kart bilgilerini gizle",
@@ -3019,7 +3039,8 @@
             "select": {
                 "title": "Hesap seç",
                 "subtitle": "Rekey yapmak istediğin hesabı seç. Burada seçtiğin hesap, kaynak hesabın tüm işlemlerini imzalamaktan sorumlu olacak.",
-                "empty": "Hesap bulunamadı"
+                "empty": "Önce standart bir hesap ekle, sonra rekey yapmak için buraya dön.",
+                "empty_title": "Uygun hesap yok"
             },
             "confirm": {
                 "title": "Rekey işlemini onayla",
@@ -3057,7 +3078,9 @@
             "select": {
                 "title": "Quantum hesabı seç",
                 "subtitle": "Rekey yapmak istediğin Quantum hesabını seç. Burada seçtiğin hesap, kaynak hesabın tüm işlemlerini imzalamaktan sorumlu olacak.",
-                "empty": "Quantum hesabı bulunamadı. Önce bir Quantum hesabı oluştur veya içe aktar."
+                "empty": "Quantum hesabı bulunamadı. Önce bir Quantum hesabı oluştur veya içe aktar.",
+                "empty_title": "Henüz Quantum hesabı yok",
+                "empty_action": "Quantum hesabı oluştur"
             },
             "confirm": {
                 "title": "Rekey işlemini onayla",
@@ -3094,7 +3117,9 @@
             "select": {
                 "title": "Paylaşılan hesap seç",
                 "subtitle": "Rekey yapmak istediğin paylaşılan hesabı seç. Burada seçtiğin hesap, kaynak hesabın tüm işlemlerini imzalamaktan sorumlu olacak.",
-                "empty": "Paylaşılan hesap bulunamadı. Önce bir paylaşılan hesap oluştur."
+                "empty": "Paylaşılan hesap bulunamadı. Önce bir paylaşılan hesap oluştur.",
+                "empty_title": "Henüz paylaşılan hesap yok",
+                "empty_action": "Paylaşılan hesap oluştur"
             },
             "confirm": {
                 "title": "Rekey işlemini onayla",
@@ -3132,7 +3157,9 @@
             "select": {
                 "title": "Ledger hesabı seç",
                 "subtitle": "Rekey yapmak istediğin Ledger hesabını seç. Burada seçtiğin hesap, kaynak hesabın tüm işlemlerini imzalamaktan sorumlu olacak.",
-                "empty": "Ledger hesabı bulunamadı. Önce bir Ledger hesabı içe aktar."
+                "empty": "Ledger hesabı bulunamadı. Önce bir Ledger hesabı içe aktar.",
+                "empty_title": "Henüz Ledger hesabı yok",
+                "empty_action": "Ledger hesabı içe aktar"
             },
             "confirm": {
                 "title": "Rekey işlemini onayla",
@@ -3509,11 +3536,18 @@
     "settings": {
         "currency": {
             "title": "Ana para birimi",
-            "description": "Ana para birimin <0>{{preferredCurrency}}</0>, ikincil para birimin ise <0>{{fallbackCurrency}}</0>.",
+            "main_description": "Pera bakiyelerini, toplamlarını ve varlık değerlerini <0>{{preferredCurrency}}</0> cinsinden gösterir.",
             "search_placeholder": "Ara",
+            "no_results_title": "Eşleşen para birimi yok",
+            "no_results_body": "Farklı bir para birimi adı veya kodu dene.",
             "offline_rate": {
                 "title": "Çevrimdışıyken kur bilgisi yok",
                 "body": "{{currency}} tutarları yeniden çevrimiçi olana kadar gösterilemez. Seçimin kaydedildi."
+            },
+            "secondary_crypto": {
+                "title": "Toplamları kripto olarak da göster",
+                "picker": "Kripto para",
+                "description": "Portföy ve hesap toplamlarının altına yaklaşık bir kripto değeri ekler. Hangisinin büyük gösterileceğini değiştirmek için ona dokun."
             }
         },
         "main": {
@@ -3694,6 +3728,7 @@
         },
         "passkeys": {
             "empty_title": "Henüz passkey yok",
+            "empty_body": "Pera Wallet ile kaydettiğin passkey’ler burada görünür.",
             "disabled_body_ios": "Herhangi bir web sitesi için passkey’lerini doğrudan Pera Wallet’te sakla ve TouchID ya da FaceID ile giriş yapmak için kullan.",
             "disabled_body_android": "Herhangi bir web sitesi için passkey’lerini doğrudan Pera Wallet’te sakla ve parmak izi ya da yüz taramasıyla giriş yapmak için kullan.",
             "disabled_info_header": "Passkey’leri etkinleştir",
@@ -4315,6 +4350,7 @@
             "origin_verified": "WalletConnect tarafından doğrulandı",
             "accounts_title": "HESAPLARI SEÇ",
             "no_accounts": "Hesaplarından hiçbiri bu ağda bağlanamıyor.",
+            "no_accounts_title": "Bağlanacak hesap yok",
             "success_sheet_title": "{{name}} bağlantısı kuruldu",
             "success_sheet_body": "Devam etmek ve işlemini tamamlamak için {{name}} uygulamasına geri dön. Bağlı tüm oturumları ilgili ayarlar sayfasında bulabilirsin.",
             "success_sheet_return_to_dapp": "{{name}} uygulamasına geri dön",
@@ -4467,6 +4503,7 @@
             "no_results_body": "Arama terimine uyan varlık bulunamadı",
             "no_chain_results_body": "Bu ağda kullanılabilir varlık yok",
             "total_across_accounts": "{{accounts}} hesabın toplamı",
+            "show_zero_balance": "Bakiyesi olmayan varlıkları göster",
             "cross_network_empty_title": "{{network}} ağına {{asset}} swap edilemiyor",
             "cross_network_empty_body": "{{payNetwork}} ağındaki {{asset}}, {{network}} ağındaki varlıklarla henüz swap edilemiyor. Bunlara ulaşmak için bunun yerine {{network}} ağındaki bir varlıkla öde.",
             "cross_network_empty_body_other_account": "{{payNetwork}} ağındaki {{asset}}, {{network}} ağındaki varlıklarla henüz swap edilemiyor. Bunlara ulaşmak için {{network}} ağındaki bir hesaba geç ve onun varlıklarından biriyle öde.",
@@ -4661,7 +4698,8 @@
         "pair_selection": {
             "title_to": "Hedef",
             "search": "Ara",
-            "empty": "Kullanılabilir token yok"
+            "empty": "Kullanılabilir token yok",
+            "empty_body": "Başka bir ağ dene veya daha sonra tekrar bak."
         },
         "source_selection": {
             "title": "Kaynak",
@@ -4674,7 +4712,8 @@
             "crypto_section": "Kripto",
             "see_all_fiat": "Tüm fiat para birimlerini gör",
             "network_suffix": "{{symbol}} · {{network}}",
-            "empty": "Kullanılabilir varlık yok"
+            "empty": "Kullanılabilir varlık yok",
+            "empty_body": "Başka bir ağ dene veya daha sonra tekrar bak."
         },
         "provider": {
             "title": "Sağlayıcı seç",

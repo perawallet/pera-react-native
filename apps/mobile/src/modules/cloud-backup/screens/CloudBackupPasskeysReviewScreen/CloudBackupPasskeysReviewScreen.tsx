@@ -12,7 +12,7 @@
 
 import { Fragment } from 'react'
 import { PWIcon, PWScreen, PWTouchableOpacity, PWView } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { ExpandablePanel } from '@components/ExpandablePanel'
 import { ListItemDivider } from '@components/ListItemDivider'
 import { useLanguage } from '@hooks/useLanguage'
@@ -41,12 +41,12 @@ export const CloudBackupPasskeysReviewScreen = () => {
     if (availableFromBackup.length === 0 && notBackedUpPasskeys.length === 0) {
         return (
             <PWScreen testID='cloud_backup_passkeys_review_screen'>
-                <EmptyView
-                    icon='cloud-check'
+                <EmptyState
+                    visual='backup'
+                    placement='screen'
                     title={t('cloud_backup.passkeys.review_empty_title')}
                     body={t('cloud_backup.passkeys.review_empty_body')}
                     isLoading={isLoading}
-                    shouldTruncateBody={false}
                 />
             </PWScreen>
         )

@@ -38,6 +38,8 @@ export type AssetSelectionListProps<T> = {
     skeletonCount?: number
     ListEmptyComponent?: React.ComponentType | React.ReactElement
     ListHeaderComponent?: React.ComponentType | React.ReactElement
+    /** Shown after the rows; the next-page spinner takes its place while a page loads. */
+    ListFooterComponent?: React.ComponentType | React.ReactElement
 
     onEndReached?: () => void
     isFetchingNextPage?: boolean
@@ -60,6 +62,7 @@ export const AssetSelectionList = <T,>({
     skeletonCount = 5,
     ListEmptyComponent,
     ListHeaderComponent,
+    ListFooterComponent,
     onEndReached,
     isFetchingNextPage = false,
     ItemSeparatorComponent,
@@ -77,11 +80,13 @@ export const AssetSelectionList = <T,>({
             skeletonCount,
         })
 
-    const footerComponent = isFetchingNextPage ? (
+    const spinnerFooter = (
         <PWView style={styles.footer}>
             <PWLoadingIndicator />
         </PWView>
-    ) : undefined
+    )
+    const contentFooter = showSkeletons ? undefined : ListFooterComponent
+    const footerComponent = isFetchingNextPage ? spinnerFooter : contentFooter
 
     return (
         <SearchableList<T | SkeletonItem>

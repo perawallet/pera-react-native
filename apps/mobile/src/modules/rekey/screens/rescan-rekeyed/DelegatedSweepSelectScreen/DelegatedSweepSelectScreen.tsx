@@ -19,6 +19,7 @@ import {
     PWText,
     PWView,
 } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { LoadingView } from '@components/LoadingView'
 import { ScreenHeader } from '@components/ScreenHeader'
@@ -97,19 +98,16 @@ export const DelegatedSweepSelectScreen = () => {
 
     if (!hasCandidates && !hasImported) {
         return (
-            <EmptyView
+            <EmptyState
+                visual='rekeyedAccounts'
+                placement='screen'
                 testID='rescan-rekeyed-empty'
-                icon='wallet'
                 title={t('rekey.rescan.empty_title')}
                 body={t('rekey.rescan.empty_body')}
-                style={styles.emptyView}
-                button={
-                    <PWButton
-                        variant='secondary'
-                        title={t('rekey.rescan.empty_cta')}
-                        onPress={handleSkip}
-                    />
-                }
+                action={{
+                    label: t('rekey.rescan.empty_cta'),
+                    onPress: handleSkip,
+                }}
             />
         )
     }

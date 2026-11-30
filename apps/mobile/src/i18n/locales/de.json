@@ -41,7 +41,8 @@
             "see_chain_dapps_count": "dApps auf {{chain}} ansehen ({{count}})",
             "news": "Neuigkeiten",
             "dapps_error": "Die empfohlenen dApps konnten nicht geladen werden",
-            "dapps_empty_open_url": "Noch keine dApps auf {{chain}} gelistet. Öffne eine beliebige dApp, indem du oben ihre URL eingibst."
+            "dapps_empty_open_url": "Noch keine dApps auf {{chain}} gelistet. Öffne eine beliebige dApp, indem du oben ihre URL eingibst.",
+            "dapps_empty_title": "Noch keine dApps gelistet"
         },
         "dapp_row": {
             "favorite": "Zu Favoriten hinzufügen",
@@ -52,14 +53,18 @@
             "recent_title": "Letzte Suchanfragen",
             "clear_all": "Alle löschen",
             "no_recent": "Keine letzten Suchanfragen",
+            "no_recent_body": "Websites und dApps, nach denen du suchst, erscheinen hier.",
             "filter_all": "Alle",
             "filter_markets": "Märkte",
             "filter_dapps": "dApps",
             "search_web": "Im Web suchen",
             "no_results": "Keine Ergebnisse",
+            "no_results_body": "Versuche es mit einem anderen Namen oder einer anderen URL.",
             "assets_unavailable": "Die Asset-Suche ist momentan nicht verfügbar",
             "dapps_unavailable": "Die dApp-Suche ist momentan nicht verfügbar",
-            "unverified": "Nicht verifiziert"
+            "unverified": "Nicht verifiziert",
+            "suspicious": "Verdächtig",
+            "show_unverified": "Nicht verifizierte Ergebnisse anzeigen"
         },
         "news": {
             "title": "News",
@@ -181,6 +186,7 @@
         "search_placeholder_evm": "Nach Name, Symbol oder Vertragsadresse suchen",
         "search_placeholder_all": "Nach Name, Symbol, Asset-ID oder Adresse suchen",
         "no_results": "Keine Assets gefunden",
+        "no_results_body": "Prüfe den Namen oder die Asset-ID und versuche es erneut.",
         "partial_results": "Einige Netzwerke konnten nicht durchsucht werden, daher fehlen möglicherweise Ergebnisse.",
         "not_listed": {
             "title": "Noch nicht verfügbar",
@@ -195,7 +201,8 @@
         },
         "select_account": {
             "title": "Konto auswählen",
-            "empty": "Keine Konten für die Anmeldung verfügbar"
+            "empty": "Keine Konten für die Anmeldung verfügbar",
+            "empty_title": "Keine Konten verfügbar"
         },
         "confirmation": {
             "title": "Asset wird hinzugefügt",
@@ -263,11 +270,14 @@
     "token_approvals": {
         "title": "Token-Freigaben",
         "unlimited": "Unbegrenzt",
+        "via": "Über {{contract}}",
         "all_items": "Alle Objekte in {{collection}}",
         "revoke": "Widerrufen",
         "revoke_unavailable": "Die Token-Details konnten nicht geladen werden, daher ist hier kein Widerruf möglich.",
         "empty_title": "Keine offenen Freigaben",
         "empty_body": "Für dieses Konto wurden keine offenen Token- oder Sammlungsfreigaben gefunden.",
+        "preparing_title": "Freigaben werden vorbereitet",
+        "preparing_body": "Pera prüft den Verlauf dieses Kontos zum ersten Mal. Das kann bis zu einer Minute dauern.",
         "error_title": "Freigaben konnten nicht geladen werden",
         "error_body": "Beim Laden ist etwas schiefgelaufen. Versuche es gleich noch einmal.",
         "offline_body": "Prüfe deine Verbindung und versuche es erneut.",
@@ -484,6 +494,7 @@
         "markets": {
             "something_went_wrong_title": "Etwas ist schiefgelaufen",
             "something_went_wrong_body": "Die Details dieses Assets konnten nicht geladen werden. Bitte überprüfe deine Verbindung und versuche es erneut.",
+            "no_market_data": "Für dieses Asset sind keine Marktdaten verfügbar",
             "title": "Märkte",
             "stats": "Statistiken",
             "price": "Preis",
@@ -511,14 +522,17 @@
         },
         "transaction_list": {
             "title": "Transaktionen",
-            "empty_body": "Keine Transaktionen gefunden",
+            "empty_body": "Transaktionen, die du sendest und empfängst, erscheinen hier.",
+            "empty_title": "Noch keine Transaktionen",
             "empty_filtered_body": "Keine Transaktionen entsprechen diesem Filter",
-            "empty_on_network_body": "Noch keine Transaktionen auf {{network}}",
+            "empty_filtered_title": "Keine passenden Transaktionen",
+            "empty_on_network_body": "Transaktionen auf {{network}} erscheinen hier.",
             "network_failed": "Transaktionen auf {{networks}} konnten nicht geladen werden",
             "network_unavailable": "Der vollständige Verlauf ist auf {{networks}} nicht verfügbar",
             "offline_empty_title": "Du bist offline",
             "offline_empty_body": "Auf diesem Gerät sind noch keine Transaktionen gespeichert. Sie erscheinen, sobald du wieder online bist.",
             "search_paused_body": "Keine Transaktionen im jüngsten Verlauf gefunden.",
+            "search_paused_title": "Nichts im jüngsten Verlauf",
             "search_older": "Ältere durchsuchen",
             "filter": "Filter",
             "csv": "CSV"
@@ -1334,6 +1348,7 @@
         },
         "wealth_chart": {
             "empty_body": "Sobald ein Guthabenverlauf vorliegt, wird hier ein Diagramm angezeigt",
+            "empty_title": "Noch kein Verlauf",
             "asset_empty_body": "Sobald für dieses Asset auf diesem Konto ein Guthabenverlauf vorliegt, wird hier ein Diagramm angezeigt",
             "excludes_networks": "Dieses Diagramm enthält noch keine {{networks}}-Assets",
             "failed_networks": "Der Verlauf von {{networks}} konnte nicht geladen werden und fehlt daher in diesem Diagramm",
@@ -1363,6 +1378,9 @@
             "million": "{{amount}} Mio.",
             "billion": "{{amount}} Mrd.",
             "trillion": "{{amount}} Bio."
+        },
+        "add_account": {
+            "label": "Konto hinzufügen"
         }
     },
     "contacts": {
@@ -1370,6 +1388,7 @@
             "name_label": "Name",
             "address_label": "Adresse",
             "add_photo": "Foto hinzufügen",
+            "change_photo": "Foto ändern",
             "add_contact": "Kontakt hinzufügen",
             "done": "Fertig",
             "delete_this": "Diesen Kontakt löschen",
@@ -1706,7 +1725,8 @@
             "refunds": "Rückerstattungen",
             "transactions_title": "Transaktionen",
             "show_all": "Alle anzeigen",
-            "transactions_empty": "Du hast noch keine Transaktionen.",
+            "transactions_empty": "Käufe mit deiner Karte erscheinen hier.",
+            "transactions_empty_title": "Noch keine Transaktionen",
             "transaction_fallback": "Transaktion",
             "reveal_card_details": "Kartendetails anzeigen",
             "hide_card_details": "Kartendetails ausblenden",
@@ -3011,7 +3031,8 @@
             "select": {
                 "title": "Konto auswählen",
                 "subtitle": "Wähle das Konto aus, zu dem du rekeyen möchtest. Das hier ausgewählte Konto ist für die Signierung aller Transaktionen des Quellkontos verantwortlich.",
-                "empty": "Keine Konten gefunden"
+                "empty": "Füge zuerst ein Standard-Konto hinzu und komm dann zurück, um darauf zu rekeyen.",
+                "empty_title": "Keine Konten verfügbar"
             },
             "confirm": {
                 "title": "Rekey bestätigen",
@@ -3049,7 +3070,9 @@
             "select": {
                 "title": "Quantum-Konto auswählen",
                 "subtitle": "Wähle das Quantum-Konto aus, zu dem du rekeyen möchtest. Das hier ausgewählte Konto ist für die Signierung aller Transaktionen des Quellkontos verantwortlich.",
-                "empty": "Keine Quantum-Konten gefunden. Erstelle oder importiere zuerst ein Quantum-Konto."
+                "empty": "Keine Quantum-Konten gefunden. Erstelle oder importiere zuerst ein Quantum-Konto.",
+                "empty_title": "Noch keine Quantum-Konten",
+                "empty_action": "Quantum-Konto erstellen"
             },
             "confirm": {
                 "title": "Rekey bestätigen",
@@ -3086,7 +3109,9 @@
             "select": {
                 "title": "Gemeinschaftskonto auswählen",
                 "subtitle": "Wähle das Gemeinschaftskonto aus, zu dem du rekeyen möchtest. Das hier ausgewählte Konto ist für die Signierung aller Transaktionen des Quellkontos verantwortlich.",
-                "empty": "Keine Gemeinschaftskonten gefunden. Erstelle zuerst ein Gemeinschaftskonto."
+                "empty": "Keine Gemeinschaftskonten gefunden. Erstelle zuerst ein Gemeinschaftskonto.",
+                "empty_title": "Noch keine Gemeinschaftskonten",
+                "empty_action": "Gemeinschaftskonto erstellen"
             },
             "confirm": {
                 "title": "Rekey bestätigen",
@@ -3124,7 +3149,9 @@
             "select": {
                 "title": "Ledger-Konto auswählen",
                 "subtitle": "Wähle das Ledger-Konto aus, zu dem du rekeyen möchtest. Das hier ausgewählte Konto ist für die Signierung aller Transaktionen des Quellkontos verantwortlich.",
-                "empty": "Keine Ledger-Konten gefunden. Importiere zuerst ein Ledger-Konto."
+                "empty": "Keine Ledger-Konten gefunden. Importiere zuerst ein Ledger-Konto.",
+                "empty_title": "Noch keine Ledger-Konten",
+                "empty_action": "Ledger-Konto importieren"
             },
             "confirm": {
                 "title": "Rekey bestätigen",
@@ -3501,11 +3528,18 @@
     "settings": {
         "currency": {
             "title": "Hauptwährung",
-            "description": "Deine Hauptwährung ist <0>{{preferredCurrency}}</0>, und die Nebenwährung ist <0>{{fallbackCurrency}}</0>.",
+            "main_description": "Pera zeigt deine Guthaben, Summen und Asset-Werte in <0>{{preferredCurrency}}</0> an.",
             "search_placeholder": "Suchen",
+            "no_results_title": "Keine passenden Währungen",
+            "no_results_body": "Versuche es mit einem anderen Währungsnamen oder -code.",
             "offline_rate": {
                 "title": "Kurs offline nicht verfügbar",
                 "body": "{{currency}}-Beträge können erst angezeigt werden, wenn du wieder online bist. Deine Auswahl wurde gespeichert."
+            },
+            "secondary_crypto": {
+                "title": "Summen auch in Krypto anzeigen",
+                "picker": "Kryptowährung",
+                "description": "Zeigt unter deinen Portfolio- und Kontosummen einen ungefähren Krypto-Wert an. Tippe darauf, um zu wechseln, welcher Wert groß angezeigt wird."
             }
         },
         "main": {
@@ -3686,6 +3720,7 @@
         },
         "passkeys": {
             "empty_title": "Noch keine Passkeys",
+            "empty_body": "Passkeys, die du mit Pera Wallet speicherst, erscheinen hier.",
             "disabled_body_ios": "Speichere deine Passkeys für jede Website direkt in deiner Pera Wallet und verwende sie zur Anmeldung mit TouchID oder FaceID.",
             "disabled_body_android": "Speichere deine Passkeys für jede Website direkt in deiner Pera Wallet und verwende sie zur Anmeldung mit Fingerabdruck oder Gesichtsscan.",
             "disabled_info_header": "Passkeys aktivieren",
@@ -4307,6 +4342,7 @@
             "origin_verified": "Von WalletConnect verifiziert",
             "accounts_title": "KONTEN AUSWÄHLEN",
             "no_accounts": "Keines deiner Konten kann sich in diesem Netzwerk verbinden.",
+            "no_accounts_title": "Keine Konten zum Verbinden",
             "success_sheet_title": "Du bist mit {{name}} verbunden",
             "success_sheet_body": "Bitte kehre zu {{name}} zurück, um fortzufahren und deinen Vorgang abzuschließen. Alle verbundenen Sitzungen findest du auf der zugehörigen Einstellungsseite.",
             "success_sheet_return_to_dapp": "Zu {{name}} zurückkehren",
@@ -4459,6 +4495,7 @@
             "no_results_body": "Keine Assets entsprechen deinem Suchbegriff",
             "no_chain_results_body": "Keine Assets in diesem Netzwerk verfügbar",
             "total_across_accounts": "Summe aus {{accounts}} Konten",
+            "show_zero_balance": "Assets ohne Guthaben anzeigen",
             "cross_network_empty_title": "Tausch von {{asset}} zu {{network}} nicht möglich",
             "cross_network_empty_body": "{{asset}} auf {{payNetwork}} kann noch nicht gegen Assets auf {{network}} getauscht werden. Um sie zu erhalten, zahle stattdessen mit einem Asset auf {{network}}.",
             "cross_network_empty_body_other_account": "{{asset}} auf {{payNetwork}} kann noch nicht gegen Assets auf {{network}} getauscht werden. Um sie zu erhalten, wechsle zu einem Konto auf {{network}} und zahle mit einem seiner Assets.",
@@ -4653,7 +4690,8 @@
         "pair_selection": {
             "title_to": "An",
             "search": "Suchen",
-            "empty": "Keine Token verfügbar"
+            "empty": "Keine Token verfügbar",
+            "empty_body": "Versuche ein anderes Netzwerk oder schau später noch einmal vorbei."
         },
         "source_selection": {
             "title": "Von",
@@ -4666,7 +4704,8 @@
             "crypto_section": "Krypto",
             "see_all_fiat": "Alle Fiat-Währungen anzeigen",
             "network_suffix": "{{symbol}} · {{network}}",
-            "empty": "Keine Assets verfügbar"
+            "empty": "Keine Assets verfügbar",
+            "empty_body": "Versuche ein anderes Netzwerk oder schau später noch einmal vorbei."
         },
         "provider": {
             "title": "Anbieter auswählen",

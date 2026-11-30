@@ -63,7 +63,8 @@ const AAVE_ADDRESS_BOOK =
     'https://github.com/bgd-labs/aave-address-book/blob/e8ae93884d30d708fad4f666b52387f7f14f9c1e/src/ts'
 
 // The same CREATE2 address on every chain.
-const PERMIT2_ADDRESS: Address = '0x000000000022D473030F116dDEE9F6B43aC78BA3'
+export const PERMIT2_ADDRESS: Address =
+    '0x000000000022D473030F116dDEE9F6B43aC78BA3'
 
 const router = (
     address: Address,

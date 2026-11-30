@@ -30,6 +30,8 @@ const RECENT_PAIRS_LIMIT = 10
 
 export type UseRecentSwapPairsQueryResult = {
     pairs: SwapHistoryPair[]
+    /** Any swap in the history, pending and failed included; `pairs` holds completed ones only. */
+    hasHistory: boolean
     isLoading: boolean
     isError: boolean
     /** False when no account can sign a swap, so there is no history to read. */
@@ -47,7 +49,7 @@ export const useRecentSwapPairsQuery = (): UseRecentSwapPairsQueryResult => {
                 .map(({ scope, address }) => ({ scope, address })),
         [payers],
     )
-    const { data, isLoading, isError } =
+    const { data, hasHistory, isLoading, isError } =
         useDistinctPairsHistoryQuery(historyAccounts)
     const allAccounts = useAllAccounts()
     const chainStates = useAccountChainStateStore(state => state.states)
@@ -80,5 +82,11 @@ export const useRecentSwapPairsQuery = (): UseRecentSwapPairsQueryResult => {
         [data, payers, canPayOn, canBePaidOn],
     )
 
-    return { pairs, isLoading, isError, isEnabled: payers.length > 0 }
+    return {
+        pairs,
+        hasHistory,
+        isLoading,
+        isError,
+        isEnabled: payers.length > 0,
+    }
 }

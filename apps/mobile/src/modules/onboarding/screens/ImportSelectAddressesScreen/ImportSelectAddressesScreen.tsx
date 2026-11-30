@@ -21,7 +21,7 @@ import {
     PWLoadingOverlay,
     PWScreen,
 } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { InfoCallout } from '@components/InfoCallout'
 import { ScreenHeader } from '@components/ScreenHeader'
 import { DiscoveredAccountRow } from './DiscoveredAccountRow'
@@ -199,15 +199,15 @@ export const ImportSelectAddressesScreen = () => {
                         // already in the accounts store. `useAllAccounts` is
                         // unfiltered, so a watch account for the same address
                         // lands here too, which is not obvious to the user.
-                        <EmptyView
-                            style={styles.emptyState}
+                        <EmptyState
+                            visual='accounts'
+                            placement='screen'
                             title={t(
                                 'onboarding.import_select_addresses.all_imported_title',
                             )}
                             body={t(
                                 'onboarding.import_select_addresses.all_imported_body',
                             )}
-                            shouldTruncateBody={false}
                         />
                     ) : (
                         <PWFlatList

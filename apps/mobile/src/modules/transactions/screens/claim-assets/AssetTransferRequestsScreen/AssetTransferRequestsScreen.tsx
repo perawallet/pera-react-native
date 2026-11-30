@@ -17,7 +17,7 @@ import {
     PWText,
     PWView,
 } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { InfoButton } from '@components/InfoButton'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { useLanguage } from '@hooks/useLanguage'
@@ -193,11 +193,11 @@ export const AssetTransferRequestsScreen = () => {
                         isOffline={false}
                         isIntegrityBlocked={isIntegrityBlocked}
                     >
-                        <EmptyView
+                        <EmptyState
+                            visual='inbox'
+                            placement='screen'
                             isLoading={isPending}
                             loadingStyle={styles.loadingView}
-                            style={styles.emptyView}
-                            icon='inbox'
                             title={t('asset_inbox.requests.empty_title')}
                             body={t('asset_inbox.requests.empty_body')}
                         />

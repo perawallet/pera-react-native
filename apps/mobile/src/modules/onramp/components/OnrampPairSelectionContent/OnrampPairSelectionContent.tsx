@@ -16,7 +16,8 @@ import type {
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { PWText, PWView } from '@components/core'
+import { PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { AssetSelectionList } from '@modules/assets'
 import { useLanguage } from '@hooks/useLanguage'
@@ -92,14 +93,12 @@ export const OnrampPairSelectionContent = ({
                     isLoading={isLoading && items.length === 0}
                     cardLayout
                     ListEmptyComponent={
-                        <PWView style={styles.centered}>
-                            <PWText
-                                variant='body'
-                                style={styles.emptyText}
-                            >
-                                {t('onramp.pair_selection.empty')}
-                            </PWText>
-                        </PWView>
+                        <EmptyState
+                            visual='assets'
+                            placement='sheet'
+                            title={t('onramp.pair_selection.empty')}
+                            body={t('onramp.pair_selection.empty_body')}
+                        />
                     }
                 />
             </PWView>

@@ -45,6 +45,8 @@ import {
     type CallRecogniser,
 } from '../review'
 import { readEthereumNative } from '../transaction-view'
+import { PERMIT2_FUNCTIONS } from '../contract-actions'
+import { PERMIT2_ADDRESS } from '../known-contracts'
 import { spendApprovalSummary, swapSummary } from '../../transfer/summary'
 import {
     ATTACKER,
@@ -72,6 +74,7 @@ const TOKEN: Address = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const SPENDER: Address = '0x000000000022D473030F116dDEE9F6B43aC78BA3'
 const RECIPIENT = getAddress(TRANSFER.to as Address)
 const STRANGER: Address = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC'
+const ROUTER: Address = '0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af'
 const TOKEN_UNITS = 5_000_000n
 
 // Decoding off, as remote config can still set it: what every review must hold to without it.
@@ -1006,6 +1009,33 @@ describe("a dApp's standard token calls", () => {
                 value: new Decimal(maxUint256.toString()),
             },
         })
+    })
+
+    it("reads a zero Permit2 approve as the token's own zero approve, and leaves a non-zero one a plain call", async () => {
+        const permit2Approve = (
+            amount: bigint,
+        ): TransactionSerializableEIP1559 => ({
+            ...APPROVE,
+            to: PERMIT2_ADDRESS,
+            data: encodeFunctionData({
+                abi: PERMIT2_FUNCTIONS,
+                functionName: 'approve',
+                args: [TOKEN, ROUTER, amount, 0],
+            }),
+        })
+
+        const { view, summary } = await reviewOne(unsigned(permit2Approve(0n)))
+        expect(view.call).toEqual({
+            kind: 'approve',
+            contract: TOKEN,
+            spender: ROUTER,
+            value: new Decimal(0),
+        })
+        expect(summary.title.key).toBe('transactions.list_item.revoke_approval')
+
+        expect(
+            ethereumViewOf(unsigned(permit2Approve(5n)), ETHEREUM),
+        ).not.toHaveProperty('call')
     })
 
     it('name a well-known spender on the view, on mainnet only', () => {

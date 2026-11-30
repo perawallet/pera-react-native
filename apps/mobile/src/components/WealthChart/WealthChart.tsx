@@ -39,6 +39,8 @@ export type WealthChartProps = {
     onSelectionChanged: (item: Nullable<PortfolioValueHistoryItem>) => void
     /** Gate the (slow) history fetch on chart visibility. */
     enabled?: boolean
+    /** The total shown beside the chart, in the preferred currency: the line ends on it, stamped now. */
+    currentValue?: Nullable<Decimal>
 }
 
 const getPreferredValue = (item: PortfolioValueHistoryItem): number =>
@@ -56,6 +58,7 @@ export const WealthChart = memo(function WealthChart({
     currencyScope,
     period,
     enabled = true,
+    currentValue = null,
 }: WealthChartProps) {
     const themeStyle = useStyles()
     const { t } = useLanguage()
@@ -73,7 +76,13 @@ export const WealthChart = memo(function WealthChart({
         failedChainIds,
         isRetryingFailed,
         refetchFailed,
-    } = usePortfolioHistoryQuery(sources, period, currencyScope, enabled)
+    } = usePortfolioHistoryQuery(
+        sources,
+        period,
+        currencyScope,
+        enabled,
+        currentValue,
+    )
     const fallback = useChartCurrencyFallback(currencyScope, {
         isError,
         refetch,
