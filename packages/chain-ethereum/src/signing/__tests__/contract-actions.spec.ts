@@ -929,6 +929,11 @@ describe('Across spoke pool', () => {
             0n,
         ],
         [
+            'a Solana Devnet destination',
+            depositV3({ destinationChainId: 133_268_194_659_241n }),
+            0n,
+        ],
+        [
             'an EVM network Pera does not carry',
             depositV3({ destinationChainId: 59_144n }),
             0n,
