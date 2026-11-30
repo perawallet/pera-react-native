@@ -105,7 +105,8 @@ describe('evm dapp sendTransaction validation', () => {
             ['polygon', hex(EVMNET.polygon.eip155ChainId)],
             ['mainnet ethereum', '0x1'],
             ['a decimal string', String(EVMNET.ethereum.eip155ChainId)],
-            ['a non-string', EVMNET.ethereum.eip155ChainId],
+            ['another chain as a number', EVMNET.polygon.eip155ChainId],
+            ['a fractional number', 1.5],
         ])('refuses a chainId of %s', (_label, chainId) => {
             expect(
                 validateEthereumSendTransaction(
@@ -129,6 +130,15 @@ describe('evm dapp sendTransaction validation', () => {
                 ok: false,
                 message: 'The chainId is not the active chain',
             })
+        })
+
+        it('accepts the active chain id as a JSON number', () => {
+            expect(
+                validateEthereumSendTransaction(
+                    { ...valid, chainId: EVMNET.ethereum.eip155ChainId },
+                    sessionOf([held]),
+                ),
+            ).toMatchObject({ ok: true })
         })
 
         it('accepts the active chain id', () => {
@@ -196,6 +206,7 @@ describe('evm dapp sendTransaction validation', () => {
             ['an EIP-7702 authorization list', { authorizationList: [] }],
             ['an EIP-4844 type', { type: '0x3' }],
             ['an EIP-7702 type', { type: '0x4' }],
+            ['an EIP-4844 type as a number', { type: 3 }],
         ])('refuses %s', (_label, override) => {
             expect(
                 validateEthereumSendTransaction(

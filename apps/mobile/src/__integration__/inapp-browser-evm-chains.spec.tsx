@@ -402,6 +402,88 @@ describe('Flow: an EVM dApp on a chain other than Ethereum', () => {
         },
     )
 
+    it("Given a site that bridged on Base, when it switches to Ethereum and sends the swap step as Uniswap's async submission does, then Pera reviews and broadcasts it on Ethereum", async () => {
+        const reviewAndConfirm = async (
+            id: string,
+            network: string,
+            eip155: number,
+        ) => {
+            await waitFor(
+                () =>
+                    expect(
+                        screen.getAllByTestId('review_network')[0].textContent,
+                    ).toContain(network),
+                { timeout: 15_000 },
+            )
+            await waitFor(() =>
+                expect(simulationPaths).toContain(
+                    `/api/v3/evm/${eip155}/simulations/`,
+                ),
+            )
+            await waitFor(
+                () =>
+                    expect(
+                        isElementDisabled(
+                            screen.getByTestId(TRANSACTION_SLIDE),
+                        ),
+                    ).toBe(false),
+                { timeout: 15_000 },
+            )
+            fireEvent.click(screen.getByTestId(TRANSACTION_SLIDE))
+            const answer = await answerOf(id)
+            expect(answer.error).toBeUndefined()
+            expect(answer.result).toBeDefined()
+        }
+
+        request('connect', 'eth_requestAccounts')
+        await pressWhenEnabled('common.connect.label')
+        expect((await answerOf('connect')).result).toEqual([SENDER])
+        request('switch-base', 'wallet_switchEthereumChain', [
+            { chainId: '0x2105' },
+        ])
+        expect((await answerOf('switch-base')).result).toBeNull()
+
+        request('bridge', 'eth_sendTransaction', [
+            {
+                from: SENDER,
+                to: ROUTER,
+                data: SWAP_DATA,
+                value: ONE_COIN,
+            },
+        ])
+        await reviewAndConfirm('bridge', 'Base', 8453)
+        expect(broadcasts).toHaveLength(1)
+        expect(broadcasts[0].url).toBe(rpcUrlOf('base'))
+        expect(readRawEvmTransaction(broadcasts[0].raw).chainId).toBe(8453)
+
+        request('switch-eth', 'wallet_switchEthereumChain', [
+            { chainId: '0x1' },
+        ])
+        expect((await answerOf('switch-eth')).result).toBeNull()
+        expect(
+            findButton('walletconnect.switch_network.confirm'),
+        ).toBeUndefined()
+        request('chain', 'eth_chainId')
+        expect((await answerOf('chain')).result).toBe('0x1')
+
+        request('swap', 'eth_sendTransaction', [
+            {
+                from: SENDER,
+                to: ROUTER,
+                data: SWAP_DATA,
+                value: ONE_COIN,
+                gasLimit: '0x030d40',
+                maxFeePerGas: '0x3b9aca00',
+                maxPriorityFeePerGas: '0x05f5e100',
+                chainId: 1,
+            },
+        ])
+        await reviewAndConfirm('swap', 'Ethereum', 1)
+        expect(broadcasts).toHaveLength(2)
+        expect(broadcasts[1].url).toBe(rpcUrlOf('ethereum'))
+        expect(readRawEvmTransaction(broadcasts[1].raw).chainId).toBe(1)
+    }, 60_000)
+
     it('Given an account without Base at connect, when Base is added later, then the first switch asks once and later ones do not', async () => {
         const withoutBase = {
             ...ACCOUNT,

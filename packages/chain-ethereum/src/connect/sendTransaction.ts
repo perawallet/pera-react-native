@@ -103,6 +103,17 @@ const readQuantity = (value: unknown): Optional<bigint> =>
         ? BigInt(value)
         : undefined
 
+// Uniswap's async submission sends chainId and type as JSON numbers. Amounts
+// stay hex-only: a JS number past 2^53 has already lost precision.
+const readIdentifierQuantity = (value: unknown): Optional<bigint> => {
+    if (typeof value === 'number') {
+        return Number.isSafeInteger(value) && value >= 0
+            ? BigInt(value)
+            : undefined
+    }
+    return readQuantity(value)
+}
+
 const isEvenHex = (value: unknown): value is Hex =>
     typeof value === 'string' &&
     isHex(value, { strict: true }) &&
@@ -151,7 +162,7 @@ export const validateEthereumSendTransaction = (
     const from = getAddress(params.from as string)
 
     if (params.type !== undefined) {
-        const type = readQuantity(params.type)
+        const type = readIdentifierQuantity(params.type)
         if (type === undefined || !REBUILT_AS_EIP1559_TYPES.includes(type)) {
             return invalid(
                 'Only legacy, EIP-2930 and EIP-1559 transactions are supported',
@@ -166,7 +177,8 @@ export const validateEthereumSendTransaction = (
     if (
         params.chainId !== undefined &&
         (session.eip155ChainId === undefined ||
-            readQuantity(params.chainId) !== BigInt(session.eip155ChainId))
+            readIdentifierQuantity(params.chainId) !==
+                BigInt(session.eip155ChainId))
     ) {
         return invalid('The chainId is not the active chain')
     }

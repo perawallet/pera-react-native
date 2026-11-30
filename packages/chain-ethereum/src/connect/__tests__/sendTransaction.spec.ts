@@ -140,9 +140,47 @@ describe('validateEthereumSendTransaction', () => {
             ok: false,
             failure: 'invalid-params',
         })
-        expect(validate({ ...ok, chainId: 1 })).toMatchObject({ ok: false })
+        expect(validate({ ...ok, chainId: 11155111 })).toMatchObject({
+            ok: false,
+            failure: 'invalid-params',
+            message: 'The chainId is not the active chain',
+        })
+        expect(validate({ ...ok, chainId: 1 })).toMatchObject({ ok: true })
         expect(validate({ ...ok, chainId: '0x1' })).toMatchObject({ ok: true })
         expect(validate(ok)).toMatchObject({ ok: true })
+    })
+
+    it.each(['1', 1.5, -1, 2 ** 53, Number.NaN])(
+        'refuses a chainId that is not a hex quantity or a safe non-negative integer: %s',
+        chainId => {
+            expect(validate({ ...ok, chainId })).toMatchObject({
+                ok: false,
+                failure: 'invalid-params',
+            })
+        },
+    )
+
+    it("accepts the request Uniswap's async submission sends", () => {
+        const result = validate({
+            from: FROM,
+            to: TO,
+            data: '0x7ff36ab5',
+            value: '0x2386f26fc10000',
+            gasLimit: '0x030d40',
+            maxFeePerGas: '0x3b9aca00',
+            maxPriorityFeePerGas: '0x05f5e100',
+            chainId: 1,
+        })
+
+        expect(result).toMatchObject({
+            ok: true,
+            request: {
+                value: 10_000_000_000_000_000n,
+                maxFeePerGas: 1_000_000_000n,
+                maxPriorityFeePerGas: 100_000_000n,
+            },
+        })
+        expect(result.ok && result.request).not.toHaveProperty('gas')
     })
 
     it('refuses a chainId when the active network has no EIP-155 id', () => {
@@ -239,7 +277,7 @@ describe('validateEthereumSendTransaction', () => {
         expect(result.ok && result.request).not.toHaveProperty('nonce')
     })
 
-    it.each([undefined, '0x2', '0x0', '0x1', '0x02'])(
+    it.each([undefined, '0x2', '0x0', '0x1', '0x02', 0, 1, 2])(
         'accepts type %s, all built as EIP-1559',
         type => {
             expect(validate({ ...ok, type })).toMatchObject({ ok: true })
@@ -350,12 +388,15 @@ describe('validateEthereumSendTransaction', () => {
         })
     })
 
-    it.each(['0x5', 'two', 2, '0x'])('refuses any other type: %s', type => {
-        expect(validate({ ...ok, type })).toMatchObject({
-            ok: false,
-            failure: 'invalid-params',
-        })
-    })
+    it.each(['0x5', 'two', 5, 3, 4, 2.5, '0x'])(
+        'refuses any other type: %s',
+        type => {
+            expect(validate({ ...ok, type })).toMatchObject({
+                ok: false,
+                failure: 'invalid-params',
+            })
+        },
+    )
 })
 
 const feeHistory = (): RpcFeeHistory => ({
