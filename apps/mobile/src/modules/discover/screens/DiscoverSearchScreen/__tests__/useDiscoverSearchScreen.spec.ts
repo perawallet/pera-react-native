@@ -646,4 +646,19 @@ describe('useDiscoverSearchScreen', () => {
             expect(goBack).toHaveBeenCalled()
         })
     })
+
+    it('scrolls the list back to the top when the query or the chip changes', () => {
+        const scrollToOffset = vi.fn()
+        const { result } = setup()
+        result.current.listRef.current = { scrollToOffset } as never
+
+        act(() => result.current.setQuery('uni'))
+        act(() => result.current.setFilter('dapps'))
+
+        expect(scrollToOffset).toHaveBeenCalledTimes(2)
+        expect(scrollToOffset).toHaveBeenLastCalledWith({
+            offset: 0,
+            animated: false,
+        })
+    })
 })

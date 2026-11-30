@@ -330,6 +330,7 @@ export const DiscoverSearchScreen = () => {
                 </PWView>
             ) : null}
             <PWFlatList
+                ref={search.listRef}
                 data={rows}
                 renderItem={renderRow}
                 keyExtractor={row => row.key}
