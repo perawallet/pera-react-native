@@ -3636,7 +3636,6 @@
                 "genesis_required": "Obtén o introduce el hash génesis",
                 "genesis_id_required": "Obtén o introduce el ID génesis",
                 "save": "Guardar y cambiar",
-                "cancel": "Cancelar",
                 "reset": "Restablecer valores predeterminados",
                 "override_endpoint": "Sustituir RPC",
                 "endpoint_overridden": "{{host}} (sustituido)",

@@ -41,6 +41,7 @@ vi.mock('@components/SelectableAccountRow', () => ({
 
 vi.mock('@gorhom/bottom-sheet', () => ({
     useBottomSheetScrollableCreator: () => mockScrollableCreator,
+    BottomSheetTextInput: () => null,
 }))
 
 const renderInSheet = (isEmbedded?: boolean) =>

@@ -224,7 +224,11 @@ export const useSettingsDeveloperNodeSettingsScreen =
                             networkId={networkId}
                         />
                     ),
-                    options: { size: 'modal', autoCreateContainer: false },
+                    options: {
+                        size: 'auto',
+                        enablePanDownToClose: true,
+                        autoCreateContainer: false,
+                    },
                 })
             },
             [request],

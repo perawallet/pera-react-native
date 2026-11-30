@@ -3636,7 +3636,6 @@
                 "genesis_required": "Genesis hash’i al veya gir",
                 "genesis_id_required": "Genesis ID’yi al veya gir",
                 "save": "Kaydet ve geç",
-                "cancel": "İptal",
                 "reset": "Varsayılanlara dön",
                 "override_endpoint": "RPC’yi değiştir",
                 "endpoint_overridden": "{{host}} (değiştirildi)",

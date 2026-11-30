@@ -59,7 +59,12 @@ const { resolve, dismiss } = useBottomSheetResult<'confirm' | 'cancel'>()
     - Exception: `ModelViewerBottomSheet` is a direct `BottomSheetModal` rather
       than a `PWBottomSheet`, so it owns its own inset.
 
-3. Named exports and `makeStyles` from `@rneui/themed`, per the project-wide
+3. **An input in an `auto` sheet passes `isInBottomSheet` to `PWInput`.**
+   gorhom only lifts a content-sized sheet above the keyboard once its own
+   text input reports focus. `modal` and `full` sheets leave it off: their
+   keyboard avoider already lifts the content, and gorhom would lift it again.
+
+4. Named exports and `makeStyles` from `@rneui/themed`, per the project-wide
    convention.
 
 ## Deep-link triggers

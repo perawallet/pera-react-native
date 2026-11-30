@@ -18,24 +18,15 @@ export const useStyles = makeStyles(theme => {
             flexDirection: 'column',
             gap: theme.spacing.md,
         },
-        sheetContent: {
+        sheetBody: {
             flexDirection: 'column',
             gap: theme.spacing.md,
-            // No bottom-affecting padding here: PWScrollView's own
-            // inset-aware paddingBottom (safe-area + spacing.xl) only
-            // applies when the caller hasn't set padding / paddingBottom /
-            // paddingVertical on this same style object — see
-            // PWScrollView.tsx's hasBottomPadding check.
-            paddingHorizontal: theme.spacing.lg,
-            paddingTop: theme.spacing.lg,
+        },
+        sheetFooter: {
+            gap: theme.spacing.md,
         },
         overrideButton: {
             alignSelf: 'flex-start',
-        },
-        actionsRow: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.spacing.sm,
         },
         notice: {
             marginTop: theme.spacing.lg,

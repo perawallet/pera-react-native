@@ -33,7 +33,10 @@ import { isAndroid } from '@utils/platform'
 import { PWInputLabel } from '../PWInputLabel'
 import { PWTouchableIcon } from '../PWTouchableIcon'
 import { computeFitFontSize } from './computeFitFontSize'
-import { isVisibilityToggleAlwaysMounted } from './inputPlatform'
+import {
+    isVisibilityToggleAlwaysMounted,
+    sheetTextInputComponent,
+} from './inputPlatform'
 import { useStyles } from './styles'
 import { getTestProps } from '@utils/test-id-helper'
 import {
@@ -88,6 +91,8 @@ export type PWInputProps = {
     testID?: string
     placeholderTextColor?: string
     InputComponent?: ComponentType<TextInputProps>
+    /** For an input in an `auto` sheet; see the bottom-sheet README. No effect on web. */
+    isInBottomSheet?: boolean
     numberOfLines?: RNEInputProps['numberOfLines']
     adjustsFontSizeToFit?: boolean
     minimumFontScale?: number
@@ -153,6 +158,8 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
             editable,
             isDisabled = false,
             isSensitive = false,
+            isInBottomSheet = false,
+            InputComponent,
             ...props
         },
         ref,
@@ -247,6 +254,10 @@ export const PWInput = forwardRef<PWInputRef, PWInputProps>(
                       })
                     : undefined)}
                 {...props}
+                InputComponent={
+                    InputComponent ??
+                    (isInBottomSheet ? sheetTextInputComponent : undefined)
+                }
                 secureTextEntry={
                     showVisibilityToggle
                         ? secureTextEntry && !isRevealed

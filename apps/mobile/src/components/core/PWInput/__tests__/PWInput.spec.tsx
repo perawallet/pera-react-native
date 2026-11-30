@@ -10,9 +10,11 @@
  limitations under the License
  */
 
-import { Platform } from 'react-native'
+import type { ComponentType } from 'react'
+import { Platform, type TextInputProps } from 'react-native'
+import * as rneui from '@rneui/themed'
 import { render, fireEvent, screen } from '@test-utils/render'
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { PWInput, getSensitiveInputProps } from '../PWInput'
 import * as webInputPlatform from '../inputPlatform.web'
 
@@ -22,6 +24,9 @@ const originalOS = Platform.OS
 const inputPlatform = vi.hoisted(() => ({
     inputFocusRingReset: null as object | null,
     isVisibilityToggleAlwaysMounted: false,
+    sheetTextInputComponent: undefined as
+        | ComponentType<TextInputProps>
+        | undefined,
 }))
 vi.mock('../inputPlatform', () => inputPlatform)
 
@@ -118,6 +123,7 @@ describe('PWInput', () => {
 
         describe('on web', () => {
             afterEach(async () => {
+                vi.restoreAllMocks()
                 Object.assign(
                     inputPlatform,
                     await vi.importActual('../inputPlatform'),
@@ -146,6 +152,66 @@ describe('PWInput', () => {
                         .getAttribute('righticon'),
                 ).toBeTruthy()
             })
+
+            it('leaves the input component unset when isInBottomSheet is set', () => {
+                Object.assign(inputPlatform, webInputPlatform)
+                let receivedInputComponent: unknown = 'unset'
+                vi.spyOn(rneui, 'Input').mockImplementation(((props: {
+                    InputComponent?: ComponentType<TextInputProps>
+                }) => {
+                    receivedInputComponent = props.InputComponent
+                    return null
+                }) as never)
+                render(<PWInput isInBottomSheet />)
+
+                expect(receivedInputComponent).toBeUndefined()
+            })
+        })
+    })
+
+    describe('isInBottomSheet', () => {
+        const SheetInput = (() => null) as ComponentType<TextInputProps>
+        const ExplicitInput = (() => null) as ComponentType<TextInputProps>
+        // The shared rneui mock drops `InputComponent`, so capture what PWInput hands it.
+        let receivedInputComponent: ComponentType<TextInputProps> | undefined
+
+        beforeEach(() => {
+            inputPlatform.sheetTextInputComponent = SheetInput
+            receivedInputComponent = undefined
+            vi.spyOn(rneui, 'Input').mockImplementation(((props: {
+                InputComponent?: ComponentType<TextInputProps>
+            }) => {
+                receivedInputComponent = props.InputComponent
+                return null
+            }) as never)
+        })
+
+        afterEach(() => {
+            inputPlatform.sheetTextInputComponent = undefined
+            vi.restoreAllMocks()
+        })
+
+        it('renders the field through the sheet input', () => {
+            render(<PWInput isInBottomSheet />)
+
+            expect(receivedInputComponent).toBe(SheetInput)
+        })
+
+        it('lets an explicit InputComponent win', () => {
+            render(
+                <PWInput
+                    isInBottomSheet
+                    InputComponent={ExplicitInput}
+                />,
+            )
+
+            expect(receivedInputComponent).toBe(ExplicitInput)
+        })
+
+        it('does not use the sheet input without the prop', () => {
+            render(<PWInput />)
+
+            expect(receivedInputComponent).toBeUndefined()
         })
     })
 

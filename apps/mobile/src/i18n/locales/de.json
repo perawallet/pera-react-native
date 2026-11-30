@@ -3628,7 +3628,6 @@
                 "genesis_required": "Genesis-Hash abrufen oder eingeben",
                 "genesis_id_required": "Genesis-ID abrufen oder eingeben",
                 "save": "Speichern und wechseln",
-                "cancel": "Abbrechen",
                 "reset": "Auf Standard zurücksetzen",
                 "override_endpoint": "RPC überschreiben",
                 "endpoint_overridden": "{{host}} (überschrieben)",
