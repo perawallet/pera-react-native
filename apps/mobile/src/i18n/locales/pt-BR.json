@@ -4483,6 +4483,7 @@
             "no_results_body": "Nenhum ativo corresponde à sua busca",
             "no_chain_results_body": "Nenhum ativo disponível nesta rede",
             "total_across_accounts": "Total em {{accounts}} contas",
+            "show_zero_balance": "Mostrar ativos sem saldo",
             "cross_network_empty_title": "Não é possível converter {{asset}} para {{network}}",
             "cross_network_empty_body": "{{asset}} em {{payNetwork}} ainda não pode ser convertido em ativos em {{network}}. Para obtê-los, pague com um ativo em {{network}}.",
             "cross_network_empty_body_other_account": "{{asset}} em {{payNetwork}} ainda não pode ser convertido em ativos em {{network}}. Para obtê-los, troque para uma conta em {{network}} e pague com um dos ativos dela.",

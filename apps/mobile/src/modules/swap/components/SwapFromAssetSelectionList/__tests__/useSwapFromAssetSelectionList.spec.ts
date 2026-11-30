@@ -40,7 +40,8 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
     useAllAccounts: () => mocks.accounts,
 }))
 
-vi.mock('@perawallet/wallet-core-swaps', () => ({
+vi.mock('@perawallet/wallet-core-swaps', async importOriginal => ({
+    ...(await importOriginal<typeof import('@perawallet/wallet-core-swaps')>()),
     useSwapPayHoldings: () => ({
         holdings: mocks.holdings,
         sourceChainIds: mocks.sourceChainIds,
@@ -86,8 +87,20 @@ const holding = (
         asset: { name, unitName },
         scope: { chainId, networkId: 'mainnet' },
         amount: new Decimal(1),
+        fiatValue: null,
         holders,
     }) as unknown as SwapPayHolding
+
+const valued = (
+    assetId: string,
+    amount: number,
+    fiatValue: number | null,
+    chainId: ChainId = 'algorand',
+): SwapPayHolding => ({
+    ...holding(assetId, chainId),
+    amount: new Decimal(amount),
+    fiatValue: fiatValue === null ? null : new Decimal(fiatValue),
+})
 
 describe('useSwapFromAssetSelectionList', () => {
     beforeEach(() => {
@@ -213,7 +226,7 @@ describe('useSwapFromAssetSelectionList', () => {
         expect(result.current.searchPlaceholder).toBe('placeholder.evm')
     })
 
-    it('leaves out the asset the swap receives and puts the native coin first', () => {
+    it('leaves out the asset the swap receives', () => {
         mocks.holdings = [holding('1'), holding('2'), holding('0')]
 
         const { result } = renderHook(() =>
@@ -223,7 +236,7 @@ describe('useSwapFromAssetSelectionList', () => {
             }),
         )
 
-        expect(result.current.holdings.map(h => h.assetId)).toEqual(['0', '1'])
+        expect(result.current.holdings.map(h => h.assetId)).toEqual(['1', '0'])
     })
 
     describe('searching across networks', () => {
@@ -289,6 +302,64 @@ describe('useSwapFromAssetSelectionList', () => {
             act(() => result.current.handleSelectChain('base'))
 
             expect(foundBy(result, 'eth')).toEqual(['base:ETH'])
+        })
+    })
+
+    describe('zero balances', () => {
+        beforeEach(() => {
+            mocks.holdings = [valued('1', 3, 3), valued('2', 0, 0)]
+        })
+
+        it('hides rows with no balance and offers to show them', () => {
+            const { result } = renderHook(() =>
+                useSwapFromAssetSelectionList(SCOPE),
+            )
+
+            expect(result.current.holdings.map(h => h.assetId)).toEqual(['1'])
+            expect(result.current.zeroBalanceToggleLabel).toBe(
+                'swap.asset_selection.show_zero_balance',
+            )
+        })
+
+        it('shows them after the toggle, which then offers to hide them again', () => {
+            const { result } = renderHook(() =>
+                useSwapFromAssetSelectionList(SCOPE),
+            )
+
+            act(() => result.current.toggleZeroBalances())
+
+            expect(result.current.holdings.map(h => h.assetId)).toEqual([
+                '1',
+                '2',
+            ])
+            expect(result.current.zeroBalanceToggleLabel).toBe(
+                'asset_filter.hide_zero_balance',
+            )
+        })
+
+        it('finds a row with no balance by search, without the toggle', () => {
+            const { result } = renderHook(() =>
+                useSwapFromAssetSelectionList(SCOPE),
+            )
+
+            act(() => result.current.setSearchFilter('asset 2'))
+
+            expect(result.current.holdings.map(h => h.assetId)).toEqual(['2'])
+            expect(result.current.zeroBalanceToggleLabel).toBeNull()
+        })
+
+        it('offers no toggle when every row on the chip has a balance', () => {
+            mocks.holdings = [
+                valued('1', 3, 3),
+                valued('native', 0, 0, 'ethereum'),
+            ]
+            const { result } = renderHook(() =>
+                useSwapFromAssetSelectionList(SCOPE),
+            )
+
+            act(() => result.current.handleSelectChain('algorand'))
+
+            expect(result.current.zeroBalanceToggleLabel).toBeNull()
         })
     })
 })

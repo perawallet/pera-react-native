@@ -11,12 +11,13 @@
  */
 
 import type { ChainAssetBalance } from '@perawallet/wallet-core-accounts'
-import { nativeAssetFor } from '@perawallet/wallet-core-assets'
+import { isNativeAssetId } from '@perawallet/wallet-core-assets'
 import {
     toScopeKey,
     type ChainId,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
+import { byFiatValueDesc } from './orderSwapPayHoldings'
 
 /**
  * What a cross-chain "Swap for {native}" may pay with, the most valuable first:
@@ -32,15 +33,11 @@ export const rankSwapPayAssets = (
     const targetKey = toScopeKey(targetScope)
     const candidates = balances.filter(
         balance =>
-            balance.assetId === nativeAssetFor(balance.scope.chainId).assetId &&
+            isNativeAssetId(balance.scope.chainId, balance.assetId) &&
             toScopeKey(balance.scope) !== targetKey &&
             balance.amount.gt(0) &&
             balance.restriction === null &&
             canPayOn(balance.scope.chainId),
     )
-    return [...candidates].sort((a, b) => {
-        if (a.fiatValue === null) return b.fiatValue === null ? 0 : 1
-        if (b.fiatValue === null) return -1
-        return b.fiatValue.comparedTo(a.fiatValue)
-    })
+    return [...candidates].sort(byFiatValueDesc)
 }

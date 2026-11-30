@@ -20,4 +20,8 @@ export const useStyles = makeStyles(theme => ({
     secondaryLabel: {
         color: theme.colors.textGray,
     },
+    zeroBalanceToggle: {
+        alignSelf: 'center',
+        marginVertical: theme.spacing.md,
+    },
 }))

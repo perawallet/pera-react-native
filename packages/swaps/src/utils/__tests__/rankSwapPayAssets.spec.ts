@@ -26,9 +26,8 @@ vi.mock('@perawallet/wallet-core-chain-contract', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-assets', () => ({
-    nativeAssetFor: (chainId: string) => ({
-        assetId: chainId === 'algorand' ? '0' : 'native',
-    }),
+    isNativeAssetId: (chainId: string, assetId: string) =>
+        assetId === (chainId === 'algorand' ? '0' : 'native'),
 }))
 
 const holding = (
