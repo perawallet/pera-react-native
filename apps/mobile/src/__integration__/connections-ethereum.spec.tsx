@@ -496,6 +496,11 @@ describe('Flow: a v2 session spanning Algorand and Ethereum', () => {
                 screen.getByTestId('wc_requested_network_added_ethereum'),
             ).toBeTruthy()
             expect(
+                within(
+                    screen.getByTestId('wc_requested_network_ethereum'),
+                ).queryByText('common.network_label.testnet'),
+            ).toBeNull()
+            expect(
                 screen.getByText(
                     addressCodecs.get('ethereum').truncate(STORED_ETH_ADDRESS),
                 ),
@@ -2716,6 +2721,29 @@ describe('Flow: a v2 session spanning Algorand and Ethereum', () => {
                 await connect(walletKit)
                 return walletKit
             }
+
+            it('Given developer mode, when a dApp proposes Ethereum Sepolia alone, then the Networks row names Ethereum with the TestNet badge', async () => {
+                useNetworkStore.getState().setMode('developer')
+                await mountProvider()
+                await propose({
+                    requiredNamespaces: {},
+                    optionalNamespaces: {
+                        eip155: {
+                            chains: [ETH_SEPOLIA],
+                            methods: ['eth_sendTransaction'],
+                            events: [],
+                        },
+                    },
+                })
+
+                const network = await screen.findByTestId(
+                    'wc_requested_network_ethereum',
+                )
+                expect(
+                    within(network).getByText('common.network_label.testnet'),
+                ).toBeTruthy()
+                expect(within(network).getByText(/Ethereum/)).toBeTruthy()
+            })
 
             describe('in developer mode, with an Algorand signature in flight', () => {
                 const paymentFrom = (sender: string): Transaction =>

@@ -11,11 +11,10 @@
  */
 
 import type { StyleProp, ViewStyle } from 'react-native'
-import { useTheme } from '@rneui/themed'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
-import { getIconPixelSize, PWText, PWView } from '@components/core'
-import { ChainIcon } from '../ChainIcon'
+import { PWView } from '@components/core'
+import { ChainLabel } from '../ChainLabel'
 import { useStyles } from './styles'
 
 export type ChainChipProps = {
@@ -36,7 +35,6 @@ export const ChainChip = ({
     testID,
 }: ChainChipProps) => {
     const styles = useStyles()
-    const { theme } = useTheme()
 
     return (
         <PWView
@@ -48,17 +46,11 @@ export const ChainChip = ({
             ]}
             testID={testID}
         >
-            <ChainIcon
+            <ChainLabel
                 chainId={chainId}
-                size={getIconPixelSize(theme, 'sm')}
+                label={chainDisplayNameOf(chainId) ?? chainId}
+                isLabelProminent={isOutlined}
             />
-            <PWText
-                variant='body'
-                style={[styles.label, isOutlined && styles.outlinedLabel]}
-                numberOfLines={1}
-            >
-                {chainDisplayNameOf(chainId) ?? chainId}
-            </PWText>
         </PWView>
     )
 }

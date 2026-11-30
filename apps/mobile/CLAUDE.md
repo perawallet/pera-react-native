@@ -26,6 +26,10 @@ A screen, list, tab, sheet or section with nothing to show renders `EmptyState` 
 
 An input's label is `PWInput`'s `label` prop; a label over a field `PWInput` can't label (a row of inputs, a switch group) is `PWInputLabel`. Neither takes a style; `pera/no-input-label-style` fails a `labelStyle`.
 
+### Network Labels
+
+A network named beside its logo is `ChainLabel` from `@modules/chain-ui/icon` (`ChainChip` when it sits in a pill). Its `size` sets the logo and text together, and `isTestnet` adds the TestNet badge. Callers pass layout through `style`, never a logo size or text style.
+
 ### Component Locations
 
 | Type            | Location                                           | Prefix          |

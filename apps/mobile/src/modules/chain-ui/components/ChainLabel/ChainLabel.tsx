@@ -15,6 +15,7 @@ import { useTheme } from '@rneui/themed'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     getIconPixelSize,
+    PWBadge,
     PWText,
     PWView,
     type PWIconSize,
@@ -31,9 +32,10 @@ type ChainLabelSize = {
     weight?: FontWeight
 }
 
+// The logo spans the label's line, so it reads as a logo rather than a dot.
 const SIZES = {
-    sm: { icon: 'xs', text: 'body' },
-    md: { icon: 'sm', text: 'bodyLarge' },
+    sm: { icon: 20, text: 'body' },
+    md: { icon: 'md', text: 'bodyLarge' },
     // The nav-bar subtitle: 13/20 regular beside a 20px logo.
     title: { icon: 20, text: 'footnoteMedium', weight: 400 },
 } satisfies Record<string, ChainLabelSize>
@@ -41,23 +43,37 @@ const SIZES = {
 export type ChainLabelProps = {
     chainId: ChainId
     size?: keyof typeof SIZES
+    /** Replaces "<Chain> network", e.g. the chain name alone under a Networks heading. */
+    label?: string
+    /** Adds the TestNet badge after the name. */
+    isTestnet?: boolean
+    /** Main text color, where the network is the row's subject or value. */
+    isLabelProminent?: boolean
     style?: StyleProp<ViewStyle>
+    testID?: string
 }
 
 export const ChainLabel = ({
     chainId,
     size = 'sm',
+    label: labelOverride,
+    isTestnet = false,
+    isLabelProminent = false,
     style,
+    testID,
 }: ChainLabelProps) => {
     const styles = useStyles()
     const { theme } = useTheme()
-    const { label } = useChainLabel(chainId)
+    const { label, testnetBadgeLabel } = useChainLabel(chainId, {
+        label: labelOverride,
+        isTestnet,
+    })
     const { icon, text, weight }: ChainLabelSize = SIZES[size]
 
     return (
         <PWView
             style={[styles.container, style]}
-            testID={`chain_label_${chainId}`}
+            testID={testID ?? `chain_label_${chainId}`}
         >
             <ChainIcon
                 chainId={chainId}
@@ -70,11 +86,21 @@ export const ChainLabel = ({
             <PWText
                 variant={text}
                 weight={weight}
-                style={styles.label}
+                style={[
+                    styles.label,
+                    isLabelProminent && styles.prominentLabel,
+                ]}
                 numberOfLines={1}
             >
                 {label}
             </PWText>
+            {testnetBadgeLabel && (
+                <PWBadge
+                    variant='testnet'
+                    value={testnetBadgeLabel}
+                    containerStyle={styles.testnetBadge}
+                />
+            )}
         </PWView>
     )
 }
