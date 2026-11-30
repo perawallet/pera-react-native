@@ -36,6 +36,7 @@ const baseProps = {
     address: 'PARTICIPANT',
     nameLabel: 'Name',
     addressLabel: 'Algorand address',
+    onPickImage: vi.fn(),
 }
 
 // The RNE Input mock renders a field's label as a sibling of its <input>.
@@ -66,28 +67,12 @@ describe('ContactForm', () => {
         expect(screen.queryByTestId('contact_address_input')).toBeNull()
     })
 
-    it('shows the "add photo" label when onPickImage is provided and no imageUri', () => {
-        render(
-            <Harness
-                {...baseProps}
-                onPickImage={vi.fn()}
-            />,
-        )
-        expect(screen.getByText('contacts.edit_contact.add_photo')).toBeTruthy()
+    it('renders the shared photo picker', () => {
+        render(<Harness {...baseProps} />)
+        expect(screen.getByTestId('contact_photo_picker')).toBeTruthy()
     })
 
-    it('hides the "add photo" label when an imageUri is present', () => {
-        render(
-            <Harness
-                {...baseProps}
-                onPickImage={vi.fn()}
-                imageUri='file://photo.jpg'
-            />,
-        )
-        expect(screen.queryByText('contacts.edit_contact.add_photo')).toBeNull()
-    })
-
-    it('invokes onPickImage when the avatar touchable is pressed', () => {
+    it('invokes onPickImage when the shared photo picker is pressed', () => {
         const onPickImage = vi.fn()
         render(
             <Harness
@@ -95,8 +80,7 @@ describe('ContactForm', () => {
                 onPickImage={onPickImage}
             />,
         )
-        // The avatar's badge icon sits inside the touchable.
-        fireEvent.click(screen.getByTestId('icon-plus'))
+        fireEvent.click(screen.getByTestId('contact_photo_picker'))
         expect(onPickImage).toHaveBeenCalledTimes(1)
     })
 })

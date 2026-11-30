@@ -20,6 +20,7 @@ import { PWButton, PWText } from '@components/core'
 import { ChainNotice } from '@components/ChainNotice'
 import { ChartPeriodSelection } from '@components/ChartPeriodSelection'
 import { ContactAvatar } from '@components/ContactAvatar'
+import { ContactPhotoPicker } from '@components/ContactPhotoPicker'
 import { CopyableText } from '@components/CopyableText'
 import { CurrencyAmount } from '@components/CurrencyAmount'
 import { CurrencyInput } from '@components/CurrencyInput'
@@ -829,6 +830,29 @@ registerPreview({
 })
 
 registerPreview({
+    id: 'comp-contact-photo-picker',
+    render: () => (
+        <VariantPreview
+            items={[
+                {
+                    label: 'no photo',
+                    node: <ContactPhotoPicker onPress={() => undefined} />,
+                },
+                {
+                    label: 'photo set',
+                    node: (
+                        <ContactPhotoPicker
+                            imageUri='https://via.placeholder.com/150'
+                            onPress={() => undefined}
+                        />
+                    ),
+                },
+            ]}
+        />
+    ),
+})
+
+registerPreview({
     id: 'comp-name-account-form',
     render: () => (
         <VariantPreview
@@ -1025,6 +1049,11 @@ export const getSharedComponentSections = (): GallerySection[] => [
             {
                 id: 'comp-name-account-form',
                 label: 'NameAccountForm',
+                launch: { kind: 'preview' },
+            },
+            {
+                id: 'comp-contact-photo-picker',
+                label: 'ContactPhotoPicker',
                 launch: { kind: 'preview' },
             },
             {

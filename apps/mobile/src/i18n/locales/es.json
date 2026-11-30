@@ -1393,6 +1393,7 @@
             "name_label": "Nombre",
             "address_label": "Dirección",
             "add_photo": "Añadir foto",
+            "change_photo": "Cambiar foto",
             "add_contact": "Añadir contacto",
             "done": "Listo",
             "delete_this": "Eliminar este contacto",
