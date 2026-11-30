@@ -68,6 +68,7 @@ const assetQuery = (
 ) =>
     vi.mocked(useAssetSearchAcrossScopesQuery).mockReturnValue({
         results: [usdc],
+        resultPages: over.resultPages ?? [over.results ?? [usdc]],
         isLoading: false,
         isError: false,
         error: null,
@@ -359,6 +360,99 @@ describe('useDiscoverSearchScreen', () => {
             typeQuery(result, 'aave')
 
             expect(result.current.assetResults).toEqual([aave])
+        })
+
+        describe('more than one page', () => {
+            const token = (
+                assetId: string,
+                name: string,
+                tier: 'verified' | 'unverified',
+            ): ScopedAssetSearchResult => ({
+                scope: { chainId: 'ethereum', networkId: 'mainnet' },
+                asset: {
+                    assetId,
+                    name,
+                    peraMetadata: { verificationTier: tier },
+                },
+            })
+            const lookalike = token('0x1', 'Aave Clone', 'unverified')
+            const aave = token('0x2', 'Aave', 'verified')
+            const noise = token('0x3', 'Saavedra', 'unverified')
+
+            it('lists a later page below the rows already read', () => {
+                assetQuery({ resultPages: [[lookalike], [aave]] })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+
+                expect(result.current.assetResults).toEqual([lookalike, aave])
+            })
+
+            it('loads the next page when the list reaches its end', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({ hasNextPage: true, fetchNextPage })
+                const { result } = setup()
+                typeQuery(result, 'usdc')
+
+                act(() => result.current.loadMoreAssets())
+
+                expect(fetchNextPage).toHaveBeenCalledTimes(1)
+            })
+
+            it('loads nothing more under dApps, or while a page is on its way', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    hasNextPage: true,
+                    isFetchingNextPage: true,
+                    fetchNextPage,
+                })
+                const { result } = setup()
+                typeQuery(result, 'usdc')
+                act(() => result.current.loadMoreAssets())
+                expect(result.current.isLoadingMoreAssets).toBe(true)
+
+                assetQuery({ hasNextPage: true, fetchNextPage })
+                act(() => result.current.setFilter('dapps'))
+                act(() => result.current.loadMoreAssets())
+
+                expect(fetchNextPage).not.toHaveBeenCalled()
+            })
+
+            it('reads on when a page shows no row, and keeps loading meanwhile', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    resultPages: [[noise]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                })
+                const { result, rerender } = setup()
+                typeQuery(result, 'aave')
+                expect(fetchNextPage).toHaveBeenCalledTimes(1)
+
+                assetQuery({
+                    resultPages: [[noise]],
+                    hasNextPage: true,
+                    isFetchingNextPage: true,
+                    fetchNextPage,
+                })
+                rerender()
+
+                expect(result.current.isLoadingAssets).toBe(true)
+                expect(result.current.isLoadingMoreAssets).toBe(false)
+            })
+
+            it('stops reading on after three pages with no row', () => {
+                const fetchNextPage = vi.fn()
+                assetQuery({
+                    resultPages: [[noise], [noise], [noise]],
+                    hasNextPage: true,
+                    fetchNextPage,
+                })
+                const { result } = setup()
+                typeQuery(result, 'aave')
+
+                expect(fetchNextPage).not.toHaveBeenCalled()
+                expect(result.current.assetResults).toEqual([])
+            })
         })
 
         it('drops the dapp row for the typed domain on All, keeping it on dApps', () => {

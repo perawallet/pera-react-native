@@ -33,6 +33,8 @@ type UseAssetSearchAcrossScopesQueryOptions = {
 
 type UseAssetSearchAcrossScopesQueryResult = {
     results: ScopedAssetSearchResult[]
+    /** `results` as the pages that brought them, for callers that order each page on its own. */
+    resultPages: ScopedAssetSearchResult[][]
     isLoading: boolean
     isError: boolean
     /** The failure behind `isError`, for callers that branch on its kind; null otherwise. */
@@ -104,8 +106,15 @@ export const useAssetSearchAcrossScopesQuery = (
         getNextPageParam: lastPage => lastPage.nextCursors,
     })
 
+    const pages = infiniteQuery.data?.pages
+    const resultPages = useMemo(
+        () => pages?.map(page => page.results) ?? [],
+        [pages],
+    )
+
     return {
-        results: infiniteQuery.data?.pages.flatMap(page => page.results) ?? [],
+        results: pages?.flatMap(page => page.results) ?? [],
+        resultPages,
         isLoading: infiniteQuery.isLoading,
         isError: infiniteQuery.isError,
         error: infiniteQuery.error ?? null,

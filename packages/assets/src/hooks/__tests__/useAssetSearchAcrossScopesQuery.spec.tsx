@@ -86,6 +86,13 @@ describe('useAssetSearchAcrossScopesQuery', () => {
             scope: ALGORAND,
             asset: asset('2'),
         })
+        expect(result.current.resultPages).toEqual([
+            [
+                { scope: ALGORAND, asset: asset('1') },
+                { scope: ETHEREUM, asset: asset('native') },
+            ],
+            [{ scope: ALGORAND, asset: asset('2') }],
+        ])
         expect(result.current.hasNextPage).toBe(false)
         expect(ethereumSearch).toHaveBeenCalledTimes(1)
     })

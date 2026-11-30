@@ -69,6 +69,9 @@ const WEB_SEARCH_URL_PREFIX = 'https://duckduckgo.com/?q='
 // Analytics never receives the searched text, only that the web search ran.
 const WEB_SEARCH_EVENT_PAYLOAD = { [Key.DappUrl]: 'https://duckduckgo.com/' }
 
+// Pages read on their own while none has shown a row; past this the search ends as "No results".
+const MAX_PAGES_READ_FOR_FIRST_MATCH = 3
+
 export type DiscoverSearchFilter = 'all' | 'markets' | 'dapps'
 
 export type UseDiscoverSearchScreenResult = {
@@ -88,6 +91,8 @@ export type UseDiscoverSearchScreenResult = {
     isLoadingDapps: boolean
     isDappSearchUnavailable: boolean
     isLoadingAssets: boolean
+    /** More asset results are loading below the ones already listed. */
+    isLoadingMoreAssets: boolean
     isAssetSearchIncomplete: boolean
     isAssetSearchUnavailable: boolean
     recents: RecentSearch[]
@@ -103,6 +108,7 @@ export type UseDiscoverSearchScreenResult = {
     toggleTypedUrlFavorite: () => void
     removeRecent: (key: string) => void
     clearRecents: () => void
+    loadMoreAssets: () => void
     cancel: () => void
     listRef: RefObject<Nullable<PWFlatListRef>>
 }
@@ -179,16 +185,51 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         enabled: debounced.trim().length > 0,
     })
     // Ranked once for both chips; Markets then drops what is not a token.
+    // Each page is ranked on its own, so a later page lands below the rows
+    // already read instead of reordering them.
     const rankedAssets = useMemo(
         () =>
-            rankSearchAssets(
-                assetSearch.results.filter(result =>
-                    isRelevantSearchResult(result, debounced),
+            assetSearch.resultPages.flatMap(page =>
+                rankSearchAssets(
+                    page.filter(result =>
+                        isRelevantSearchResult(result, debounced),
+                    ),
+                    debounced,
                 ),
-                debounced,
             ),
-        [assetSearch.results, debounced],
+        [assetSearch.resultPages, debounced],
     )
+    const {
+        hasNextPage: hasMoreAssets,
+        isFetchingNextPage: isFetchingMoreAssets,
+        fetchNextPage: fetchMoreAssets,
+    } = assetSearch
+    const loadMoreAssets = useCallback(() => {
+        if (filter === 'dapps' || !hasMoreAssets || isFetchingMoreAssets) return
+        fetchMoreAssets()
+    }, [filter, hasMoreAssets, isFetchingMoreAssets, fetchMoreAssets])
+
+    // A page can hold only rows the relevance check drops, with a match on the
+    // next one; reading on keeps that from showing as "No results".
+    const loadedPageCount = assetSearch.resultPages.length
+    useEffect(() => {
+        if (
+            rankedAssets.length === 0 &&
+            loadedPageCount > 0 &&
+            loadedPageCount < MAX_PAGES_READ_FOR_FIRST_MATCH &&
+            hasMoreAssets &&
+            !isFetchingMoreAssets
+        ) {
+            fetchMoreAssets()
+        }
+    }, [
+        rankedAssets.length,
+        loadedPageCount,
+        hasMoreAssets,
+        isFetchingMoreAssets,
+        fetchMoreAssets,
+    ])
+    const hasNoAssetYet = rankedAssets.length === 0
     const assetResults = useMemo(() => {
         if (filter === 'dapps') return []
         if (filter === 'markets') {
@@ -388,7 +429,10 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         // An errored query with a cached list still searches that list.
         isDappSearchUnavailable:
             directory.isError && directory.projects.length === 0,
-        isLoadingAssets: assetSearch.isLoading,
+        isLoadingAssets:
+            assetSearch.isLoading || (isFetchingMoreAssets && hasNoAssetYet),
+        isLoadingMoreAssets:
+            isFetchingMoreAssets && !hasNoAssetYet && filter !== 'dapps',
         isAssetSearchIncomplete: assetSearch.isIncomplete,
         isAssetSearchUnavailable: assetSearch.isUnavailable,
         recents,
@@ -404,6 +448,7 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
         toggleTypedUrlFavorite,
         removeRecent,
         clearRecents,
+        loadMoreAssets,
         cancel,
         listRef,
     }
