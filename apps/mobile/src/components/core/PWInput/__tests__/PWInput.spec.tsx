@@ -123,6 +123,7 @@ describe('PWInput', () => {
 
         describe('on web', () => {
             afterEach(async () => {
+                vi.restoreAllMocks()
                 Object.assign(
                     inputPlatform,
                     await vi.importActual('../inputPlatform'),
@@ -152,20 +153,18 @@ describe('PWInput', () => {
                 ).toBeTruthy()
             })
 
-            it('renders a plain field when isInBottomSheet is set', () => {
+            it('leaves the input component unset when isInBottomSheet is set', () => {
                 Object.assign(inputPlatform, webInputPlatform)
-                const onChangeText = vi.fn()
-                render(
-                    <PWInput
-                        placeholder='sheet-web'
-                        isInBottomSheet
-                        onChangeText={onChangeText}
-                    />,
-                )
-                fireEvent.change(screen.getByPlaceholderText('sheet-web'), {
-                    target: { value: 'typed' },
-                })
-                expect(onChangeText).toHaveBeenCalledWith('typed')
+                let receivedInputComponent: unknown = 'unset'
+                vi.spyOn(rneui, 'Input').mockImplementation(((props: {
+                    InputComponent?: ComponentType<TextInputProps>
+                }) => {
+                    receivedInputComponent = props.InputComponent
+                    return null
+                }) as never)
+                render(<PWInput isInBottomSheet />)
+
+                expect(receivedInputComponent).toBeUndefined()
             })
         })
     })

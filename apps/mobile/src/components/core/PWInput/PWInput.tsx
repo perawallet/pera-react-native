@@ -91,12 +91,7 @@ export type PWInputProps = {
     testID?: string
     placeholderTextColor?: string
     InputComponent?: ComponentType<TextInputProps>
-    /**
-     * Only for an `auto` sheet: reports focus to gorhom so the sheet rises above
-     * the keyboard. Leave it off in `modal`/`full` sheets, whose keyboard
-     * avoider already lifts the content and would be lifted a second time.
-     * An explicit `InputComponent` wins. No effect on web.
-     */
+    /** For an input in an `auto` sheet; see the bottom-sheet README. No effect on web. */
     isInBottomSheet?: boolean
     numberOfLines?: RNEInputProps['numberOfLines']
     adjustsFontSizeToFit?: boolean
