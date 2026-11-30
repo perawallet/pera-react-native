@@ -63,6 +63,7 @@ export type { EvmHistoryItemResponse } from './history/api/schema'
 export {
     evmAllowanceCandidate,
     evmOperatorCandidate,
+    evmPermit2Candidate,
     peraEvmApprovalHandlers,
     type PeraEvmApprovalFixtures,
 } from './approvals/api/msw-handlers'

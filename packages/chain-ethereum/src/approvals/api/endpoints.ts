@@ -35,31 +35,32 @@ export const approvalsPath = (
 const toCandidate = (
     row: ReturnType<typeof approvalCandidateSchema.parse>,
 ): EvmApprovalCandidate =>
-    row.kind === 'allowance'
+    row.kind === 'operator'
         ? {
-              kind: 'allowance',
-              token: getAddress(row.token),
-              spender: getAddress(row.spender),
-          }
-        : {
               kind: 'operator',
               collection: getAddress(row.collection),
               operator: getAddress(row.operator),
-              ...(row.collection_name && {
-                  collectionName: row.collection_name,
-              }),
+          }
+        : {
+              kind: row.kind,
+              token: getAddress(row.token),
+              spender: getAddress(row.spender),
           }
 
 const keyOf = (candidate: EvmApprovalCandidate): string =>
-    (candidate.kind === 'allowance'
-        ? `${candidate.token}/${candidate.spender}`
-        : `${candidate.collection}/${candidate.operator}`
+    (candidate.kind === 'operator'
+        ? `operator/${candidate.collection}/${candidate.operator}`
+        : `${candidate.kind}/${candidate.token}/${candidate.spender}`
     ).toLowerCase()
 
+// The backend's first read for an address sweeps its history and may run for
+// 25 s, past ky's 10 s default; the headroom is deliberate.
+const APPROVALS_TIMEOUT_MS = 60_000
+
 /**
- * Every (token, spender) and (collection, operator) pair `owner` has ever
- * approved on the scope's chain, across all pages; a row this client can't
- * read is skipped. The pairs are logs, so they over-report: none says the
+ * Every (token, spender), (collection, operator) and Permit2 (token, spender)
+ * pair `owner` has ever approved on the scope's chain, across all pages; a
+ * row this client can't read is skipped. The pairs are logs, so they over-report: none says the
  * approval still stands. Rejects with a `PeraNetworkError` on a failed page,
  * so a partial list never stands in for the whole.
  */
@@ -82,6 +83,7 @@ export const fetchEvmApprovalCandidates = async (
             method: 'GET',
             url,
             params: cursor === null ? undefined : { cursor },
+            timeout: APPROVALS_TIMEOUT_MS,
             headers: await buildIntegrityHeadersWhenReady(),
         })
         const { results, next } = approvalCandidatesPageSchema.parse(data)

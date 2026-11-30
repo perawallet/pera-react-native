@@ -15,6 +15,7 @@ import {
     decodeAbiParameters,
     decodeFunctionData,
     encodeAbiParameters,
+    parseAbiParameters,
     encodeFunctionData,
     encodeFunctionResult,
     erc20Abi,
@@ -504,22 +505,39 @@ export type EvmApprovalFixture = {
     >
     /** Keyed by checksummed collection contract; a pair left out reads false. */
     operators?: Record<string, { owner: string; operator: string }[]>
+    /** A collection's `name()`, keyed by checksummed contract; one left out reverts. */
+    names?: Record<string, string>
+    /** Permit2 allowances; `expiration` in unix seconds. A pair left out reads 0. */
+    permit2?: {
+        owner: string
+        token: string
+        spender: string
+        amount: bigint
+        expiration: number
+    }[]
 }
 
 const APPROVAL_READS = parseAbi([
     'function allowance(address owner, address spender) view returns (uint256)',
     'function isApprovedForAll(address owner, address operator) view returns (bool)',
+    'function name() view returns (string)',
+    'function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)',
 ])
 
+const PERMIT2 = getAddress('0x000000000022D473030F116dDEE9F6B43aC78BA3')
+
 /**
- * `eth_call` answers for `allowance` and `isApprovedForAll` reads, keyed by
- * checksummed contract; any other call, or a contract left out, reverts.
+ * `eth_call` answers for `allowance`, `isApprovedForAll`, `name` and Permit2
+ * `allowance` reads, keyed by checksummed contract; any other call, or a
+ * contract left out, reverts.
  * `evmRpcHandlers` runs each call of a Multicall3 `aggregate3` through it.
  */
 export const evmApprovalCallResponder =
     ({
         allowances = {},
         operators = {},
+        names = {},
+        permit2 = [],
     }: EvmApprovalFixture): ((
         params: readonly unknown[],
     ) => Hex | EvmRpcErrorFixture) =>
@@ -528,6 +546,25 @@ export const evmApprovalCallResponder =
         const contract = getAddress(to)
         try {
             const read = decodeFunctionData({ abi: APPROVAL_READS, data })
+            if (read.functionName === 'allowance' && read.args.length === 3) {
+                if (contract !== PERMIT2) return revert()
+                const [owner, token, spender] = read.args
+                const held = permit2.find(
+                    entry =>
+                        isAddressEqual(entry.owner as Address, owner) &&
+                        isAddressEqual(entry.token as Address, token) &&
+                        isAddressEqual(entry.spender as Address, spender),
+                )
+                return encodeAbiParameters(
+                    parseAbiParameters('uint160, uint48, uint48'),
+                    [held?.amount ?? 0n, held?.expiration ?? 0, 0],
+                )
+            }
+            if (read.functionName === 'name') {
+                const name = names[contract]
+                if (name === undefined) return revert()
+                return encodeAbiParameters(parseAbiParameters('string'), [name])
+            }
             if (read.functionName === 'allowance') {
                 const held = allowances[contract]
                 if (!held) return revert()
