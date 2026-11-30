@@ -91,7 +91,9 @@ export const DiscoverSearchScreen = () => {
     )
 
     // A suspicious asset is marked at least as plainly as an unverified one.
-    const renderTierBadge = (tier: Optional<string>): ReactElement | undefined => {
+    const renderTierBadge = (
+        tier: Optional<string>,
+    ): Optional<ReactElement> => {
         if (tier === PeraAssetVerificationTier.suspicious) {
             return (
                 <PWBadge

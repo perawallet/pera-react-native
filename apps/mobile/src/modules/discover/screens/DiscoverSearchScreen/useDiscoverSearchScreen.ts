@@ -277,9 +277,7 @@ export const useDiscoverSearchScreen = (): UseDiscoverSearchScreenResult => {
     const isFoldingUnvetted = shouldFold && unvettedShownFor !== debounced
     const assetResults = useMemo(
         () =>
-            isFoldingUnvetted
-                ? chipAssets.filter(isVerifiedAsset)
-                : chipAssets,
+            isFoldingUnvetted ? chipAssets.filter(isVerifiedAsset) : chipAssets,
         [isFoldingUnvetted, chipAssets],
     )
     const hiddenUnvettedResults = useMemo(
