@@ -376,6 +376,7 @@ vi.mock('@perawallet/wallet-extension-platform', async importOriginal => ({
         data: [],
         isPending: false,
         fetchNextPage: vi.fn(),
+        hasNextPage: false,
         isFetchingNextPage: false,
         isRefetching: false,
         refetch: vi.fn(),

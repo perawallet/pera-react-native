@@ -11,9 +11,12 @@
  */
 
 import { renderHook, act } from '@testing-library/react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useNetworkStatusStore } from '@modules/network'
-import { useCounterpartyNamedNotifications } from '@modules/messages/hooks'
+import {
+    useCounterpartyNamedNotifications,
+    useNotificationsOnUnmutedNetworks,
+} from '@modules/messages/hooks'
 import { useNotificationsScreen } from '../useNotificationsScreen'
 import {
     useInboxStatus,
@@ -36,6 +39,9 @@ vi.mock('@modules/messages/hooks', () => ({
     useCounterpartyNamedNotifications: vi.fn(
         (notifications: PeraNotification[]) => notifications,
     ),
+    useNotificationsOnUnmutedNetworks: vi.fn(
+        (notifications: PeraNotification[]) => notifications,
+    ),
 }))
 
 const notification = (id: string): PeraNotification =>
@@ -51,6 +57,10 @@ const mockList = (
         isPaused?: boolean
         isError?: boolean
         error?: unknown
+        hasNextPage?: boolean
+        isFetchingNextPage?: boolean
+        fetchNextPage?: () => void
+        isPending?: boolean
     } = {},
 ) =>
     vi.mocked(useNotificationsListQuery).mockReturnValue({
@@ -154,6 +164,117 @@ describe('useNotificationsScreen', () => {
 
         expect(useCounterpartyNamedNotifications).toHaveBeenCalledWith(fetched)
         expect(result.current.notifications).toBe(named)
+    })
+
+    describe('when a muted network hides rows', () => {
+        const hideAll = () =>
+            vi
+                .mocked(useNotificationsOnUnmutedNetworks)
+                .mockImplementation(() => [])
+
+        afterEach(() => {
+            vi.mocked(useNotificationsOnUnmutedNetworks).mockImplementation(
+                notifications => notifications,
+            )
+        })
+
+        it('lists only the rows the muted networks leave', () => {
+            const visible = [notification('41')]
+            mockList([notification('42'), notification('41')])
+            vi.mocked(useNotificationsOnUnmutedNetworks).mockReturnValueOnce(
+                visible,
+            )
+
+            const { result } = renderHook(() => useNotificationsScreen())
+
+            expect(result.current.notifications).toBe(visible)
+        })
+
+        it('keeps loading pages while every loaded row is hidden', () => {
+            hideAll()
+            const fetchNextPage = vi.fn()
+            mockList([notification('42')], { hasNextPage: true, fetchNextPage })
+
+            const { result } = renderHook(() => useNotificationsScreen())
+
+            expect(fetchNextPage).toHaveBeenCalledTimes(1)
+            expect(result.current.isPending).toBe(true)
+        })
+
+        it('waits for a page in flight before asking for another', () => {
+            hideAll()
+            const fetchNextPage = vi.fn()
+            mockList([notification('42')], {
+                hasNextPage: true,
+                isFetchingNextPage: true,
+                fetchNextPage,
+            })
+
+            const { result } = renderHook(() => useNotificationsScreen())
+
+            expect(fetchNextPage).not.toHaveBeenCalled()
+            expect(result.current.isFetchingNextPage).toBe(false)
+        })
+
+        it.each([
+            ['there is no next page', { hasNextPage: false }],
+            ['the query failed', { hasNextPage: true, isError: true }],
+        ])('does not page on when %s', (_case, overrides) => {
+            hideAll()
+            const fetchNextPage = vi.fn()
+            mockList([notification('42')], { fetchNextPage, ...overrides })
+
+            const { result } = renderHook(() => useNotificationsScreen())
+
+            expect(fetchNextPage).not.toHaveBeenCalled()
+            expect(result.current.isPending).toBe(false)
+        })
+
+        it('does not page on while offline', () => {
+            hideAll()
+            useNetworkStatusStore.getState().setHasInternet(false)
+            const fetchNextPage = vi.fn()
+            mockList([notification('42')], { hasNextPage: true, fetchNextPage })
+
+            renderHook(() => useNotificationsScreen())
+
+            expect(fetchNextPage).not.toHaveBeenCalled()
+        })
+
+        it('does not auto-page while rows are visible', () => {
+            const fetchNextPage = vi.fn()
+            mockList([notification('42')], { hasNextPage: true, fetchNextPage })
+
+            renderHook(() => useNotificationsScreen())
+
+            expect(fetchNextPage).not.toHaveBeenCalled()
+        })
+
+        it('marks read by the newest loaded row on unmount, hidden or not', () => {
+            vi.mocked(useNotificationsOnUnmutedNetworks).mockReturnValue([
+                notification('41'),
+            ])
+            mockList([notification('42'), notification('41')])
+
+            const { unmount } = renderHook(() => useNotificationsScreen())
+            unmount()
+
+            expect(mockMarkAsRead).toHaveBeenCalledWith(42)
+        })
+
+        it('marks read by the newest loaded row for mark all', () => {
+            vi.mocked(useNotificationsOnUnmutedNetworks).mockReturnValue([
+                notification('41'),
+            ])
+            mockList([notification('42'), notification('41')])
+
+            const { result } = renderHook(() => useNotificationsScreen())
+            act(() => {
+                result.current.markAllAsRead()
+            })
+
+            expect(mockMarkAsRead).toHaveBeenCalledWith(42)
+        })
     })
 
     it('forwards isUnavailableOnNetwork from the notifications list query', () => {

@@ -17,6 +17,7 @@ import { useDeviceStore } from '@perawallet/wallet-core-device'
 
 const mocks = vi.hoisted(() => ({
     canMute: ['ethereum', 'base'] as string[],
+    canMuteArgs: vi.fn(),
     isPushSupported: true,
     toggleNetworkNotification: vi.fn(),
     isTogglePending: vi.fn((_chainId: string) => false),
@@ -25,7 +26,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@perawallet/wallet-core-device', async importOriginal => {
     const actual =
         await importOriginal<typeof import('@perawallet/wallet-core-device')>()
-    return { ...actual, useChainsDeviceCanMute: () => mocks.canMute }
+    return {
+        ...actual,
+        useChainsDeviceCanMute: (accounts: unknown) => {
+            mocks.canMuteArgs(accounts)
+            return mocks.canMute
+        },
+    }
 })
 
 vi.mock('@perawallet/wallet-extension-provider', async importOriginal => {
@@ -70,7 +77,9 @@ describe('useNetworkNotificationsSection', () => {
     })
 
     it('lists the networks the device can mute with their display names', () => {
-        const { result } = renderHook(() => useNetworkNotificationsSection())
+        const { result } = renderHook(() =>
+            useNetworkNotificationsSection({ isPushEnabled: true }),
+        )
 
         expect(result.current.networks).toEqual([
             { chainId: 'ethereum', displayName: 'Ethereum' },
@@ -81,13 +90,17 @@ describe('useNetworkNotificationsSection', () => {
     it('lists none when the platform cannot receive push', () => {
         mocks.isPushSupported = false
 
-        const { result } = renderHook(() => useNetworkNotificationsSection())
+        const { result } = renderHook(() =>
+            useNetworkNotificationsSection({ isPushEnabled: true }),
+        )
 
         expect(result.current.networks).toEqual([])
     })
 
     it('reports a network enabled until it is muted', () => {
-        const { result } = renderHook(() => useNetworkNotificationsSection())
+        const { result } = renderHook(() =>
+            useNetworkNotificationsSection({ isPushEnabled: true }),
+        )
         expect(result.current.isNetworkEnabled('ethereum')).toBe(true)
 
         act(() => useDeviceStore.getState().setChainMuted('ethereum', true))
@@ -97,7 +110,9 @@ describe('useNetworkNotificationsSection', () => {
     })
 
     it('forwards a toggle to the network notification toggle', () => {
-        const { result } = renderHook(() => useNetworkNotificationsSection())
+        const { result } = renderHook(() =>
+            useNetworkNotificationsSection({ isPushEnabled: true }),
+        )
 
         act(() => result.current.handleNetworkToggle('base', false))
 
@@ -107,13 +122,38 @@ describe('useNetworkNotificationsSection', () => {
         )
     })
 
-    it('reports a network pending while its toggle is in flight', () => {
+    it('disables a network while its toggle is in flight', () => {
         mocks.isTogglePending.mockImplementation(
             (chainId: string) => chainId === 'ethereum',
         )
-        const { result } = renderHook(() => useNetworkNotificationsSection())
+        const { result } = renderHook(() =>
+            useNetworkNotificationsSection({ isPushEnabled: true }),
+        )
 
-        expect(result.current.isNetworkPending('ethereum')).toBe(true)
-        expect(result.current.isNetworkPending('base')).toBe(false)
+        expect(result.current.isNetworkToggleDisabled('ethereum')).toBe(true)
+        expect(result.current.isNetworkToggleDisabled('base')).toBe(false)
+    })
+
+    it("asks the device which of the held accounts' networks it can mute", () => {
+        renderHook(() =>
+            useNetworkNotificationsSection({ isPushEnabled: true }),
+        )
+
+        expect(mocks.canMuteArgs).toHaveBeenCalledWith(expect.any(Array))
+    })
+
+    it('disables every network and ignores toggles while push is off, keeping stored values', () => {
+        useDeviceStore.getState().setChainMuted('ethereum', true)
+        const { result } = renderHook(() =>
+            useNetworkNotificationsSection({ isPushEnabled: false }),
+        )
+
+        act(() => result.current.handleNetworkToggle('base', false))
+
+        expect(result.current.isNetworkToggleDisabled('ethereum')).toBe(true)
+        expect(result.current.isNetworkToggleDisabled('base')).toBe(true)
+        expect(result.current.isNetworkEnabled('ethereum')).toBe(false)
+        expect(result.current.isNetworkEnabled('base')).toBe(true)
+        expect(mocks.toggleNetworkNotification).not.toHaveBeenCalled()
     })
 })

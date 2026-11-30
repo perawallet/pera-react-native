@@ -34,6 +34,7 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
     }
 })
 
+import { getPermissionsAsync } from 'expo-notifications'
 import {
     useAccountsStore,
     type WalletAccount,
@@ -66,10 +67,37 @@ const HD_ACCOUNT: WalletAccount = {
     name: 'HD account',
 }
 
+const HD_ACCOUNT_ON_BASE: WalletAccount = {
+    ...HD_ACCOUNT,
+    chains: {
+        ...HD_ACCOUNT.chains,
+        base: { address: ETH_ADDRESS, keyPairId: 'hd-1-base-key' },
+    },
+}
+
 const networkSwitch = (chainId: string): HTMLInputElement =>
     getSwitchControl(
         screen.getByTestId(`settings_notifications_network_${chainId}`),
     )
+
+const listedNetworks = (): string[] =>
+    screen
+        .queryAllByTestId(/^settings_notifications_network_/)
+        .map(element =>
+            element
+                .getAttribute('data-testid')!
+                .replace('settings_notifications_network_', ''),
+        )
+
+// The permission resolves async, and the switches stay disabled until it does.
+const enabledNetworkSwitch = async (
+    chainId: string,
+): Promise<HTMLInputElement> => {
+    await waitFor(() => {
+        expect(networkSwitch(chainId).disabled).toBe(false)
+    })
+    return networkSwitch(chainId)
+}
 
 // Rows carry no testID, so the account's switch is found from its name up to
 // the nearest ancestor holding one.
@@ -127,14 +155,18 @@ describe('Flow: Settings → Notifications → Networks', () => {
         resetNotificationPreferences()
     })
 
+    it('Given an account on Algorand and Ethereum, when the settings open, then they list Algorand then Ethereum and no network the accounts are not on', () => {
+        renderScreen()
+
+        expect(listedNetworks()).toEqual(['algorand', 'ethereum'])
+    })
+
     it('Given both networks are on, when the user switches Ethereum off and back on, then each registration carries the muted chains and the accounts keep receiving', async () => {
         const registrations = recordRegistrations()
         server.use(mockRegisterDevice({ response: DEVICE }))
         renderScreen()
-        expect(networkSwitch('ethereum').checked).toBe(true)
-        expect(networkSwitch('base').checked).toBe(true)
-
-        fireEvent.click(networkSwitch('ethereum'))
+        fireEvent.click(await enabledNetworkSwitch('ethereum'))
+        expect(networkSwitch('algorand').checked).toBe(true)
 
         await waitFor(() => {
             expect(registrations).toHaveLength(1)
@@ -143,7 +175,7 @@ describe('Flow: Settings → Notifications → Networks', () => {
             expect(networkSwitch('ethereum').disabled).toBe(false)
         })
         expect(networkSwitch('ethereum').checked).toBe(false)
-        expect(networkSwitch('base').checked).toBe(true)
+        expect(networkSwitch('algorand').checked).toBe(true)
         expect(registrations[0].muted_chains).toEqual([ETHEREUM_MAINNET])
         expect(
             registrations[0].accounts.map(item => item.receive_notifications),
@@ -167,7 +199,7 @@ describe('Flow: Settings → Notifications → Networks', () => {
         server.use(mockRegisterDevice({ response: DEVICE, status: 500 }))
         renderScreen()
 
-        fireEvent.click(networkSwitch('ethereum'))
+        fireEvent.click(await enabledNetworkSwitch('ethereum'))
 
         await waitFor(() => {
             expect(registrations).toHaveLength(1)
@@ -191,6 +223,7 @@ describe('Flow: Settings → Notifications → Networks', () => {
         )
         useDeviceStore.getState().setChainMuted('ethereum', true)
         renderScreen()
+        await enabledNetworkSwitch('ethereum')
         expect(networkSwitch('ethereum').checked).toBe(false)
 
         fireEvent.click(accountSwitch('HD account'))
@@ -202,5 +235,93 @@ describe('Flow: Settings → Notifications → Networks', () => {
         expect(
             registrations[0].accounts.map(item => item.receive_notifications),
         ).toEqual([false, false])
+    })
+
+    it('Given Algorand is switched off, then the Algorand item stops receiving, Ethereum keeps receiving, no chain is muted, and the account switch stays on', async () => {
+        const registrations = recordRegistrations()
+        server.use(mockRegisterDevice({ response: DEVICE }))
+        renderScreen()
+
+        fireEvent.click(await enabledNetworkSwitch('algorand'))
+
+        await waitFor(() => {
+            expect(registrations).toHaveLength(1)
+        })
+        expect(registrations[0].muted_chains).toEqual([])
+        expect(
+            registrations[0].accounts.map(item => item.receive_notifications),
+        ).toEqual([false, true])
+        expect(useDeviceStore.getState().mutedChainIds).toEqual(['algorand'])
+        await waitFor(() => {
+            expect(networkSwitch('algorand').disabled).toBe(false)
+        })
+        expect(accountSwitch('HD account').checked).toBe(true)
+
+        fireEvent.click(networkSwitch('algorand'))
+
+        await waitFor(() => {
+            expect(registrations).toHaveLength(2)
+        })
+        expect(
+            registrations[1].accounts.map(item => item.receive_notifications),
+        ).toEqual([true, true])
+    })
+
+    it('Given an account on Base, when the user switches Base off, then the registration mutes Base and still carries the Base item', async () => {
+        useAccountsStore.getState().setAccounts([HD_ACCOUNT_ON_BASE])
+        const registrations = recordRegistrations()
+        server.use(mockRegisterDevice({ response: DEVICE }))
+        renderScreen()
+        expect(listedNetworks()).toEqual(['algorand', 'ethereum', 'base'])
+
+        fireEvent.click(await enabledNetworkSwitch('base'))
+
+        await waitFor(() => {
+            expect(registrations).toHaveLength(1)
+        })
+        expect(registrations[0].muted_chains).toEqual(['eip155:8453'])
+        expect(registrations[0].accounts.map(item => item.chain)).toContain(
+            'eip155:8453',
+        )
+        expect(
+            registrations[0].accounts.map(item => item.receive_notifications),
+        ).toEqual([true, true, true])
+    })
+
+    describe('while Push Notifications is off', () => {
+        beforeEach(() => {
+            vi.mocked(getPermissionsAsync).mockResolvedValue({
+                granted: false,
+            } as Awaited<ReturnType<typeof getPermissionsAsync>>)
+        })
+
+        afterEach(() => {
+            vi.mocked(getPermissionsAsync).mockResolvedValue({
+                granted: true,
+            } as Awaited<ReturnType<typeof getPermissionsAsync>>)
+        })
+
+        it('Given Ethereum was switched off earlier, then every network switch is disabled and keeps its stored value', async () => {
+            useDeviceStore.getState().setChainMuted('ethereum', true)
+            renderScreen()
+
+            await waitFor(() => {
+                expect(getPermissionsAsync).toHaveBeenCalled()
+            })
+            expect(networkSwitch('algorand').disabled).toBe(true)
+            expect(networkSwitch('ethereum').disabled).toBe(true)
+            expect(networkSwitch('algorand').checked).toBe(true)
+            expect(networkSwitch('ethereum').checked).toBe(false)
+        })
+    })
+
+    it('Given device registration v4 is off, then only Algorand is listed', () => {
+        useRemoteConfigStore
+            .getState()
+            .setConfigOverride('enable_device_registration_v4', false)
+
+        renderScreen()
+
+        expect(listedNetworks()).toEqual(['algorand'])
     })
 })

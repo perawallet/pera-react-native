@@ -17,15 +17,21 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from '../styles'
 import { useNetworkNotificationsSection } from './useNetworkNotificationsSection'
 
-export const NetworkNotificationsSection = (): Nullable<ReactElement> => {
+export type NetworkNotificationsSectionProps = {
+    isPushEnabled: boolean
+}
+
+export const NetworkNotificationsSection = ({
+    isPushEnabled,
+}: NetworkNotificationsSectionProps): Nullable<ReactElement> => {
     const { t } = useLanguage()
     const styles = useStyles()
     const {
         networks,
         isNetworkEnabled,
-        isNetworkPending,
+        isNetworkToggleDisabled,
         handleNetworkToggle,
-    } = useNetworkNotificationsSection()
+    } = useNetworkNotificationsSection({ isPushEnabled })
 
     if (networks.length === 0) return null
 
@@ -60,7 +66,7 @@ export const NetworkNotificationsSection = (): Nullable<ReactElement> => {
                             onValueChange={enabled =>
                                 handleNetworkToggle(chainId, enabled)
                             }
-                            disabled={isNetworkPending(chainId)}
+                            disabled={isNetworkToggleDisabled(chainId)}
                             testID={`settings_notifications_network_${chainId}`}
                         />
                     </PWView>
