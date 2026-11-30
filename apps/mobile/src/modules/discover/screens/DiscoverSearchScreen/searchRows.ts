@@ -44,6 +44,7 @@ type RowsInput = Pick<
     | 'isLoadingDapps'
     | 'isDappSearchUnavailable'
     | 'isLoadingAssets'
+    | 'isLoadingMoreAssets'
     | 'isAssetSearchIncomplete'
     | 'isAssetSearchUnavailable'
     | 'recents'
@@ -109,7 +110,7 @@ export const toSearchRows = (input: RowsInput): SearchRow[] => {
         })
     }
 
-    if (isLoadingTab(input)) {
+    if (isLoadingTab(input) || input.isLoadingMoreAssets) {
         rows.push({ key: 'loading', kind: 'loading' })
     } else if (
         !hasTypedUrlRow &&

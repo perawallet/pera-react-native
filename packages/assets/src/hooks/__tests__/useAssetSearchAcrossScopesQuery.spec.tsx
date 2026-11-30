@@ -78,6 +78,7 @@ describe('useAssetSearchAcrossScopesQuery', () => {
             { scope: ETHEREUM, asset: asset('native') },
         ])
         expect(result.current.hasNextPage).toBe(true)
+        const { fetchNextPage } = result.current
 
         act(() => result.current.fetchNextPage())
 
@@ -86,6 +87,15 @@ describe('useAssetSearchAcrossScopesQuery', () => {
             scope: ALGORAND,
             asset: asset('2'),
         })
+        // Callers list it as a dependency of their own callbacks and effects.
+        expect(result.current.fetchNextPage).toBe(fetchNextPage)
+        expect(result.current.resultPages).toEqual([
+            [
+                { scope: ALGORAND, asset: asset('1') },
+                { scope: ETHEREUM, asset: asset('native') },
+            ],
+            [{ scope: ALGORAND, asset: asset('2') }],
+        ])
         expect(result.current.hasNextPage).toBe(false)
         expect(ethereumSearch).toHaveBeenCalledTimes(1)
     })

@@ -333,11 +333,16 @@ export const DiscoverSearchScreen = () => {
                 </PWView>
             ) : null}
             <PWFlatList
+                ref={search.listRef}
                 data={rows}
                 renderItem={renderRow}
                 keyExtractor={row => row.key}
+                onEndReached={search.loadMoreAssets}
                 // Rows differ in kind and carry their own spacing.
                 ItemSeparatorComponent={null}
+                // Results land above the rows already on screen; anchoring
+                // to those would scroll the first results out of view.
+                maintainVisibleContentPosition={{ disabled: true }}
                 style={styles.list}
                 contentContainerStyle={styles.contentContainer}
             />

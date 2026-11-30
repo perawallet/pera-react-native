@@ -460,6 +460,7 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     })),
     useAssetSearchAcrossScopesQuery: vi.fn(() => ({
         results: [],
+        resultPages: [],
         isLoading: false,
         isError: false,
         error: null,

@@ -17,7 +17,7 @@ import type {
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { PWText } from '@components/core'
+import { PWButton, PWText } from '@components/core'
 import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { AccountAssetItemView, AssetSelectionList } from '@modules/assets'
@@ -61,6 +61,8 @@ export const SwapFromAssetSelectionList = ({
         searchPlaceholder,
         networkLabelOf,
         holderLabelOf,
+        zeroBalanceToggleLabel,
+        toggleZeroBalances,
     } = useSwapFromAssetSelectionList(scope, excludeAsset)
 
     const renderItem = useCallback(
@@ -140,6 +142,17 @@ export const SwapFromAssetSelectionList = ({
             skeletonCount={3}
             inBottomSheet
             ListEmptyComponent={renderListEmpty()}
+            ListFooterComponent={
+                zeroBalanceToggleLabel ? (
+                    <PWButton
+                        variant='link'
+                        title={zeroBalanceToggleLabel}
+                        onPress={toggleZeroBalances}
+                        style={styles.zeroBalanceToggle}
+                        testID='swap_from_zero_balance_toggle'
+                    />
+                ) : undefined
+            }
             searchAccessory={
                 chainOptions.length > 0 ? (
                     <FilterSelection<Nullable<ChainId>>
