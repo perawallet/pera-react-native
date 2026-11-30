@@ -15,15 +15,18 @@ import {
     getAccountDisplayName,
     useAllAccounts,
 } from '@perawallet/wallet-core-accounts'
-import { nativeAssetFor } from '@perawallet/wallet-core-assets'
 import {
     assetRefKey,
     type AssetRef,
     type ChainId,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
-import { useDebouncedValue } from '@perawallet/wallet-core-shared'
 import {
+    useDebouncedValue,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
+import {
+    filterZeroBalancePayHoldings,
     useSwapPayHoldings,
     type SwapPayHolding,
 } from '@perawallet/wallet-core-swaps'
@@ -46,10 +49,10 @@ export type UseSwapFromAssetSelectionListResult = UseSwapChainFilterResult & {
     searchPlaceholder: string
     networkLabelOf: (chainId: ChainId) => string
     holderLabelOf: (holding: SwapPayHolding) => string
+    /** Null unless the chip mixes funded and zero-balance rows; a search lists both anyway. */
+    zeroBalanceToggleLabel: Nullable<string>
+    toggleZeroBalances: () => void
 }
-
-const isNative = (holding: SwapPayHolding): boolean =>
-    holding.assetId === nativeAssetFor(holding.scope.chainId).assetId
 
 const matchesSearch = (holding: SwapPayHolding, term: string): boolean =>
     holding.assetId.toLowerCase().includes(term) ||
@@ -85,26 +88,38 @@ export const useSwapFromAssetSelectionList = (
     const [searchFilter, setSearchFilter] = useState('')
     const debouncedSearchFilter = useDebouncedValue(searchFilter)
 
-    const holdings = useMemo(() => {
+    const [isShowingZeroBalances, setIsShowingZeroBalances] = useState(false)
+    const toggleZeroBalances = useCallback(
+        () => setIsShowingZeroBalances(isShowing => !isShowing),
+        [],
+    )
+
+    const { holdings, zeroBalanceCount } = useMemo(() => {
         const term = debouncedSearchFilter.toLowerCase().trim()
         const excludedKey = excludeAsset ? assetRefKey(excludeAsset) : null
-        const visible = payHoldings.filter(
+        const onChip = payHoldings.filter(
             holding =>
                 filter.visibleChainIds.includes(holding.scope.chainId) &&
-                (!term || matchesSearch(holding, term)) &&
                 assetRefKey({
                     chainId: holding.scope.chainId,
                     assetId: holding.assetId,
                 }) !== excludedKey,
         )
-        return [...visible].sort(
-            (a, b) => Number(isNative(b)) - Number(isNative(a)),
-        )
+        if (term) {
+            return {
+                holdings: onChip.filter(holding =>
+                    matchesSearch(holding, term),
+                ),
+                zeroBalanceCount: 0,
+            }
+        }
+        return filterZeroBalancePayHoldings(onChip, isShowingZeroBalances)
     }, [
         payHoldings,
         debouncedSearchFilter,
         excludeAsset,
         filter.visibleChainIds,
+        isShowingZeroBalances,
     ])
 
     const holderLabelOf = useCallback(
@@ -135,5 +150,14 @@ export const useSwapFromAssetSelectionList = (
         ),
         networkLabelOf,
         holderLabelOf,
+        zeroBalanceToggleLabel:
+            zeroBalanceCount === 0
+                ? null
+                : t(
+                      isShowingZeroBalances
+                          ? 'asset_filter.hide_zero_balance'
+                          : 'swap.asset_selection.show_zero_balance',
+                  ),
+        toggleZeroBalances,
     }
 }

@@ -63,7 +63,11 @@ vi.mock('@perawallet/wallet-core-swaps', async () => {
     const { canSwapCrossChain, swapPayoutAddressOn } = await vi.importActual<
         typeof import('@packages/swaps/src/utils/crossChainEligibility')
     >('@packages/swaps/src/utils/crossChainEligibility')
+    const { rankSwapPayAssets } = await vi.importActual<
+        typeof import('@packages/swaps/src/utils/rankSwapPayAssets')
+    >('@packages/swaps/src/utils/rankSwapPayAssets')
     return {
+        rankSwapPayAssets,
         canSwapCrossChain,
         swapPayoutAddressOn,
         isSwapChain: () => true,
@@ -104,6 +108,8 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     nativeAssetFor: (chainId: string) => ({
         assetId: chainId === 'algorand' ? '0' : 'native',
     }),
+    isNativeAssetId: (chainId: string, assetId: string) =>
+        assetId === (chainId === 'algorand' ? '0' : 'native'),
 }))
 
 const account = {
