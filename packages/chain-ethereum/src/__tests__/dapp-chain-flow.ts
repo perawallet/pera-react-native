@@ -14,6 +14,9 @@
 // package may not import a signing library. A changed fee, nonce or call
 // changes a digest and needs a new one.
 const SENDER_SIGNATURES: Record<string, string> = {
+    // Ethereum, a dApp send that names its own fees
+    '8369d7252af498399be39ee22e43d01b56b91f5f6e65b05550dd1d9ddbd60dbf':
+        '578bd6d02980029db1ed4f6ec0984ca7265819499c1c3f100b6bc202d65b8ddf31fa08245f112524581693661a32677a5a4ece06ff7a2bed5e9475a0dbb067fc00',
     // Polygon
     '66460764a760d840d6dcf0bf8b8f6f6d4f7b32bc27338d71db5c1351b0880653':
         'e6baa0195960117c9cc0755e5a2e98a037ea816bbc03bad9c7bffb7fde010b9b36a261eb635c8302590e2398aa931a517fd96035eabeb7ab2ba07288451cc0cf01',
