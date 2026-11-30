@@ -14,11 +14,13 @@ import { getAddress, maxUint256, pad, parseAbi, slice } from 'viem'
 import type { Address, Hex } from 'viem'
 import {
     i18nKey,
+    networkTierOf,
     type I18nKey,
     type TransactionSummary,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { areEvmAddressesEqual } from '../accounts/address-codec'
+import { evmChainOfEip155Id } from '../chains/table'
 import type { EvmChain } from '../chains/types'
 import type { EvmActionAsset, EvmContractAction } from './contract-action-types'
 import type { KnownEvmContract } from './known-contracts'
@@ -169,6 +171,18 @@ const decodeAaveGatewayAction = (call: Call): Optional<EvmContractAction> => {
     return undefined
 }
 
+// Across also pays out on non-EVM networks such as Solana, where the signer's
+// padded address is no account they hold; only a mainnet in the chain table
+// is known to share the signer's EVM address space.
+const isCarriedMainnet = (eip155ChainId: bigint): boolean => {
+    if (eip155ChainId > BigInt(Number.MAX_SAFE_INTEGER)) return false
+    const found = evmChainOfEip155Id(Number(eip155ChainId))
+    return (
+        !!found &&
+        networkTierOf(found.chain.descriptor, found.networkId) === 'mainnet'
+    )
+}
+
 // Only a deposit that refunds and pays the signer, with no message for the
 // destination to run, proves the funds come back to the signer's own address.
 const decodeAcrossDeposit = (
@@ -197,9 +211,8 @@ const decodeAcrossDeposit = (
     if (inputAmount <= 0n) return undefined
     if (
         eip155ChainId === undefined ||
-        destinationChainId <= 0n ||
-        destinationChainId > BigInt(Number.MAX_SAFE_INTEGER) ||
-        destinationChainId === BigInt(eip155ChainId)
+        destinationChainId === BigInt(eip155ChainId) ||
+        !isCarriedMainnet(destinationChainId)
     ) {
         return undefined
     }

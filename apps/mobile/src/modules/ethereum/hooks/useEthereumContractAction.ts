@@ -81,8 +81,8 @@ export type EthereumContractActionPresentation =
           /** Absent when the native coin moves. */
           assetContract?: string
           amount: EthereumActionAmount
-          /** A proper noun from the chain table, never translated; unset unless it is a mainnet Pera carries. */
-          destinationName?: string
+          /** A proper noun from the chain table, never translated. */
+          destinationName: string
       }
 
 export type UseEthereumContractActionResult = {
@@ -129,7 +129,7 @@ const present = (
     action: EvmContractAction,
     nativeAsset: PeraAsset,
     [first, second, feeToken]: [TokenAmount, TokenAmount, TokenAmount],
-): EthereumContractActionPresentation => {
+): Nullable<EthereumContractActionPresentation> => {
     const leg = (
         { asset, amount, bound }: EvmSwapLeg,
         resolved: TokenAmount,
@@ -217,6 +217,8 @@ const present = (
         }
         case 'bridge': {
             const destinationName = evmMainnetNameOf(action.destinationChainId)
+            // A destination Pera can't name is one it can't vouch for as the signer's own address.
+            if (!destinationName) return null
             return {
                 kind: 'bridge',
                 ...(action.asset.kind === 'token' && {
@@ -226,7 +228,7 @@ const present = (
                     action.asset.kind === 'native'
                         ? nativeAmountOf(nativeAsset, action.amount)
                         : tokenAmountOf(first, action.amount),
-                ...(destinationName && { destinationName }),
+                destinationName,
             }
         }
     }

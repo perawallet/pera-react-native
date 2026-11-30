@@ -924,6 +924,21 @@ describe('Across spoke pool', () => {
             0n,
         ],
         [
+            'a Solana destination, where the padded EVM address is no account the signer holds',
+            depositV3({ destinationChainId: 34_268_394_551_451n }),
+            0n,
+        ],
+        [
+            'an EVM network Pera does not carry',
+            depositV3({ destinationChainId: 59_144n }),
+            0n,
+        ],
+        [
+            'a testnet Pera carries',
+            depositV3({ destinationChainId: 11_155_111n }),
+            0n,
+        ],
+        [
             'a bytes32 input token with dirty top bytes',
             deposit({ inputToken: `0x${'11'.repeat(32)}` }),
             0n,

@@ -21,8 +21,8 @@ export type EmptyReceiveSide =
     | { kind: 'unknown' }
     /** Nothing seen on this network, and Pera can't see any other. */
     | { kind: 'not-detected' }
-    /** Paid to the signer on another network; `networkName` is unset unless it is a mainnet Pera carries. */
-    | { kind: 'other-network'; networkName?: string }
+    /** Paid to the signer on another network. */
+    | { kind: 'other-network'; networkName: string }
 
 export const NOTHING_RECEIVED: EmptyReceiveSide = { kind: 'nothing' }
 
@@ -61,12 +61,10 @@ export const emptyReceiveCopyOf = (
         case 'other-network': {
             return {
                 iconName: 'globe',
-                title: side.networkName
-                    ? {
-                          key: i18nKey('signing.review.on_network'),
-                          params: { network: side.networkName },
-                      }
-                    : { key: i18nKey('signing.review.on_other_network') },
+                title: {
+                    key: i18nKey('signing.review.on_network'),
+                    params: { network: side.networkName },
+                },
                 captionKey: i18nKey(
                     'signing.review.other_network_receive_body',
                 ),

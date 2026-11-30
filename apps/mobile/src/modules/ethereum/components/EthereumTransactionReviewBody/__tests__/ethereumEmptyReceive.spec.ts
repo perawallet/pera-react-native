@@ -41,17 +41,6 @@ describe('ethereumEmptyReceiveOf', () => {
         ).toEqual({ kind: 'other-network', networkName: 'Base' })
     })
 
-    it('leaves the network unnamed when the bridge destination is not one Pera carries', () => {
-        const unnamed = {
-            kind: 'bridge',
-            amount: {},
-        } as unknown as EthereumTransactionPresentation['contractAction']
-
-        expect(
-            ethereumEmptyReceiveOf(presentationOf({ contractAction: unnamed })),
-        ).toEqual({ kind: 'other-network' })
-    })
-
     it.each([
         ['no decoded action', null],
         [

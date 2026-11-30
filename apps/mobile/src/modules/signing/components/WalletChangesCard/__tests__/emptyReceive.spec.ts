@@ -37,7 +37,7 @@ describe('emptyReceiveCopyOf', () => {
         })
     })
 
-    it('names the other network when it has one', () => {
+    it('names the other network', () => {
         expect(
             emptyReceiveCopyOf({ kind: 'other-network', networkName: 'Base' }),
         ).toEqual({
@@ -47,12 +47,6 @@ describe('emptyReceiveCopyOf', () => {
                 params: { network: 'Base' },
             },
             captionKey: 'signing.review.other_network_receive_body',
-        })
-    })
-
-    it('says another network when it has no name', () => {
-        expect(emptyReceiveCopyOf({ kind: 'other-network' }).title).toEqual({
-            key: 'signing.review.on_other_network',
         })
     })
 })

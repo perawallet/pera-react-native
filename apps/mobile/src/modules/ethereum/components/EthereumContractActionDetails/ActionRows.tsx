@@ -182,12 +182,7 @@ export const ActionRows = ({ action, presentation }: ActionRowsProps) => {
                             testID='ethereum_action_destination'
                             title={t('ethereum.contract_action.destination')}
                         >
-                            <PWText>
-                                {action.destinationName ??
-                                    t(
-                                        'ethereum.contract_action.another_network',
-                                    )}
-                            </PWText>
+                            <PWText>{action.destinationName}</PWText>
                         </KeyValueRow>
                     )}
                 </>

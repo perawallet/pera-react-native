@@ -347,13 +347,12 @@ describe('useEthereumContractAction', () => {
             })
         })
 
-        it('names no destination for a network Pera does not carry', () => {
+        it('presents no action when the destination is not a mainnet Pera carries', () => {
             const { contractAction } = render(
                 viewWith(bridge({ kind: 'native' }, new Decimal(1), 57_073)),
             )
 
-            expect(contractAction).not.toHaveProperty('destinationName')
-            expect(contractAction).not.toHaveProperty('assetContract')
+            expect(contractAction).toBeNull()
         })
     })
 

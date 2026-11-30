@@ -32,9 +32,7 @@ export const ethereumEmptyReceiveOf = ({
     if (contractAction?.kind === 'bridge') {
         return {
             kind: 'other-network',
-            ...(contractAction.destinationName && {
-                networkName: contractAction.destinationName,
-            }),
+            networkName: contractAction.destinationName,
         }
     }
     return NOT_DETECTED
