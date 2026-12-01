@@ -97,9 +97,15 @@ export const useEthereumBatchBalanceChange =
                 nftIds.length,
             ],
         )
+        // Only once placed: a `transferFrom` contract may turn out to be an NFT collection, which has no price.
         const pricedIds = useMemo(
-            () => [nativeAsset.assetId, ...fungibleIds],
-            [nativeAsset.assetId, fungibleIds],
+            () => [
+                nativeAsset.assetId,
+                ...resolved.moves.flatMap(({ asset }) =>
+                    asset.kind === 'token' ? [asset.assetId] : [],
+                ),
+            ],
+            [nativeAsset.assetId, resolved.moves],
         )
         const { data: prices } = useAssetPricesQuery(scope, pricedIds, true, {
             fetchMissing: true,
