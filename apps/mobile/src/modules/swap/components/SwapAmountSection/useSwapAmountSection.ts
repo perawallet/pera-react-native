@@ -52,7 +52,7 @@ type UseSwapAmountSectionParams = {
 
 type UseSwapAmountSectionResult = {
     asset: Optional<PeraAsset>
-    /** USD per display unit for the fiat line: zero for a missing or 0 amount, which is worth 0 at any price; undefined leaves the price to the stored rows. */
+    /** USD per display unit for the receive fiat line: zero for a missing or 0 amount, which is worth 0 at any price; undefined leaves the price to PreferredAmount's own lookup (always for pay). */
     fiatUsdPrice: Optional<Decimal>
     /** False until the asset resolves, so a balance never sits beside an empty selector. */
     isBalanceShown: boolean
@@ -157,8 +157,9 @@ export const useSwapAmountSection = ({
             : stored
     }, [assets, assetId, assetQuote])
     const fiatUsdPrice = useMemo(() => {
-        if (amount === null || amount.isZero()) return ZERO_DECIMAL
+        // Pay stays on PreferredAmount's own lookup: any price passed here switches that lookup off.
         if (isPay) return undefined
+        if (amount === null || amount.isZero()) return ZERO_DECIMAL
         const stored = prices?.get(assetId)?.usdPrice
         return stored ?? (assetQuote ? quoteOutUsdPrice(assetQuote) : undefined)
     }, [amount, isPay, prices, assetId, assetQuote])

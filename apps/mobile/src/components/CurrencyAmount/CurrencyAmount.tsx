@@ -332,7 +332,10 @@ export const CurrencyAmount = (props: CurrencyAmountProps) => {
     }
     if (isLoading) {
         return (
-            <PWView style={themeStyle.container}>
+            <PWView
+                style={themeStyle.container}
+                testID={rest.testID ? `${rest.testID}-skeleton` : undefined}
+            >
                 <PWSkeleton style={themeStyle.skeleton} />
             </PWView>
         )

@@ -811,25 +811,31 @@ describe('useSwapAmountSection', () => {
             expect(result.current.fiatUsdPrice).toBeUndefined()
         })
 
-        it.each([
-            ['pay', null],
-            ['pay', new Decimal(0)],
-            ['receive', null],
-            ['receive', new Decimal(0)],
-        ] as const)(
-            'prices a missing or 0 %s amount at zero, even with no price or quote',
-            (variant, amount) => {
+        it.each([null, new Decimal(0)])(
+            'prices a missing or 0 receive amount at zero, even with no price or quote',
+            amount => {
+                const { result } = renderHook(() =>
+                    useSwapAmountSection({ ...receiveProps, amount }),
+                )
+
+                expect(result.current.fiatUsdPrice?.toString()).toBe('0')
+            },
+        )
+
+        it.each([null, new Decimal(0)])(
+            'leaves a missing or 0 pay amount to the price lookup so it runs before the first keystroke',
+            amount => {
                 const { result } = renderHook(() =>
                     useSwapAmountSection({
                         scope: SCOPE,
-                        variant,
+                        variant: 'pay',
                         assetId: '0',
                         amount,
                         onAmountChange: vi.fn(),
                     }),
                 )
 
-                expect(result.current.fiatUsdPrice?.toString()).toBe('0')
+                expect(result.current.fiatUsdPrice).toBeUndefined()
             },
         )
 

@@ -82,7 +82,7 @@ describe('CurrencyAmount', () => {
             expect(container.textContent).not.toContain('---')
         })
 
-        it('keeps the skeleton while the value loads', () => {
+        it('keeps the skeleton while the value loads, under a testID derived from the amount', () => {
             const { container } = render(
                 <CurrencyAmount
                     value={null}
@@ -92,9 +92,10 @@ describe('CurrencyAmount', () => {
                     precision='compact'
                     shouldHideWhenUnknown
                     isLoading
+                    testID='fiat'
                 />,
             )
-            expect(container.firstChild).not.toBeNull()
+            expect(screen.getByTestId('fiat-skeleton')).toBeTruthy()
             expect(container.textContent).not.toContain('---')
         })
 

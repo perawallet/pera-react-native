@@ -740,8 +740,14 @@ describe('Flow: Swap from an Ethereum account', () => {
                 ).not.toBe('0.00'),
             FORM_TIMEOUT,
         )
-        // The price query only starts once the amount fills; a skeleton also has no testID.
-        await settleRender()
+        // The price lookup starts once the amount fills; wait for its skeleton to go so a null line means hidden.
+        await waitFor(
+            () =>
+                expect(
+                    screen.queryByTestId('swap-receive-fiat-value-skeleton'),
+                ).toBeNull(),
+            FORM_TIMEOUT,
+        )
         expect(screen.queryByTestId('swap-receive-fiat-value')).toBeNull()
         expect(screen.queryByText('---')).toBeNull()
     })
