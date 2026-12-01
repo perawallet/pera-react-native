@@ -361,8 +361,12 @@ describe('cloud backup verification and enable', () => {
             fireEvent.click(
                 screen.getByTestId('cloud_backup_verify_proceed_button'),
             )
+            // The wrong-answer toast fires with the re-roll, so it proves the
+            // submit ran before positions are compared.
             await waitFor(() =>
-                expect(askedPositions()).toHaveLength(before.length),
+                expect(
+                    vi.mocked(Notifier.showNotification),
+                ).toHaveBeenCalledTimes(attempt + 1),
             )
             changed = askedPositions().join() !== before.join()
         }
