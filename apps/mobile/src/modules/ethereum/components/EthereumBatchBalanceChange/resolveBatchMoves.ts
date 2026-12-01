@@ -34,7 +34,10 @@ export type AssetRecords = {
 
 export type ResolvedBatchMoves = {
     moves: ResolvedBalanceMove[]
-    /** A moved token has no record or isn't verified, or a `transferFrom` matched neither record. */
+    /**
+     * A moved token or NFT has no record or isn't verified (an NFT by its
+     * collection), or a `transferFrom` matched neither record.
+     */
     hasUntrustedAsset: boolean
     /** Still waiting on a record. */
     isLoading: boolean
@@ -64,7 +67,9 @@ export const nftIdsOf = (
         return []
     })
 
-const isTrustedToken = (record: Optional<PeraAsset>): boolean =>
+// A transfer runs the contract's own code, which can spend allowances the user
+// already granted; airdropped spam is exactly what the backend has records for.
+const isVerified = (record: Optional<PeraAsset>): boolean =>
     record?.peraMetadata?.verificationTier ===
     PeraAssetVerificationTier.verified
 
@@ -91,13 +96,13 @@ export const resolveBatchMoves = (
             case 'token': {
                 const record = fungible.records.get(asset.assetId)
                 if (!fungible.isSettled) isLoading = true
-                else if (!isTrustedToken(record)) hasUntrustedAsset = true
+                else if (!isVerified(record)) hasUntrustedAsset = true
                 resolved.push({ asset, amount: move.amount })
                 break
             }
             case 'nft': {
                 if (!nfts.isSettled) isLoading = true
-                else if (!nfts.records.has(asset.assetId)) {
+                else if (!isVerified(nfts.records.get(asset.assetId))) {
                     hasUntrustedAsset = true
                 }
                 resolved.push({ asset, amount: move.amount })
@@ -106,20 +111,24 @@ export const resolveBatchMoves = (
             case 'token-or-nft': {
                 const token = fungible.records.get(asset.contract)
                 if (token) {
-                    if (!isTrustedToken(token)) hasUntrustedAsset = true
+                    if (!isVerified(token)) hasUntrustedAsset = true
                     resolved.push({
                         asset: { kind: 'token', assetId: asset.contract },
                         amount: move.amount,
                     })
                 } else if (!fungible.isSettled || !nfts.isSettled) {
                     isLoading = true
-                } else if (nfts.records.has(asset.nftAssetId)) {
-                    resolved.push({
-                        asset: { kind: 'nft', assetId: asset.nftAssetId },
-                        amount: new Decimal(move.amount.isNegative() ? -1 : 1),
-                    })
                 } else {
-                    hasUntrustedAsset = true
+                    const nft = nfts.records.get(asset.nftAssetId)
+                    if (!isVerified(nft)) hasUntrustedAsset = true
+                    if (nft) {
+                        resolved.push({
+                            asset: { kind: 'nft', assetId: asset.nftAssetId },
+                            amount: new Decimal(
+                                move.amount.isNegative() ? -1 : 1,
+                            ),
+                        })
+                    }
                 }
                 break
             }

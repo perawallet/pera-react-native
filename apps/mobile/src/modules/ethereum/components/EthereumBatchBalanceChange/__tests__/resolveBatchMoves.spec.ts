@@ -87,6 +87,53 @@ describe('resolveBatchMoves', () => {
         })
     })
 
+    it('Given a transferFrom on an unverified ERC-721 collection, when resolved, then the NFT row stays but the change is untrusted', () => {
+        const result = resolveBatchMoves(
+            [transferFrom(COLLECTION, 1234)],
+            settled(),
+            settled(recordOf(NFT_1234, 'unverified')),
+        )
+
+        expect(result.moves).toEqual([
+            {
+                asset: { kind: 'nft', assetId: NFT_1234 },
+                amount: new Decimal(-1),
+            },
+        ])
+        expect(result.hasUntrustedAsset).toBe(true)
+    })
+
+    it.each([
+        ['an unverified collection', settled(recordOf(NFT_1234, 'unverified'))],
+        ['a suspicious collection', settled(recordOf(NFT_1234, 'suspicious'))],
+        ['no record', settled()],
+    ])(
+        'Given a safeTransferFrom of an NFT from %s, when resolved, then the row stays but the change is untrusted',
+        (_, nfts) => {
+            const move: EvmBalanceMove = {
+                asset: { kind: 'nft', assetId: NFT_1234 },
+                amount: new Decimal(-1),
+            }
+
+            const result = resolveBatchMoves([move], settled(), nfts)
+
+            expect(result.moves).toEqual([move])
+            expect(result.hasUntrustedAsset).toBe(true)
+        },
+    )
+
+    it('Given a safeTransferFrom of an NFT from a verified collection, when resolved, then the change is trusted', () => {
+        const move: EvmBalanceMove = {
+            asset: { kind: 'nft', assetId: NFT_1234 },
+            amount: new Decimal(-1),
+        }
+
+        expect(
+            resolveBatchMoves([move], settled(), settled(recordOf(NFT_1234)))
+                .hasUntrustedAsset,
+        ).toBe(false)
+    })
+
     it('Given a transferFrom that matches neither record, when resolved, then it is dropped and the change is untrusted', () => {
         const result = resolveBatchMoves(
             [transferFrom(COLLECTION, 1234)],
