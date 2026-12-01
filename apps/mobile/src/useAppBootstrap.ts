@@ -68,6 +68,8 @@ export type UseAppBootstrapResult = {
     persister: Optional<Persister>
     fcmToken: Nullable<string>
     initError: Nullable<AppInitError>
+    /** An app update is migrating the local database, which can take a while. */
+    isUpdatingData: boolean
     retryBootstrap: () => void
 }
 
@@ -143,6 +145,7 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
     const [bootstrapped, setBootstrapped] = useState(false)
     const [fcmToken, setFcmToken] = useState<Nullable<string>>(null)
     const [initError, setInitError] = useState<Nullable<AppInitError>>(null)
+    const [isUpdatingData, setIsUpdatingData] = useState(false)
     const [retryNonce, setRetryNonce] = useState(0)
     const provider = usePeraProvider()
 
@@ -179,7 +182,7 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
 
                 // do startup hydration and setup in parallel to speed up time
                 // to interactive. Keystore/database failures must fail the whole
-                // bootstrap; only the passkey branch is allowed to fail silently.
+                // bootstrap.
                 //
                 // A throw here (an unreadable master key) deliberately fails
                 // bootstrap: the alternative is presenting an empty wallet,
@@ -216,15 +219,24 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                         throw err
                     })
 
-                const passkeyBranch = runPasskeyAutofillBootstrap().catch(err =>
+                // Not awaited: nothing below reads its result, it re-runs
+                // from usePasskeyAutofillLifecycle anyway, and its Keychain
+                // read and OS credential-store callbacks have no bound, so
+                // awaiting it could hold the app on the loading view forever.
+                void runPasskeyAutofillBootstrap().catch(err =>
                     logger.error('Passkey autofill bootstrap failed', {
                         error: err,
                     }),
                 )
 
-                const databaseBranch = initializeDatabase(
-                    provider.database,
-                ).then(() => seedNativeAssets(getDatabase()))
+                const databaseBranch = initializeDatabase(provider.database, {
+                    // Lifted now rather than at the backstop, or the message
+                    // explaining the wait stays hidden behind the splash.
+                    onUpgradeStart: () => {
+                        setIsUpdatingData(true)
+                        hideSplash()
+                    },
+                }).then(() => seedNativeAssets(getDatabase()))
 
                 const languageBranch = syncLanguagePreference().catch(err =>
                     logger.error('Language preference sync failed', {
@@ -241,7 +253,6 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
 
                 await Promise.all([
                     keystoreBranch,
-                    passkeyBranch,
                     databaseBranch,
                     languageBranch,
                     launchAccountBranch,
@@ -311,6 +322,7 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
         persister,
         fcmToken,
         initError,
+        isUpdatingData,
         retryBootstrap,
     }
 }

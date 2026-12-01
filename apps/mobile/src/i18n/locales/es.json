@@ -152,6 +152,7 @@
         }
     },
     "app": {
+        "updating_data": "Actualizando tus datos. Puede tardar un minuto, mantén la app abierta.",
         "initialization_failed": {
             "title": "No se pudo iniciar la app",
             "body": "Se produjo un error al inicializar la app.  Prueba a reiniciarla. Si el problema continúa, contacta con soporte.\n\nTus fondos están seguros en la blockchain.",
@@ -4723,6 +4724,10 @@
             "title": "Método de pago",
             "apply": "Aplicar"
         },
+        "no_offers": {
+            "title": "No hay ofertas para esta cantidad",
+            "body": "Introduce otra cantidad para ver métodos de pago y proveedores."
+        },
         "sender_address": {
             "title": "Dirección del remitente",
             "body": "Esta es la dirección que se usará para enviar los fondos al destinatario. Es opcional, pero puede agilizar el proceso y ayudar en caso de consultas de soporte relacionadas con esta compra.",
@@ -5386,6 +5391,7 @@
     },
     "migration": {
         "splash": {
+            "running_message": "Trasladando tus cuentas a la nueva Pera Wallet. Puede tardar un minuto, mantén la app abierta.",
             "failure_message_one": "No se pudo migrar {{count}} cuenta",
             "failure_message_other": "No se pudieron migrar {{count}} cuentas",
             "continue": "Continuar",

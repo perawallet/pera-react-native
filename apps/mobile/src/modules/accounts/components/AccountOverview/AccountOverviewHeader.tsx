@@ -115,8 +115,9 @@ export const AccountOverviewHeader = ({
                                 />
                             )}
                             {/* The total is still settling while held assets
-                                enrich — show a spinner rather than implying the
-                                shown balance is final. */}
+                                enrich or a chain waits for its first read
+                                since launch — show a spinner rather than
+                                implying the shown balance is final. */}
                             {!isPending &&
                                 !selectedPoint &&
                                 !isBalanceComplete && (

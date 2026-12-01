@@ -33,7 +33,9 @@ import {
 import {
     logger,
     calculateBackoff,
+    deferToNextCycle,
     isBackoffDue,
+    mapWithConcurrency,
     isPeraNetworkError,
     nextBackoff,
     type Backoff,
@@ -53,6 +55,7 @@ import {
 } from '@perawallet/wallet-core-signing'
 import type { AssetSyncKind } from '../polling'
 import type { SyncServiceDeps } from '../models'
+import { useSyncCatchUpStore } from './catch-up-store'
 import { groupAddressesByScope, type ScopeAddresses } from './scope-groups'
 import {
     isRateLimitError,
@@ -97,6 +100,11 @@ const PRICE_RESYNC_INTERVAL_MS = 60 * 1000
 // A change signal can miss activity, and every "unchanged" answer would keep
 // the balance as it is indefinitely. A scope not read for this long is read anyway.
 export const MAX_UNREAD_SCOPE_MS = 5 * 60 * 1000
+// A forced pass (launch, return from background, MAX_UNREAD_SCOPE_MS) reads
+// every scope, and each scope's asset, price and history writes land on the
+// JS thread. All of them together starve touch handling; two leaves one slot
+// free when a scope hangs on its endpoint.
+const MAX_CONCURRENT_SCOPE_SYNCS = 2
 const CHART_REFRESH_INTERVAL_MS = 5 * 60 * 1000
 const CHANGED_CHART_REFRESH_INTERVAL_MS = 60 * 1000
 
@@ -154,6 +162,9 @@ export class SyncService {
     // could otherwise start a second syncAll while a long fresh-import sync is
     // still running — stacking concurrent work on the DB.
     private syncInProgress = false
+    // Bumped by stop(), so a pass still running from before it knows to stop
+    // starting networks.
+    private generation = 0
     // Ref-counted pause depth, and the ceiling timer that recovers from a
     // pause whose resume() never arrived. See pause().
     private pauseCount = 0
@@ -286,6 +297,7 @@ export class SyncService {
         // ticks, with no caller left to resume.
         this.clearPauseDeadline()
         this.pauseCount = 0
+        this.generation += 1
     }
 
     /**
@@ -423,6 +435,7 @@ export class SyncService {
         // network probes, and a reconnect landing mid-pass would otherwise
         // pass handleReconnect's guard and start a second overlapping tick.
         this.syncInProgress = true
+        const generation = this.generation
 
         try {
             await this.reconcileSubmissions()
@@ -440,15 +453,49 @@ export class SyncService {
                 if (!groupKeys.has(key)) this.scopeBackoffs.delete(key)
             }
 
-            // Concurrent, so one scope's timeout doesn't delay another's reads
-            // within this tick.
             const nowMs = Date.now()
             const due = groups.filter(({ scope }) =>
                 isBackoffDue(this.scopeBackoffs.get(toScopeKey(scope)), nowMs),
             )
-            const results = await Promise.allSettled(
-                due.map(group => this.syncScope(group)),
+            // Only a scope with no read since it was last marked stale: launch,
+            // a return from the background, a reconnect, or a send settling on
+            // its chain. The periodic re-read of a scope already shown as
+            // current is not worth a spinner.
+            const catchingUp = new Set(
+                due
+                    .map(({ scope }) => toScopeKey(scope))
+                    .filter(key => !this.scopeReadAt.has(key)),
             )
+            const publishCatchUp = () =>
+                useSyncCatchUpStore
+                    .getState()
+                    .setPendingScopeKeys([...catchingUp])
+            if (catchingUp.size > 0) publishCatchUp()
+            const results = await mapWithConcurrency(
+                due,
+                MAX_CONCURRENT_SCOPE_SYNCS,
+                async group => {
+                    // A pass over every scope outlasts the tick-start check,
+                    // so a scroll begun mid-pass holds the scopes still to
+                    // start. stop() and MAX_PAUSE_MS both end the wait.
+                    while (this.isPaused()) {
+                        await deferToNextCycle(PAUSE_RECHECK_MS)
+                    }
+                    // Stopped or restarted since the pass began: the rest
+                    // would read with the old selected scopes, and a restarted
+                    // loop waits for this pass before its own first read.
+                    if (generation !== this.generation) return CLEAN_OUTCOME
+                    try {
+                        return await this.syncScope(group)
+                    } finally {
+                        if (catchingUp.delete(toScopeKey(group.scope))) {
+                            publishCatchUp()
+                        }
+                    }
+                },
+            )
+            // restart() has already reset what these would update.
+            if (generation !== this.generation) return
             let failedCount = 0
             results.forEach((result, index) => {
                 if (this.recordScopeResult(due[index].scope, result, nowMs)) {
@@ -480,8 +527,16 @@ export class SyncService {
                 MAX_BACKOFF_INTERVAL,
             )
         } finally {
+            // A tick that threw part-way must not leave the spinner on.
+            if (useSyncCatchUpStore.getState().pendingScopeKeys.length > 0) {
+                useSyncCatchUpStore.getState().setPendingScopeKeys([])
+            }
             this.syncInProgress = false
-            this.scheduleNextTick()
+            // A restart mid-pass found the loop busy and left the restarted
+            // session's first read to this tick.
+            this.scheduleNextTick(
+                generation === this.generation ? undefined : 0,
+            )
         }
     }
 

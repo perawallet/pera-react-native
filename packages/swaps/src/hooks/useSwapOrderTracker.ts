@@ -109,7 +109,7 @@ export const useSwapOrderTracker = (): void => {
             const { address, scope } = account
             // The payout is someone else's transfer, which the change signal
             // doesn't flag, so the account is read now rather than at the next scan.
-            void fetchAndPersistAccount(address, scope)
+            void fetchAndPersistAccount(address, scope, { isPriority: true })
                 .catch((error: unknown) => {
                     logger.warn('Account read after a settled swap failed', {
                         scope,

@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { useSyncCatchUpStore } from '../service/catch-up-store'
 import { MAX_UNREAD_SCOPE_MS, SyncService } from '../service/sync-service'
 import { createSyncStorePorts } from '../service/store-ports'
 import type { SyncServiceDeps } from '../models'
@@ -112,6 +113,8 @@ const mockIsSwitchedOff = vi.fn((_chainId: string) => false)
 let mockChainList: { id: string }[] = []
 const mockBroadcasters = new Set<string>()
 let mockConcurrencyLimits: { items: unknown[]; limit: number }[] = []
+// Opt-in for the tests that assert the cap itself.
+let mockIsConcurrencyReal = false
 
 // Built per test so a test can swap the registry it reads.
 const chainsDep = () =>
@@ -254,6 +257,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
         isPeraNetworkError: (error: unknown) =>
             error instanceof Error && error.name === 'PeraNetworkError',
         getHttpStatus: actualShared.getHttpStatus,
+        registerStore: vi.fn(),
         isChainRefusedError: () => false,
         partition: (arr: unknown[], size: number) => {
             const result = []
@@ -265,6 +269,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
         calculateBackoff: (current: number, multiplier: number, max: number) =>
             Math.min(current * multiplier, max),
         isBackoffDue: actualShared.isBackoffDue,
+        deferToNextCycle: actualShared.deferToNextCycle,
         nextBackoff: actualShared.nextBackoff,
         // Unbounded stand-in: these tests assert what gets fetched and how failures
         // are handled, not the concurrency cap. The real limiting behaviour is
@@ -276,6 +281,9 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
             mapper: (item: T, index: number) => Promise<R>,
         ) => {
             mockConcurrencyLimits.push({ items, limit })
+            if (mockIsConcurrencyReal) {
+                return actualShared.mapWithConcurrency(items, limit, mapper)
+            }
             return Promise.allSettled(
                 items.map((item, index) => mapper(item, index)),
             )
@@ -301,6 +309,7 @@ describe('SyncService', () => {
         mockAssetsChains.clear()
         mockAssetsChains.add('algorand')
         mockConcurrencyLimits = []
+        mockIsConcurrencyReal = false
         mockAccounts.splice(2)
         queryClient = new QueryClient()
         // The store-backed ports over the mocked stores, so the tests below
@@ -2326,6 +2335,128 @@ describe('SyncService', () => {
             mockSendShouldRefreshRequest.mockResolvedValue({
                 refresh: true,
                 round: 42,
+            })
+        })
+
+        describe('a pass over many scopes', () => {
+            const EVM_CHAINS = ['ethereum', 'base', 'bsc', 'arbitrum']
+            let release = (): void => {}
+            let startedChains: Set<string>
+            let startedOrder: string[]
+
+            beforeEach(async () => {
+                mockIsConcurrencyReal = true
+                EVM_CHAINS.forEach(chainId => {
+                    mockAdapters[chainId] = ethereumAdapter({ chainId })
+                })
+                addEthereumAccount(
+                    'multi',
+                    Object.fromEntries(
+                        EVM_CHAINS.map(chainId => [
+                            chainId,
+                            { address: '0xabc' },
+                        ]),
+                    ),
+                )
+                const gate = new Promise<void>(resolve => {
+                    release = resolve
+                })
+                startedChains = new Set()
+                startedOrder = []
+                const { fetchAndPersistAccount } =
+                    await import('@perawallet/wallet-core-accounts')
+                vi.mocked(fetchAndPersistAccount).mockImplementation(
+                    async (_address, scope) => {
+                        startedChains.add(scope.chainId)
+                        startedOrder.push(scope.chainId)
+                        await gate
+                        return {
+                            changed: false,
+                            holdingsChanged: false,
+                            observedRound: null,
+                        }
+                    },
+                )
+            })
+
+            it('reads two scopes at a time, and still reaches every scope', async () => {
+                service.start()
+                await vi.advanceTimersByTimeAsync(50)
+                const startedBeforeAnySettled = startedChains.size
+                release()
+                await vi.advanceTimersByTimeAsync(50)
+                service.stop()
+
+                expect(startedBeforeAnySettled).toBe(2)
+                expect([...startedChains].sort()).toEqual(
+                    ['algorand', ...EVM_CHAINS].sort(),
+                )
+            })
+
+            it('reports every scope as catching up until its first read lands', async () => {
+                service.start()
+                await vi.advanceTimersByTimeAsync(50)
+                const pendingMidPass =
+                    useSyncCatchUpStore.getState().pendingScopeKeys.length
+                release()
+                await vi.advanceTimersByTimeAsync(50)
+                service.stop()
+
+                expect(pendingMidPass).toBe(5)
+                expect(useSyncCatchUpStore.getState().pendingScopeKeys).toEqual(
+                    [],
+                )
+            })
+
+            it('starts no more of a pass once stopped', async () => {
+                service.start()
+                await vi.advanceTimersByTimeAsync(50)
+
+                service.stop()
+                release()
+                await vi.advanceTimersByTimeAsync(5000)
+
+                expect(startedChains.size).toBe(2)
+            })
+
+            it('starts no more of a pass once restarted, and reads for the restart at once', async () => {
+                service.start()
+                await vi.advanceTimersByTimeAsync(50)
+                const startedBeforeRestart = new Set(startedOrder)
+                const [firstChain] = startedOrder
+                const unstartedChain = EVM_CHAINS.find(
+                    chainId => !startedBeforeRestart.has(chainId),
+                )
+                const readsBeforeRestart = startedOrder.length
+
+                service.restart()
+                release()
+                await vi.advanceTimersByTimeAsync(50)
+                service.stop()
+                const afterRestart = startedOrder.slice(readsBeforeRestart)
+
+                // Within one tick interval, and before the network the old
+                // pass had still to start.
+                expect(afterRestart).toContain(firstChain)
+                expect(afterRestart.indexOf(firstChain!)).toBeLessThan(
+                    afterRestart.indexOf(unstartedChain!),
+                )
+            })
+
+            it('holds the scopes not yet started while sync is paused', async () => {
+                service.start()
+                await vi.advanceTimersByTimeAsync(50)
+
+                service.pause()
+                release()
+                await vi.advanceTimersByTimeAsync(1000)
+                const startedWhilePaused = startedChains.size
+                service.resume()
+                await vi.advanceTimersByTimeAsync(1000)
+                service.stop()
+
+                expect(startedWhilePaused).toBe(2)
+                expect(startedChains.size).toBe(5)
             })
         })
 

@@ -22,6 +22,7 @@ import {
     chainAccountOf,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
+import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { createEmptyLegacyMigrationData } from '@perawallet/wallet-extension-platform/test-utils'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
@@ -63,6 +64,8 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
     beforeEach(() => {
         resetTestKeystore()
         useAccountsStore.getState().setAccounts([])
+        // No lock guard is mounted here, and the wipe waits for an unlocked app.
+        useSecurityStore.getState().setAppLockActive(false)
     })
 
     it('deletes the legacy store once the migrated key signs, and still reads as migrated', async () => {
@@ -79,7 +82,7 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
             true,
         )
 
-        renderHook(() => useLegacyDataWipe({ isEnabled: true }))
+        renderHook(() => useLegacyDataWipe({ isEnabled: true, delayMs: 0 }))
 
         await waitFor(() =>
             expect(getProvider().migration.hasLegacyData()).resolves.toBe(
@@ -100,7 +103,7 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
             })),
         )
 
-        renderHook(() => useLegacyDataWipe({ isEnabled: true }))
+        renderHook(() => useLegacyDataWipe({ isEnabled: true, delayMs: 0 }))
 
         await new Promise(resolve => setTimeout(resolve, 50))
         await expect(getProvider().migration.hasLegacyData()).resolves.toBe(

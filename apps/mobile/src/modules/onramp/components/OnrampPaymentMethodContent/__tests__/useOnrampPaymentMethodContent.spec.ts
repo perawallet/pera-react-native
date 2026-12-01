@@ -40,6 +40,22 @@ describe('useOnrampPaymentMethodContent', () => {
         expect(result.current.paymentMethods).toEqual([
             { id: 'card', name: 'Card' },
         ])
+        expect(result.current.isEmpty).toBe(false)
+    })
+
+    it('reports an empty list and resolves nothing on Apply when there are no quotes', () => {
+        const { result } = renderHook(() =>
+            useOnrampPaymentMethodContent({
+                quotes: [],
+                selectedPaymentMethodId: null,
+            }),
+        )
+
+        act(() => result.current.handleApply())
+
+        expect(result.current.isEmpty).toBe(true)
+        expect(result.current.paymentMethods).toEqual([])
+        expect(mocks.resolve).not.toHaveBeenCalled()
     })
 
     it('resolves the payment method the user picked', () => {

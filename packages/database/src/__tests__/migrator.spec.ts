@@ -82,6 +82,32 @@ describe('runMigrations', () => {
         expect(tables).toHaveLength(1)
     })
 
+    it('announces an upgrade only when earlier migrations exist and more are pending', async () => {
+        const { db, teardown: td } = createTestDatabase()
+        teardown = td
+        const first: MigrationConfig = {
+            '0000_test': 'CREATE TABLE test_table (id TEXT PRIMARY KEY)',
+        }
+        const onFreshInstall = vi.fn()
+        const onUpgrade = vi.fn()
+        const onUpToDate = vi.fn()
+
+        await runMigrations(db, first, { onUpgradeStart: onFreshInstall })
+        await runMigrations(
+            db,
+            {
+                ...first,
+                '0001_test': 'ALTER TABLE test_table ADD COLUMN n TEXT',
+            },
+            { onUpgradeStart: onUpgrade },
+        )
+        await runMigrations(db, first, { onUpgradeStart: onUpToDate })
+
+        expect(onFreshInstall).not.toHaveBeenCalled()
+        expect(onUpgrade).toHaveBeenCalledTimes(1)
+        expect(onUpToDate).not.toHaveBeenCalled()
+    })
+
     it('does not re-apply already applied migrations', async () => {
         const { db, teardown: td } = createTestDatabase()
         teardown = td

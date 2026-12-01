@@ -67,6 +67,11 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     }
 })
 
+const mockIsSyncCatchingUp = vi.hoisted(() => vi.fn(() => false))
+vi.mock('@perawallet/wallet-core-background', () => ({
+    useIsSyncCatchingUp: mockIsSyncCatchingUp,
+}))
+
 vi.mock('@perawallet/wallet-core-currencies', () => ({
     useCurrency: vi.fn(() => ({
         preferredCurrency: 'USD',
@@ -636,6 +641,17 @@ describe('useAccountOverviewHeader', () => {
         )
 
         expect(result.current.hasBalance).toBe(true)
+    })
+
+    it('reports the balance as still settling while a chain waits for its first read since launch', () => {
+        mockIsSyncCatchingUp.mockReturnValueOnce(true)
+
+        const { result } = renderHook(
+            () => useAccountOverviewHeader(mockAccount, false),
+            { wrapper },
+        )
+
+        expect(result.current.isBalanceComplete).toBe(false)
     })
 
     it('toggles privacy mode when togglePrivacyMode is called', async () => {

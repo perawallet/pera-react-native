@@ -141,6 +141,7 @@ describe('swaps/useSwapOrderTracker', () => {
         expect(fetchAndPersistAccount).toHaveBeenCalledWith(
             '0xETH',
             DESTINATION_SCOPE,
+            { isPriority: true },
         )
         expect(invalidateAccountQueriesForAddresses).toHaveBeenCalledTimes(1)
         expect(invalidateAccountQueriesForAddresses).toHaveBeenCalledWith(
@@ -200,6 +201,7 @@ describe('swaps/useSwapOrderTracker', () => {
         expect(fetchAndPersistAccount).toHaveBeenCalledWith(
             'ALGO_ADDR',
             SOURCE_SCOPE,
+            { isPriority: true },
         )
         expect(invalidateAccountQueriesForAddresses).toHaveBeenCalledWith(
             expect.anything(),
