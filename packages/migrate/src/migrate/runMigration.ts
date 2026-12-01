@@ -27,7 +27,7 @@ import { runMigrationLoop } from './runMigrationLoop'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 import {
     getPendingSteps,
-    IOS_ONLY_RERUN_STEPS,
+    isIosOnlyRerun,
     pendingStepsFromVersions,
     resolveCompletedStepVersions,
     MIGRATION_STEP_TARGET_VERSIONS,
@@ -202,9 +202,7 @@ const runMigrationWithLegacyData = async (
     const rerunSteps = pendingExtras.filter(hasRun)
     // Left out of the run but still in pendingExtras, so they are recorded as done.
     const skippedReruns =
-        data.sourcePlatform === 'ios'
-            ? []
-            : rerunSteps.filter(step => IOS_ONLY_RERUN_STEPS.includes(step))
+        data.sourcePlatform === 'ios' ? [] : rerunSteps.filter(isIosOnlyRerun)
 
     let extrasResult: ExtrasMigrationResult
     try {

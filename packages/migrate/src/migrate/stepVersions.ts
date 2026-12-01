@@ -43,14 +43,18 @@ export const MIGRATION_STEP_TARGET_VERSIONS: Record<MigrationStepName, number> =
     }
 
 /**
- * Steps whose last target bump fixed iOS reads only. Android already migrated
- * these correctly, so a re-run there recovers nothing and could only bring back
- * a Pera 6 value over a setting the user put back to its default.
+ * Target versions that fixed iOS reads only. Android already migrated these
+ * correctly, so a re-run there recovers nothing and could only bring back a
+ * Pera 6 value over a setting the user put back to its default. A later bump
+ * of the same step runs on Android again.
  */
-export const IOS_ONLY_RERUN_STEPS: readonly MigrationStepName[] = [
-    'preferences',
-    'swaps',
-]
+const IOS_ONLY_TARGET_VERSIONS: Partial<Record<MigrationStepName, number>> = {
+    preferences: 2,
+    swaps: 2,
+}
+
+export const isIosOnlyRerun = (step: MigrationStepName): boolean =>
+    IOS_ONLY_TARGET_VERSIONS[step] === MIGRATION_STEP_TARGET_VERSIONS[step]
 
 export const ALL_MIGRATION_STEPS = Object.keys(
     MIGRATION_STEP_TARGET_VERSIONS,

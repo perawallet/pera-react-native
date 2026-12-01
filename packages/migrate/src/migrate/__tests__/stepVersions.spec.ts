@@ -17,6 +17,7 @@ import {
     MIGRATION_STEP_TARGET_VERSIONS,
     getPendingSteps,
     resolveCompletedStepVersions,
+    isIosOnlyRerun,
 } from '../stepVersions'
 
 describe('stepVersions', () => {
@@ -67,5 +68,17 @@ describe('stepVersions', () => {
         await service.setCompletedStepVersions({ accounts: 1 })
         const resolved = await resolveCompletedStepVersions(service)
         expect(resolved).toEqual({ accounts: 1 })
+    })
+})
+
+describe('isIosOnlyRerun', () => {
+    it('marks the preferences and swaps bumps that fixed iOS reads', () => {
+        expect(isIosOnlyRerun('preferences')).toBe(true)
+        expect(isIosOnlyRerun('swaps')).toBe(true)
+    })
+
+    it('leaves every other step to re-run on Android', () => {
+        expect(isIosOnlyRerun('deviceIdentifiers')).toBe(false)
+        expect(isIosOnlyRerun('accounts')).toBe(false)
     })
 })

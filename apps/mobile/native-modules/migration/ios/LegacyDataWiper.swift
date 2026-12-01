@@ -139,16 +139,20 @@ final class LegacyDataWiper {
         ]
         var outcome = KeychainWipeResult()
         var listings: [ServiceListing] = []
+        var unlistedServices: [String] = []
         for service in services {
             let listed = allowsInteraction ? listInteractively(service) : listSilently(service)
             switch listed {
             case .success(let listing): listings.append(listing)
-            case .failure(let failure): outcome.failures.append(failure.message)
+            case .failure(let failure):
+                outcome.failures.append(failure.message)
+                unlistedServices.append(service)
             }
         }
-        // Every service is listed before anything is deleted: a locked device fails some lookups, and leaving half of an
-        // account's secrets behind is worse than leaving all of them for the next launch.
-        guard outcome.failures.isEmpty else { return outcome }
+        // The silent wipes list every service before deleting anything: a locked device fails some lookups, and leaving
+        // half of an account's secrets behind is worse than leaving all of them for the next launch. Delete all data never
+        // retries, so a cancelled Face ID prompt there must not keep the other services' keys.
+        guard allowsInteraction || outcome.failures.isEmpty else { return outcome }
         for listing in listings {
             let listed = deleteListed(
                 listing.items,
@@ -163,6 +167,13 @@ final class LegacyDataWiper {
                 outcome.deleted += gated.deleted
                 outcome.failures += gated.failures
             }
+        }
+        // Reached only when prompts are allowed (Delete all data, the simulator reset), after a cancelled or failed
+        // prompt: the unlisted service's items still go, through the delete that never prompts.
+        for service in unlistedServices {
+            let gated = deleteGated(service: service, variantSuffix: variantSuffix)
+            outcome.deleted += gated.deleted
+            outcome.failures += gated.failures
         }
         return outcome
     }
