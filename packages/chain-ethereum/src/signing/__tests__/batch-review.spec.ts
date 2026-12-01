@@ -27,6 +27,8 @@ const WETH = getAddress('0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2')
 const NFT = getAddress('0x3333333333333333333333333333333333333333')
 const ROUTER = getAddress('0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45')
 
+const DECODING = { isDecoding: true }
+
 const priced = (maxFee: number) => ({
     nonce: 0,
     gas: 21_000n,
@@ -72,7 +74,9 @@ const approval = callTo(TOKEN, {
 
 describe('ethereumBatchBalanceChangeOf', () => {
     it('Given a token transfer and an approval, when read, then only the transfer leaves the account and the change is complete', () => {
-        expect(ethereumBatchBalanceChangeOf([transfer, approval])).toEqual({
+        expect(
+            ethereumBatchBalanceChangeOf([transfer, approval], DECODING),
+        ).toEqual({
             moves: [
                 {
                     asset: { kind: 'token', assetId: TOKEN },
@@ -84,18 +88,21 @@ describe('ethereumBatchBalanceChangeOf', () => {
     })
 
     it('Given two sends of the same token and a native value, when read, then each asset is netted once', () => {
-        const change = ethereumBatchBalanceChangeOf([
-            transfer,
-            transfer,
-            {
-                kind: 'transfer',
-                from: SIGNER,
-                to: OTHER,
-                value: new Decimal(7),
-                data: '0x',
-                ...priced(1),
-            },
-        ])
+        const change = ethereumBatchBalanceChangeOf(
+            [
+                transfer,
+                transfer,
+                {
+                    kind: 'transfer',
+                    from: SIGNER,
+                    to: OTHER,
+                    value: new Decimal(7),
+                    data: '0x',
+                    ...priced(1),
+                },
+            ],
+            DECODING,
+        )
 
         expect(change.moves).toEqual([
             {
@@ -108,38 +115,93 @@ describe('ethereumBatchBalanceChangeOf', () => {
     })
 
     it('Given a transferFrom that pays the signer, when read, then it arrives', () => {
-        const change = ethereumBatchBalanceChangeOf([
-            callTo(TOKEN, {
-                call: {
-                    kind: 'transfer-from',
-                    contract: TOKEN,
-                    from: OTHER,
-                    to: SIGNER,
-                    value: new Decimal(3),
-                },
-            }),
-        ])
+        const change = ethereumBatchBalanceChangeOf(
+            [
+                callTo(TOKEN, {
+                    call: {
+                        kind: 'transfer-from',
+                        contract: TOKEN,
+                        from: OTHER,
+                        to: SIGNER,
+                        value: new Decimal(3),
+                    },
+                }),
+            ],
+            DECODING,
+        )
 
         expect(change.moves).toEqual([
             {
-                asset: { kind: 'token', assetId: TOKEN },
+                asset: {
+                    kind: 'token-or-nft',
+                    contract: TOKEN,
+                    nftAssetId: toEvmNftAssetId(TOKEN, '3'),
+                },
                 amount: new Decimal(3),
             },
         ])
     })
 
-    it('Given an NFT sent away, when read, then the NFT leaves under its app asset id', () => {
-        const change = ethereumBatchBalanceChangeOf([
-            callTo(NFT, {
-                call: {
-                    kind: 'erc721-safe-transfer',
+    it('Given a transferFrom on an ERC-721 collection, when read, then its value stays a token-or-NFT move for the token record to place, not a fungible amount', () => {
+        const change = ethereumBatchBalanceChangeOf(
+            [
+                callTo(NFT, {
+                    call: {
+                        kind: 'transfer-from',
+                        contract: NFT,
+                        from: SIGNER,
+                        to: OTHER,
+                        value: new Decimal(1234),
+                    },
+                }),
+            ],
+            DECODING,
+        )
+
+        expect(change.moves).toEqual([
+            {
+                asset: {
+                    kind: 'token-or-nft',
                     contract: NFT,
-                    from: SIGNER,
-                    to: OTHER,
-                    tokenId: '42',
+                    nftAssetId: toEvmNftAssetId(NFT, '1234'),
                 },
-            }),
+                amount: new Decimal(-1234),
+            },
         ])
+        expect(change.moves[0].asset.kind).not.toBe('token')
+    })
+
+    it('Given decoding is switched off, when a decoded transfer and an approval are read, then only the native value counts and the change is incomplete', () => {
+        const change = ethereumBatchBalanceChangeOf(
+            [
+                transfer,
+                approval,
+                callTo(ROUTER, { value: new Decimal(2), data: '0x' }),
+            ],
+            { isDecoding: false },
+        )
+
+        expect(change).toEqual({
+            moves: [{ asset: { kind: 'native' }, amount: new Decimal(-2) }],
+            isComplete: false,
+        })
+    })
+
+    it('Given an NFT sent away, when read, then the NFT leaves under its app asset id', () => {
+        const change = ethereumBatchBalanceChangeOf(
+            [
+                callTo(NFT, {
+                    call: {
+                        kind: 'erc721-safe-transfer',
+                        contract: NFT,
+                        from: SIGNER,
+                        to: OTHER,
+                        tokenId: '42',
+                    },
+                }),
+            ],
+            DECODING,
+        )
 
         expect(change.moves).toEqual([
             {
@@ -150,9 +212,10 @@ describe('ethereumBatchBalanceChangeOf', () => {
     })
 
     it('Given a call no decoder reads, when read, then its native value still counts but the change is incomplete', () => {
-        const change = ethereumBatchBalanceChangeOf([
-            callTo(ROUTER, { value: new Decimal(10) }),
-        ])
+        const change = ethereumBatchBalanceChangeOf(
+            [callTo(ROUTER, { value: new Decimal(10) })],
+            DECODING,
+        )
 
         expect(change).toEqual({
             moves: [{ asset: { kind: 'native' }, amount: new Decimal(-10) }],
@@ -161,24 +224,27 @@ describe('ethereumBatchBalanceChangeOf', () => {
     })
 
     it('Given an exact-in swap whose output is only a minimum, when read, then the input leaves and the change is incomplete', () => {
-        const change = ethereumBatchBalanceChangeOf([
-            callTo(ROUTER, {
-                action: {
-                    kind: 'swap',
-                    input: {
-                        asset: { kind: 'token', contract: TOKEN },
-                        amount: new Decimal(100),
-                        bound: 'exact',
+        const change = ethereumBatchBalanceChangeOf(
+            [
+                callTo(ROUTER, {
+                    action: {
+                        kind: 'swap',
+                        input: {
+                            asset: { kind: 'token', contract: TOKEN },
+                            amount: new Decimal(100),
+                            bound: 'exact',
+                        },
+                        output: {
+                            asset: { kind: 'native' },
+                            amount: new Decimal(1),
+                            bound: 'at-least',
+                        },
+                        fees: [],
                     },
-                    output: {
-                        asset: { kind: 'native' },
-                        amount: new Decimal(1),
-                        bound: 'at-least',
-                    },
-                    fees: [],
-                },
-            }),
-        ])
+                }),
+            ],
+            DECODING,
+        )
 
         expect(change).toEqual({
             moves: [
@@ -193,10 +259,16 @@ describe('ethereumBatchBalanceChangeOf', () => {
 
     it('Given a wrap then a full unwrap, when read, then they cancel out', () => {
         const amount = new Decimal(5)
-        const change = ethereumBatchBalanceChangeOf([
-            callTo(WETH, { value: amount, action: { kind: 'wrap', amount } }),
-            callTo(WETH, { action: { kind: 'unwrap', amount } }),
-        ])
+        const change = ethereumBatchBalanceChangeOf(
+            [
+                callTo(WETH, {
+                    value: amount,
+                    action: { kind: 'wrap', amount },
+                }),
+                callTo(WETH, { action: { kind: 'unwrap', amount } }),
+            ],
+            DECODING,
+        )
 
         expect(change).toEqual({ moves: [], isComplete: true })
     })

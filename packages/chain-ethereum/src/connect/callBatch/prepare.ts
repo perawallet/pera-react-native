@@ -70,6 +70,8 @@ export type PreparedEthereumCallBatch = EthereumCallBatchRequest & {
 export type EthereumCallCeiling = {
     gasCeiling: bigint
     surcharge?: bigint
+    /** The OP-stack surcharge couldn't be read: the cap still holds, the fee has no figure. */
+    isSurchargeUnknown?: true
 }
 
 /**
@@ -97,6 +99,7 @@ export const previewEthereumCall = async (
         maxFeePerGasCeiling,
         ...(ceiling && { gasCeiling: ceiling.gasCeiling }),
         ...(ceiling?.surcharge && { surcharge: ceiling.surcharge }),
+        ...(ceiling?.isSurchargeUnknown && { isSurchargeUnknown: true }),
     }
     return {
         scope,
@@ -180,14 +183,19 @@ const ceilingOfCall = async ({
     }
 }): Promise<Optional<EthereumCallCeiling>> => {
     const { from, to, value, data } = call
+    let gasCeiling: bigint
     try {
         const gasLimit =
             simulatedGasLimit ??
             (await readEvmGas(client, { from, to, value, data })).gasLimit
         const scaled = gasLimit * BATCH_GAS_CEILING_MULTIPLIER
         // A call cheap now but costly once earlier calls land must not be refused after they went out.
-        const gasCeiling =
+        gasCeiling =
             scaled > REVERTED_ESTIMATE_GAS ? scaled : REVERTED_ESTIMATE_GAS
+    } catch {
+        return undefined
+    }
+    try {
         const surcharge = await readEvmSurcharge(client, chain, {
             type: 'eip1559',
             chainId: eip155ChainIdOf(scope, chain),
@@ -199,7 +207,7 @@ const ceilingOfCall = async ({
         })
         return { gasCeiling, ...(surcharge > 0n && { surcharge }) }
     } catch {
-        return undefined
+        return { gasCeiling, isSurchargeUnknown: true }
     }
 }
 

@@ -20,8 +20,10 @@ import {
     truncateAddressOn,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
+import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
 import {
     ethereumBatchBalanceChangeOf,
+    netEvmBalanceMoves,
     parseEvmNftAssetId,
     type EvmBatchBalanceChange,
 } from '@perawallet/wallet-core-chain-ethereum'
@@ -33,12 +35,16 @@ import {
 import { balanceImpactItemOf, type BalanceImpactItem } from '@modules/signing'
 import { useEthereumBatchViews } from '../../hooks/useEthereumBatchViews'
 import { requesterHostOf } from '../../utils/contractCallNotice'
+import { fungibleIdsOf, nftIdsOf, resolveBatchMoves } from './resolveBatchMoves'
 
 export type UseEthereumBatchBalanceChangeResult = {
     scope: ChainScope
     spend: BalanceImpactItem[]
     receive: BalanceImpactItem[]
-    /** False when a call can move assets its calldata doesn't fix, so the rows may not be all of it. */
+    /**
+     * False when a call can move assets its calldata doesn't fix, or a moved
+     * token isn't one Pera knows and has verified, so the rows may not be all of it.
+     */
     isComplete: boolean
     /** A moved asset's record is still being read, so its row would show base units under its id. */
     isLoading: boolean
@@ -53,30 +59,55 @@ export const useEthereumBatchBalanceChange =
         const { currentRequest } = useSigningPipeline()
         const { scope, views } = useEthereumBatchViews()
         const nativeAsset = useNativeAsset(scope)
+        const isDecoding = useChainCapability(scope.chainId, 'contractDecoding')
         const change = useMemo(
-            () => (views ? ethereumBatchBalanceChangeOf(views) : UNREADABLE),
-            [views],
-        )
-        const assetIds = useMemo(
             () =>
-                change.moves.flatMap(({ asset }) =>
-                    asset.kind === 'native' ? [] : [asset.assetId],
-                ),
-            [change],
+                views
+                    ? ethereumBatchBalanceChangeOf(views, { isDecoding })
+                    : UNREADABLE,
+            [views, isDecoding],
         )
-        const { data: assets, isFetched } = useAssetsQuery(scope, assetIds, {
+        const fungibleIds = useMemo(() => fungibleIdsOf(change.moves), [change])
+        const fungibleQuery = useAssetsQuery(scope, fungibleIds, {
             fetchMissing: true,
         })
-        const { data: prices } = useAssetPricesQuery(
-            scope,
-            [nativeAsset.assetId, ...assetIds],
-            true,
-            { fetchMissing: true },
+        const fungible = useMemo(
+            () => ({
+                records: fungibleQuery.data,
+                isSettled: fungibleIds.length === 0 || fungibleQuery.isFetched,
+            }),
+            [fungibleQuery.data, fungibleQuery.isFetched, fungibleIds.length],
         )
+        const nftIds = useMemo(
+            () => nftIdsOf(change.moves, fungible),
+            [change, fungible],
+        )
+        const nftQuery = useAssetsQuery(scope, nftIds, { fetchMissing: true })
+        const resolved = useMemo(
+            () =>
+                resolveBatchMoves(change.moves, fungible, {
+                    records: nftQuery.data,
+                    isSettled: nftIds.length === 0 || nftQuery.isFetched,
+                }),
+            [
+                change,
+                fungible,
+                nftQuery.data,
+                nftQuery.isFetched,
+                nftIds.length,
+            ],
+        )
+        const pricedIds = useMemo(
+            () => [nativeAsset.assetId, ...fungibleIds],
+            [nativeAsset.assetId, fungibleIds],
+        )
+        const { data: prices } = useAssetPricesQuery(scope, pricedIds, true, {
+            fetchMissing: true,
+        })
 
         const items = useMemo(
             () =>
-                change.moves.map(({ asset, amount }) => {
+                netEvmBalanceMoves(resolved.moves).map(({ asset, amount }) => {
                     const assetId =
                         asset.kind === 'native'
                             ? nativeAsset.assetId
@@ -85,13 +116,14 @@ export const useEthereumBatchBalanceChange =
                         asset.kind === 'nft'
                             ? parseEvmNftAssetId(asset.assetId)
                             : null
+                    const record =
+                        asset.kind === 'nft'
+                            ? nftQuery.data.get(assetId)
+                            : fungible.records.get(assetId)
                     return balanceImpactItemOf({
                         assetId,
                         chainId: scope.chainId,
-                        asset:
-                            asset.kind === 'native'
-                                ? nativeAsset
-                                : assets.get(assetId),
+                        asset: asset.kind === 'native' ? nativeAsset : record,
                         baseUnits: amount,
                         usdPrice: prices.get(assetId)?.usdPrice,
                         ...(nft && {
@@ -105,7 +137,14 @@ export const useEthereumBatchBalanceChange =
                         }),
                     })
                 }),
-            [change, nativeAsset, assets, prices, scope.chainId],
+            [
+                resolved.moves,
+                nativeAsset,
+                fungible.records,
+                nftQuery.data,
+                prices,
+                scope.chainId,
+            ],
         )
 
         const request = currentRequest as Optional<TransactionSignRequest>
@@ -113,8 +152,8 @@ export const useEthereumBatchBalanceChange =
             scope,
             spend: items.filter(item => item.direction === 'spend'),
             receive: items.filter(item => item.direction === 'receive'),
-            isComplete: change.isComplete,
-            isLoading: !isFetched && assetIds.some(id => !assets.has(id)),
+            isComplete: change.isComplete && !resolved.hasUntrustedAsset,
+            isLoading: resolved.isLoading,
             requesterHost: requesterHostOf(
                 request?.sourceMetadata,
                 request?.verifiedOrigin,

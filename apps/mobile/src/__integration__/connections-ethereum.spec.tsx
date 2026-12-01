@@ -2404,8 +2404,31 @@ describe('Flow: a v2 session spanning Algorand and Ethereum', () => {
                 expect(amounts.size).toBe(2)
             })
 
-            it('Given a batch of a token transfer and an approval, when it is queued, then the review bounds the whole batch fee and shows the transfer leaving the account', async () => {
+            it('Given a batch of a verified token transfer and an approval, when it is queued, then the review bounds the whole batch fee and shows the transfer leaving the account', async () => {
                 const RECIPIENT = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
+                // The card trusts calldata only while decoding is on and the moved token is one Pera has verified.
+                setCapabilityOverrides(
+                    { dappConnect: true, contractDecoding: true },
+                    'ethereum',
+                )
+                await upsertAssets({
+                    items: [
+                        {
+                            ...nativeAssetFor('ethereum'),
+                            assetId: TOKEN,
+                            name: 'USD Coin',
+                            unitName: 'USDC',
+                            decimals: 6,
+                            peraMetadata: {
+                                isDeleted: false,
+                                verificationTier: 'verified',
+                                isFavorited: false,
+                                isPriceAlertEnabled: false,
+                            },
+                        },
+                    ],
+                    scope: { chainId: 'ethereum', networkId: 'mainnet' },
+                })
                 const walletKit = await settle()
                 renderSignReview()
 
