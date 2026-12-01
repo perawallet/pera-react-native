@@ -25,6 +25,8 @@ export const AgeDeclarationContent = () => {
             cancelLabel={t('age_gate.declare.no')}
             confirmValue={true}
             testID='age-gate-declaration'
+            confirmTestID='age-gate-declaration-confirm'
+            cancelTestID='age-gate-declaration-cancel'
         />
     )
 }
