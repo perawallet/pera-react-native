@@ -74,6 +74,8 @@ export type UseNotificationsListQueryResult = {
     isFetchingNextPage: boolean
     isRefetching: boolean
     fetchNextPage: () => void
+    /** False while the query is disabled. */
+    hasNextPage: boolean
     refetch: () => void
     /** True when the active network has no Pera backend — this can never succeed here. */
     isUnavailableOnNetwork: boolean
@@ -160,6 +162,7 @@ export const useNotificationsListQuery =
                 : query.isFetchingNextPage,
             isRefetching: isUnavailableOnNetwork ? false : query.isRefetching,
             fetchNextPage,
+            hasNextPage: isEnabled && query.hasNextPage,
             refetch,
             isUnavailableOnNetwork,
         }

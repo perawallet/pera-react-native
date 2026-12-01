@@ -28,6 +28,14 @@ export type DeviceRegistrableAccount = {
 }
 
 /**
+ * How the devices API turns a chain's pushes off for one device. `mutedChains`
+ * lists its CAIP-2 id in `muted_chains`. `accountItems` sends every item on the
+ * chain with `receive_notifications: false`, for a chain `muted_chains` refuses
+ * (it 422s the whole registration).
+ */
+export type DeviceChainMuteChannel = 'mutedChains' | 'accountItems'
+
+/**
  * How a chain's accounts register with the devices API. A chain registers one
  * only if the backend should hear about its accounts; membership alone decides
  * that, whatever the chain's runtime capabilities.
@@ -44,11 +52,8 @@ export interface DeviceChainAdapter {
     rankOf(account: DeviceRegistrableAccount): number
     /** Whether the v3 devices API, which names no chain, takes this chain's accounts. */
     readonly isOnV3DevicesApi?: boolean
-    /**
-     * Whether the v4 devices API's `muted_chains` takes this chain. A chain it
-     * doesn't take 422s the whole registration, so absent means no.
-     */
-    readonly canMuteChain?: boolean
+    /** How this chain's pushes are muted for one device; absent means it can't be. */
+    readonly muteChannel?: DeviceChainMuteChannel
 }
 
 export const deviceChainAdapters =

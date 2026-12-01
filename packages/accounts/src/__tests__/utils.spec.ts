@@ -18,6 +18,7 @@ import {
     canSignProgram,
     findAccountByAddressOn,
     chainIdOfAddress,
+    chainIdsOfAddress,
     findAccountByAnyChainAddress,
     getAccountDisplayName,
     hasSigningKeys,
@@ -348,6 +349,19 @@ describe('utils - address lookups', () => {
         expect(chainIdOfAddress(onBoth, 'OTHER_ADDRESS')).toBe(OTHER_CHAIN_ID)
         expect(chainIdOfAddress(onBoth, 'FAKE_ADDRESS')).toBe(FAKE_CHAIN_ID)
         expect(chainIdOfAddress(onBoth, 'NOT_HELD')).toBeUndefined()
+    })
+
+    test('names every chain an address is held on', () => {
+        const onBoth = buildTestAccount(TEST_CUSTODY.watch, {
+            [FAKE_CHAIN_ID]: { address: 'SHARED' },
+            [OTHER_CHAIN_ID]: { address: 'SHARED' },
+        })
+
+        expect(chainIdsOfAddress(onBoth, 'SHARED')).toEqual([
+            FAKE_CHAIN_ID,
+            OTHER_CHAIN_ID,
+        ])
+        expect(chainIdsOfAddress(onBoth, 'NOT_HELD')).toEqual([])
     })
 
     test('falls back to string equality on a chain without a codec', () => {

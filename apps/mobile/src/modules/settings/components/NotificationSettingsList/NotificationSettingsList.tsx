@@ -140,7 +140,9 @@ export const NotificationSettingsList = ({
                             )}
                         </PWText>
                     )}
-                    <NetworkNotificationsSection />
+                    <NetworkNotificationsSection
+                        isPushEnabled={isSystemNotificationEnabled}
+                    />
                     <PWView style={styles.headerRow}>
                         <PWView style={styles.headerLabelContainer}>
                             <PWText

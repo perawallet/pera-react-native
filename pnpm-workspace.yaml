@@ -195,6 +195,7 @@ auditConfig:
     # tooling that globs our own paths without an AbortSignal and never ships
     # to a device. Drop both once @expo/config-plugins moves to glob 14.
     - GHSA-3g3m-2fjr-6pw4 # glob: AbortSignal cancellation bypass
+    - GHSA-qxr8-q827-836c # glob: `ignore` patterns skip the brace-expansion limit (fixed in 14.0.6)
     - GHSA-g3hv-75wg-m249 # minimatch: denial of service via globparts amplification
     # The advisory covers every picomatch up to 4.0.7 and names 4.0.8 as the fix,
     # which is not on npm yet (latest is 4.0.7), so no override can reach it. Its consumers are build and test tooling only
@@ -257,6 +258,11 @@ minimumReleaseAgeExclude:
   # 4.1.5, SLSA provenance, no install scripts. Pinned to the version so it
   # stops applying once 4.2.3 clears the gate on its own.
   - fast-uri@4.2.3
+  # The cross-spawn audit floor (see the override). Same sole maintainer
+  # (satazor) as 7.0.6, no install scripts, and the 7.0.6 diff only changes the
+  # Windows cmd.exe escaping path. Pinned so it stops applying once 7.1.0
+  # clears the gate on its own.
+  - cross-spawn@7.1.0
   # The node-forge audit floor (see the override). Same three Digital Bazaar
   # maintainers as 1.4.0, no install scripts, no dependencies. Pinned to the
   # version so it stops applying once 1.4.1 clears the gate on its own.
@@ -468,6 +474,11 @@ overrides:
   # GHSA-6gmq-8vp8-gcm6 floor (XML fragment injection, patched >=0.8.15).
   # Stay on the 0.8 line — 0.9 changed the package's API surface.
   '@xmldom/xmldom': 0.8.15
+  # GHSA-ghv9-86vm-4v8m (command injection on Windows through batch files),
+  # patched in 7.1.0. Only @expo/cli and eslint spawn through it, on macOS and
+  # Linux, where the patched code path never runs; pinned to the lowest patched
+  # version rather than latest.
+  cross-spawn@>=7.0.0 <7.1.0: 7.1.0
   esbuild@<0.25.0: ">=0.25.0"
   # GHSA-g7r4-m6w7-qqqr (arbitrary file read via the dev server on Windows).
   esbuild@>=0.27.3 <0.28.1: ">=0.28.1"
