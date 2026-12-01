@@ -42,7 +42,7 @@ describe('useLegacyDataWipe', () => {
     it('stays out of launch: nothing runs until the delay has passed', () => {
         renderHook(() => useLegacyDataWipe({ isEnabled: true }))
 
-        vi.advanceTimersByTime(29_999)
+        vi.advanceTimersByTime(9999)
         const callsDuringLaunch = vi.mocked(wipeMigratedLegacyData).mock.calls
             .length
         vi.advanceTimersByTime(1)
@@ -59,7 +59,7 @@ describe('useLegacyDataWipe', () => {
             .length
 
         act(() => useSecurityStore.getState().setAppLockActive(false))
-        vi.advanceTimersByTime(30_000)
+        vi.advanceTimersByTime(10_000)
 
         expect(callsWhileLocked).toBe(0)
         expect(wipeMigratedLegacyData).toHaveBeenCalledOnce()

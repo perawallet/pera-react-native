@@ -24,7 +24,8 @@ final class LegacyDataWiper {
         NSLog("[%@] clear() begin", log)
         _ = wipeAppGroupContainer()
         wipeUserDefaults()
-        _ = wipeKeychain()
+        // The user asked for everything to go, so a Face ID prompt here is expected.
+        _ = wipeKeychain(allowsInteraction: true)
         AppGroupResolver.shared.invalidateCache()
         NSLog("[%@] clear() complete", log)
     }
@@ -33,7 +34,7 @@ final class LegacyDataWiper {
     /// failed or interrupted wipe is still detected and retried. The App Group suite also holds the passkey AutoFill
     /// extension's records, so only Pera 6's own defaults keys are removed from it.
     func wipeMigrated() throws {
-        let keychainFailures = wipeKeychain()
+        let keychainFailures = wipeKeychain(allowsInteraction: false)
         guard keychainFailures.isEmpty else {
             throw LegacyMigrationError.wipe(keychainFailures.joined(separator: "; "))
         }
@@ -95,7 +96,7 @@ final class LegacyDataWiper {
         }
     }
 
-    private func wipeKeychain() -> [String] {
+    private func wipeKeychain(allowsInteraction: Bool) -> [String] {
         // Security gate: only wipe Keychain groups whose suffix matches this build's bundle id, or it would nuke other variants' (prod/beta) legacy Keychain items.
         guard let bundleId = Bundle.main.bundleIdentifier else {
             return ["no bundle identifier"]
@@ -107,9 +108,27 @@ final class LegacyDataWiper {
             LegacyMigrationConstants.KeychainService.hdwallet,
             LegacyMigrationConstants.KeychainService.biometricStorage,
         ]
-        return services.flatMap { wipeKeychainService($0, variantSuffix: variantSuffix) }
+        return services.flatMap {
+            allowsInteraction
+                ? wipeKeychainServiceInteractively($0, variantSuffix: variantSuffix)
+                : wipeKeychainService($0, variantSuffix: variantSuffix)
+        }
     }
 
+    private func wipeKeychainServiceInteractively(_ service: String, variantSuffix: String) -> [String] {
+        let listed = listItems(service: service, options: [:])
+        switch listed.status {
+        case errSecItemNotFound:
+            return []
+        case errSecSuccess:
+            return deleteListed(listed.items, service: service, variantSuffix: variantSuffix, isSilent: false)
+        default:
+            logFailure("SecItemCopyMatching", service: service, status: listed.status)
+            return ["list \(service) status=\(listed.status)"]
+        }
+    }
+
+    /// For the post-migration wipe, which runs unprompted: it never raises UI.
     private func wipeKeychainService(_ service: String, variantSuffix: String) -> [String] {
         // Pera 6 sealed some items behind Face ID. Listing them with UI allowed raises the system prompt at
         // launch and holds the queue every Expo module shares until the user answers it.
@@ -120,7 +139,7 @@ final class LegacyDataWiper {
         case errSecItemNotFound:
             return []
         case errSecSuccess:
-            return deleteListed(listed.items, service: service, variantSuffix: variantSuffix)
+            return deleteListed(listed.items, service: service, variantSuffix: variantSuffix, isSilent: true)
         case errSecInteractionNotAllowed:
             break
         default:
@@ -142,7 +161,7 @@ final class LegacyDataWiper {
         var failures: [String] = []
         switch ungated.status {
         case errSecSuccess:
-            failures += deleteListed(ungated.items, service: service, variantSuffix: variantSuffix)
+            failures += deleteListed(ungated.items, service: service, variantSuffix: variantSuffix, isSilent: true)
         case errSecItemNotFound:
             break
         default:
@@ -174,7 +193,8 @@ final class LegacyDataWiper {
     private func deleteListed(
         _ items: [[String: Any]],
         service: String,
-        variantSuffix: String
+        variantSuffix: String,
+        isSilent: Bool
     ) -> [String] {
         var failures: [String] = []
         for item in items {
@@ -183,13 +203,15 @@ final class LegacyDataWiper {
                 let accessGroup = item[kSecAttrAccessGroup as String] as? String,
                 accessGroup.hasSuffix(variantSuffix)
             else { continue }
-            let deleteQuery: [String: Any] = [
+            var deleteQuery: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: service,
                 kSecAttrAccount as String: account,
                 kSecAttrAccessGroup as String: accessGroup,
-                kSecUseAuthenticationContext as String: silentContext(),
             ]
+            if isSilent {
+                deleteQuery[kSecUseAuthenticationContext as String] = silentContext()
+            }
             let deleteStatus = SecItemDelete(deleteQuery as CFDictionary)
             if deleteStatus != errSecSuccess && deleteStatus != errSecItemNotFound {
                 logFailure("SecItemDelete", service: service, status: deleteStatus)
