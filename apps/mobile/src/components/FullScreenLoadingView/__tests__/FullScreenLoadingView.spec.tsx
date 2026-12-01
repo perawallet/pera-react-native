@@ -20,4 +20,10 @@ describe('FullScreenLoadingView', () => {
 
         expect(screen.getByTestId('activity-indicator')).toBeTruthy()
     })
+
+    it('shows the message under the spinner when one is given', () => {
+        render(<FullScreenLoadingView message='Updating your data' />)
+
+        expect(screen.getByText('Updating your data')).toBeTruthy()
+    })
 })

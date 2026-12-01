@@ -26,6 +26,7 @@ import {
     type WalletAccount,
     useAccountScope,
 } from '@perawallet/wallet-core-accounts'
+import { useIsSyncCatchingUp } from '@perawallet/wallet-core-background'
 import {
     countsTowardFiatTotals,
     type ChainScope,
@@ -100,6 +101,14 @@ export const useAccountOverviewHeader = (
         [sources],
     )
     const failedFirstReadChainIds = useFailedFirstReadChainIds(countedSources)
+    const countedScopes = useMemo(
+        () => countedSources.map(source => source.scope),
+        [countedSources],
+    )
+    // After launch, a return to the app, a reconnect or a settled send, the
+    // affected chains are re-read a couple at a time, and the total is stale
+    // until each one lands.
+    const isCatchingUp = useIsSyncCatchingUp(countedScopes)
     const hasFiatTotal = countedSources.length > 0
     // An all-test-network account has no fiat total, but still charts its holdings.
     const chartSources = hasFiatTotal ? countedSources : sources
@@ -192,7 +201,7 @@ export const useAccountOverviewHeader = (
         }),
         portfolioUsdValue: portfolioFiatValue,
         hasFiatTotal,
-        isBalanceComplete: isComplete,
+        isBalanceComplete: isComplete && !isCatchingUp,
         isPending,
         period,
         trendPeriod,

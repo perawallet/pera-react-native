@@ -152,6 +152,7 @@
         }
     },
     "app": {
+        "updating_data": "Actualizando tus datos. Puede tardar un minuto, mantén la app abierta.",
         "initialization_failed": {
             "title": "No se pudo iniciar la app",
             "body": "Se produjo un error al inicializar la app.  Prueba a reiniciarla. Si el problema continúa, contacta con soporte.\n\nTus fondos están seguros en la blockchain.",
@@ -5385,6 +5386,7 @@
     },
     "migration": {
         "splash": {
+            "running_message": "Trasladando tus cuentas a la nueva Pera Wallet. Puede tardar un minuto, mantén la app abierta.",
             "failure_message_one": "No se pudo migrar {{count}} cuenta",
             "failure_message_other": "No se pudieron migrar {{count}} cuentas",
             "continue": "Continuar",

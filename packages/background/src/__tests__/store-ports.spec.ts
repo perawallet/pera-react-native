@@ -16,11 +16,13 @@ import { createSyncStorePorts } from '../service/store-ports'
 const mocks = vi.hoisted(() => ({
     setRefreshRound: vi.fn(),
     markSynced: vi.fn(),
+    selectedAccountId: null as string | null,
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAccountsStore: {
         getState: () => ({
+            selectedAccountId: mocks.selectedAccountId,
             accounts: [
                 {
                     id: '1',
@@ -89,6 +91,21 @@ describe('createSyncStorePorts', () => {
             { chainId: 'ethereum', address: '0xABC' },
             { chainId: 'algorand', address: 'ADDR4' },
             { chainId: 'ethereum', address: '0xDEF' },
+        ])
+    })
+
+    it("lists the selected account's entries first, the rest in account order", () => {
+        mocks.selectedAccountId = '4'
+
+        const entries = createSyncStorePorts().getAccountChainAddresses()
+        mocks.selectedAccountId = null
+
+        expect(entries).toEqual([
+            { chainId: 'algorand', address: 'ADDR4' },
+            { chainId: 'ethereum', address: '0xDEF' },
+            { chainId: 'algorand', address: 'ADDR1' },
+            { chainId: 'algorand', address: 'ADDR2' },
+            { chainId: 'ethereum', address: '0xABC' },
         ])
     })
 

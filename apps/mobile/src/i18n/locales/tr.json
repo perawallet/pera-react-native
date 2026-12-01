@@ -152,6 +152,7 @@
         }
     },
     "app": {
+        "updating_data": "Verilerin güncelleniyor. Bu bir dakika sürebilir, lütfen uygulamayı açık tut.",
         "initialization_failed": {
             "title": "Uygulama başlatılamadı",
             "body": "Uygulama başlatılırken bir hata oluştu. Lütfen uygulamayı yeniden başlatmayı dene. Sorun devam ederse destek ekibiyle iletişime geç.\n\nFonların blok zincirinde güvende.",
@@ -5385,6 +5386,7 @@
     },
     "migration": {
         "splash": {
+            "running_message": "Hesapların yeni Pera Wallet’a taşınıyor. Bu bir dakika sürebilir, lütfen uygulamayı açık tut.",
             "failure_message_one": "{{count}} hesap taşınamadı",
             "failure_message_other": "{{count}} hesap taşınamadı",
             "continue": "Devam et",

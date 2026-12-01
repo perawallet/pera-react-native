@@ -140,7 +140,11 @@ export const mapWithConcurrency = async <T, R>(
 
 export type ConcurrencyLimit = <T>(
     task: () => Promise<T>,
-    options?: { isPriority?: boolean },
+    /**
+     * A function is read each time a slot frees rather than when the task
+     * queues, so a waiting task can be moved ahead after it joined the queue.
+     */
+    options?: { isPriority?: boolean | (() => boolean) },
 ) => Promise<T>
 
 /**
@@ -152,15 +156,21 @@ export type ConcurrencyLimit = <T>(
 export const createConcurrencyLimit = (limit: number): ConcurrencyLimit => {
     const max = Math.max(1, limit)
     let running = 0
-    const priorityQueue: (() => void)[] = []
-    const queue: (() => void)[] = []
+    const waiting: { resolve: () => void; isPriority: () => boolean }[] = []
 
     return async (task, options) => {
         // A finished task hands its slot straight to the next in the queue,
         // so a caller arriving in between can't take it and overshoot `max`.
         if (running >= max) {
+            const isPriority = options?.isPriority
             await new Promise<void>(resolve =>
-                (options?.isPriority ? priorityQueue : queue).push(resolve),
+                waiting.push({
+                    resolve,
+                    isPriority:
+                        typeof isPriority === 'function'
+                            ? isPriority
+                            : () => isPriority === true,
+                }),
             )
         } else {
             running++
@@ -168,8 +178,11 @@ export const createConcurrencyLimit = (limit: number): ConcurrencyLimit => {
         try {
             return await task()
         } finally {
-            const next = priorityQueue.shift() ?? queue.shift()
-            if (next) next()
+            const priorityIndex = waiting.findIndex(waiter =>
+                waiter.isPriority(),
+            )
+            const [next] = waiting.splice(Math.max(priorityIndex, 0), 1)
+            if (next) next.resolve()
             else running--
         }
     }

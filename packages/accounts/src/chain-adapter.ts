@@ -384,7 +384,8 @@ export interface AccountsChainAdapter {
     /**
      * The most `fetchAccountState` calls a sync keeps in flight on one scope.
      * Absent: every address's read starts at once, for a chain that batches
-     * concurrent reads.
+     * concurrent reads. Bounds the reads only: the syncer applies their
+     * results a few at a time whatever this is.
      */
     readonly maxConcurrentStateReads?: number
     /**
