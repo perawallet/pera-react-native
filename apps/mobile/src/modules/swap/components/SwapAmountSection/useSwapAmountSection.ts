@@ -52,7 +52,7 @@ type UseSwapAmountSectionParams = {
 
 type UseSwapAmountSectionResult = {
     asset: Optional<PeraAsset>
-    /** USD per display unit for the fiat line: zero for a missing or 0 amount, which is worth 0 at any price; undefined leaves a pay asset to the stored rows. */
+    /** USD per display unit for the fiat line: zero for a missing or 0 amount, which is worth 0 at any price; undefined leaves the price to the stored rows. */
     fiatUsdPrice: Optional<Decimal>
     /** False until the asset resolves, so a balance never sits beside an empty selector. */
     isBalanceShown: boolean
