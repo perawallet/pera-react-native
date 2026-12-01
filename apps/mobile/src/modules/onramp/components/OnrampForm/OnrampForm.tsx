@@ -96,10 +96,10 @@ export const OnrampForm = ({
                 onOpenDestination={handleOpenDestination}
             />
 
-            {/* The quote-dependent rows (provider, payment method) skeleton
-                whenever a quote is in flight — including a re-quote after an
-                amount change, where a stale quote is still shown — so there's
-                always a loading indication. */}
+            {/* The provider and payment method rows fold away while the amount
+                has no offers and slide open when offers land, so Proceed moves
+                with them instead of jumping. A re-quote keeps the earlier offers
+                on screen and skeletons the rows meanwhile. */}
             <OnrampFormDetailRows
                 selectedPair={selectedPair}
                 selectedQuote={selectedQuote}

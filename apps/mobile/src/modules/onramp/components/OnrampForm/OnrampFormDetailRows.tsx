@@ -11,6 +11,7 @@
  */
 
 import { PWChip, PWView } from '@components/core'
+import { ExpandablePanel } from '@components/ExpandablePanel'
 import { useLanguage } from '@hooks/useLanguage'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type {
@@ -62,42 +63,44 @@ export const OnrampFormDetailRows = ({
 
     if (isMeld) {
         return (
-            <PWView style={styles.rows}>
-                <OnrampSelectionRow
-                    label={t('onramp.form.payment_method')}
-                    value={
-                        selectedQuote
-                            ? getOnrampPaymentMethodName(selectedQuote)
-                            : PLACEHOLDER_VALUE
-                    }
-                    onPress={onOpenPaymentMethod}
-                    isLoading={isQuoteLoading}
-                    skeletonWidth={120}
-                    isDisabled={!hasOffers}
-                    testID='onramp-payment-method-row'
-                />
-                <OnrampSelectionRow
-                    label={t('onramp.form.provider')}
-                    value={
-                        selectedQuote
-                            ? getOnrampProviderName(selectedQuote)
-                            : PLACEHOLDER_VALUE
-                    }
-                    onPress={onOpenProvider}
-                    isLoading={isQuoteLoading}
-                    skeletonWidth={90}
-                    isDisabled={!hasOffers}
-                    badge={
-                        isBestOffer ? (
-                            <PWChip
-                                title={t('onramp.provider.best_offer')}
-                                variant='helper'
-                            />
-                        ) : null
-                    }
-                    testID='onramp-provider-row'
-                />
-            </PWView>
+            <ExpandablePanel isExpanded={hasOffers}>
+                <PWView style={styles.rows}>
+                    <OnrampSelectionRow
+                        label={t('onramp.form.payment_method')}
+                        value={
+                            selectedQuote
+                                ? getOnrampPaymentMethodName(selectedQuote)
+                                : PLACEHOLDER_VALUE
+                        }
+                        onPress={onOpenPaymentMethod}
+                        isLoading={isQuoteLoading}
+                        skeletonWidth={120}
+                        isDisabled={!hasOffers}
+                        testID='onramp-payment-method-row'
+                    />
+                    <OnrampSelectionRow
+                        label={t('onramp.form.provider')}
+                        value={
+                            selectedQuote
+                                ? getOnrampProviderName(selectedQuote)
+                                : PLACEHOLDER_VALUE
+                        }
+                        onPress={onOpenProvider}
+                        isLoading={isQuoteLoading}
+                        skeletonWidth={90}
+                        isDisabled={!hasOffers}
+                        badge={
+                            isBestOffer ? (
+                                <PWChip
+                                    title={t('onramp.provider.best_offer')}
+                                    variant='helper'
+                                />
+                            ) : null
+                        }
+                        testID='onramp-provider-row'
+                    />
+                </PWView>
+            </ExpandablePanel>
         )
     }
 

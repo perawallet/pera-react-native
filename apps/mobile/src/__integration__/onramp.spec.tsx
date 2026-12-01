@@ -969,7 +969,7 @@ describe('Flow: Onramp buy (native XO)', () => {
         await waitFor(() => expect(isElementDisabled(buyButton())).toBe(false))
     })
 
-    it('Given a Meld amount the router refuses, when the user taps Payment method or Provider, then neither row shows a chevron or opens a sheet, and once MIN brings an offer both rows open again', async () => {
+    it('Given a Meld amount the router refuses, when the user taps Payment method or Provider, then both rows fold away without a chevron or a sheet, and once MIN brings an offer they open again', async () => {
         seedSelectedAccount()
         markIntroSeen()
         useOnrampStore.setState({
