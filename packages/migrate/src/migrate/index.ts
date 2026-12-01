@@ -29,7 +29,7 @@ export {
 } from './wipeMigratedLegacyData'
 export {
     ALL_MIGRATION_STEPS,
-    MIGRATION_STEP_TARGET_VERSIONS,
     getPendingSteps,
+    getStepTargetVersions,
     resolveCompletedStepVersions,
 } from './stepVersions'

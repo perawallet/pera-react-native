@@ -72,7 +72,7 @@ enum LegacyMigrationConstants {
         static let collectibleFilterNotOwned = "cache.key.collectibleListFilter"
         static let nftListingViewType = "cache.key.collectibleGalleryUIStyle"
         static let accountSort = "cache.key.accountSortingAlgorithmName"
-        static let assetSort = "cache.key.accountAssetSortingAlgorithmNameKey"
+        static let assetSort = "cache.key.accountAssetSortingAlgorithmName"
         static let collectibleSort = "cache.key.collectibleSortingAlgorithmName"
         static let swapTermsAccepted = "cache.key.swap.isConfirmedUserAgreement"
         static let swapLastUsedAddress = "lastAddressUsedInSwapCompleted"

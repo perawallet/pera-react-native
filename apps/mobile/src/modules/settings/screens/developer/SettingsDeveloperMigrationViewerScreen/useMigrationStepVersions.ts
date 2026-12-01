@@ -13,8 +13,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
     ALL_MIGRATION_STEPS,
-    MIGRATION_STEP_TARGET_VERSIONS,
     getPendingSteps,
+    getStepTargetVersions,
     resolveCompletedStepVersions,
 } from '@perawallet/wallet-core-migrate'
 import type { MigrationStepName } from '@perawallet/wallet-extension-platform'
@@ -36,7 +36,7 @@ export type UseMigrationStepVersionsResult = {
 /**
  * Mirrors the `[Migration] step versions` diagnostic (see
  * `runMigration.ts`'s `logStepVersions`) for the dev viewer: reads the same
- * `resolveCompletedStepVersions` + `MIGRATION_STEP_TARGET_VERSIONS` +
+ * `resolveCompletedStepVersions` + `getStepTargetVersions` +
  * `getPendingSteps` used to decide what re-runs on next launch, so support
  * can see exactly what a device would log without needing a fresh run.
  */
@@ -53,11 +53,12 @@ export const useMigrationStepVersions = (): UseMigrationStepVersionsResult => {
                 getPendingSteps(migration),
             ])
             const pendingSteps = new Set(pending)
+            const targets = getStepTargetVersions()
             setSteps(
                 ALL_MIGRATION_STEPS.map(name => ({
                     name,
                     recorded: completed[name] ?? 0,
-                    target: MIGRATION_STEP_TARGET_VERSIONS[name],
+                    target: targets[name],
                     isPending: pendingSteps.has(name),
                 })),
             )

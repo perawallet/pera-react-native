@@ -27,10 +27,9 @@ import { runMigrationLoop } from './runMigrationLoop'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 import {
     getPendingSteps,
-    isIosOnlyRerun,
+    getStepTargetVersions,
     pendingStepsFromVersions,
     resolveCompletedStepVersions,
-    MIGRATION_STEP_TARGET_VERSIONS,
 } from './stepVersions'
 import type { MigrationResult, MigrationRunOptions } from './types'
 
@@ -67,7 +66,7 @@ const logStepVersions = async (migration: MigrationService): Promise<void> => {
         const pending = await getPendingSteps(migration)
         logger.info('[Migration] step versions', {
             completed,
-            targets: MIGRATION_STEP_TARGET_VERSIONS,
+            targets: getStepTargetVersions(),
             pending,
         })
     } catch (err) {
@@ -199,17 +198,12 @@ const runMigrationWithLegacyData = async (
         }
     }
 
-    const rerunSteps = pendingExtras.filter(hasRun)
-    // Left out of the run but still in pendingExtras, so they are recorded as done.
-    const skippedReruns =
-        data.sourcePlatform === 'ios' ? [] : rerunSteps.filter(isIosOnlyRerun)
-
     let extrasResult: ExtrasMigrationResult
     try {
         extrasResult = await runExtrasMigration(data, {
             chainId: options.chainId,
-            steps: pendingExtras.filter(step => !skippedReruns.includes(step)),
-            rerunSteps,
+            steps: pendingExtras,
+            rerunSteps: pendingExtras.filter(hasRun),
             walletConnectSessionKeys,
         })
     } catch (err) {
@@ -330,9 +324,10 @@ const recordSucceededSteps = async (
     if (succeeded.length === 0) return
     try {
         const current = await resolveCompletedStepVersions(migration)
+        const targets = getStepTargetVersions()
         const next = { ...current }
         for (const step of succeeded) {
-            next[step] = MIGRATION_STEP_TARGET_VERSIONS[step]
+            next[step] = targets[step]
         }
         await migration.setCompletedStepVersions(next)
     } catch (err) {

@@ -64,7 +64,7 @@ vi.mock('@perawallet/wallet-core-kms', async importOriginal => ({
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystore: () => ({ ready: Promise.resolve() }),
     getKeystoreStore: vi.fn(),
-    getProvider: vi.fn(),
+    getProvider: () => ({ deviceInfo: { getDevicePlatform: () => 'ios' } }),
 }))
 
 vi.mock('../../store', () => ({

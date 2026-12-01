@@ -15,7 +15,7 @@ import LocalAuthentication
 import Security
 import UIKit
 
-/// DESTRUCTIVE: removes legacy artifacts (Core Data store + WAL/SHM, App Group UserDefaults, legacy-service Keychain entries).
+/// DESTRUCTIVE: removes legacy artifacts (Core Data store + WAL/SHM, Pera 6's UserDefaults keys, legacy-service Keychain entries).
 final class LegacyDataWiper {
 
     /// Destructive wipe for Delete all data and the simulator: every artifact, the whole App Group defaults suite included, failures only logged.

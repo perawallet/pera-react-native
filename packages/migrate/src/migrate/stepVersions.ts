@@ -15,12 +15,14 @@ import type {
     MigrationStepName,
     MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 
 /**
- * Target version per migration step. Bumping a step's target causes it to
- * re-run on next launch for every user whose recorded version is behind —
- * including users who already migrated (legacy data is never wiped).
- * Steps must stay idempotent for this reason.
+ * Target version per migration step. Bumping a step's target re-runs it on
+ * next launch for every user whose recorded version is behind, users who
+ * already migrated included, so steps must stay idempotent. It only reaches
+ * devices that still hold the Pera 6 store: the wipe that follows a migration
+ * leaves nothing to re-run from.
  */
 export const MIGRATION_STEP_TARGET_VERSIONS: Record<MigrationStepName, number> =
     {
@@ -42,23 +44,30 @@ export const MIGRATION_STEP_TARGET_VERSIONS: Record<MigrationStepName, number> =
         stashed: 1,
     }
 
+export const ALL_MIGRATION_STEPS = Object.keys(
+    MIGRATION_STEP_TARGET_VERSIONS,
+) as MigrationStepName[]
+
 /**
- * Target versions that fixed iOS reads only. Android already migrated these
- * correctly, so a re-run there recovers nothing and could only bring back a
- * Pera 6 value over a setting the user put back to its default. A later bump
- * of the same step runs on Android again.
+ * Targets that only fixed how iOS reads Pera 6's data. Other platforms stay on
+ * the version before: they migrated these correctly, so a re-run would recover
+ * nothing and could only bring back a Pera 6 value over a setting the user put
+ * back to its default. A later bump of the same step applies everywhere again.
  */
 const IOS_ONLY_TARGET_VERSIONS: Partial<Record<MigrationStepName, number>> = {
     preferences: 2,
     swaps: 2,
 }
 
-export const isIosOnlyRerun = (step: MigrationStepName): boolean =>
-    IOS_ONLY_TARGET_VERSIONS[step] === MIGRATION_STEP_TARGET_VERSIONS[step]
-
-export const ALL_MIGRATION_STEPS = Object.keys(
-    MIGRATION_STEP_TARGET_VERSIONS,
-) as MigrationStepName[]
+/** Targets as they apply on this device's platform. */
+export const getStepTargetVersions = (): Record<MigrationStepName, number> => {
+    const targets = { ...MIGRATION_STEP_TARGET_VERSIONS }
+    if (getProvider().deviceInfo.getDevicePlatform() === 'ios') return targets
+    for (const step of ALL_MIGRATION_STEPS) {
+        if (IOS_ONLY_TARGET_VERSIONS[step] === targets[step]) targets[step] -= 1
+    }
+    return targets
+}
 
 /**
  * A pre-step-versioning sentinel means "everything the v1 code migrated" —
@@ -76,10 +85,12 @@ export const resolveCompletedStepVersions = async (
 
 export const pendingStepsFromVersions = (
     completed: MigrationStepVersions,
-): MigrationStepName[] =>
-    ALL_MIGRATION_STEPS.filter(
-        step => (completed[step] ?? 0) < MIGRATION_STEP_TARGET_VERSIONS[step],
+): MigrationStepName[] => {
+    const targets = getStepTargetVersions()
+    return ALL_MIGRATION_STEPS.filter(
+        step => (completed[step] ?? 0) < targets[step],
     )
+}
 
 export const getPendingSteps = async (
     service: MigrationService,

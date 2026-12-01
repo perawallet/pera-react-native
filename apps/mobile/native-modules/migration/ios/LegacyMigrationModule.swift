@@ -39,7 +39,7 @@ public class LegacyMigrationModule: Module {
         "oldestSupported": LegacyMigrationConstants.simulatorVersion,
         "readerImpact":
           "iOS legacy store: Core Data (User blob, contacts, passkeys) + "
-          + "Keychain (algo25 / HD keys, PIN, biometric) + App Group "
+          + "Keychain (algo25 / HD keys, PIN, biometric) + standard "
           + "UserDefaults (preferences). No schema versioning — tolerant "
           + "decode handles every legacy version. Generate writes the full "
           + "fixture set in one call.",

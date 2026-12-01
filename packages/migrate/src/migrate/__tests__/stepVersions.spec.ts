@@ -10,14 +10,15 @@
  limitations under the License
  */
 
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { createStubMigrationService } from '@perawallet/wallet-extension-platform/test-utils'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
     ALL_MIGRATION_STEPS,
     MIGRATION_STEP_TARGET_VERSIONS,
     getPendingSteps,
+    getStepTargetVersions,
     resolveCompletedStepVersions,
-    isIosOnlyRerun,
 } from '../stepVersions'
 
 describe('stepVersions', () => {
@@ -71,14 +72,48 @@ describe('stepVersions', () => {
     })
 })
 
-describe('isIosOnlyRerun', () => {
-    it('marks the preferences and swaps bumps that fixed iOS reads', () => {
-        expect(isIosOnlyRerun('preferences')).toBe(true)
-        expect(isIosOnlyRerun('swaps')).toBe(true)
+describe('iOS-only target bumps', () => {
+    afterEach(() => {
+        vi.restoreAllMocks()
     })
 
-    it('leaves every other step to re-run on Android', () => {
-        expect(isIosOnlyRerun('deviceIdentifiers')).toBe(false)
-        expect(isIosOnlyRerun('accounts')).toBe(false)
+    it('matches the table on iOS without handing out the table itself', () => {
+        const targets = getStepTargetVersions()
+
+        expect(targets).toEqual(MIGRATION_STEP_TARGET_VERSIONS)
+        expect(targets).not.toBe(MIGRATION_STEP_TARGET_VERSIONS)
     })
+
+    it('keeps preferences and swaps at the version before the bump on Android', () => {
+        vi.spyOn(getProvider().deviceInfo, 'getDevicePlatform').mockReturnValue(
+            'android',
+        )
+
+        expect(getStepTargetVersions()).toEqual({
+            ...MIGRATION_STEP_TARGET_VERSIONS,
+            preferences: 1,
+            swaps: 1,
+        })
+    })
+
+    it.each([
+        ['ios', ['preferences', 'swaps']],
+        ['android', []],
+    ] as const)(
+        'on %s, a wallet that migrated before the bump has %j left to run',
+        async (platform, pending) => {
+            vi.spyOn(
+                getProvider().deviceInfo,
+                'getDevicePlatform',
+            ).mockReturnValue(platform)
+            const service = createStubMigrationService({ hasData: true })
+            await service.setCompletedStepVersions({
+                ...MIGRATION_STEP_TARGET_VERSIONS,
+                preferences: 1,
+                swaps: 1,
+            })
+
+            await expect(getPendingSteps(service)).resolves.toEqual(pending)
+        },
+    )
 })
