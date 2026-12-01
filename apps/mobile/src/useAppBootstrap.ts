@@ -230,7 +230,12 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                 )
 
                 const databaseBranch = initializeDatabase(provider.database, {
-                    onUpgradeStart: () => setIsUpdatingData(true),
+                    // Lifted now rather than at the backstop, or the message
+                    // explaining the wait stays hidden behind the splash.
+                    onUpgradeStart: () => {
+                        setIsUpdatingData(true)
+                        hideSplash()
+                    },
                 }).then(() => seedNativeAssets(getDatabase()))
 
                 const languageBranch = syncLanguagePreference().catch(err =>

@@ -344,6 +344,7 @@ describe('useAppBootstrap', () => {
 
         expect(result.current.isUpdatingData).toBe(true)
         expect(result.current.bootstrapped).toBe(false)
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
     })
 
     it('sets initError when database initialization rejects', async () => {
