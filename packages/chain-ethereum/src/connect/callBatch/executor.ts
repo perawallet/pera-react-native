@@ -65,12 +65,19 @@ import { readEvmTransaction } from '../../signing/adapter'
 import { previewEthereumCall, type PreparedEthereumCallBatch } from './prepare'
 
 /**
- * What a batch row holds: each call, with `value` in wei and `gas` in gas
- * units, and the most per gas a later call may be signed at, in wei; all
- * decimal strings.
+ * What a batch row holds: each call, with `value` in wei and `gas` and
+ * `gasCeiling` in gas units, and the most per gas a later call may be signed
+ * at, in wei; all decimal strings. A call without `gasCeiling` had none on its
+ * review, so only its fee per gas is capped.
  */
 export type EthereumCallBatchPayload = {
-    calls: { to: Address; value: string; data: Hex; gas?: string }[]
+    calls: {
+        to: Address
+        value: string
+        data: Hex
+        gas?: string
+        gasCeiling?: string
+    }[]
     maxFeePerGasCeiling: string
 }
 
@@ -118,18 +125,35 @@ const SIGN_LOCK_PREFIX = 'pera-call-batch-sign:'
 const toPayload = ({
     calls,
     maxFeePerGasCeiling,
+    gasCeilings,
 }: PreparedEthereumCallBatch): EthereumCallBatchPayload => ({
-    calls: calls.map(({ to, value, data, gas }) => ({
-        to,
-        value: value.toString(),
-        data,
-        ...(gas !== undefined && { gas: gas.toString() }),
-    })),
+    calls: calls.map(({ to, value, data, gas }, position) => {
+        const gasCeiling = gasCeilings[position]
+        return {
+            to,
+            value: value.toString(),
+            data,
+            ...(gas !== undefined && { gas: gas.toString() }),
+            ...(gasCeiling !== undefined && {
+                gasCeiling: gasCeiling.toString(),
+            }),
+        }
+    }),
     maxFeePerGasCeiling: maxFeePerGasCeiling.toString(),
 })
 
 const ceilingOf = (batch: TransactionBatch): bigint =>
     BigInt((batch.payload as EthereumCallBatchPayload).maxFeePerGasCeiling)
+
+const gasCeilingOf = (
+    batch: TransactionBatch,
+    position: number,
+): Optional<bigint> => {
+    const gasCeiling = (batch.payload as EthereumCallBatchPayload).calls[
+        position
+    ]?.gasCeiling
+    return gasCeiling === undefined ? undefined : BigInt(gasCeiling)
+}
 
 const callsOf = (batch: TransactionBatch): EthereumSendTransactionRequest[] => {
     const { calls } = batch.payload as EthereumCallBatchPayload
@@ -326,13 +350,19 @@ const run = async (
                 chain,
                 calls[position],
             )
-            const { maxFeePerGas } = readEvmTransaction(
+            const { maxFeePerGas, gas } = readEvmTransaction(
                 unsigned,
                 chain,
             ).transaction
             if (maxFeePerGas > ceilingOf(batch)) {
                 throw new Error(
                     'The network fee rose past what the batch review allows',
+                )
+            }
+            const gasCeiling = gasCeilingOf(batch, position)
+            if (gasCeiling !== undefined && gas > gasCeiling) {
+                throw new Error(
+                    'The call needs more gas than the batch review allows',
                 )
             }
             // The review listed the batch's calls in order, so a call's

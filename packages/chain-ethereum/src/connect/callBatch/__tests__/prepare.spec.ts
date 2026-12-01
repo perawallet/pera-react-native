@@ -19,6 +19,7 @@ import {
     expect,
     it,
 } from 'vitest'
+import { Decimal } from 'decimal.js'
 import { recordTransactionBatch } from '@perawallet/wallet-core-signing'
 import {
     initializeDatabase,
@@ -102,6 +103,59 @@ describe('prepareEthereumCallBatch', () => {
         expect(prepared.request).toMatchObject({
             maxFeePerGasCeiling: maxFeePerGas! * 2n,
         })
+    })
+
+    it('Given a later call the node estimates cheaply, when prepared, then its preview carries the floor as its cap, and a bounded fee', async () => {
+        const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {
+            from: SENDER,
+            calls: [APPROVE, SWAP],
+        })
+        const { maxFeePerGas } = readEvmTransaction(
+            prepared.first,
+            ETHEREUM,
+        ).transaction
+        // 65 000 padded to 78 000 and doubled stays under the 500 000 floor.
+        const gasCeiling = 500_000n
+
+        expect(prepared.following[0].payload).toMatchObject({ gasCeiling })
+        expect(prepared.request).toMatchObject({
+            gasCeilings: [undefined, gasCeiling],
+        })
+        expect(ethereumViewOf(prepared.following[0], ETHEREUM)).toMatchObject({
+            isPreview: true,
+            maxFee: new Decimal((gasCeiling * maxFeePerGas! * 2n).toString()),
+        })
+    })
+
+    it('Given a later call whose doubled padded estimate is past the floor, when prepared, then that is its cap', async () => {
+        // 300 000, padded to 360 000.
+        fakeNode({ gas: '0x493e0' })
+
+        const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {
+            from: SENDER,
+            calls: [APPROVE, SWAP],
+        })
+
+        expect(prepared.following[0].payload).toMatchObject({
+            gasCeiling: 720_000n,
+        })
+    })
+
+    it('Given a later call that reverts until the call before it lands, when prepared, then its preview has no cap and no fee', async () => {
+        fakeNode({ unestimable: ROUTER })
+
+        const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {
+            from: SENDER,
+            calls: [APPROVE, SWAP],
+        })
+
+        expect(prepared.following[0].payload).not.toHaveProperty('gasCeiling')
+        expect(prepared.request).toMatchObject({
+            gasCeilings: [undefined, undefined],
+        })
+        expect(
+            ethereumViewOf(prepared.following[0], ETHEREUM),
+        ).not.toHaveProperty('maxFee')
     })
 
     it("Given an approval after the first call, when prepared, then its preview keeps the dApp's plain claim and names the approval only in its History summary", async () => {
@@ -215,8 +269,18 @@ describe('matching a built call to the preview the user approved', () => {
         ).first
 
     // Far above anything the fixture node prices, unless a test lowers it.
-    const previewOf = (call = SWAP, ceiling = 10n ** 18n) =>
-        previewEthereumCall(ctx.getScope(), ETHEREUM, call, ceiling)
+    const previewOf = (
+        call = SWAP,
+        ceiling = 10n ** 18n,
+        gasCeiling?: bigint,
+    ) =>
+        previewEthereumCall(
+            ctx.getScope(),
+            ETHEREUM,
+            call,
+            ceiling,
+            gasCeiling === undefined ? undefined : { gasCeiling },
+        )
 
     it('Given the swap built once reached, when matched to its preview, then it matches though it gained nonce, gas and fees', async () => {
         expect(match(await built(), await previewOf())).toBe(true)
@@ -255,6 +319,16 @@ describe('matching a built call to the preview the user approved', () => {
             false,
         )
         expect(match(call, await previewOf(SWAP, maxFeePerGas!))).toBe(true)
+    })
+
+    it('Given a call built with more gas than its preview capped, when matched, then it does not match', async () => {
+        const call = await built()
+        const { gas } = readEvmTransaction(call, ETHEREUM).transaction
+
+        expect(match(call, await previewOf(SWAP, undefined, gas - 1n))).toBe(
+            false,
+        )
+        expect(match(call, await previewOf(SWAP, undefined, gas))).toBe(true)
     })
 
     it('Given the first call rebuilt at more than twice the fee the review priced, when matched, then it does not match', async () => {

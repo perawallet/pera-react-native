@@ -14,4 +14,4 @@ export {
     WalletChangesCard,
     type WalletChangesCardProps,
 } from './WalletChangesCard'
-export { RECEIVE_UNKNOWN, type EmptyReceiveSide } from './emptyReceive'
+export { RECEIVE_UNKNOWN, SEND_UNKNOWN, type EmptySide } from './emptySide'

@@ -69,6 +69,12 @@ export type EthereumTransactionPayload = {
      */
     maxFeePerGasCeiling?: bigint
     /**
+     * On a preview, in gas units: the most gas the call may be signed with once
+     * reached. Absent when its gas couldn't be estimated at review, so the
+     * review can't bound what it costs.
+     */
+    gasCeiling?: bigint
+    /**
      * Display-only: no signed or matched value comes from it. A malformed one
      * still fails the shared payload read, as `hasHighFee` does.
      */
@@ -136,6 +142,13 @@ export const readEvmReviewTransaction = (
     if (ceiling !== undefined && typeof ceiling !== 'bigint') {
         throw new Error('The EVM transaction payload is malformed')
     }
+    const gasCeiling = payload.gasCeiling
+    if (
+        gasCeiling !== undefined &&
+        (typeof gasCeiling !== 'bigint' || gasCeiling <= 0n)
+    ) {
+        throw new Error('The EVM transaction payload is malformed')
+    }
     if (payload.hasHighFee !== undefined && payload.hasHighFee !== true) {
         throw new Error('The EVM transaction payload is malformed')
     }
@@ -163,6 +176,7 @@ export const readEvmReviewTransaction = (
         ...(payload.isPreview === true && { isPreview: true }),
         ...(payload.hasHighFee === true && { hasHighFee: true }),
         ...(ceiling !== undefined && { maxFeePerGasCeiling: ceiling }),
+        ...(gasCeiling !== undefined && { gasCeiling }),
         ...(feeEstimate !== undefined && {
             feeEstimate: {
                 preset: feeEstimate.preset,

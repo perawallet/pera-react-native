@@ -102,6 +102,13 @@ export {
     type EthereumMinedView,
     type EthereumTransactionView,
 } from './signing/transaction-view'
+export {
+    ethereumBatchBalanceChangeOf,
+    ethereumBatchMaxFeeOf,
+    type EvmBalanceAsset,
+    type EvmBalanceMove,
+    type EvmBatchBalanceChange,
+} from './signing/batch-review'
 
 /** Ethereum's native coin, for the Ethereum UI module. */
 export const ETHEREUM_NATIVE_ASSET: PeraAsset =

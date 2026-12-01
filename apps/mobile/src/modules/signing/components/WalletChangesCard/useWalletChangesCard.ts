@@ -43,15 +43,21 @@ const usdValueOf = (items: readonly BalanceImpactItem[]): Nullable<Decimal> => {
     return total
 }
 
-/** A net change only means something when value goes both ways, as in a swap or a supply. */
+/**
+ * A net change only means something when value goes both ways, as in a swap
+ * or a supply, and the rows are all of it.
+ */
 export const useWalletChangesCard = (
     spend: readonly BalanceImpactItem[],
     receive: readonly BalanceImpactItem[],
+    isPartial = false,
 ): UseWalletChangesCardResult => {
     const { usdToPreferred } = useCurrency(useHomeChainScope())
 
     return useMemo(() => {
-        if (spend.length === 0 || receive.length === 0) return NO_NET
+        if (isPartial || spend.length === 0 || receive.length === 0) {
+            return NO_NET
+        }
         const sent = usdValueOf(spend)
         const received = usdValueOf(receive)
         if (sent === null || received === null) return NO_NET
@@ -61,5 +67,5 @@ export const useWalletChangesCard = (
             netChange,
             isNetNeutral: netChange.abs().lessThan(NEUTRAL_BELOW),
         }
-    }, [spend, receive, usdToPreferred])
+    }, [spend, receive, isPartial, usdToPreferred])
 }

@@ -4009,6 +4009,7 @@
             "token_contract": "Contrato del token {{symbol}}",
             "unknown": "No se sabe",
             "unknown_receive_body": "Pera no puede saber qué recibes de esta app",
+            "unknown_send_body": "Pera no puede saber todo lo que esta app envía desde tu cuenta",
             "unverified": "No verificado",
             "you_receive": "Recibes",
             "you_send": "Envías",
@@ -5431,6 +5432,7 @@
     },
     "ethereum": {
         "batch": {
+            "fee_unknown": "Pera no puede calcularlo de antemano",
             "fee_when_reached": "La comisión se estima cuando llegue el turno de esta llamada"
         },
         "contract_action": {

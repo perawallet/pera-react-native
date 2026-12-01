@@ -17,12 +17,12 @@ import { RequestSiteWarning } from '@modules/signing/components/RequestSiteWarni
 import { SigningWarnings } from '@modules/signing/components/SigningWarnings'
 import { SigningActionButtons } from '@modules/signing/components/SigningActionButtons'
 import { useStyles } from './styles'
-import { useTransactionListFooter } from './useTransactionListFooter'
+import { useTransactionListChainSlots } from './useTransactionListChainSlots'
 
 export const TransactionListFooter = () => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { TotalFee } = useTransactionListFooter()
+    const { TotalFee } = useTransactionListChainSlots()
 
     return (
         <PWView>
