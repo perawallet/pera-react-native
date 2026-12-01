@@ -10,10 +10,9 @@
  limitations under the License
  */
 
-import { useTheme } from '@rneui/themed'
-import { getIconPixelSize, PWText, PWView } from '@components/core'
+import { PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { ChainIcon } from '@modules/chain-ui/icon'
+import { ChainLabel } from '@modules/chain-ui/icon'
 import { type ConnectedNetworkLabel } from '../useSettingsWalletConnectDetailsScreen'
 import { useStyles } from './styles'
 
@@ -23,32 +22,19 @@ export type ConnectedNetworksProps = {
 
 export const ConnectedNetworks = ({ networks }: ConnectedNetworksProps) => {
     const styles = useStyles()
-    const { theme } = useTheme()
     const { t } = useLanguage()
-    const textStyleFor = (tone: ConnectedNetworkLabel['tone']) => {
-        if (tone === 'mainnet') return styles.mainnetText
-        if (tone === 'testnet') return styles.testnetText
-        return styles.otherNetworkText
-    }
 
     return (
         <PWView style={styles.networkContainer}>
             {networks.map(network => (
-                <PWView
+                <ChainLabel
                     key={network.key}
-                    style={styles.networkItem}
-                >
-                    <ChainIcon
-                        chainId={network.chainId}
-                        size={getIconPixelSize(theme, 'xs')}
-                    />
-                    <PWText style={textStyleFor(network.tone)}>
-                        {t('walletconnect.settings.network_label', {
-                            chain: network.chainName,
-                            network: network.label,
-                        })}
-                    </PWText>
-                </PWView>
+                    chainId={network.chainId}
+                    label={t('walletconnect.settings.network_label', {
+                        chain: network.chainName,
+                        network: network.label,
+                    })}
+                />
             ))}
         </PWView>
     )

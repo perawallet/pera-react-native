@@ -16,7 +16,6 @@ export const useStyles = makeStyles(theme => ({
     container: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: theme.spacing.xs,
         maxWidth: '100%',
         minWidth: 0,
     },
@@ -28,19 +27,11 @@ export const useStyles = makeStyles(theme => ({
         backgroundColor: theme.colors.layerGrayLighter,
     },
     outlined: {
-        gap: theme.spacing.sm,
         paddingLeft: theme.spacing.sm,
         paddingRight: theme.spacing.lg,
         paddingVertical: theme.spacing.xs,
         backgroundColor: theme.colors.background,
         borderWidth: theme.borders.sm,
         borderColor: theme.colors.layerGrayLighter,
-    },
-    outlinedLabel: {
-        color: theme.colors.textMain,
-    },
-    label: {
-        color: theme.colors.textGray,
-        flexShrink: 1,
     },
 }))

@@ -11,18 +11,10 @@
  */
 
 import { useCallback } from 'react'
-import { useTheme } from '@rneui/themed'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import {
-    getIconPixelSize,
-    PWBadge,
-    PWButton,
-    PWIcon,
-    PWText,
-    PWView,
-} from '@components/core'
+import { PWButton, PWIcon, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { ChainIcon } from '@modules/chain-ui/icon'
+import { ChainLabel } from '@modules/chain-ui/icon'
 import type { RequestedNetwork } from '../useConnectionApprovalView'
 import { useStyles } from './styles'
 
@@ -36,7 +28,6 @@ export const RequestedNetworkListItem = ({
     onAdd,
 }: RequestedNetworkListItemProps) => {
     const styles = useStyles()
-    const { theme } = useTheme()
     const { t } = useLanguage()
     const { chainId, name, isAdded, canAdd, isAdding, isTestnet } = network
     const handleAdd = useCallback(() => onAdd(chainId), [onAdd, chainId])
@@ -46,23 +37,13 @@ export const RequestedNetworkListItem = ({
             style={styles.container}
             testID={`wc_requested_network_item_${chainId}`}
         >
-            <ChainIcon
+            <ChainLabel
                 chainId={chainId}
-                size={getIconPixelSize(theme, 'sm')}
+                label={name}
+                isTestnet={isTestnet}
+                isLabelProminent
+                style={styles.label}
             />
-            <PWText
-                variant='body'
-                style={styles.name}
-                numberOfLines={1}
-            >
-                {name}
-            </PWText>
-            {isTestnet && (
-                <PWBadge
-                    variant='testnet'
-                    value={t('walletconnect.request.networks_testnet')}
-                />
-            )}
             {isAdded ? (
                 <PWIcon
                     name='check'

@@ -22,7 +22,6 @@ import {
     isEvmChainId,
     toScopeKey,
     type ChainId,
-    type ChainNetwork,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import {
@@ -71,7 +70,6 @@ export type ConnectedNetworkLabel = {
     chainName: string
     /** The network's own name, as its chain lists it. */
     label: string
-    tone: 'mainnet' | 'testnet' | 'other'
 }
 
 export type ConnectedAccountRow = {
@@ -79,11 +77,6 @@ export type ConnectedAccountRow = {
     /** The first chain of the session the account was found on; its address is the one shown. */
     chainId: ChainId
     networks: ConnectedNetworkLabel[]
-}
-
-const toneOf = (network: ChainNetwork): ConnectedNetworkLabel['tone'] => {
-    if (network.tier === 'mainnet') return 'mainnet'
-    return network.isDefaultForTier ? 'testnet' : 'other'
 }
 
 /**
@@ -119,7 +112,6 @@ const toConnectedAccountRows = (
             chainId: scope.chainId,
             chainName: descriptor.displayName,
             label: network.displayName,
-            tone: toneOf(network),
         }
         for (const address of addresses) {
             const account = findAccountByAddressOn(
