@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { Address, PublicClient } from 'viem'
 import type {
     ChainContext,
     ChainScope,
@@ -21,6 +22,7 @@ import {
 } from '@perawallet/wallet-core-connections'
 import {
     generateOrderedUniqueId,
+    logger,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { findTransactionBatch } from '@perawallet/wallet-core-signing'
@@ -35,7 +37,11 @@ import {
     BATCH_GAS_CEILING_MULTIPLIER,
     ethereumCallSummary,
 } from '../../signing/review'
-import { readEvmGas, readEvmSurcharge } from '../../transfer/fees'
+import {
+    padEvmGasLimit,
+    readEvmGas,
+    readEvmSurcharge,
+} from '../../transfer/fees'
 import {
     buildEthereumSendTransaction,
     REVERTED_ESTIMATE_GAS,
@@ -107,24 +113,77 @@ export const previewEthereumCall = async (
 }
 
 /**
- * Estimated before the batch runs, so a call that relies on an earlier one (a
- * swap after its approval) usually reverts and gets no ceiling.
+ * Each call's gas limit, by position, with the batch run in order on the node
+ * so a later call sees the state the earlier ones leave (a swap, its
+ * approval). Unset from the first call that fails, since those after it ran
+ * against state the real batch never reaches, and for every call when the node
+ * can't simulate.
  */
-const ceilingOfCall = async (
-    ctx: ChainContext,
-    chain: EvmChain,
-    call: EthereumSendTransactionRequest,
+const simulateGasLimits = async (
+    client: PublicClient,
+    from: Address,
+    calls: readonly EthereumSendTransactionRequest[],
+): Promise<Optional<bigint>[]> => {
+    try {
+        const [block] = await client.simulateBlocks({
+            blocks: [
+                {
+                    calls: calls.map(({ to, value, data }) => ({
+                        account: from,
+                        to,
+                        value,
+                        data,
+                    })),
+                },
+            ],
+        })
+        const limits: Optional<bigint>[] = []
+        for (const [position, simulated] of (block?.calls ?? []).entries()) {
+            if (simulated.status !== 'success') break
+            // `maxUsedGas`, where a node reports it, is the peak before refunds,
+            // which `gasUsed` can sit below.
+            const gas = simulated.maxUsedGas ?? simulated.gasUsed
+            limits.push(padEvmGasLimit(calls[position], gas, block.gasLimit))
+        }
+        return limits
+    } catch (error) {
+        logger.debug(
+            '[ethereum] a batch could not be simulated; later calls fall back to their own estimate',
+            { error },
+        )
+        return []
+    }
+}
+
+/**
+ * From the batch's simulated gas when the node gave one, else estimated
+ * before the batch runs, where a call that relies on an earlier one (a swap
+ * after its approval) usually reverts and gets no ceiling.
+ */
+const ceilingOfCall = async ({
+    client,
+    scope,
+    chain,
+    call,
+    simulatedGasLimit,
+    pricing,
+}: {
+    client: PublicClient
+    scope: ChainScope
+    chain: EvmChain
+    call: EthereumSendTransactionRequest
+    simulatedGasLimit: Optional<bigint>
     pricing: {
         nonce: number
         maxFeePerGas: bigint
         maxPriorityFeePerGas: bigint
-    },
-): Promise<Optional<EthereumCallCeiling>> => {
-    const scope = ctx.getScope()
-    const client = createEvmClient(scope, ctx, chain)
+    }
+}): Promise<Optional<EthereumCallCeiling>> => {
     const { from, to, value, data } = call
     try {
-        const { gasLimit } = await readEvmGas(client, { from, to, value, data })
+        const gasLimit =
+            simulatedGasLimit ??
+            (await readEvmGas(client, { from, to, value, data })).gasLimit
         const scaled = gasLimit * BATCH_GAS_CEILING_MULTIPLIER
         // A call cheap now but costly once earlier calls land must not be refused after they went out.
         const gasCeiling =
@@ -167,8 +226,14 @@ export const prepareEthereumCallBatch = async (
         )
     }
     const scope = ctx.getScope()
+    const client = createEvmClient(scope, ctx, chain)
     const [firstCall, ...following] = request.calls
-    const first = await buildEthereumSendTransaction(ctx, chain, firstCall)
+    const [first, simulatedGasLimits] = await Promise.all([
+        buildEthereumSendTransaction(ctx, chain, firstCall),
+        following.length > 0
+            ? simulateGasLimits(client, request.from, request.calls)
+            : [],
+    ])
     const {
         maxFeePerGas,
         maxPriorityFeePerGas = 0n,
@@ -181,10 +246,17 @@ export const prepareEthereumCallBatch = async (
     const batchId = request.batchId ?? generateOrderedUniqueId()
     const ceilings = await Promise.all(
         following.map((call, index) =>
-            ceilingOfCall(ctx, chain, call, {
-                nonce: nonce + index + 1,
-                maxFeePerGas: maxFeePerGasCeiling,
-                maxPriorityFeePerGas,
+            ceilingOfCall({
+                client,
+                scope,
+                chain,
+                call,
+                simulatedGasLimit: simulatedGasLimits[index + 1],
+                pricing: {
+                    nonce: nonce + index + 1,
+                    maxFeePerGas: maxFeePerGasCeiling,
+                    maxPriorityFeePerGas,
+                },
             }),
         ),
     )

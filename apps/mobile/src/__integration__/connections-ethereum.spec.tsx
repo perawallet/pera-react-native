@@ -2457,6 +2457,60 @@ describe('Flow: a v2 session spanning Algorand and Ethereum', () => {
                 ).toBeNull()
             })
 
+            it('Given an approve-then-swap batch whose swap reverts until the approval lands, when the node simulates the batch in order, then the review bounds the whole batch fee', async () => {
+                const walletKit = await settle()
+                server.use(
+                    ...evmRpcHandlers({
+                        responses: {
+                            eth_estimateGas: params =>
+                                (
+                                    params[0] as { to?: string }
+                                ).to?.toLowerCase() === ROUTER.toLowerCase()
+                                    ? new EvmRpcErrorFixture(
+                                          3,
+                                          'execution reverted',
+                                      )
+                                    : '0x5208',
+                            // The approval, then the swap at 300 000 gas once the approval is in place.
+                            eth_simulateV1: [
+                                {
+                                    calls: ['0xb54c', '0x493e0'].map(
+                                        gasUsed => ({
+                                            status: '0x1',
+                                            gasUsed: gasUsed as `0x${string}`,
+                                            returnData: '0x',
+                                            logs: [],
+                                        }),
+                                    ),
+                                },
+                            ],
+                        },
+                    }),
+                )
+                renderSignReview()
+
+                sendCalls(walletKit)
+
+                await waitFor(
+                    () => {
+                        expect(
+                            screen.getAllByTestId('ethereum_batch_fee_max'),
+                        ).not.toHaveLength(0)
+                    },
+                    { timeout: 5000 },
+                )
+                expect(
+                    screen.queryByTestId('ethereum_batch_fee_unknown'),
+                ).toBeNull()
+                const [review] = pendingSignRequests() as unknown as {
+                    followingTxs: { payload: unknown }[]
+                }[]
+                // 300 000 padded to 360 000, then doubled.
+                expect(review.followingTxs[0].payload).toMatchObject({
+                    gasCeiling: 720_000n,
+                })
+            })
+
             it('Given an approve-then-swap batch whose swap Pera cannot read, when it is queued, then the review says the balance change cannot be worked out', async () => {
                 const walletKit = await settle()
                 renderSignReview()

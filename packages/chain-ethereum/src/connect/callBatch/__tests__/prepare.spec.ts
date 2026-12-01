@@ -141,7 +141,83 @@ describe('prepareEthereumCallBatch', () => {
         })
     })
 
-    it('Given a later call that reverts until the call before it lands, when prepared, then its preview has no cap and no fee', async () => {
+    it('Given a node that simulates the batch in order, when prepared, then a later call that reverts on its own is capped at its doubled padded simulated gas', async () => {
+        // The swap reverts alone; simulated after its approval it uses 300 000, padded to 360 000.
+        fakeNode({ unestimable: ROUTER, simulatedGas: ['0xb54c', '0x493e0'] })
+
+        const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {
+            from: SENDER,
+            calls: [APPROVE, SWAP],
+        })
+        const { maxFeePerGas } = readEvmTransaction(
+            prepared.first,
+            ETHEREUM,
+        ).transaction
+
+        expect(prepared.request).toMatchObject({
+            gasCeilings: [undefined, 720_000n],
+        })
+        expect(ethereumViewOf(prepared.following[0], ETHEREUM)).toMatchObject({
+            maxFee: new Decimal((720_000n * maxFeePerGas! * 2n).toString()),
+        })
+    })
+
+    it.each([
+        [
+            "the node's maxUsedGas over gasUsed",
+            // 400 000 peak, padded to 480 000; gasUsed alone would give 720 000.
+            { simulatedMaxUsedGas: ['0xb54c', '0x61a80'] as const },
+            960_000n,
+        ],
+        [
+            'the block gas limit over the padded simulated gas',
+            // 360 000 padded, held to a 330 000 block.
+            { simulatedBlockGasLimit: '0x50910' as const },
+            660_000n,
+        ],
+    ])(
+        'Given a simulated batch, when prepared, then the swap cap takes %s',
+        async (_, simulation, gasCeiling) => {
+            fakeNode({
+                unestimable: ROUTER,
+                simulatedGas: ['0xb54c', '0x493e0'],
+                ...simulation,
+            })
+
+            const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {
+                from: SENDER,
+                calls: [APPROVE, SWAP],
+            })
+
+            expect(prepared.request).toMatchObject({
+                gasCeilings: [undefined, gasCeiling],
+            })
+        },
+    )
+
+    it.each([
+        ['the approval fails', ['failure', '0x493e0'] as const],
+        ['the swap fails', ['0xb54c', 'failure'] as const],
+    ])(
+        'Given a simulation in which %s, when prepared, then the swap falls back to its own estimate',
+        async (_, simulatedGas) => {
+            fakeNode({ unestimable: ROUTER, simulatedGas })
+
+            const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {
+                from: SENDER,
+                calls: [APPROVE, SWAP],
+            })
+
+            expect(prepared.request).toMatchObject({
+                gasCeilings: [undefined, undefined],
+            })
+            expect(
+                ethereumViewOf(prepared.following[0], ETHEREUM),
+            ).not.toHaveProperty('maxFee')
+        },
+    )
+
+    it('Given a node without eth_simulateV1 and a later call that reverts until the call before it lands, when prepared, then its preview has no cap and no fee', async () => {
         fakeNode({ unestimable: ROUTER })
 
         const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {

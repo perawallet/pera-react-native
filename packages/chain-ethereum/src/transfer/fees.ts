@@ -28,6 +28,7 @@ import {
     type FeePreset,
     type NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import type { EvmChain } from '../chains/types'
 import type { EvmTransferCall } from './builder'
 
@@ -252,7 +253,7 @@ export const readEvmGas = async (
     client: PublicClient,
     call: EvmGasCall,
 ): Promise<EvmGas> => {
-    const hasCalldata = call.data !== undefined && size(call.data) > 0
+    const hasCalldata = hasEvmCalldata(call)
     const latestBlock = () => client.getBlock({ blockTag: 'latest' })
     const [gas, calldataBlock] = await Promise.all([
         client.estimateGas({
@@ -264,17 +265,34 @@ export const readEvmGas = async (
         }),
         hasCalldata ? latestBlock() : undefined,
     ])
-    if (!hasCalldata && gas <= INTRINSIC_TRANSFER_GAS) {
+    if (!runsEvmCode(call, gas)) {
         return { gas, gasLimit: gas }
     }
     const block = calldataBlock ?? (await latestBlock())
+    return { gas, gasLimit: padEvmGasLimit(call, gas, block.gasLimit) }
+}
+
+const hasEvmCalldata = (call: Pick<EvmGasCall, 'data'>): boolean =>
+    call.data !== undefined && size(call.data) > 0
+
+const runsEvmCode = (call: Pick<EvmGasCall, 'data'>, gas: bigint): boolean =>
+    hasEvmCalldata(call) || gas > INTRINSIC_TRANSFER_GAS
+
+/**
+ * The gas limit a call is sent with, from the gas units it needs: padded as
+ * {@link readEvmGas} pads an estimate, capped at `blockGasLimit` when known.
+ */
+export const padEvmGasLimit = (
+    call: Pick<EvmGasCall, 'data'>,
+    gas: bigint,
+    blockGasLimit: Optional<bigint>,
+): bigint => {
+    if (!runsEvmCode(call, gas)) return gas
     const padded =
         (gas * GAS_LIMIT_PADDING_NUMERATOR) / GAS_LIMIT_PADDING_DENOMINATOR
-    const gasLimit =
-        block.gasLimit !== undefined && padded > block.gasLimit
-            ? block.gasLimit
-            : padded
-    return { gas, gasLimit }
+    return blockGasLimit !== undefined && padded > blockGasLimit
+        ? blockGasLimit
+        : padded
 }
 
 /**
