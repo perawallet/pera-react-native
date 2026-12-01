@@ -13,19 +13,16 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
+    sections: {
+        gap: theme.spacing.xl,
+    },
     section: {
         paddingHorizontal: theme.spacing.lg,
-        marginBottom: theme.spacing.xl,
-    },
-    sectionTitle: {
-        color: theme.colors.textGray,
-        marginBottom: theme.spacing.sm,
     },
     inputContainer: {
         paddingHorizontal: 0,
     },
     inputInnerContainer: {
-        borderRadius: theme.spacing.xs,
         paddingHorizontal: theme.spacing.sm,
     },
     input: {

@@ -146,6 +146,35 @@ describe('notificationResponseSchema', () => {
         expect(result.type).toBeNull()
     })
 
+    test('keeps argument text and address, dropping keys it does not know', () => {
+        const result = notificationResponseSchema.parse({
+            ...validNotification,
+            arguments: {
+                amount_display: { text: '250' },
+                sender_address_display: {
+                    text: '0x7099…79c8',
+                    address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8',
+                    ens: 'later.eth',
+                },
+            },
+        })
+        expect(result.arguments).toEqual({
+            amount_display: { text: '250' },
+            sender_address_display: {
+                text: '0x7099…79c8',
+                address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8',
+            },
+        })
+    })
+
+    test('rejects an argument without text', () => {
+        const parsed = notificationResponseSchema.safeParse({
+            ...validNotification,
+            arguments: { amount_display: { address: '0xabc' } },
+        })
+        expect(parsed.success).toBe(false)
+    })
+
     test('rejects rows without creation_datetime', () => {
         expect(() => notificationResponseSchema.parse({ id: '1' })).toThrow()
     })

@@ -23,9 +23,11 @@ import {
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
+    createConcurrencyLimit,
     isPeraServiceUnavailableError,
     logger,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import {
     getAddedTokenIdsByAccount,
@@ -38,7 +40,11 @@ import {
 // Imported directly (not via the hooks barrel) to avoid a module cycle:
 // hooks/useEnsureAccountEnriched imports from this file.
 import { invalidateAccountQueriesForAddresses } from '../hooks/querykeys'
-import { accountsChainAdapters } from '../chain-adapter'
+import {
+    accountsChainAdapters,
+    type AccountStateSnapshot,
+    type UnrefreshedHoldingsPart,
+} from '../chain-adapter'
 import {
     isEqualAccountChainState,
     useAccountChainStateStore,
@@ -62,20 +68,60 @@ export type AccountSyncResult = {
 // this with no chain-state row yet, firing N parallel account and holdings fetches
 // that all contend on the single SQLite connection. One shared in-flight promise
 // collapses them to a single pass.
-const inFlight = new Map<string, Promise<AccountSyncResult>>()
+const inFlight = new Map<
+    string,
+    {
+        promise: Promise<AccountSyncResult>
+        isUserRefresh: boolean
+        priority: { isPriority: boolean }
+    }
+>()
+
+// A chain that batches its reads lands every account's result together, on
+// every scope at once, and each one is several SQLite round trips and a
+// holdings diff on the JS thread. Applied two at a time across all scopes, so
+// touches are handled in between; reads themselves are never held here. The
+// number to revisit with on-device timings.
+const MAX_CONCURRENT_APPLIES = 2
+// Created on first use: specs across the repo mock the shared package without
+// this export, and a module-load call would fail their import.
+let applyLimit: Optional<ReturnType<typeof createConcurrencyLimit>>
+const getApplyLimit = () =>
+    (applyLimit ??= createConcurrencyLimit(MAX_CONCURRENT_APPLIES))
 
 export function fetchAndPersistAccount(
     address: string,
     scope: ChainScope,
+    {
+        isUserRefresh = false,
+        isPriority = false,
+    }: {
+        isUserRefresh?: boolean
+        /** Someone is waiting on this read, so its save goes ahead of the background sync's. */
+        isPriority?: boolean
+    } = {},
 ): Promise<AccountSyncResult> {
     const key = `${toScopeKey(scope)}:${address}`
     const existing = inFlight.get(key)
-    if (existing) return existing
+    const isWaitedOn = isUserRefresh || isPriority
+    if (existing && (!isUserRefresh || existing.isUserRefresh)) {
+        if (isWaitedOn) existing.priority.isPriority = true
+        return existing.promise
+    }
 
-    const promise = doFetchAndPersistAccount(address, scope).finally(() => {
-        inFlight.delete(key)
+    const priority = { isPriority: isWaitedOn }
+    const run = () =>
+        doFetchAndPersistAccount(address, scope, isUserRefresh, priority)
+    // A pull can arrive during a routine read. Wait for its store writes before
+    // making the forced request, and let other pulls join the same request.
+    // Those writes move to the front of the apply queue, or the pull would
+    // wait behind every other account's result first.
+    if (existing) existing.priority.isPriority = true
+    const work = existing ? existing.promise.then(run, run) : run()
+    const promise = work.finally(() => {
+        if (inFlight.get(key)?.promise === promise) inFlight.delete(key)
     })
-    inFlight.set(key, promise)
+    inFlight.set(key, { promise, isUserRefresh, priority })
     return promise
 }
 
@@ -86,7 +132,9 @@ export function fetchAndPersistAccount(
  * database comes next.
  */
 export async function settleAccountFetches(): Promise<void> {
-    await Promise.allSettled([...inFlight.values()])
+    await Promise.allSettled(
+        [...inFlight.values()].map(({ promise }) => promise),
+    )
 }
 
 /**
@@ -105,7 +153,7 @@ export async function ensureAccountFetched(
     })
     if (row) return
     try {
-        await fetchAndPersistAccount(address, scope)
+        await fetchAndPersistAccount(address, scope, { isPriority: true })
     } catch (error) {
         logger.warn('On-demand account fetch failed', {
             address,
@@ -135,7 +183,7 @@ export async function syncAndEnrichNewAccount(
     queryClient: QueryClient,
 ): Promise<void> {
     try {
-        await fetchAndPersistAccount(address, scope)
+        await fetchAndPersistAccount(address, scope, { isPriority: true })
         invalidateAccountQueriesForAddresses(queryClient, [address])
 
         const holdings = await getAccountHoldings({
@@ -179,9 +227,9 @@ async function seedUnreadNetwork(
             scope,
         })
     }
-    useHoldingsRefreshStore
-        .getState()
-        .setHoldingsRefreshFailed(scope, address, true)
+    const refreshStore = useHoldingsRefreshStore.getState()
+    refreshStore.setHoldingsRefreshFailed(scope, address, true)
+    refreshStore.setCollectiblesRefreshFailed(scope, address, true)
 }
 
 // Read before the chain call, beside the prior row, never between the chain's
@@ -214,9 +262,41 @@ async function readAddedTokenIds(
     }
 }
 
+// A scope the backend doesn't serve leaves nothing stale until a row is kept;
+// a read that failed is incomplete whatever was stored. Returns that verdict.
+function reportUnrefreshed(
+    address: string,
+    scope: ChainScope,
+    kind: 'fungible' | 'collectible',
+    part: Optional<UnrefreshedHoldingsPart>,
+    hasRetainedRow: boolean,
+): boolean {
+    if (!part) return false
+    const isServiceOff = isPeraServiceUnavailableError(part.error)
+    if (isServiceOff && !hasRetainedRow) return false
+    // A backend that is off repeats this every tick; only a failed read is news.
+    const context = {
+        address,
+        scope,
+        kind,
+        error:
+            part.error instanceof Error
+                ? { message: part.error.message, stack: part.error.stack }
+                : part.error,
+    }
+    if (isServiceOff) {
+        logger.debug('Account holdings partly unrefreshed', context)
+    } else {
+        logger.warn('Account holdings partly unrefreshed', context)
+    }
+    return true
+}
+
 async function doFetchAndPersistAccount(
     address: string,
     scope: ChainScope,
+    isUserRefresh: boolean,
+    priority: { isPriority: boolean },
 ): Promise<AccountSyncResult> {
     // The prior row tells the chain how large the account was at its last sync
     // (which can decide its read strategy) and feeds the changed-account diff.
@@ -226,17 +306,12 @@ async function doFetchAndPersistAccount(
         readAddedTokenIds(address, scope),
     ])
 
-    const {
-        nativeBalanceBaseUnits,
-        chainState,
-        holdings,
-        observedRound,
-        unrefreshedHoldings,
-    } = await adapter
+    const snapshot = await adapter
         .fetchAccountState(address, scope, {
             priorChainState: prior?.chainData,
             addedTokenIds,
             isPersisted: true,
+            ...(isUserRefresh && { isUserRefresh }),
         })
         .catch(async (error: unknown) => {
             if (!prior) {
@@ -253,6 +328,24 @@ async function doFetchAndPersistAccount(
             throw error
         })
 
+    return getApplyLimit()(
+        () => applyAccountState(address, scope, prior, snapshot),
+        { isPriority: () => priority.isPriority },
+    )
+}
+
+async function applyAccountState(
+    address: string,
+    scope: ChainScope,
+    prior: Awaited<ReturnType<typeof getAccountChainStateRow>>,
+    {
+        nativeBalanceBaseUnits,
+        chainState,
+        holdings,
+        observedRound,
+        unrefreshedHoldings,
+    }: AccountStateSnapshot,
+): Promise<AccountSyncResult> {
     // ASA amount changes are caught by refreshAccountHoldings below; this
     // covers the native balance and everything in chainState (opt-in counts,
     // status, authority).
@@ -272,8 +365,11 @@ async function doFetchAndPersistAccount(
         .getState()
         .setAccountChainState(scope, address, chainState)
 
+    const fungibles = unrefreshedHoldings?.fungibles
+    const collectibles = unrefreshedHoldings?.collectibles
     // `retain` only sees stored rows the read left out.
-    let hasRetainedRow = false
+    let hasRetainedFungible = false
+    let hasRetainedCollectible = false
     const holdingsChanged = await refreshAccountHoldings({
         accountAddress: address,
         holdings,
@@ -281,39 +377,40 @@ async function doFetchAndPersistAccount(
         retain:
             unrefreshedHoldings &&
             (assetId => {
-                const isRetained = unrefreshedHoldings.includes(assetId)
-                hasRetainedRow ||= isRetained
-                return isRetained
+                const isCollectible = collectibles?.includes(assetId) === true
+                const isFungible = fungibles?.includes(assetId) === true
+                hasRetainedCollectible ||= isCollectible
+                hasRetainedFungible ||= isFungible
+                return (
+                    isCollectible ||
+                    isFungible ||
+                    unrefreshedHoldings.includes(assetId)
+                )
             }),
     })
-    // A scope the backend doesn't serve leaves nothing stale until a row is
-    // kept; a read that failed is incomplete whatever was stored.
-    const isReadIncomplete =
-        unrefreshedHoldings !== undefined &&
-        (hasRetainedRow ||
-            !isPeraServiceUnavailableError(unrefreshedHoldings.error))
-    useHoldingsRefreshStore
-        .getState()
-        .setHoldingsRefreshFailed(scope, address, isReadIncomplete)
-    if (unrefreshedHoldings && isReadIncomplete) {
-        // A backend that is off repeats this every tick; only a failed read is news.
-        const context = {
+    const refreshStore = useHoldingsRefreshStore.getState()
+    refreshStore.setHoldingsRefreshFailed(
+        scope,
+        address,
+        reportUnrefreshed(
             address,
             scope,
-            error:
-                unrefreshedHoldings.error instanceof Error
-                    ? {
-                          message: unrefreshedHoldings.error.message,
-                          stack: unrefreshedHoldings.error.stack,
-                      }
-                    : unrefreshedHoldings.error,
-        }
-        if (isPeraServiceUnavailableError(unrefreshedHoldings.error)) {
-            logger.debug('Account holdings partly unrefreshed', context)
-        } else {
-            logger.warn('Account holdings partly unrefreshed', context)
-        }
-    }
+            'fungible',
+            fungibles,
+            hasRetainedFungible,
+        ),
+    )
+    refreshStore.setCollectiblesRefreshFailed(
+        scope,
+        address,
+        reportUnrefreshed(
+            address,
+            scope,
+            'collectible',
+            collectibles,
+            hasRetainedCollectible,
+        ),
+    )
 
     return {
         changed: isStateChanged || holdingsChanged,

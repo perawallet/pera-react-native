@@ -23,7 +23,11 @@
  *    outage shouldn't stop a staging build;
  *  - with APP_ENV=production, every mainnet URL must be https. No domain is
  *    required: the fallback is a public node, and whoever can set these lists
- *    can as easily edit this check.
+ *    can as easily edit this check;
+ *  - Pera's own proxy (a *.perawallet.app URL) is never called: it answers
+ *    only a device's integrity token, and its edge blocks CI as a bot. Its URL
+ *    must instead be exactly the network's route on a Pera deployment of the
+ *    network's tier, over https since the app sends it BACKEND_API_KEY.
  *
  * URLs are printed without their path or query: a paid provider's API key
  * usually sits there, and this output lands in CI logs.
@@ -57,6 +61,31 @@ const urlsOf = value =>
         .filter(Boolean)
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+const isPeraProxy = url => {
+    try {
+        return new URL(url).hostname.endsWith('.perawallet.app')
+    } catch {
+        return false
+    }
+}
+
+const peraProxyProblem = (parsed, scope) => {
+    if (parsed.protocol !== 'https:') {
+        return "Pera's proxy must be https, as the app sends it BACKEND_API_KEY"
+    }
+    const hosts = ['api', 'staging.api'].map(
+        deployment => `${scope.tier}.${deployment}.perawallet.app`,
+    )
+    if (!hosts.includes(parsed.host)) {
+        return `Pera proxy host must be ${hosts.join(' or ')}`
+    }
+    const route = `/api/v3/evm/${scope.eip155ChainId}/rpc`
+    if (parsed.pathname !== route || parsed.search || parsed.hash) {
+        return `Pera proxy route must be ${route}`
+    }
+    return undefined
+}
 
 /** The chain id a node answers with, retrying only while it can't be reached. */
 const fetchChainId = async url => {
@@ -102,7 +131,7 @@ const shown = url => {
     }
 }
 
-/** `undefined` when the URL checks out; `isUnreachable` marks a failure that says nothing about the network it serves. */
+/** `undefined` when the URL checks out; `isPeraProxy` when it is Pera's proxy route, checked without a request; `isUnreachable` marks a failure that says nothing about the network it serves. */
 const problemWith = async (url, scope, isProduction) => {
     let parsed
     try {
@@ -116,6 +145,10 @@ const problemWith = async (url, scope, isProduction) => {
         parsed.protocol !== 'https:'
     ) {
         return { message: 'a production mainnet endpoint must be https' }
+    }
+    if (isPeraProxy(url)) {
+        const message = peraProxyProblem(parsed, scope)
+        return message ? { message } : { isPeraProxy: true }
     }
     const { chainId, error, isUnreachable } = await fetchChainId(url)
     if (error) return { message: error, isUnreachable }
@@ -139,6 +172,10 @@ const main = async () => {
             const label = `${scope.rpcUrlEnv} ${shown(url)}`
             if (!problem) {
                 console.log(`PASS ${label} — chain id ${scope.eip155ChainId}`)
+            } else if (problem.isPeraProxy) {
+                console.log(
+                    `PASS ${label} — Pera proxy route for chain id ${scope.eip155ChainId}, not called`,
+                )
             } else if (problem.isUnreachable && !isProduction) {
                 console.warn(`WARN ${label} — ${problem.message}`)
             } else {

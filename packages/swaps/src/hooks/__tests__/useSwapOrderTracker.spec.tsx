@@ -141,6 +141,7 @@ describe('swaps/useSwapOrderTracker', () => {
         expect(fetchAndPersistAccount).toHaveBeenCalledWith(
             '0xETH',
             DESTINATION_SCOPE,
+            { isPriority: true },
         )
         expect(invalidateAccountQueriesForAddresses).toHaveBeenCalledTimes(1)
         expect(invalidateAccountQueriesForAddresses).toHaveBeenCalledWith(
@@ -148,6 +149,45 @@ describe('swaps/useSwapOrderTracker', () => {
             ['0xETH'],
             { includeMultiAccountKeys: true },
         )
+    })
+
+    test("keeps the order's transactions, including a payout that lands without a status change", async () => {
+        useSwapTrackingStore.getState().trackOrder(trackedOrder())
+        const deposit = { scope: SOURCE_SCOPE, txHash: 'DEP', role: 'deposit' }
+        const payout = {
+            scope: DESTINATION_SCOPE,
+            txHash: '0xPAY',
+            role: 'payout',
+        }
+        vi.mocked(fetchSwapOrder)
+            .mockResolvedValueOnce(
+                makeSwapHistoryItem({
+                    status: 'in_progress',
+                    transactions: [deposit],
+                }),
+            )
+            .mockResolvedValueOnce(
+                makeSwapHistoryItem({
+                    status: 'in_progress',
+                    transactions: [deposit, payout],
+                }),
+            )
+
+        render()
+        await flush()
+        expect(
+            useSwapTrackingStore.getState().orders['order-1']?.transactions,
+        ).toEqual([{ txHash: 'DEP', role: 'deposit' }])
+
+        await nextPoll()
+
+        const order = useSwapTrackingStore.getState().orders['order-1']
+        expect(order?.transactions).toEqual([
+            { txHash: 'DEP', role: 'deposit' },
+            { txHash: '0xPAY', role: 'payout' },
+        ])
+        expect(order?.checkedAt).toBe(NOW)
+        expect(fetchAndPersistAccount).not.toHaveBeenCalled()
     })
 
     test('refreshes the paying account when the order is refunded', async () => {
@@ -161,6 +201,7 @@ describe('swaps/useSwapOrderTracker', () => {
         expect(fetchAndPersistAccount).toHaveBeenCalledWith(
             'ALGO_ADDR',
             SOURCE_SCOPE,
+            { isPriority: true },
         )
         expect(invalidateAccountQueriesForAddresses).toHaveBeenCalledWith(
             expect.anything(),

@@ -15,10 +15,10 @@ import PasskeysHeroDark from '@assets/icons/passkey-hero-dark.svg'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
 
 /**
- * Multicolor brand illustration used in the Settings → Passkeys empty and
- * disabled states. The light / dark variants are separate SVG assets because
- * the artwork uses fixed brand colors (teal palette) plus a theme-dependent
- * outer ring tint that `currentColor` can't address from a single file.
+ * Multicolor brand illustration used in the Settings → Passkeys disabled
+ * state. The light / dark variants are separate SVG assets because the
+ * artwork uses fixed brand colors (teal palette) plus a theme-dependent outer
+ * ring tint that `currentColor` can't address from a single file.
  */
 export const PasskeysHero = () => {
     const isDarkMode = useIsDarkMode()

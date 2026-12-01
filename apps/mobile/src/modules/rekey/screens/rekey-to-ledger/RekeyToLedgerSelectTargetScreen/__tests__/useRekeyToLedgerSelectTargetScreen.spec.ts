@@ -27,6 +27,21 @@ vi.mock('@hooks/useAppNavigation', () => ({
     }),
 }))
 
+const mockOpenAddAccountFlow = vi.fn()
+vi.mock('@modules/onboarding', () => ({
+    useOpenAddAccountFlow: () => ({
+        openAddAccountFlow: mockOpenAddAccountFlow,
+    }),
+}))
+
+const RETURN_TO = {
+    name: 'RekeyToLedger',
+    params: {
+        screen: 'RekeyToLedgerSelectTarget',
+        params: { sourceAddress: 'SRC' },
+    },
+}
+
 vi.mock('@react-navigation/native', () => ({
     useRoute: () => ({
         params: { sourceAddress: 'SRC' },
@@ -109,5 +124,22 @@ describe('useRekeyToLedgerSelectTargetScreen', () => {
                 targetAddress: 'A',
             },
         })
+    })
+
+    it('handleImportLedgerAccount opens the import options', () => {
+        const { result } = renderHook(() =>
+            useRekeyToLedgerSelectTargetScreen(),
+        )
+
+        act(() => {
+            result.current.handleImportLedgerAccount()
+        })
+
+        expect(mockOpenAddAccountFlow).toHaveBeenCalledWith(
+            {
+                screen: 'ImportAccountOptions',
+            },
+            RETURN_TO,
+        )
     })
 })

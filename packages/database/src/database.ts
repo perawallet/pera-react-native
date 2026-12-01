@@ -16,7 +16,11 @@ import type {
     DatabaseService,
 } from '@perawallet/wallet-extension-platform'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { runMigrations, type MigrationRecovery } from './migrator'
+import {
+    runMigrations,
+    type MigrationRecovery,
+    type RunMigrationsOptions,
+} from './migrator'
 import { migrations } from './migrations'
 
 export type { Database }
@@ -43,16 +47,18 @@ export type InitializeDatabaseOptions = {
     // Opt-in per platform: only a host with a per-statement timeout can fail a
     // migration that a retry never outlasts.
     recovery?: Omit<MigrationRecovery, 'clear'>
+    onUpgradeStart?: RunMigrationsOptions['onUpgradeStart']
 }
 
 export const initializeDatabase = async (
     database: DatabaseService,
-    { recovery }: InitializeDatabaseOptions = {},
+    { recovery, onUpgradeStart }: InitializeDatabaseOptions = {},
 ): Promise<void> => {
     const db = await database.getDatabase(DATABASE_NAME)
 
     instance = db
     await runMigrations(db, migrations, {
+        onUpgradeStart,
         recovery: recovery && {
             ...recovery,
             clear: target =>

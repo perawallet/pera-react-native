@@ -104,12 +104,19 @@ export const ASSET_LIST_ITEM_MIN_HEIGHT = 64
 
 // Wait after the last amount keystroke before (re-)fetching an onramp quote.
 export const ONRAMP_QUOTE_DEBOUNCE_TIME = 500
+// Floor on the expiry re-quote, so a short-lived quote (or a device clock a
+// little ahead) can't turn it into a tight loop of upstream quote calls.
+export const ONRAMP_QUOTE_MIN_REFRESH_INTERVAL = 30_000
+// Cap on the backoff after failed background re-quotes.
+export const ONRAMP_QUOTE_MAX_REFRESH_INTERVAL = 300_000
 
-export const NFT_NOT_OPTED_IN_OPACITY = 0.5
+export const NFT_DIMMED_OPACITY = 0.5
 // Dims a control that stays tappable (e.g. a toggle whose network has no Pera
 // backend) — distinct from TouchableOpacity's `disabled`, which would also
 // swallow the press meant to explain why.
 export const UNAVAILABLE_CONTROL_OPACITY = 0.5
+// Dims a history row Pera suspects is a scam; it stays tappable so its badge can explain why.
+export const SUSPICIOUS_ROW_OPACITY = 0.5
 
 export const SCROLL_EVENT_THROTTLE = 16
 export const DEFAULT_SNAP_THRESHOLD = 0.25

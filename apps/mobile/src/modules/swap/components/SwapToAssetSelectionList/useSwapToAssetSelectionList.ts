@@ -15,12 +15,10 @@ import { Decimal } from 'decimal.js'
 import { useQueryClient } from '@tanstack/react-query'
 import {
     useAccountHoldingsAcrossChainsQuery,
-    useSelectedAccount,
     type AssetWithAccountBalance,
 } from '@perawallet/wallet-core-accounts'
 import {
     type PeraAsset,
-    type PeraAssetVerificationTier,
     getAssetsQueryKey,
 } from '@perawallet/wallet-core-assets'
 import {
@@ -29,9 +27,12 @@ import {
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import {
+    peraAssetFromSwapAsset,
     scopeOfSwapAsset,
     useSwapPairsInfiniteQuery,
+    withSwapAssetLogo,
     type SwapAsset,
+    useSwapAccount,
 } from '@perawallet/wallet-core-swaps'
 import {
     useDebouncedValue,
@@ -73,6 +74,9 @@ type UseSwapToAssetSelectionListResult = UseSwapCrossNetworkEmptyStateResult & {
     /** The list spans chains, so each row names its network. */
     isChainShown: boolean
     isLoading: boolean
+    /** The pairs read failed; the list is unknown, not empty. */
+    isLoadError: boolean
+    handleRetry: () => void
     handleEndReached: () => void
     handleAssetSelected: (item: AvailableAssetWithBalance) => void
     searchPlaceholder: string
@@ -108,8 +112,8 @@ export const useSwapToAssetSelectionList = ({
                 : null,
         [fromAssetId, scope.chainId, scope.networkId],
     )
-    const selectedAccount = useSelectedAccount()
-    const destinationScopes = useSwapDestinationScopes(selectedAccount, scope)
+    const swapAccount = useSwapAccount()
+    const destinationScopes = useSwapDestinationScopes(swapAccount, scope)
     const destinationChainIds = useMemo(
         () => destinationScopes.map(({ chainId }) => chainId),
         [destinationScopes],
@@ -135,8 +139,11 @@ export const useSwapToAssetSelectionList = ({
         assets: availableAssets,
         isLoading,
         isSuccess: isPairsSuccess,
+        isError: isPairsError,
+        isFetching: isPairsFetching,
         hasNextPage,
         fetchNextPage,
+        refetch,
     } = useSwapPairsInfiniteQuery({
         anchor,
         scope,
@@ -144,12 +151,14 @@ export const useSwapToAssetSelectionList = ({
         q: debouncedSearchFilter || undefined,
     })
 
+    // Retrying a failed first page keeps the query in error with isLoading false, so show the skeleton instead.
+    const isRetrying = isPairsError && isPairsFetching
+
     const handleEndReached = useCallback(() => {
         if (hasNextPage) fetchNextPage()
     }, [hasNextPage, fetchNextPage])
 
-    const { assetBalances } =
-        useAccountHoldingsAcrossChainsQuery(selectedAccount)
+    const { assetBalances } = useAccountHoldingsAcrossChainsQuery(swapAccount)
 
     const balanceMap = useMemo(
         (): Map<string, Decimal> =>
@@ -194,35 +203,16 @@ export const useSwapToAssetSelectionList = ({
             const [cachedAsset] =
                 queryClient.getQueryData<PeraAsset[]>(queryKey) ?? []
             const { swapAsset } = item
-            const tier = swapAsset.verificationTier as PeraAssetVerificationTier
             if (!cachedAsset) {
-                const peraAsset: PeraAsset = {
-                    assetId,
-                    decimals: swapAsset.decimals ?? 0,
-                    creator: { address: '' },
-                    totalSupply: new Decimal(0),
-                    name: swapAsset.name,
-                    unitName: swapAsset.unitName,
-                    peraMetadata: {
-                        isDeleted: false,
-                        verificationTier: tier,
-                        logo: swapAsset.logo,
-                    },
-                }
-                queryClient.setQueryData(queryKey, [peraAsset])
-            } else if (!cachedAsset.peraMetadata?.logo && swapAsset.logo) {
-                // A stored row can lack the logo the router has.
                 queryClient.setQueryData(queryKey, [
-                    {
-                        ...cachedAsset,
-                        peraMetadata: {
-                            isDeleted: false,
-                            verificationTier: tier,
-                            ...cachedAsset.peraMetadata,
-                            logo: swapAsset.logo,
-                        },
-                    },
+                    peraAssetFromSwapAsset(swapAsset),
                 ])
+            } else {
+                // A stored row can lack the logo the router has.
+                const withLogo = withSwapAssetLogo(cachedAsset, swapAsset)
+                if (withLogo !== cachedAsset) {
+                    queryClient.setQueryData(queryKey, [withLogo])
+                }
             }
             onAssetSelected(
                 {
@@ -260,7 +250,9 @@ export const useSwapToAssetSelectionList = ({
         selectedChainId,
         handleSelectChain,
         isChainShown: selectedChainId === null && chainOptions.length > 0,
-        isLoading,
+        isLoading: isLoading || isRetrying,
+        isLoadError: isPairsError && !isRetrying,
+        handleRetry: refetch,
         handleEndReached,
         handleAssetSelected,
         searchPlaceholder: t(swapAssetSearchPlaceholderKey(visibleChainIds)),

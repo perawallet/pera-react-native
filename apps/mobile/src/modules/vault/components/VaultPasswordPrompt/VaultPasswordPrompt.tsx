@@ -16,8 +16,14 @@
 // callers can `await requestBottomSheet<boolean>(...)`.
 import React from 'react'
 import { formatTime } from '@perawallet/wallet-core-shared'
-import { PWButton, PWInput, PWText, PWView } from '@components/core'
-import { useBottomSheetResult } from '@modules/bottom-sheet'
+import {
+    PWButton,
+    PWInput,
+    PWSheetLayout,
+    PWText,
+    PWView,
+} from '@components/core'
+import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { useVaultPasswordPrompt } from './useVaultPasswordPrompt.web'
 import { useStyles } from './styles'
@@ -48,90 +54,97 @@ export const VaultPasswordPrompt = ({
     } = useVaultPasswordPrompt({ onVerified: () => resolve(true) })
 
     return (
-        <PWView style={styles.container}>
-            <PWText
-                variant='h3'
-                style={styles.title}
-            >
-                {t('vault.reauth.title')}
-            </PWText>
-            <PWText
-                variant='body'
-                style={styles.description}
-            >
-                {description}
-            </PWText>
-            <PWInput
-                testID='vault-reauth-password-input'
-                placeholder={t('vault.unlock.password_placeholder')}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                showVisibilityToggle
-                isSensitive
-                autoComplete='current-password'
-                autoFocus
-                blurOnSubmit={false}
-                onSubmitEditing={() => void handleSubmit()}
-            />
-            {hasError && (
-                <PWText
-                    testID='vault-reauth-error'
-                    variant='body'
-                    style={styles.errorText}
-                >
-                    {t('vault.unlock.error_invalid_password')}
-                </PWText>
-            )}
-            {hasPasskeyError && (
-                <PWText
-                    testID='vault-reauth-passkey-error'
-                    variant='body'
-                    style={styles.errorText}
-                >
-                    {t('vault.reauth.passkey_error')}
-                </PWText>
-            )}
-            {lockoutSeconds > 0 && (
-                <PWText
-                    testID='vault-reauth-lockout'
-                    variant='body'
-                    style={styles.errorText}
-                >
-                    {t('vault.unlock.lockout_countdown', {
-                        time: formatTime(lockoutSeconds),
-                    })}
-                </PWText>
-            )}
-            {canUsePasskey && (
-                <PWButton
-                    testID='vault-reauth-passkey'
-                    variant='secondary'
-                    title={t('vault.reauth.use_passkey')}
-                    isDisabled={
-                        isPasskeyPending || isSubmitting || lockoutSeconds > 0
-                    }
-                    onPress={() => void handlePasskeyVerify()}
+        <PWSheetLayout
+            header={
+                <SheetHeader
+                    title={t('vault.reauth.title')}
+                    testID='vault-reauth-header'
                 />
-            )}
-            <PWView style={styles.buttonRow}>
-                <PWButton
-                    variant='secondary'
-                    title={t('common.cancel.label')}
-                    onPress={dismiss}
-                    style={styles.button}
-                    testID='vault-reauth-cancel'
+            }
+            footer={
+                <PWView style={styles.buttonRow}>
+                    <PWButton
+                        variant='secondary'
+                        title={t('common.cancel.label')}
+                        onPress={dismiss}
+                        style={styles.button}
+                        testID='vault-reauth-cancel'
+                    />
+                    <PWButton
+                        variant='primary'
+                        title={t('vault.reauth.confirm_button')}
+                        onPress={() => void handleSubmit()}
+                        style={styles.button}
+                        isDisabled={!canSubmit}
+                        isLoading={isSubmitting}
+                        testID='vault-reauth-confirm'
+                    />
+                </PWView>
+            }
+        >
+            <PWView style={styles.body}>
+                <PWText
+                    variant='body'
+                    style={styles.description}
+                >
+                    {description}
+                </PWText>
+                <PWInput
+                    testID='vault-reauth-password-input'
+                    placeholder={t('vault.unlock.password_placeholder')}
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry
+                    showVisibilityToggle
+                    isSensitive
+                    autoComplete='current-password'
+                    autoFocus
+                    blurOnSubmit={false}
+                    onSubmitEditing={() => void handleSubmit()}
                 />
-                <PWButton
-                    variant='primary'
-                    title={t('vault.reauth.confirm_button')}
-                    onPress={() => void handleSubmit()}
-                    style={styles.button}
-                    isDisabled={!canSubmit}
-                    isLoading={isSubmitting}
-                    testID='vault-reauth-confirm'
-                />
+                {hasError && (
+                    <PWText
+                        testID='vault-reauth-error'
+                        variant='body'
+                        style={styles.errorText}
+                    >
+                        {t('vault.unlock.error_invalid_password')}
+                    </PWText>
+                )}
+                {hasPasskeyError && (
+                    <PWText
+                        testID='vault-reauth-passkey-error'
+                        variant='body'
+                        style={styles.errorText}
+                    >
+                        {t('vault.reauth.passkey_error')}
+                    </PWText>
+                )}
+                {lockoutSeconds > 0 && (
+                    <PWText
+                        testID='vault-reauth-lockout'
+                        variant='body'
+                        style={styles.errorText}
+                    >
+                        {t('vault.unlock.lockout_countdown', {
+                            time: formatTime(lockoutSeconds),
+                        })}
+                    </PWText>
+                )}
+                {canUsePasskey && (
+                    <PWButton
+                        testID='vault-reauth-passkey'
+                        variant='secondary'
+                        title={t('vault.reauth.use_passkey')}
+                        isDisabled={
+                            isPasskeyPending ||
+                            isSubmitting ||
+                            lockoutSeconds > 0
+                        }
+                        onPress={() => void handlePasskeyVerify()}
+                    />
+                )}
             </PWView>
-        </PWView>
+        </PWSheetLayout>
     )
 }

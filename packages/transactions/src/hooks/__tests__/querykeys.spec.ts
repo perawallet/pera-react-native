@@ -379,6 +379,27 @@ describe('invalidateTransactionQueriesForAddresses', () => {
         expect(queryClient.getQueryState(baseKey)?.isInvalidated).toBe(false)
     })
 
+    test('reaches a record looked up by id for the targeted address', () => {
+        const queryClient = new QueryClient()
+        const targetKey = transactionQueryKeys.recordById(
+            '0xabc',
+            ETHEREUM,
+            '0xhash',
+        )
+        const otherKey = transactionQueryKeys.recordById(
+            '0xdef',
+            ETHEREUM,
+            '0xhash',
+        )
+        queryClient.setQueryData(targetKey, { value: 1 })
+        queryClient.setQueryData(otherKey, { value: 2 })
+
+        invalidateTransactionQueriesForAddresses(queryClient, ['0xabc'])
+
+        expect(queryClient.getQueryState(targetKey)?.isInvalidated).toBe(true)
+        expect(queryClient.getQueryState(otherKey)?.isInvalidated).toBe(false)
+    })
+
     test('invalidates only the targeted address histories', () => {
         const queryClient = new QueryClient()
         const targetKey = transactionQueryKeys.history('ADDR1', MAINNET)
@@ -459,14 +480,26 @@ describe('asset inbox query keys', () => {
         ])
     })
 
-    test('send summary key carries the receiver, asset and scope', () => {
-        expect(getAssetInboxSendSummaryQueryKey('RCV', '123', TESTNET)).toEqual(
-            [
-                'asa-inbox',
-                'send-summary',
-                { receiver: 'RCV', assetId: '123', scope: TESTNET },
-            ],
-        )
+    test('send summary key carries the sender, receiver, asset, amount and scope', () => {
+        expect(
+            getAssetInboxSendSummaryQueryKey(
+                'SND',
+                'RCV',
+                '123',
+                TESTNET,
+                250n,
+            ),
+        ).toEqual([
+            'asa-inbox',
+            'send-summary',
+            {
+                sender: 'SND',
+                receiver: 'RCV',
+                assetId: '123',
+                scope: TESTNET,
+                amount: '250',
+            },
+        ])
     })
 
     test('keys differ per scope', () => {

@@ -29,11 +29,14 @@ import {
     signingKeyOn,
 } from '@perawallet/wallet-core-accounts'
 import {
+    addressCodecs,
     i18nKey,
+    spendSigningCutoffOf,
     type ChainScope,
     type MessageRequest,
     type MessageSummary,
     type MessageTreeNode,
+    type SignInSummary,
     type Signature,
     type SignedMessage,
     type SigningRequest,
@@ -55,6 +58,7 @@ import {
     eip155ChainIdOf,
     eip155ChainIdOfNetwork,
 } from '../blockchain/utils/caip19'
+import { evmChainOfEip155Id } from '../chains/table'
 import type { EvmChain } from '../chains/types'
 import { ETHEREUM_WC_V2_METHOD } from '../connect/walletConnect'
 import {
@@ -68,8 +72,15 @@ import {
     typedDataDigest,
     type EvmDigestKind,
 } from './digests'
-import { spendApprovalOf } from './permits'
+import {
+    isPermitTypedData,
+    isUnboundPermitTypedData,
+    spendApprovalOf,
+} from './permits'
 import { toViemSignature } from './sign'
+import { decodeRecap, isRecapUri } from './recap'
+import { parseSiweMessage } from './siwe'
+import { hasUnreadableTypedDataValue } from './typedDataValues'
 
 /** The `MessageRequest.payload` for `personal_sign`. */
 export type EthereumPersonalSignPayload = {
@@ -86,6 +97,7 @@ export type EthereumTypedDataPayload = {
 const PERSONAL_SIGN = ETHEREUM_WC_V2_METHOD.personalSign
 const SIGN_TYPED_DATA_V4 = ETHEREUM_WC_V2_METHOD.signTypedDataV4
 const TITLE_KEY = i18nKey('signing.arbitrary_data_view.body')
+const SIGN_IN_TITLE_KEY = i18nKey('signing.sign_in.title')
 
 export const personalSignMessageRequest = (
     scope: ChainScope,
@@ -131,7 +143,7 @@ const readPersonalSign = (payload: unknown): EthereumPersonalSignPayload => {
 
 const MALFORMED_TYPED_DATA = 'The typed-data message payload is malformed'
 
-export const parseDomainChainId = (chainId: unknown): Optional<bigint> => {
+const parseDomainChainId = (chainId: unknown): Optional<bigint> => {
     if (chainId === undefined) return undefined
     if (
         typeof chainId !== 'number' &&
@@ -145,6 +157,51 @@ export const parseDomainChainId = (chainId: unknown): Optional<bigint> => {
     } catch (error) {
         throw new Error(MALFORMED_TYPED_DATA, { cause: error })
     }
+}
+
+/**
+ * How a typed-data domain's `chainId` reaches the signed hash. `bound.chainId`
+ * is the EIP-155 chain the hashed domain carries. `none` means the domain names
+ * no chainId. `unsigned` means `domain.chainId` is given but a declared
+ * `EIP712Domain` leaves it out of the hash, so it binds nothing.
+ */
+export type DomainChainBinding =
+    | { kind: 'bound'; chainId: bigint }
+    | { kind: 'none' }
+    | { kind: 'unsigned' }
+
+// A non-integer `chainId` field (e.g. `string`) hashes as keccak256 of its text,
+// which is the same on every chain, so only an integer type binds a chain.
+const INTEGER_TYPE = /^u?int\d*$/
+
+const declaresChainId = (declared: unknown): boolean =>
+    Array.isArray(declared) &&
+    declared.some(
+        field =>
+            isRecord(field) &&
+            field.name === 'chainId' &&
+            typeof field.type === 'string' &&
+            INTEGER_TYPE.test(field.type),
+    )
+
+// viem hashes only the fields a declared `EIP712Domain` lists, whatever the
+// domain's values hold, so the value alone can't say which chain is signed.
+// Throws only for a `bound` chainId that is not a number, bigint or integer string.
+export const domainChainBindingOf = (
+    typedData: unknown,
+): DomainChainBinding => {
+    if (!isRecord(typedData) || !isRecord(typedData.domain)) {
+        return { kind: 'none' }
+    }
+    const { chainId } = typedData.domain
+    if (chainId === undefined) return { kind: 'none' }
+    const declared = isRecord(typedData.types)
+        ? typedData.types.EIP712Domain
+        : undefined
+    if (declared !== undefined && !declaresChainId(declared)) {
+        return { kind: 'unsigned' }
+    }
+    return { kind: 'bound', chainId: parseDomainChainId(chainId) as bigint }
 }
 
 // When the dApp declares no `EIP712Domain`, viem derives the domain's types
@@ -178,6 +235,10 @@ const readTypedData = (payload: unknown): TypedDataDefinition => {
         validateTypedData(definition)
     } catch (error) {
         throw new Error(MALFORMED_TYPED_DATA, { cause: error })
+    }
+    // viem hashes `[x]`, `true` and `''` as integers that the review can't read.
+    if (hasUnreadableTypedDataValue(definition)) {
+        throw new Error(MALFORMED_TYPED_DATA)
     }
     return definition
 }
@@ -321,17 +382,70 @@ const typedDataAddresses = (payload: unknown): ReviewedAddress[] => {
     ]
 }
 
-const describePersonalSign = (payload: unknown): MessageSummary => {
+const signInSummaryOf = (
+    text: string,
+    request: MessageRequest,
+    chain: EvmChain,
+): Optional<SignInSummary> => {
+    const parsed = parseSiweMessage(text)
+    if (!parsed) return undefined
+    const { message, isMalformed } = parsed
+    const messageChainId = /^\d+$/.test(message.chainId)
+        ? BigInt(message.chainId)
+        : undefined
+    const named =
+        messageChainId === undefined
+            ? undefined
+            : evmChainOfEip155Id(Number(messageChainId))
+    const decoded = (message.resources ?? [])
+        .filter(isRecapUri)
+        .map(decodeRecap)
+    // Only a registered chain can be shown by name; the review falls back to the bare id.
+    const messageScope: Optional<ChainScope> =
+        named && addressCodecs.has(named.chain.row.id)
+            ? { chainId: named.chain.row.id, networkId: named.networkId }
+            : undefined
+    const requestChainId = eip155ChainIdOfNetwork(
+        chain,
+        request.scope.networkId,
+    )
+    return {
+        message,
+        ...(messageScope && { messageScope }),
+        isOtherAddress: !areEvmAddressesEqual(message.address, request.signer),
+        isOtherChain:
+            requestChainId === undefined ||
+            messageChainId !== BigInt(requestChainId),
+        grants: decoded.flatMap(grants => grants ?? []),
+        hasUnreadableGrants: decoded.includes(undefined),
+        isMalformed,
+    }
+}
+
+const describePersonalSign = (
+    request: MessageRequest,
+    chain: EvmChain,
+): MessageSummary => {
     const title = { key: TITLE_KEY }
     let message: Hex
     try {
-        ;({ message } = readPersonalSign(payload))
+        ;({ message } = readPersonalSign(request.payload))
     } catch {
         return { kind: 'raw', title }
     }
     const text = decodePrintableUtf8(hexToBytes(message))
-    return text === undefined
-        ? { kind: 'raw', title, preview: message }
+    if (text === undefined) return { kind: 'raw', title, preview: message }
+    const signIn = signInSummaryOf(text, request, chain)
+    return signIn
+        ? {
+              kind: 'text',
+              title: {
+                  key: SIGN_IN_TITLE_KEY,
+                  params: { domain: signIn.message.domain },
+              },
+              preview: text,
+              signIn,
+          }
         : { kind: 'text', title, preview: text }
 }
 
@@ -358,7 +472,7 @@ const describeTypedData = (
     return {
         kind: 'typed-data',
         title,
-        preview: typedData.primaryType as string,
+        preview: screened(typedData.primaryType as string),
         tree,
         ...(spendApproval && { spendApproval }),
     }
@@ -368,7 +482,7 @@ const describeWith =
     (chain: EvmChain) =>
     (request: MessageRequest): MessageSummary => {
         if (request.method === PERSONAL_SIGN) {
-            return describePersonalSign(request.payload)
+            return describePersonalSign(request, chain)
         }
         if (request.method === SIGN_TYPED_DATA_V4) {
             return describeTypedData(
@@ -393,14 +507,34 @@ const planTypedData = (
     forDevice: boolean,
 ): PlannedMessage => {
     const typedData = readTypedData(request.payload)
-    const domainChainId = typedData.domain?.chainId
-    // A signature over another chain's domain would be valid there.
+    const binding = domainChainBindingOf(typedData)
+    if (binding.kind === 'unsigned') {
+        throw new Error(
+            "The typed data's domain chainId is not in its EIP712Domain type, so the signature binds no chain",
+        )
+    }
+    // A signature over another chain's domain would be valid there. The message
+    // echoes domain.chainId as hashed (raw under a declared EIP712Domain), not binding.chainId.
     if (
-        domainChainId !== undefined &&
-        BigInt(domainChainId) !== BigInt(eip155ChainIdOf(request.scope, chain))
+        binding.kind === 'bound' &&
+        binding.chainId !== BigInt(eip155ChainIdOf(request.scope, chain))
     ) {
         throw new Error(
-            `The typed data is for EIP-155 chain ${domainChainId}, not ${request.scope.networkId}`,
+            `The typed data is for EIP-155 chain ${typedData.domain?.chainId}, not ${request.scope.networkId}`,
+        )
+    }
+    // Signed without a chain, a permit is valid on every chain whose token
+    // leaves the chain out of its domain separator.
+    if (binding.kind === 'none' && isPermitTypedData(typedData)) {
+        throw new Error(
+            "The permit's domain binds no chain, so its signature would be valid on every chain",
+        )
+    }
+    // Valid on every token whose domain has no verifyingContract, so the
+    // review could name none of them.
+    if (isUnboundPermitTypedData(typedData)) {
+        throw new Error(
+            "The permit's domain binds no verifyingContract, so its signature names no token",
         )
     }
     try {
@@ -428,6 +562,18 @@ const planMessage = (
         kind: 'eip191-message',
         ...(forDevice && { device: { kind: 'personal', message } }),
     }
+}
+
+// Every signing path plans first, so a permit that lapses during review is never signed.
+const isPastSubmitDeadline = (
+    request: MessageRequest,
+    chain: EvmChain,
+): boolean => {
+    if (request.method !== SIGN_TYPED_DATA_V4) return false
+    const now = Date.now()
+    const approval = spendApprovalOf(readTypedData(request.payload), now, chain)
+    const cutoff = approval && spendSigningCutoffOf(approval)
+    return cutoff !== undefined && now >= cutoff
 }
 
 const planWith =
@@ -458,6 +604,11 @@ const planWith =
             chain,
             isHardwareWalletAccount(account),
         )
+        // Here rather than in planMessage: assemble re-plans, and must not drop
+        // a signature made just before the deadline.
+        if (isPastSubmitDeadline(request, chain)) {
+            throw refuse("the permit's signature deadline has passed")
+        }
         return [
             {
                 requestIndex: 0,

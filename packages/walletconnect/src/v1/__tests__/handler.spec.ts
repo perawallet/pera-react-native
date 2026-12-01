@@ -28,19 +28,29 @@ import {
     type InboundMessage,
     type RawInboundMessage,
 } from '@perawallet/wallet-core-connections'
+import { DappRequestRejectedError } from '@perawallet/wallet-core-connections/dappRequest'
+import { ONE_DAY } from '@perawallet/wallet-core-config'
 import { logger } from '@perawallet/wallet-core-shared'
 import {
     createStorageAnsweredRequests,
     type WalletConnectV1AnsweredRequests,
 } from '../answeredRequests'
 import { createWalletConnectV1Handler } from '../handler'
-import type { WalletConnectV1Handler } from '../connection'
+import type {
+    WalletConnectV1Connection,
+    WalletConnectV1Handler,
+} from '../connection'
 import type { WalletConnectV1SessionKeyStore } from '../secrets'
 import {
     createConnectorRegistry,
     type WalletConnectConnectorRegistry,
 } from '../../connection/connectorRegistry'
 import { dappRequestAdapterFor } from '../../shared/chainSupport'
+import {
+    IDLE_END_TIMEOUT_MS,
+    IDLE_SESSION_TIMEOUT_MS,
+} from '../../shared/idleSession'
+import { WalletConnectInvalidSessionError } from '../../shared/errors'
 import { toPeer } from '../../shared/peer'
 
 // Spied, not replaced: the point is proving the handler reaches the one
@@ -133,6 +143,8 @@ const wc = vi.hoisted(() => {
 
     class FakeConnector {
         static instances: FakeConnector[] = []
+        static killSessionFails = false
+        static killSessionHangs = false
 
         readonly version = 1
         clientId = 'client-1'
@@ -160,7 +172,12 @@ const wc = vi.hoisted(() => {
         })
         approveRequest = vi.fn()
         rejectRequest = vi.fn()
-        killSession = vi.fn(async () => {})
+        killSession = vi.fn(async () => {
+            if (FakeConnector.killSessionFails) {
+                throw new Error('peer unreachable')
+            }
+            if (FakeConnector.killSessionHangs) await new Promise(() => {})
+        })
         transportClose = vi.fn()
 
         readonly options: {
@@ -180,6 +197,9 @@ const wc = vi.hoisted(() => {
             if (options.session?.clientId) {
                 this.clientId = options.session.clientId
             }
+            // The real client copies `connected` off the restored session, and
+            // `restore.ts` always builds it connected.
+            if (options.session) this.connected = true
             FakeConnector.instances.push(this)
         }
 
@@ -520,16 +540,22 @@ describe('walletconnect v1 handler behaviour', () => {
         secretRef: 'wc1-session-key:c1',
         status: 'active',
         createdAt: 1,
-        lastActiveAt: 1,
+        lastActiveAt: Date.now(),
         metadata: {
             bridge: 'https://b.example',
             handshakeTopic: 'handshake-topic',
             peerId: 'peer-1',
             chainId: 416_001,
+            permissions: ['algo_getAccounts', 'algo_signTxn', 'algo_signData'],
+            permissionsApproved: true,
         },
     }
 
-    const handshake = (chainId: number, id = 42) => ({
+    const handshake = (
+        chainId: number,
+        id = 42,
+        permissions = ['algo_signTxn'],
+    ) => ({
         id,
         params: [
             {
@@ -540,7 +566,7 @@ describe('walletconnect v1 handler behaviour', () => {
                     icons: [],
                 },
                 chainId,
-                permissions: ['algo_signTxn'],
+                permissions,
             },
         ],
     })
@@ -549,7 +575,11 @@ describe('walletconnect v1 handler behaviour', () => {
         seed: Connection[] = [],
         {
             answeredRequests,
-        }: { answeredRequests?: WalletConnectV1AnsweredRequests } = {},
+            shouldRevokeForAccountRemoval,
+        }: {
+            answeredRequests?: WalletConnectV1AnsweredRequests
+            shouldRevokeForAccountRemoval?: (connection: Connection) => boolean
+        } = {},
     ) => {
         const store = memoryStore(seed)
         const onProposal = vi.fn<(proposal: ConnectionProposal) => void>()
@@ -571,6 +601,7 @@ describe('walletconnect v1 handler behaviour', () => {
             getNetworkId: testGetNetworkId,
             sessionKeys,
             answeredRequests,
+            shouldRevokeForAccountRemoval,
         })
         await handler.initialize(context)
         return {
@@ -603,11 +634,18 @@ describe('walletconnect v1 handler behaviour', () => {
         )
 
     /** Pairs, delivers a handshake and approves it for `accounts`. */
-    const connect = async (accounts: string[] = ['AAAA']) => {
+    const connect = async (
+        accounts: string[] = ['AAAA'],
+        permissions?: string[],
+    ) => {
         const harness = await setup()
         await harness.handler.pair(V1_URI)
         const connector = lastConnector()
-        connector.emit('session_request', null, handshake(4160))
+        connector.emit(
+            'session_request',
+            null,
+            handshake(4160, undefined, permissions),
+        )
         await flush()
         const proposal = harness.onProposal.mock.calls[0][0]
         await proposal.approve(accounts)
@@ -627,6 +665,8 @@ describe('walletconnect v1 handler behaviour', () => {
         secrets.clear()
         keys.clear()
         wc.FakeConnector.instances.length = 0
+        wc.FakeConnector.killSessionFails = false
+        wc.FakeConnector.killSessionHangs = false
         vi.clearAllMocks()
     })
 
@@ -985,7 +1025,9 @@ describe('walletconnect v1 handler behaviour', () => {
     })
 
     it('forwards the legacy arbitrary-data list, which the ARC-60 gate alone would refuse', async () => {
-        const { connector, onMessage } = await connect()
+        const { connector, onMessage } = await connect(undefined, [
+            'algo_signData',
+        ])
 
         connector.emit('algo_signData', null, {
             id: 8,
@@ -1005,7 +1047,9 @@ describe('walletconnect v1 handler behaviour', () => {
         // network), but this item claims TestNet's chain id while the
         // network store stands in at mainnet — the per-item check must
         // catch what the session-level check alone would miss.
-        const { connector, onMessage, onError } = await connect()
+        const { connector, onMessage, onError } = await connect(undefined, [
+            'algo_signData',
+        ])
 
         connector.emit('algo_signData', null, {
             id: 11,
@@ -1017,7 +1061,14 @@ describe('walletconnect v1 handler behaviour', () => {
         expect(connector.rejectRequest).toHaveBeenCalledWith(
             expect.objectContaining({ id: 11 }),
         )
-        expect(onError).toHaveBeenCalled()
+        expect(onError).toHaveBeenCalledWith(
+            expect.objectContaining({
+                metadata: expect.objectContaining({
+                    messageKey: 'errors.walletconnect.invalid_network_body',
+                }),
+            }),
+            expect.anything(),
+        )
     })
 
     it('declines a wrong-network request with the wrong-network copy, not the generic signing one', async () => {
@@ -1031,7 +1082,6 @@ describe('walletconnect v1 handler behaviour', () => {
         }
         const { onError, onMessage } = await setupRestored([onTestNet])
         const connector = lastConnector()
-        connector.connected = true
 
         connector.emit('algo_signTxn', null, { id: 12, ...SIGN_TXN_FRAME })
         await flush()
@@ -1046,6 +1096,153 @@ describe('walletconnect v1 handler behaviour', () => {
             expect.anything(),
         )
     })
+
+    it.each([
+        ['algo_signTxn', ['algo_signData'], SIGN_TXN_FRAME],
+        [
+            'algo_signData',
+            ['algo_signTxn'],
+            {
+                id: 7,
+                params: [{ data: 'ZGF0YQ==', signer: 'AAAA', chainId: 4160 }],
+            },
+        ],
+    ])(
+        'refuses %s on a session that was not granted it',
+        async (method, permissions, frame) => {
+            keys.set('c1', 'restored-key')
+            const { onError, onMessage } = await setupRestored([
+                {
+                    ...SEEDED,
+                    metadata: {
+                        ...SEEDED.metadata,
+                        chainId: 4160,
+                        permissions,
+                    },
+                },
+            ])
+            const connector = lastConnector()
+
+            connector.emit(method, null, frame)
+            await flush()
+
+            expect(onMessage).not.toHaveBeenCalled()
+            expect(connector.rejectRequest).toHaveBeenCalledWith(
+                expect.objectContaining({ id: 7 }),
+            )
+            expect(onError).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    metadata: expect.objectContaining({
+                        messageKey: 'errors.walletconnect.permission_body',
+                    }),
+                }),
+                expect.anything(),
+            )
+        },
+    )
+
+    it.each([
+        ['missing', undefined],
+        ['empty', []],
+        // Also catches a genuinely approved full grant that kept no origin:
+        // the record cannot tell it apart, so it is asked to connect again.
+        [
+            'origin-less every-method',
+            ['algo_getAccounts', 'algo_signTxn', 'algo_signData'],
+        ],
+    ])(
+        'ends a legacy session with a %s method list with the dApp, then pairs afresh',
+        async (_, permissions) => {
+            keys.set('c1', 'restored-key')
+            const legacy = {
+                ...SEEDED,
+                metadata: {
+                    ...SEEDED.metadata,
+                    chainId: 4160,
+                    permissions,
+                    permissionsApproved: undefined,
+                },
+            } as WalletConnectV1Connection
+            const { handler, records, onProposal } = await setupRestored([
+                legacy,
+            ])
+
+            expect(lastConnector().killSession).toHaveBeenCalled()
+            expect(getConnector('c1')).toBeUndefined()
+            expect(keys.has('c1')).toBe(false)
+            expect(await records()).toEqual([])
+            expect(handler.methodsFor(legacy)).toEqual([])
+
+            await handler.pair(V1_URI)
+            lastConnector().emit('session_request', null, handshake(4160))
+            await flush()
+            const [[proposal]] = onProposal.mock.calls
+            const approved = await proposal.approve(['AAAA'])
+
+            expect(approved.metadata).toMatchObject({
+                permissionsApproved: true,
+            })
+            expect(handler.methodsFor(approved)).toEqual(['algo_signTxn'])
+        },
+    )
+
+    it.each([
+        {
+            name: 'a scoped grant',
+            permissions: ['algo_signTxn'],
+            origin: undefined,
+        },
+        {
+            name: 'a full grant with an origin',
+            permissions: ['algo_getAccounts', 'algo_signTxn', 'algo_signData'],
+            origin: { source: 'qr' } as const,
+        },
+    ])(
+        'restores historical approval with $name',
+        async ({ permissions, origin }) => {
+            keys.set('c1', 'restored-key')
+            const approvedBefore = {
+                ...SEEDED,
+                origin,
+                metadata: {
+                    ...SEEDED.metadata,
+                    permissions,
+                    permissionsApproved: undefined,
+                },
+            }
+            const { handler } = await setupRestored([approvedBefore])
+
+            expect(getConnector('c1')).toBeDefined()
+            expect(handler.methodsFor(approvedBefore)).toEqual(permissions)
+        },
+    )
+
+    it.each([[[]], [['sign_transaction']]])(
+        'rejects a handshake whose permissions %j name no Algorand method',
+        async permissions => {
+            const { handler, onProposal, onError } = await setup()
+            await handler.pair(V1_URI)
+            const connector = lastConnector()
+
+            connector.emit(
+                'session_request',
+                null,
+                handshake(4160, undefined, permissions),
+            )
+            await flush()
+
+            expect(connector.rejectSession).toHaveBeenCalled()
+            expect(onProposal).not.toHaveBeenCalled()
+            expect(onError).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    metadata: expect.objectContaining({
+                        messageKey: 'errors.walletconnect.permission_body',
+                    }),
+                }),
+                expect.anything(),
+            )
+        },
+    )
 
     it('does not restore inside initialize; the registry runs restore', async () => {
         keys.set('c1', 'restored-key')
@@ -1137,6 +1334,57 @@ describe('walletconnect v1 handler behaviour', () => {
         })
     })
 
+    it('restores only grants issued after an account was removed and re-added', async () => {
+        keys.set('c1', 'old-key')
+        keys.set('c2', 'new-key')
+        const fresh = {
+            ...SEEDED,
+            id: 'c2',
+            secretRef: 'wc1-session-key:c2',
+            createdAt: 11,
+        }
+        const { handler } = await setup([SEEDED, fresh], {
+            shouldRevokeForAccountRemoval: ({ createdAt }) => createdAt <= 10,
+        })
+
+        const restored = await handler.restore()
+
+        expect(restored.map(({ id }) => id)).toEqual(['c2'])
+        expect(
+            wc.FakeConnector.instances.find(({ clientId }) => clientId === 'c1')
+                ?.killSession,
+        ).toHaveBeenCalled()
+        expect(getConnector('c1')).toBeUndefined()
+        expect(keys.has('c1')).toBe(false)
+        expect(getConnector('c2')).toBeDefined()
+    })
+
+    it('refuses a request on a live session that came to hold a removed account', async () => {
+        keys.set('c1', 'restored-key')
+        let isRevoked = false
+        const { handler, onMessage, onError } = await setup([SEEDED], {
+            shouldRevokeForAccountRemoval: () => isRevoked,
+        })
+        await handler.restore()
+        const connector = lastConnector()
+        isRevoked = true
+
+        connector.emit('algo_signTxn', null, {
+            id: 9,
+            params: [[{ txn: 'dHhu' }]],
+        })
+        await flush()
+
+        expect(onMessage).not.toHaveBeenCalled()
+        expect(connector.rejectRequest).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 9 }),
+        )
+        expect(onError).toHaveBeenCalledWith(
+            expect.any(WalletConnectInvalidSessionError),
+            expect.objectContaining({ connectionId: 'c1' }),
+        )
+    })
+
     it('rebinds a surviving connector when the handler is re-initialised', async () => {
         // `teardown` deliberately leaves sockets alive, so a registry re-boot
         // of the same handler (StrictMode's mount/unmount/mount, or a data
@@ -1146,7 +1394,6 @@ describe('walletconnect v1 handler behaviour', () => {
         keys.set('c1', 'restored-key')
         const { handler } = await setupRestored([SEEDED])
         const connector = lastConnector()
-        connector.connected = true
         await handler.teardown()
 
         const onMessage = vi.fn<(message: RawInboundMessage) => void>()
@@ -1227,8 +1474,89 @@ describe('walletconnect v1 handler behaviour', () => {
         })
         expect(connector.rejectRequest).toHaveBeenCalledWith({
             id: 10,
-            error: declined,
+            error: { message: 'An error occurred during signing' },
         })
+    })
+
+    it('sanitizes live signing errors and preserves the user rejection message', async () => {
+        keys.set('c1', 'restored-key')
+        const { onMessage } = await setupRestored([SEEDED])
+        const connector = lastConnector()
+
+        connector.emit('algo_signTxn', null, {
+            id: 9,
+            params: [[{ txn: 'dHhu' }]],
+        })
+        await flush()
+        await asRequest(onMessage.mock.calls[0][0]).reject(
+            new Error('RPC unavailable'),
+        )
+
+        connector.emit('algo_signTxn', null, {
+            id: 10,
+            params: [[{ txn: 'dHhu' }]],
+        })
+        await flush()
+        await asRequest(onMessage.mock.calls[1][0]).reject(
+            new DappRequestRejectedError(),
+        )
+
+        expect(connector.rejectRequest.mock.calls).toEqual([
+            [{ id: 9, error: { message: 'An error occurred during signing' } }],
+            [{ id: 10, error: { message: 'User rejected' } }],
+        ])
+    })
+
+    it('relays an ARC-0001 rejection with its data, and drops data from any other error', async () => {
+        keys.set('c1', 'restored-key')
+        const { onMessage } = await setupRestored([SEEDED])
+        const connector = lastConnector()
+        const withData = (name: string, message: string) =>
+            Object.assign(new Error(message), {
+                name,
+                code: 4300,
+                data: { index: 1, field: 'fee' },
+            })
+
+        connector.emit('algo_signTxn', null, {
+            id: 11,
+            params: [[{ txn: 'dHhu' }]],
+        })
+        await flush()
+        await asRequest(onMessage.mock.calls[0][0]).reject(
+            withData('Arc0001Error', 'Invalid fee'),
+        )
+
+        connector.emit('algo_signTxn', null, {
+            id: 12,
+            params: [[{ txn: 'dHhu' }]],
+        })
+        await flush()
+        await asRequest(onMessage.mock.calls[1][0]).reject(
+            withData('Error', 'node at https://private.example failed'),
+        )
+
+        expect(connector.rejectRequest.mock.calls).toEqual([
+            [
+                {
+                    id: 11,
+                    error: {
+                        message: 'Invalid fee',
+                        code: 4300,
+                        data: { index: 1, field: 'fee' },
+                    },
+                },
+            ],
+            [
+                {
+                    id: 12,
+                    error: {
+                        message: 'An error occurred during signing',
+                        code: 4300,
+                    },
+                },
+            ],
+        ])
     })
 
     it('answers algo_getEmptySignatures for the session accounts without prompting', async () => {
@@ -1379,11 +1707,104 @@ describe('walletconnect v1 handler behaviour', () => {
         expect((await records())[0].status).toBe('inactive')
     })
 
+    describe('idle sessions', () => {
+        const IDLE: Connection = {
+            ...SEEDED,
+            id: 'idle',
+            secretRef: 'wc1-session-key:idle',
+            lastActiveAt: Date.now() - IDLE_SESSION_TIMEOUT_MS - 1,
+        }
+        const RECENT: Connection = {
+            ...SEEDED,
+            id: 'recent',
+            secretRef: 'wc1-session-key:recent',
+            lastActiveAt: Date.now() - 10 * ONE_DAY,
+        }
+
+        const boot = async (seed: Connection[]) => {
+            const store = memoryStore(seed)
+            const registry = createConnectionRegistry({ store })
+            registry.register(
+                createWalletConnectV1Handler({
+                    chainId: 'algorand',
+                    getNetworkId: testGetNetworkId,
+                    sessionKeys,
+                }),
+            )
+            const onError = vi.fn()
+            registry.subscribeToErrors(onError)
+            await registry.initialize()
+            return { store, onError }
+        }
+
+        const connectorOf = (id: string) => {
+            const connector = wc.FakeConnector.instances.find(
+                instance => instance.clientId === id,
+            )
+            if (!connector) throw new Error(`no connector for ${id}`)
+            return connector
+        }
+
+        it('ends a session idle past the timeout and keeps a recent one', async () => {
+            keys.set('idle', 'idle-key')
+            keys.set('recent', 'recent-key')
+
+            const { store, onError } = await boot([IDLE, RECENT])
+
+            expect(connectorOf('idle').killSession).toHaveBeenCalled()
+            expect(connectorOf('recent').killSession).not.toHaveBeenCalled()
+            expect(getConnector('idle')).toBeUndefined()
+            expect(sessionKeys.has('idle')).toBe(false)
+            const remaining = await store.list()
+            expect(remaining.map(({ id }) => id)).toEqual(['recent'])
+            expect(remaining[0]).toMatchObject({
+                status: 'active',
+                lastActiveAt: RECENT.lastActiveAt,
+            })
+            expect(onError).not.toHaveBeenCalled()
+        })
+
+        it('still finishes booting and drops the record when the dApp cannot be told', async () => {
+            wc.FakeConnector.killSessionFails = true
+            keys.set('idle', 'idle-key')
+
+            const { store, onError } = await boot([IDLE])
+
+            expect(connectorOf('idle').killSession).toHaveBeenCalled()
+            expect(await store.list()).toEqual([])
+            expect(sessionKeys.has('idle')).toBe(false)
+            expect(onError).not.toHaveBeenCalled()
+        })
+
+        it('stops waiting on a dApp that never acknowledges, so the boot completes', async () => {
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+            onTestFinished(() => {
+                vi.useRealTimers()
+            })
+            wc.FakeConnector.killSessionHangs = true
+            keys.set('idle', 'idle-key')
+            keys.set('recent', 'recent-key')
+
+            const booting = boot([IDLE, RECENT])
+            await vi.advanceTimersByTimeAsync(IDLE_END_TIMEOUT_MS)
+            const { store } = await booting
+
+            expect(connectorOf('idle').killSession).toHaveBeenCalled()
+            expect((await store.list()).map(({ id }) => id)).toEqual(['recent'])
+        })
+
+        it('removes an idle session whose key is gone without contacting the dApp', async () => {
+            const { store } = await boot([IDLE])
+
+            expect(wc.FakeConnector.instances).toHaveLength(0)
+            expect(await store.list()).toEqual([])
+        })
+    })
+
     it('disconnecting kills the session and clears the key, connector and record', async () => {
         keys.set('c1', 'restored-key')
         const { handler, records } = await setupRestored([SEEDED])
         const connector = lastConnector()
-        connector.connected = true
 
         await handler.disconnect('c1')
 
@@ -1812,7 +2233,6 @@ describe('walletconnect v1 handler behaviour', () => {
             const harness = await setup([SEEDED], { answeredRequests })
             await harness.handler.restore()
             const connector = lastConnector()
-            connector.connected = true
             return { ...harness, connector }
         }
 

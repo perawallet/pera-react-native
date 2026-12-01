@@ -14,6 +14,7 @@ import { useCallback } from 'react'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useFinishCameraTab } from '@hooks/useFinishCameraTab'
 import type { PostCreateReturnTarget } from '@modules/onboarding/routes/types'
+import { useAccountFlowReturnStore } from './useAccountFlowReturnStore'
 import { useIsOnboarding } from './useOnboardingStore'
 
 type UseExitAccountFlowResult = {
@@ -31,8 +32,10 @@ type UseExitAccountFlowResult = {
  * In the AddAccount flow (mid-app), `isOnboarding` is already false so we
  * navigate explicitly to TabBar.
  *
- * A `returnTo` target (threaded from the route) overrides both, so a caller
- * flow (e.g. Pera Card's Connect Funds) can resume itself instead of Home.
+ * A `returnTo` target overrides both, so a caller flow (Pera Card's Connect
+ * Funds, a rekey picker) can resume itself instead of Home: one threaded from
+ * the route, else the one the caller set for the whole visit with
+ * `useOpenAddAccountFlow`.
  */
 export const useExitAccountFlow = (): UseExitAccountFlowResult => {
     const navigation = useAppNavigation()
@@ -40,11 +43,18 @@ export const useExitAccountFlow = (): UseExitAccountFlowResult => {
     const { finishCameraTab } = useFinishCameraTab()
 
     const navigateOut = useCallback(
-        (returnTo?: PostCreateReturnTarget) => {
+        (explicitReturnTo?: PostCreateReturnTarget) => {
+            const { returnTo: visitReturnTo, clearReturnTo } =
+                useAccountFlowReturnStore.getState()
+            const returnTo = explicitReturnTo ?? visitReturnTo
+            clearReturnTo()
             if (returnTo) {
+                // `pop` returns to the caller's existing route instead of pushing a
+                // second copy above the finished naming screen.
                 navigation.navigate(
                     returnTo.name as never,
                     returnTo.params as never,
+                    { pop: true },
                 )
             } else if (isOnboarding) {
                 setIsOnboarding(false)

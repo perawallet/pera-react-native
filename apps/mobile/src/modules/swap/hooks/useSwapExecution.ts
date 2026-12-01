@@ -11,12 +11,21 @@
  */
 
 import { useState, useCallback, useRef } from 'react'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
+import { SubmissionError } from '@perawallet/wallet-core-signing'
 import {
-    SwapAccountUnsupportedError,
-    SwapCosignUnsupportedError,
+    isQuoteFresh,
+    pickRefreshedQuote,
+    SWAP_QUOTE_EXECUTION_MARGIN_MS,
+    swapFailureStepOf,
+    swapOrderRefusalOf,
+    useCreateQuotesMutation,
     useExecuteSwapMutation,
     type ExecuteSwapResult,
     type SwapExecutionFailure,
+    type SwapExecutionProgress,
+    type SwapFailureStep,
+    type SwapOrderRefusal,
     type SwapQuote,
 } from '@perawallet/wallet-core-swaps'
 import { AssetFrozenError } from '@perawallet/wallet-core-transactions'
@@ -24,7 +33,7 @@ import { nativeAssetFor } from '@perawallet/wallet-core-assets'
 import {
     baseUnitsToDisplayUnits,
     formatNumber,
-    isPeraNetworkError,
+    logger,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import { useNodeErrorMessage } from '@hooks/useNodeErrorMessage'
@@ -62,7 +71,7 @@ export type SwapExecutionError = {
 // synchronously after `await`. React state (`status`, `error`) has not
 // re-rendered yet at that point, so reading those fields would be stale.
 export type SwapExecutionOutcome =
-    | { kind: 'success' }
+    | { kind: 'success'; isPaidOutLater: boolean }
     | { kind: 'cancelled' }
     // Shared-account swap proposed; co-signer must approve before it submits.
     | { kind: 'pending-cosign' }
@@ -76,10 +85,9 @@ export type SwapExecutionOutcome =
           kind: 'error'
           phase: SwapExecutionErrorPhase
           message: string
-          // The classification-aware title resolveErrorCopy computed, for
-          // failures specific enough to name themselves (the honest
-          // unknown-outcome headline, a frozen holding). Absent for the
-          // generic prepare/signing failures, which keep the caller's default.
+          // Names the step that stopped the swap (or the honest
+          // unknown-outcome headline); always set by this hook. Optional so
+          // callers keep their own fallback title for outcomes they construct.
           title?: string
       }
 
@@ -93,23 +101,68 @@ type UseSwapExecutionResult = {
         prepareDestination?: () => Promise<boolean>,
     ) => Promise<SwapExecutionOutcome>
     /**
-     * Abandons an execution that has not committed yet: effective while
-     * `preparing` (checked after the balance preflight and after the prepare
-     * call settle, before anything is handed to the signing pipeline). Once
-     * signing has started the execution is no longer cancellable from here.
+     * Requests cancellation while preparing and returns whether the sheet
+     * can close immediately. Preparing the destination can involve a separate
+     * opt-in transaction, so it must settle first.
      */
-    cancel: () => void
+    cancel: () => boolean
     status: SwapExecutionStatus
     error: Nullable<SwapExecutionError>
     txIds: string[]
     reset: () => void
 }
 
-type DisplayedFailure = { message: string; title?: string }
+type DisplayedFailure = { message: string; title: string }
 
-const isProviderRejection = (error: unknown): boolean =>
-    isPeraNetworkError(error) &&
-    (error.kind === 'client' || error.kind === 'server')
+const FAILED_TITLE_KEY_BY_STEP: Record<SwapFailureStep, I18nKey> = {
+    prepare: i18nKey('swap.execution.failed_title.prepare'),
+    approval: i18nKey('swap.execution.failed_title.approval'),
+    swap: i18nKey('swap.execution.failed_title.swap'),
+}
+
+const ERROR_PHASE_BY_PROGRESS: Record<
+    SwapExecutionProgress,
+    SwapExecutionErrorPhase
+> = {
+    preparing: 'prepare',
+    signing: 'signing',
+    submitting: 'submission',
+    'updating-status': 'status-update',
+}
+
+// `singleProviderBody` replaces copy that sends the user to another provider,
+// which only reads true when the quote set offered one.
+type FailureBody = { body: I18nKey; singleProviderBody?: I18nKey }
+
+const BODY_BY_REFUSAL: Record<SwapOrderRefusal, FailureBody> = {
+    'insufficient-balance': {
+        body: i18nKey('swap.execution.order_insufficient_balance_body'),
+    },
+    'provider-unavailable': {
+        body: i18nKey('swap.execution.provider_unavailable_body'),
+    },
+    'provider-declined': {
+        body: i18nKey('swap.execution.provider_failed_body'),
+        singleProviderBody: i18nKey(
+            'swap.execution.provider_failed_single_body',
+        ),
+    },
+}
+
+const QUOTE_MISMATCH_BODY: FailureBody = {
+    body: i18nKey('swap.execution.quote_mismatch_body'),
+    singleProviderBody: i18nKey('swap.execution.quote_mismatch_single_body'),
+}
+
+const UNSUPPORTED_ORDER_BODY: FailureBody = {
+    body: i18nKey('swap.execution.unsupported_order_body'),
+    singleProviderBody: i18nKey('swap.execution.unsupported_order_single_body'),
+}
+
+type UseSwapExecutionOptions = {
+    /** True only when the quote set had more than one provider to pick from. */
+    canChooseProvider?: boolean
+}
 
 // Status is set synchronously with the returned outcome rather than derived
 // from the mutation's result, which React Query publishes a macrotask later:
@@ -125,8 +178,11 @@ const STATUS_BY_RESULT: Record<ExecuteSwapResult['kind'], SwapExecutionStatus> =
         failed: 'error',
     }
 
-export const useSwapExecution = (): UseSwapExecutionResult => {
-    const [status, setStatus] = useState<SwapExecutionStatus>('idle')
+export const useSwapExecution = ({
+    canChooseProvider = false,
+}: UseSwapExecutionOptions = {}): UseSwapExecutionResult => {
+    const [status, setRenderedStatus] = useState<SwapExecutionStatus>('idle')
+    const statusRef = useRef<SwapExecutionStatus>('idle')
     const [error, setError] = useState<Nullable<SwapExecutionError>>(null)
     const [txIds, setTxIds] = useState<string[]>([])
 
@@ -135,19 +191,27 @@ export const useSwapExecution = (): UseSwapExecutionResult => {
     const { handleSubmitError, playFailure } = useTransactionOutcomeHaptics()
     const { mutateAsync: executeSwap, reset: resetMutation } =
         useExecuteSwapMutation()
+    const { mutateAsync: createQuotes } = useCreateQuotesMutation()
     const cancelRequestedRef = useRef(false)
+    const isPreparingDestinationRef = useRef(false)
+    const setStatus = useCallback((next: SwapExecutionStatus) => {
+        statusRef.current = next
+        setRenderedStatus(next)
+    }, [])
 
     const describeFailure = useCallback(
         (failure: SwapExecutionFailure): DisplayedFailure => {
+            const stepTitle = t(
+                FAILED_TITLE_KEY_BY_STEP[swapFailureStepOf(failure)],
+            )
+            const copyOf = (error: unknown) =>
+                resolveErrorCopy(error, t, stepTitle, getMessage)
+            const bodyOf = ({ body, singleProviderBody }: FailureBody) =>
+                t(canChooseProvider ? body : (singleProviderBody ?? body))
             switch (failure.reason) {
                 case 'asset-frozen': {
-                    const copy = resolveErrorCopy(
-                        new AssetFrozenError(failure.assetId),
-                        t,
-                        undefined,
-                        getMessage,
-                    )
-                    return { message: copy.body, title: copy.title }
+                    const copy = copyOf(new AssetFrozenError(failure.assetId))
+                    return { message: copy.body, title: stepTitle }
                 }
                 case 'insufficient-native-balance': {
                     const nativeAsset = nativeAssetFor(failure.chainId)
@@ -166,52 +230,63 @@ export const useSwapExecution = (): UseSwapExecutionResult => {
                             amount: `${sign}${integer}${fraction}`,
                             symbol,
                         }),
-                        title: t('swap.execution.insufficient_native_title', {
-                            symbol,
-                        }),
+                        title: stepTitle,
                     }
                 }
-                // The backend answered, so the chosen provider couldn't build
-                // this swap; another provider usually can.
+                // The order call reached the router, so the refusal code says
+                // what to do about it; anything else keeps the generic copy.
                 case 'prepare-failed': {
-                    if (isProviderRejection(failure.error)) {
-                        return {
-                            message: t('swap.execution.provider_failed_body'),
-                        }
+                    const refusal = swapOrderRefusalOf(failure.error)
+                    return {
+                        message: refusal
+                            ? bodyOf(BODY_BY_REFUSAL[refusal])
+                            : copyOf(failure.error).body,
+                        title: stepTitle,
                     }
-                    const copy = resolveErrorCopy(
-                        failure.error,
-                        t,
-                        undefined,
-                        getMessage,
-                    )
-                    return { message: copy.body, title: copy.title }
+                }
+                case 'quote-mismatch': {
+                    return {
+                        message: bodyOf(QUOTE_MISMATCH_BODY),
+                        title: stepTitle,
+                    }
+                }
+                case 'no-signable-steps':
+                case 'unsupported-steps': {
+                    return {
+                        message: bodyOf(UNSUPPORTED_ORDER_BODY),
+                        title: stepTitle,
+                    }
+                }
+                case 'signing-failed': {
+                    return {
+                        message: t('swap.execution.signing_failed_body'),
+                        title: stepTitle,
+                    }
                 }
                 // An offline failure surfaces its own copy — never the algod
                 // fallback, which would blame the node for a request that
-                // never reached it.
+                // never reached it. An unknown outcome keeps its own headline:
+                // "failed" would be a lie when the transaction may have landed.
                 case 'submission-failed':
                 case 'reverted': {
-                    const copy = resolveErrorCopy(
-                        failure.error,
-                        t,
-                        undefined,
-                        getMessage,
-                    )
-                    return { message: copy.body, title: copy.title }
-                }
-                case 'no-signable-steps':
-                case 'unsupported-steps':
-                case 'quote-mismatch':
-                case 'signing-failed': {
-                    return { message: t('swap.execution.error_body') }
+                    const copy = copyOf(failure.error)
+                    const isUnknownOutcome =
+                        failure.error instanceof SubmissionError &&
+                        failure.error.classification === 'unknown-outcome'
+                    return {
+                        message: copy.body,
+                        title: isUnknownOutcome ? copy.title : stepTitle,
+                    }
                 }
                 case 'quantum-blocked': {
-                    return { message: t(failure.translationKey) }
+                    return {
+                        message: t(failure.translationKey),
+                        title: stepTitle,
+                    }
                 }
             }
         },
-        [t, getMessage],
+        [t, getMessage, canChooseProvider],
     )
 
     const execute = useCallback(
@@ -222,24 +297,42 @@ export const useSwapExecution = (): UseSwapExecutionResult => {
             setError(null)
             setTxIds([])
             cancelRequestedRef.current = false
+            setStatus('preparing')
 
             if (prepareDestination) {
-                setStatus('preparing')
+                isPreparingDestinationRef.current = true
                 let isPrepared: boolean
                 try {
                     isPrepared = await prepareDestination()
                 } catch (error) {
-                    const { message, title } = describeFailure({
-                        phase: 'prepare',
-                        reason: 'prepare-failed',
+                    if (cancelRequestedRef.current) {
+                        logger.warn(
+                            'Swap destination preparation failed after cancel',
+                            { quoteId: quote.quoteId, error },
+                        )
+                        setStatus('idle')
+                        return { kind: 'cancelled' }
+                    }
+                    // Readying the destination (opt-in, sponsor call) isn't the
+                    // swap router, so its errors never read as a provider refusal.
+                    const stepTitle = t(FAILED_TITLE_KEY_BY_STEP.prepare)
+                    const { body: message } = resolveErrorCopy(
                         error,
-                    })
+                        t,
+                        stepTitle,
+                        getMessage,
+                    )
                     playFailure()
                     setStatus('error')
                     setError({ phase: 'prepare', message })
-                    return title === undefined
-                        ? { kind: 'error', phase: 'prepare', message }
-                        : { kind: 'error', phase: 'prepare', message, title }
+                    return {
+                        kind: 'error',
+                        phase: 'prepare',
+                        message,
+                        title: stepTitle,
+                    }
+                } finally {
+                    isPreparingDestinationRef.current = false
                 }
                 if (!isPrepared || cancelRequestedRef.current) {
                     setStatus('idle')
@@ -247,42 +340,105 @@ export const useSwapExecution = (): UseSwapExecutionResult => {
                 }
             }
 
+            // The form prices a quote once, and the destination step above can
+            // be slow: a quote about to lapse is re-priced rather than bounced.
+            let quoteToRun = quote
+            if (
+                !isQuoteFresh(
+                    quote,
+                    Date.now() + SWAP_QUOTE_EXECUTION_MARGIN_MS,
+                )
+            ) {
+                const offers = await createQuotes(quote.request).catch(
+                    (error: unknown): SwapQuote[] => {
+                        logger.warn('Swap re-quote at confirm failed', {
+                            error,
+                        })
+                        return []
+                    },
+                )
+                if (cancelRequestedRef.current) {
+                    setStatus('idle')
+                    return { kind: 'cancelled' }
+                }
+                const refreshed = pickRefreshedQuote(quote, offers)
+                if (!refreshed) {
+                    setStatus('idle')
+                    return { kind: 'stale-quote' }
+                }
+                quoteToRun = refreshed
+            }
+
+            const progress: { current: SwapExecutionProgress } = {
+                current: 'preparing',
+            }
             let result: ExecuteSwapResult
             try {
                 result = await executeSwap({
-                    quote,
+                    quote: quoteToRun,
                     signingSource: {
                         name: t('swap.signing.source_name'),
                         description: t('swap.signing.source_description'),
                     },
-                    onProgress: setStatus,
+                    onProgress: next => {
+                        progress.current = next
+                        setStatus(next)
+                    },
                     isCancelled: () => cancelRequestedRef.current,
                 })
             } catch (error) {
-                // Refused before anything ran: the account can't swap here.
-                // Anything else is unexpected and still escapes.
-                if (
-                    !(error instanceof SwapAccountUnsupportedError) &&
-                    !(error instanceof SwapCosignUnsupportedError)
-                ) {
-                    throw error
+                const phase = ERROR_PHASE_BY_PROGRESS[progress.current]
+                const couldHaveSubmitted =
+                    phase === 'submission' || phase === 'status-update'
+                if (phase === 'prepare' && cancelRequestedRef.current) {
+                    setStatus('idle')
+                    return { kind: 'cancelled' }
                 }
-                const copy = resolveErrorCopy(error, t, undefined, getMessage)
+                logger.warn('Swap execution stopped with an error', {
+                    quoteId: quoteToRun.quoteId,
+                    phase,
+                    error,
+                })
+                const copy = couldHaveSubmitted
+                    ? {
+                          body: t('errors.submission.unknown_outcome.body'),
+                          title: t('errors.submission.unknown_outcome.title'),
+                      }
+                    : resolveErrorCopy(
+                          error,
+                          t,
+                          t(
+                              FAILED_TITLE_KEY_BY_STEP[
+                                  phase === 'prepare' ? 'prepare' : 'swap'
+                              ],
+                          ),
+                          getMessage,
+                      )
                 playFailure()
                 setStatus('error')
-                setError({ phase: 'prepare', message: copy.body })
+                setError({ phase, message: copy.body })
                 return {
                     kind: 'error',
-                    phase: 'prepare',
+                    phase,
                     message: copy.body,
                     title: copy.title,
                 }
             }
 
+            if (
+                progress.current === 'preparing' &&
+                cancelRequestedRef.current
+            ) {
+                setStatus('idle')
+                return { kind: 'cancelled' }
+            }
             setStatus(STATUS_BY_RESULT[result.kind])
             if (result.kind === 'success') {
                 setTxIds(result.txIds)
-                return { kind: 'success' }
+                return {
+                    kind: 'success',
+                    isPaidOutLater: result.isPaidOutLater ?? false,
+                }
             }
             if (result.kind === 'user-rejected') {
                 setError({
@@ -300,19 +456,19 @@ export const useSwapExecution = (): UseSwapExecutionResult => {
                 }
                 const { message, title } = describeFailure(result.failure)
                 setError({ phase, message })
-                return title === undefined
-                    ? { kind: 'error', phase, message }
-                    : { kind: 'error', phase, message, title }
+                return { kind: 'error', phase, message, title }
             }
             return { kind: result.kind }
         },
         [
             executeSwap,
+            createQuotes,
             t,
             getMessage,
             describeFailure,
             handleSubmitError,
             playFailure,
+            setStatus,
         ],
     )
 
@@ -322,10 +478,13 @@ export const useSwapExecution = (): UseSwapExecutionResult => {
         setTxIds([])
         cancelRequestedRef.current = false
         resetMutation()
-    }, [resetMutation])
+    }, [resetMutation, setStatus])
 
     const cancel = useCallback(() => {
+        // A React render can lag behind the transition to signing.
+        if (statusRef.current !== 'preparing') return false
         cancelRequestedRef.current = true
+        return !isPreparingDestinationRef.current
     }, [])
 
     return {

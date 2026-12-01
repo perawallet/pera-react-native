@@ -13,12 +13,14 @@
 export {
     DEFAULT_EVM_RPC_RESPONSES,
     encodeErc20Approve,
+    encodeErc20Transfer,
     encodeUnsignedEvmCall,
     erc20CallResponder,
     evmApprovalCallResponder,
     EvmRpcErrorFixture,
     evmRpcHandlers,
     evmRpcTransaction,
+    evmSignedRpcTransaction,
     evmTransactionReceipt,
     readRawEvmTransaction,
     type Erc20Fixture,
@@ -45,8 +47,13 @@ export {
     evmNftItem,
     nativeWhitelistItem,
     unknownAssetItem,
+    unknownNftItem,
     type PeraEvmAssetFixtures,
 } from './assets/api/msw-handlers'
+export {
+    followedTokensHandler,
+    type FollowedTokensHandlerOptions,
+} from './device/api/msw-handlers'
 export {
     evmHistoryItem,
     evmNftTransferLeg,
@@ -56,6 +63,7 @@ export type { EvmHistoryItemResponse } from './history/api/schema'
 export {
     evmAllowanceCandidate,
     evmOperatorCandidate,
+    evmPermit2Candidate,
     peraEvmApprovalHandlers,
     type PeraEvmApprovalFixtures,
 } from './approvals/api/msw-handlers'

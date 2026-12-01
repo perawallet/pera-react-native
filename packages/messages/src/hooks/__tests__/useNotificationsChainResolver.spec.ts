@@ -15,11 +15,15 @@ import { renderHook } from '@testing-library/react'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
 import { isSentInDeviceRegistration } from '@perawallet/wallet-core-device'
-import { useNotificationsChainResolver } from '../useNotificationsChainResolver'
+import {
+    useNotificationsAddressResolver,
+    useNotificationsChainResolver,
+} from '../useNotificationsChainResolver'
 
 const state = vi.hoisted(() => ({
     chainIds: ['algorand', 'ethereum'] as string[],
     deployment: 'live' as WalletMode,
+    refusalsVersion: 0,
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
@@ -41,7 +45,20 @@ vi.mock('@perawallet/wallet-core-device', async importOriginal => ({
         typeof import('@perawallet/wallet-core-device')
     >()),
     isSentInDeviceRegistration: vi.fn(),
+    usePeraScopeRefusalsVersion: () => state.refusalsVersion,
 }))
+
+const evmFirstAccount: WalletAccount = {
+    id: 'acc-evm-first',
+    chains: {
+        algorand: { address: 'ALGOADDR', enabledBy: 'created' },
+        ethereum: {
+            address: '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed',
+            enabledBy: 'discovery',
+        },
+    },
+    custody: { kind: 'watch' },
+}
 
 const ethereumAccount: WalletAccount = {
     id: 'acc-eth',
@@ -55,10 +72,13 @@ describe('useNotificationsChainResolver', () => {
     beforeEach(() => {
         vi.mocked(isSentInDeviceRegistration).mockReset()
         state.deployment = 'live'
+        state.refusalsVersion = 0
     })
 
-    it("resolves to the account's own chain when registration sends its address there", () => {
-        vi.mocked(isSentInDeviceRegistration).mockReturnValue(true)
+    it('resolves to the held chain when registration sends its address there', () => {
+        vi.mocked(isSentInDeviceRegistration).mockImplementation(
+            (_account, chainId) => chainId === 'ethereum',
+        )
         state.deployment = 'developer'
 
         const { result } = renderHook(() => useNotificationsChainResolver())
@@ -69,6 +89,24 @@ describe('useNotificationsChainResolver', () => {
             'ethereum',
             'developer',
         )
+    })
+
+    it('falls back to the first held chain registration sends when the own chain is left out', () => {
+        vi.mocked(isSentInDeviceRegistration).mockImplementation(
+            (_account, chainId) => chainId === 'algorand',
+        )
+
+        const { result } = renderHook(() => useNotificationsChainResolver())
+
+        expect(result.current(evmFirstAccount)).toBe('algorand')
+    })
+
+    it('prefers the own chain over registry order when registration sends both', () => {
+        vi.mocked(isSentInDeviceRegistration).mockReturnValue(true)
+
+        const { result } = renderHook(() => useNotificationsChainResolver())
+
+        expect(result.current(evmFirstAccount)).toBe('ethereum')
     })
 
     it('resolves to nothing when registration leaves the address out', () => {
@@ -100,5 +138,42 @@ describe('useNotificationsChainResolver', () => {
         rerender()
 
         expect(result.current).not.toBe(first)
+    })
+
+    it('changes identity when a chain refusal changes what is sent', () => {
+        const { result, rerender } = renderHook(() =>
+            useNotificationsChainResolver(),
+        )
+        const first = result.current
+
+        state.refusalsVersion = 1
+        rerender()
+
+        expect(result.current).not.toBe(first)
+    })
+})
+
+describe('useNotificationsAddressResolver', () => {
+    beforeEach(() => {
+        vi.mocked(isSentInDeviceRegistration).mockReset()
+        state.deployment = 'live'
+    })
+
+    it("resolves to the resolved chain's address, not the own chain's", () => {
+        vi.mocked(isSentInDeviceRegistration).mockImplementation(
+            (_account, chainId) => chainId === 'algorand',
+        )
+
+        const { result } = renderHook(() => useNotificationsAddressResolver())
+
+        expect(result.current(evmFirstAccount)).toBe('ALGOADDR')
+    })
+
+    it('resolves to nothing when registration leaves every address out', () => {
+        vi.mocked(isSentInDeviceRegistration).mockReturnValue(false)
+
+        const { result } = renderHook(() => useNotificationsAddressResolver())
+
+        expect(result.current(evmFirstAccount)).toBeUndefined()
     })
 })

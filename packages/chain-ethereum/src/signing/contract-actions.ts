@@ -10,33 +10,26 @@
  limitations under the License
  */
 
-import { Decimal } from 'decimal.js'
-import {
-    decodeFunctionData,
-    encodeFunctionData,
-    getAddress,
-    maxUint256,
-    parseAbi,
-    size,
-    slice,
-    toFunctionSelector,
-} from 'viem'
-import type { AbiFunction, Address, Hex } from 'viem'
+import { getAddress, maxUint256, pad, parseAbi, slice } from 'viem'
+import type { Address, Hex } from 'viem'
 import {
     i18nKey,
+    networkTierOf,
     type I18nKey,
     type TransactionSummary,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { areEvmAddressesEqual } from '../accounts/address-codec'
+import { evmChainOfEip155Id } from '../chains/table'
 import type { EvmChain } from '../chains/types'
-import type { EvmContractAction } from './contract-action-types'
+import type { EvmActionAsset, EvmContractAction } from './contract-action-types'
 import type { KnownEvmContract } from './known-contracts'
+import { readFunction } from './read-function'
+import { decodeUniswapV4PositionAction } from './uniswap-v4-positions'
 import { decodeUniversalRouterSwap } from './universal-router'
+import { toDecimal } from './to-decimal'
 
 type Call = { from: Address; to: Address; data: Hex; value: bigint }
-
-const SELECTOR_SIZE = 4
 
 const TITLE_KEYS: Record<EvmContractAction['kind'], I18nKey> = {
     swap: i18nKey('transactions.list_item.swap'),
@@ -46,8 +39,10 @@ const TITLE_KEYS: Record<EvmContractAction['kind'], I18nKey> = {
     withdraw: i18nKey('transactions.list_item.withdraw'),
     borrow: i18nKey('transactions.list_item.borrow'),
     repay: i18nKey('transactions.list_item.repay'),
+    bridge: i18nKey('transactions.list_item.bridge'),
     'add-liquidity': i18nKey('transactions.list_item.add_liquidity'),
     'remove-liquidity': i18nKey('transactions.list_item.remove_liquidity'),
+    'collect-fees': i18nKey('transactions.list_item.collect_fees'),
 }
 
 const CONTRACT_CALL_ICON = 'contract-call'
@@ -75,7 +70,17 @@ const AAVE_GATEWAY_FUNCTIONS = parseAbi([
     'function repayETH(address pool, uint256 amount, address onBehalfOf)',
 ])
 
-const PERMIT2_FUNCTIONS = parseAbi([
+const ACROSS_SPOKE_POOL_FUNCTIONS = parseAbi([
+    'function deposit(bytes32 depositor, bytes32 recipient, bytes32 inputToken, bytes32 outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, bytes32 exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityParameter, bytes message)',
+    'function depositV3(address depositor, address recipient, address inputToken, address outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, address exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityParameter, bytes message)',
+    'function depositNow(bytes32 depositor, bytes32 recipient, bytes32 inputToken, bytes32 outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, bytes32 exclusiveRelayer, uint32 fillDeadlineOffset, uint32 exclusivityParameter, bytes message)',
+    'function depositV3Now(address depositor, address recipient, address inputToken, address outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, address exclusiveRelayer, uint32 fillDeadlineOffset, uint32 exclusivityParameter, bytes message)',
+])
+
+// Integrators append a tag after the arguments that the pool never reads.
+const ACROSS_MAX_TRAILING_BYTES = 64
+
+export const PERMIT2_FUNCTIONS = parseAbi([
     'function approve(address token, address spender, uint160 amount, uint48 expiration)',
 ])
 
@@ -97,27 +102,6 @@ const UNISWAP_V3_POSITION_FUNCTIONS = parseAbi([
     'function createAndInitializePoolIfNecessary(address token0, address token1, uint24 fee, uint160 sqrtPriceX96)',
 ])
 
-const toDecimal = (value: bigint): Decimal => new Decimal(value.toString())
-
-// A lenient decoder would accept dirty padding or trailing bytes the contract
-// might read differently, so the call must re-encode to exactly its calldata.
-const readFunction = (
-    functions: readonly AbiFunction[],
-    data: Hex,
-): Optional<{ name: string; args: readonly unknown[] }> => {
-    if (size(data) < SELECTOR_SIZE) return undefined
-    const selector = slice(data, 0, SELECTOR_SIZE).toLowerCase()
-    const item = functions.find(
-        candidate => toFunctionSelector(candidate) === selector,
-    )
-    if (!item) return undefined
-    const { args = [] } = decodeFunctionData({ abi: [item], data })
-    const encoded = encodeFunctionData({ abi: [item], args })
-    return encoded.toLowerCase() === data.toLowerCase()
-        ? { name: item.name, args }
-        : undefined
-}
-
 const decodeWrappedNativeAction = (call: Call): Optional<EvmContractAction> => {
     const read = readFunction(WRAPPED_NATIVE_FUNCTIONS, call.data)
     if (read?.name === 'deposit' && call.value > 0n) {
@@ -129,16 +113,13 @@ const decodeWrappedNativeAction = (call: Call): Optional<EvmContractAction> => {
     return undefined
 }
 
-// The gateway wraps the native coin into the pool's wrapped-native reserve, so
-// that reserve is the action's asset.
-const decodeAaveGatewayAction = (
-    call: Call,
-    wrappedNative: Optional<Address>,
-): Optional<EvmContractAction> => {
+// The gateway wraps and unwraps on the signer's behalf, so the native coin is
+// what moves; the pool's wrapped-native reserve never reaches the account.
+const decodeAaveGatewayAction = (call: Call): Optional<EvmContractAction> => {
     const read = readFunction(AAVE_GATEWAY_FUNCTIONS, call.data)
-    if (!read || !wrappedNative) return undefined
+    if (!read) return undefined
     const { name, args } = read
-    const asset = getAddress(wrappedNative)
+    const asset = { kind: 'native' } as const
     const isForSigner = (address: unknown) =>
         areEvmAddressesEqual(address as Address, call.from)
 
@@ -190,11 +171,86 @@ const decodeAaveGatewayAction = (
     return undefined
 }
 
+// Across also pays out on non-EVM networks such as Solana, where the signer's
+// padded address is no account they hold; only a mainnet in the chain table
+// is known to share the signer's EVM address space.
+const isCarriedMainnet = (eip155ChainId: bigint): boolean => {
+    if (eip155ChainId > BigInt(Number.MAX_SAFE_INTEGER)) return false
+    const found = evmChainOfEip155Id(Number(eip155ChainId))
+    return (
+        !!found &&
+        networkTierOf(found.chain.descriptor, found.networkId) === 'mainnet'
+    )
+}
+
+// Only a deposit that refunds and pays the signer, with no message for the
+// destination to run, proves the funds come back to the signer's own address.
+const decodeAcrossDeposit = (
+    call: Call,
+    wrappedNative: Optional<Address>,
+    eip155ChainId: Optional<number>,
+): Optional<EvmContractAction> => {
+    const read = readFunction(
+        ACROSS_SPOKE_POOL_FUNCTIONS,
+        call.data,
+        ACROSS_MAX_TRAILING_BYTES,
+    )
+    if (!read) return undefined
+    const { name, args } = read
+    const isBytes32 = name === 'deposit' || name === 'depositNow'
+    const isSigner = (value: unknown) =>
+        isBytes32
+            ? (value as Hex).toLowerCase() ===
+              pad(call.from, { size: 32 }).toLowerCase()
+            : areEvmAddressesEqual(value as Address, call.from)
+    if (!isSigner(args[0]) || !isSigner(args[1])) return undefined
+    if (args.at(-1) !== '0x') return undefined
+
+    const inputAmount = args[4] as bigint
+    const destinationChainId = args[6] as bigint
+    if (inputAmount <= 0n) return undefined
+    if (
+        eip155ChainId === undefined ||
+        destinationChainId === BigInt(eip155ChainId) ||
+        !isCarriedMainnet(destinationChainId)
+    ) {
+        return undefined
+    }
+
+    const word = args[2] as Hex
+    if (isBytes32 && BigInt(word) >= 1n << 160n) return undefined
+    const inputToken = isBytes32
+        ? getAddress(slice(word, 12))
+        : getAddress(word)
+
+    let asset: EvmActionAsset
+    if (call.value === 0n) {
+        asset = { kind: 'token', contract: inputToken }
+    } else if (
+        wrappedNative &&
+        areEvmAddressesEqual(inputToken, wrappedNative) &&
+        call.value === inputAmount
+    ) {
+        asset = { kind: 'native' }
+    } else {
+        return undefined
+    }
+    return {
+        kind: 'bridge',
+        asset,
+        amount: toDecimal(inputAmount),
+        destinationChainId: Number(destinationChainId),
+    }
+}
+
 const decodeAavePoolAction = (call: Call): Optional<EvmContractAction> => {
     const read = readFunction(AAVE_POOL_FUNCTIONS, call.data)
     if (!read || call.value !== 0n) return undefined
     const { name, args } = read
-    const asset = getAddress(args[0] as Address)
+    const asset = {
+        kind: 'token',
+        contract: getAddress(args[0] as Address),
+    } as const
     const amount = args[1] as bigint
     const isForSigner = (address: unknown) =>
         areEvmAddressesEqual(address as Address, call.from)
@@ -395,12 +451,28 @@ const decodeLiquidityRemove = (
     }
 }
 
+// The same proof as a removal's: the collect pays the signer directly, so the
+// fees can't sit in the manager for anyone to sweep.
+const decodeFeeCollect = (
+    calls: PositionCall[],
+    call: Call,
+): Optional<EvmContractAction> => {
+    if (call.value !== 0n || calls.length !== 1) return undefined
+    const [collect] = calls
+    if (collect.name !== 'collect') return undefined
+    const { tokenId, recipient } = collect.args[0] as CollectParams
+    return areEvmAddressesEqual(recipient, call.from)
+        ? { kind: 'collect-fees', tokenId: tokenId.toString() }
+        : undefined
+}
+
 const decodeUniswapV3PositionAction = (
     call: Call,
     wrappedNative: Optional<Address>,
 ): Optional<EvmContractAction> => {
     const calls = positionCallsOf(call.data)
     if (!calls) return undefined
+    if (calls[0]?.name === 'collect') return decodeFeeCollect(calls, call)
     if (
         calls.some(
             item => item.name === 'mint' || item.name === 'increaseLiquidity',
@@ -413,17 +485,23 @@ const decodeUniswapV3PositionAction = (
 
 /**
  * What a call to a known contract does, or undefined unless its calldata
- * decodes exactly to an action this knows. Never throws.
+ * decodes exactly to an action this knows. `eip155ChainId` is the chain the
+ * call runs on; no bridge decodes without it. Never throws.
  */
 export const decodeEvmContractAction = (
     call: Call,
     contract: KnownEvmContract,
     wrappedNative: Optional<Address>,
+    eip155ChainId?: number,
 ): Optional<EvmContractAction> => {
     try {
         switch (contract.kind) {
             case 'uniswap-universal-router': {
-                return decodeUniversalRouterSwap(call, wrappedNative)
+                return decodeUniversalRouterSwap(
+                    call,
+                    wrappedNative,
+                    contract.universalRouterVersion,
+                )
             }
             case 'wrapped-native': {
                 return decodeWrappedNativeAction(call)
@@ -432,13 +510,18 @@ export const decodeEvmContractAction = (
                 return decodeAavePoolAction(call)
             }
             case 'aave-v3-gateway': {
-                return decodeAaveGatewayAction(call, wrappedNative)
+                return decodeAaveGatewayAction(call)
             }
             case 'uniswap-v3-position-manager': {
                 return decodeUniswapV3PositionAction(call, wrappedNative)
             }
+            case 'uniswap-v4-position-manager': {
+                return decodeUniswapV4PositionAction(call)
+            }
+            case 'across-spoke-pool': {
+                return decodeAcrossDeposit(call, wrappedNative, eip155ChainId)
+            }
             case 'uniswap-permit2':
-            case 'uniswap-v4-position-manager':
             case 'aave-v3-rewards':
             case 'aave-v3-adapter': {
                 return undefined
@@ -452,7 +535,7 @@ export const decodeEvmContractAction = (
 /**
  * A Permit2 `approve`, or undefined unless the calldata re-encodes to exactly
  * it and the call sends no ether. `amount` is in base units of `token`. Never
- * throws. Review doesn't read it: Permit2 stays a plain contract call there.
+ * throws. Review reads only a zero one, as a revoke (`permit2RevocationOf`).
  */
 export const decodePermit2Approval = (call: {
     data: Hex

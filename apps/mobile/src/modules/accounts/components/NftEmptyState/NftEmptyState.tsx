@@ -11,13 +11,14 @@
  */
 
 import React from 'react'
-import { PWButton } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 
 type NftEmptyStateProps = {
     /** Says opt-in is Algorand-only and other networks' NFTs arrive on their own. */
     isMultiChain?: boolean
+    /** Set when none of the account's networks shows NFTs: says so instead of "no NFTs yet". */
+    unsupportedNetworkNames?: string
     /**
      * Hides the opt-in CTA when omitted. Unsignable accounts can't sign
      * opt-in transactions, so the button would be a dead-end.
@@ -27,33 +28,44 @@ type NftEmptyStateProps = {
 
 export const NftEmptyState = ({
     isMultiChain = false,
+    unsupportedNetworkNames,
     onOptInPress,
 }: NftEmptyStateProps) => {
     const { t } = useLanguage()
 
+    if (unsupportedNetworkNames !== undefined) {
+        return (
+            <EmptyState
+                visual='nfts'
+                placement='tab'
+                title={t('account_details.nfts.empty_title')}
+                body={t('account_details.nfts.empty_body_unsupported', {
+                    chains: unsupportedNetworkNames,
+                })}
+            />
+        )
+    }
+
     return (
-        <EmptyView
-            icon='grid-view'
+        <EmptyState
+            visual='nfts'
+            placement='tab'
             title={t('account_details.nfts.empty_title')}
             body={
                 isMultiChain
                     ? t('account_details.nfts.empty_body_multichain')
                     : t('account_details.nfts.empty_body')
             }
-            shouldTruncateBody={!isMultiChain}
-            button={
-                onOptInPress ? (
-                    <PWButton
-                        title={
-                            isMultiChain
-                                ? t('account_details.nfts.empty_optin_algorand')
-                                : t('account_details.nfts.empty_optin')
-                        }
-                        icon='plus'
-                        variant='primary'
-                        onPress={onOptInPress}
-                    />
-                ) : undefined
+            action={
+                onOptInPress
+                    ? {
+                          label: isMultiChain
+                              ? t('account_details.nfts.empty_optin_algorand')
+                              : t('account_details.nfts.empty_optin'),
+                          icon: 'plus',
+                          onPress: onOptInPress,
+                      }
+                    : undefined
             }
         />
     )

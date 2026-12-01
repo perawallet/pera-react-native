@@ -11,6 +11,7 @@
  */
 
 import { PWText, PWTouchableOpacity, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import { CardTransactionListItem } from '../CardTransactionListItem'
 import type { CardTransactionSection } from '../../utils/cardTransactions'
@@ -36,12 +37,12 @@ export const PeraCardTransactionsSection = ({
         if (isLoading) return null
         if (sections.length === 0) {
             return (
-                <PWText
-                    variant='body'
-                    style={styles.sectionDescription}
-                >
-                    {t('peraCard.account.transactions_empty')}
-                </PWText>
+                <EmptyState
+                    visual='cardTransactions'
+                    placement='inline'
+                    title={t('peraCard.account.transactions_empty_title')}
+                    body={t('peraCard.account.transactions_empty')}
+                />
             )
         }
         return sections.map(section => (

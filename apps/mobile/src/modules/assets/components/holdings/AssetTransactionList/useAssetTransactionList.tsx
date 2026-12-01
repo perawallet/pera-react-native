@@ -70,6 +70,10 @@ export type UseAssetTransactionListResult = {
     isLoadUnavailable: boolean
     isLoadIntegrityBlocked: boolean
     isLoadOffline: boolean
+    /** The network whose read failed while rows show; empty hides the notice. */
+    failedNetworkNames: string[]
+    /** False on a network without the service, where a retry can only fail again. */
+    isFailedRetryable: boolean
     handleRetry: () => void
     isRetrying: boolean
     isSearchPaused: boolean
@@ -134,6 +138,8 @@ export const useAssetTransactionList = ({
         isLoadFailed,
         isLoadUnavailable,
         isLoadIntegrityBlocked,
+        isRefreshUnavailable,
+        failedNetworkNames,
         suspectedPoisoningById,
     } = useTransactionHistoryRows({
         accountAddress,
@@ -195,11 +201,16 @@ export const useAssetTransactionList = ({
             exportCsv({
                 accountAddress,
                 assetId,
+                ...((afterTime !== undefined || beforeTime !== undefined) && {
+                    dateRange: { startDate: afterTime, endDate: beforeTime },
+                }),
             })
         }
     }, [
         accountAddress,
+        afterTime,
         assetId,
+        beforeTime,
         exportCsv,
         isUnavailableOnNetwork,
         scope,
@@ -261,13 +272,9 @@ export const useAssetTransactionList = ({
         !isSearchPaused &&
         rows.length === 0 &&
         (!isFetched || hasNextPage)
-    // CSV export is only meaningful when there are transactions to export.
-    // The Pera export-history endpoint returns 404 for empty histories, so
-    // hiding the button avoids a guaranteed-failure user action. Gating on
-    // `transactionCount > 0` rather than `!isEmpty` also keeps the button
-    // hidden during the initial load (when results may still end up empty),
-    // avoiding a brief visible-then-gone flicker. Capability-gated as in
-    // `useAccountHistory`.
+    // Gating on `transactionCount > 0` rather than `!isEmpty` keeps the button
+    // hidden during the initial load, avoiding a visible-then-gone flicker.
+    // Capability-gated as in `useAccountHistory`.
     const hasCsvExport = useChainCapability(scope.chainId, 'csvExport')
     const isCsvExportRestricted = useIsCapabilityRestricted(
         scope.chainId,
@@ -284,6 +291,8 @@ export const useAssetTransactionList = ({
         isLoadUnavailable,
         isLoadIntegrityBlocked,
         isLoadOffline,
+        failedNetworkNames,
+        isFailedRetryable: !isRefreshUnavailable,
         handleRetry,
         isRetrying,
         isSearchPaused,

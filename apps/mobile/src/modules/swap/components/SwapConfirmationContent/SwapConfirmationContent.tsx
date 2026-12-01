@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
 import { PWDivider, PWSheetLayout, PWText, PWView } from '@components/core'
 import { ConfirmAction, CONFIRM_ACTION_LAYOUT } from '@components/ConfirmAction'
 import { SheetHeader } from '@modules/bottom-sheet'
@@ -25,7 +24,7 @@ import { SwapDetailsSection } from './SwapDetailsSection'
 import { useStyles } from './styles'
 
 export type SwapConfirmationResult =
-    | { kind: 'confirm' }
+    | { kind: 'confirm'; isPaidOutLater: boolean }
     | { kind: 'cancelled' }
     // Shared-account swap proposed to the backend; the co-signer must approve
     // from their inbox before it submits. The form shows an informational
@@ -41,26 +40,26 @@ export type SwapConfirmationResult =
 export type SwapConfirmationContentProps = {
     scope: ChainScope
     quote: SwapQuote
+    canChooseProvider: boolean
 }
 
 export const SwapConfirmationContent = ({
     scope,
     quote,
+    canChooseProvider,
 }: SwapConfirmationContentProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
 
     const { swapStatus, handleSlideConfirm, handleClose } =
-        useSwapConfirmationActions({ scope, quote })
+        useSwapConfirmationActions({ scope, quote, canChooseProvider })
 
     const {
-        selectedAccount,
-        receiveTarget,
+        swapAccount,
+        receiveScope,
         inAsset,
         outAsset,
         isProcessing,
-        isCancellable,
-        isCommitted,
         payDisplay,
         receiveDisplay,
         payFiatValue,
@@ -70,7 +69,6 @@ export const SwapConfirmationContent = ({
         peraFeeDisplay,
         providerFeeDisplay,
         networkFeeDisplay,
-        needsSpendApproval,
         insufficientFeeMessage,
         highNetworkFeeMessage,
         slippageDisplay,
@@ -80,26 +78,22 @@ export const SwapConfirmationContent = ({
         crossChainNote,
     } = useSwapConfirmation({ scope, quote, swapStatus })
 
-    const onClosePress = useCallback(
-        () => handleClose(isCommitted, isCancellable),
-        [handleClose, isCommitted, isCancellable],
-    )
-
     return (
         <PWSheetLayout
             horizontalPadding='none'
             header={
                 <SheetHeader
-                    onClose={onClosePress}
+                    onClose={handleClose}
                     testID='swap-confirm'
                     title={
                         <PWView style={styles.headerCenter}>
                             <PWText variant='h4'>
                                 {t('swap.quote.confirm_swap')}
                             </PWText>
-                            {selectedAccount && (
+                            {swapAccount && (
                                 <AccountDisplay
-                                    account={selectedAccount}
+                                    account={swapAccount}
+                                    chainId={scope.chainId}
                                     iconProps={{ size: 'sm' }}
                                     textProps={{ variant: 'caption' }}
                                     showChevron={false}
@@ -109,6 +103,50 @@ export const SwapConfirmationContent = ({
                         </PWView>
                     }
                 />
+            }
+            footer={
+                <PWView style={styles.footer}>
+                    {hasHighPriceImpact && (
+                        <PWView
+                            style={styles.warningBanner}
+                            testID='swap-confirm-warning'
+                        >
+                            <PWText style={styles.warningText}>
+                                {t('swap.quote.high_price_impact_warning')}
+                            </PWText>
+                        </PWView>
+                    )}
+
+                    {highNetworkFeeMessage && (
+                        <PWView
+                            style={styles.warningBanner}
+                            testID='swap-confirm-high-network-fee'
+                        >
+                            <PWText style={styles.warningText}>
+                                {highNetworkFeeMessage}
+                            </PWText>
+                        </PWView>
+                    )}
+
+                    {insufficientFeeMessage && (
+                        <PWView
+                            style={styles.warningBanner}
+                            testID='swap-confirm-insufficient-fee'
+                        >
+                            <PWText style={styles.warningText}>
+                                {insufficientFeeMessage}
+                            </PWText>
+                        </PWView>
+                    )}
+                    <ConfirmAction
+                        title={t('swap.quote.slide_to_confirm')}
+                        onConfirm={() => void handleSlideConfirm()}
+                        isLoading={isProcessing}
+                        isConfirmed={swapStatus === 'success'}
+                        style={CONFIRM_ACTION_LAYOUT}
+                        testID='swap-confirm-slide'
+                    />
+                </PWView>
             }
         >
             <PWView style={styles.assetsGroup}>
@@ -145,7 +183,7 @@ export const SwapConfirmationContent = ({
             <SwapDetailsSection
                 quote={quote}
                 sourceChainId={scope.chainId}
-                receiveTarget={receiveTarget}
+                receiveScope={receiveScope}
                 rateDisplay={rateDisplay}
                 minimumReceivedDisplay={minimumReceivedDisplay}
                 peraFeeDisplay={peraFeeDisplay}
@@ -156,70 +194,14 @@ export const SwapConfirmationContent = ({
                 priceImpactStyle={priceImpactStyle}
             />
 
-            {hasHighPriceImpact && (
-                <PWView
-                    style={styles.warningBanner}
-                    testID='swap-confirm-warning'
-                >
-                    <PWText style={styles.warningText}>
-                        {t('swap.quote.high_price_impact_warning')}
-                    </PWText>
-                </PWView>
-            )}
-
-            {highNetworkFeeMessage && (
-                <PWView
-                    style={styles.warningBanner}
-                    testID='swap-confirm-high-network-fee'
-                >
-                    <PWText style={styles.warningText}>
-                        {highNetworkFeeMessage}
-                    </PWText>
-                </PWView>
-            )}
-
             {crossChainNote && (
                 <PWView
-                    style={styles.noteBanner}
+                    style={[styles.noteBanner, styles.bodyBanner]}
                     testID='swap-confirm-cross-chain-note'
                 >
                     <PWText variant='caption'>{crossChainNote}</PWText>
                 </PWView>
             )}
-
-            {needsSpendApproval && (
-                <PWView
-                    style={styles.noteBanner}
-                    testID='swap-confirm-spend-approval-note'
-                >
-                    <PWText variant='caption'>
-                        {t('swap.quote.spend_approval_note')}
-                    </PWText>
-                </PWView>
-            )}
-
-            {insufficientFeeMessage && (
-                <PWView
-                    style={styles.warningBanner}
-                    testID='swap-confirm-insufficient-fee'
-                >
-                    <PWText style={styles.warningText}>
-                        {insufficientFeeMessage}
-                    </PWText>
-                </PWView>
-            )}
-
-            <PWView style={styles.confirmButton}>
-                <ConfirmAction
-                    title={t('swap.quote.slide_to_confirm')}
-                    onConfirm={() => void handleSlideConfirm()}
-                    isLoading={isProcessing}
-                    isDisabled={insufficientFeeMessage !== null}
-                    isConfirmed={swapStatus === 'success'}
-                    style={CONFIRM_ACTION_LAYOUT}
-                    testID='swap-confirm-slide'
-                />
-            </PWView>
         </PWSheetLayout>
     )
 }

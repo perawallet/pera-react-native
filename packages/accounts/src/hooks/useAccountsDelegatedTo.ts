@@ -12,10 +12,11 @@
 
 import { useMemo } from 'react'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import type { Maybe } from '@perawallet/wallet-core-shared'
+import { useStableIdList, type Maybe } from '@perawallet/wallet-core-shared'
 import { accountsChainAdapters } from '../chain-adapter'
 import { useAccountChainStateStore, useAccountsStore } from '../store'
 import type { WalletAccount } from '../models'
+import { chainAccountOf } from '../credentials/accessors'
 
 /**
  * Locally held accounts that `address` is the authority of. Store-only, so it
@@ -38,28 +39,41 @@ export const useAccountsDelegatedTo = (
     }, [address, accounts, chainId, chainStates])
 }
 
-/** The addresses in `addresses` that some local account delegates its signing
- *  to: `useAccountsDelegatedTo` for a whole list in one subscription. */
-export const useDelegationAuthorities = (
-    addresses: readonly string[],
+/**
+ * The list form of `useAccountsDelegatedTo`: the ids of `candidates` that at
+ * least one locally held account delegates its signing to, in input order.
+ */
+export const useAuthorityAccountIds = (
+    candidates: WalletAccount[],
     chainId: ChainId,
-): ReadonlySet<string> => {
+): string[] => {
     const accounts = useAccountsStore(state => state.accounts)
-    // Reads every legacy scope, so any slice write can change the result.
     const chainStates = useAccountChainStateStore(state => state.states)
-    return useMemo(
-        () => delegationAuthoritiesOf(addresses, accounts, chainId),
+    const authorityIds = useMemo(() => {
+        if (!accountsChainAdapters.has(chainId)) return []
+        const authority = accountsChainAdapters.get(chainId).authority
+        if (!authority) return []
+        return candidates
+            .filter(candidate => {
+                const address = chainAccountOf(candidate, chainId)?.address
+                return (
+                    address !== undefined &&
+                    authority.accountsDelegatedTo(address, accounts).length > 0
+                )
+            })
+            .map(({ id }) => id)
         // eslint-disable-next-line react-hooks/exhaustive-deps -- chainStates re-runs the memo: accountsDelegatedTo reads the chain-state store, not its arguments
-        [addresses, accounts, chainId, chainStates],
-    )
+    }, [candidates, accounts, chainId, chainStates])
+    return useStableIdList(authorityIds)
 }
 
-/** `useDelegationAuthorities` for code that can't use a hook; reads the chain-state store as it is now. */
+/** The addresses in `addresses` that some account in `accounts` delegates to, for code that can't use a hook; reads the chain-state store as it is now. */
 export const delegationAuthoritiesOf = (
     addresses: readonly string[],
     accounts: WalletAccount[],
     chainId: ChainId,
 ): ReadonlySet<string> => {
+    if (!accountsChainAdapters.has(chainId)) return new Set<string>()
     const authority = accountsChainAdapters.get(chainId).authority
     if (!authority) return new Set<string>()
     return new Set(

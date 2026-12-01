@@ -10,13 +10,13 @@
  limitations under the License
  */
 
-import { memo, useMemo } from 'react'
+import { memo } from 'react'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { PWButton, PWText, PWView } from '@components/core'
-import { ChainNotice } from '@components/ChainNotice'
 import { FilterSelection, type FilterOption } from '@components/FilterSelection'
 import { ChainLabel } from '@modules/chain-ui/icon'
+import { HistoryFailedNotice } from '@modules/transactions'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
 
@@ -28,8 +28,11 @@ export type AccountHistoryTitleBarProps = {
     onSelectChain: (chainId: Nullable<ChainId>) => void
     /** Networks whose history failed while others' rows show; empty hides the notice. */
     failedNetworkNames: string[]
+    /** Networks without a history service; named with no retry, since it can only fail again. */
+    unavailableNetworkNames: string[]
     onRetryFailed: () => void
     isCsvExportVisible: boolean
+    csvExportTitle: string
     isExportingCsv: boolean
     onOpenFilter: () => void
     onExportCsv: () => void
@@ -47,23 +50,16 @@ export const AccountHistoryTitleBar = memo(
         chainFilterOptions,
         onSelectChain,
         failedNetworkNames,
+        unavailableNetworkNames,
         onRetryFailed,
         isCsvExportVisible,
+        csvExportTitle,
         isExportingCsv,
         onOpenFilter,
         onExportCsv,
     }: AccountHistoryTitleBarProps) => {
         const styles = useStyles()
         const { t } = useLanguage()
-        const failedParams = useMemo(
-            () => ({ networks: failedNetworkNames.join(', ') }),
-            [failedNetworkNames],
-        )
-        const retryAction = useMemo(
-            () => ({ labelKey: 'common.retry.label', onPress: onRetryFailed }),
-            [onRetryFailed],
-        )
-
         return (
             <PWView style={styles.headerContainer}>
                 <PWView style={styles.titleBar}>
@@ -87,7 +83,7 @@ export const AccountHistoryTitleBar = memo(
                         {isCsvExportVisible && (
                             <PWButton
                                 icon='document-download'
-                                title={t('asset_details.transaction_list.csv')}
+                                title={csvExportTitle}
                                 variant='helper'
                                 paddingStyle='dense'
                                 onPress={onExportCsv}
@@ -107,16 +103,20 @@ export const AccountHistoryTitleBar = memo(
                 ) : (
                     chainId !== null && <ChainLabel chainId={chainId} />
                 )}
-                {failedNetworkNames.length > 0 && (
-                    <ChainNotice
-                        kind='error'
-                        titleKey='asset_details.transaction_list.network_failed'
-                        params={failedParams}
-                        action={retryAction}
-                        style={styles.failedNotice}
-                        testID='history_network_failed'
-                    />
-                )}
+                <HistoryFailedNotice
+                    networkNames={failedNetworkNames}
+                    isRetryable
+                    onRetry={onRetryFailed}
+                    style={styles.failedNotice}
+                    testID='history_network_failed'
+                />
+                <HistoryFailedNotice
+                    networkNames={unavailableNetworkNames}
+                    isRetryable={false}
+                    onRetry={onRetryFailed}
+                    style={styles.failedNotice}
+                    testID='history_network_unavailable'
+                />
             </PWView>
         )
     },

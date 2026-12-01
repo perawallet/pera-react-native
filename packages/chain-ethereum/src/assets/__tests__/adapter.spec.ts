@@ -20,6 +20,7 @@ import {
     it,
     vi,
 } from 'vitest'
+import { Decimal } from 'decimal.js'
 import { getAddress, isAddressEqual } from 'viem'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -39,6 +40,7 @@ import {
     PeraServiceUnavailableError,
 } from '@perawallet/wallet-core-shared'
 import { createEthereumAssetsAdapter } from '../adapter'
+import type { WhitelistRow } from '../api/transformers'
 import {
     eip155IdOf,
     ETHEREUM,
@@ -46,7 +48,7 @@ import {
     evmScopeOf,
 } from '../../__tests__/evm-chains'
 
-import { ASSETS_PATH } from '../api/endpoints'
+import { ASSETS_PATH, TOKEN_SEARCH_PATH } from '../api/endpoints'
 import type { AssetItemResponse, WhitelistItemResponse } from '../api/schema'
 import {
     evmNftItem,
@@ -74,11 +76,33 @@ const repository = vi.hoisted(() => ({
     node: [] as PeraAsset[],
     full: [] as PeraAsset[],
     cached: null as PeraAsset | null,
+    stored: [] as PeraAsset[],
+    pera: [] as PeraAsset[],
 }))
 
 vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
     ...(await importOriginal<object>()),
     getAssetById: vi.fn(async () => repository.cached),
+    getAssetsByIds: vi.fn(
+        async ({
+            assetIds,
+            isUnvettedOnly,
+        }: {
+            assetIds: string[]
+            isUnvettedOnly?: boolean
+        }) =>
+            repository.stored.filter(
+                asset =>
+                    assetIds.includes(asset.assetId) &&
+                    (!isUnvettedOnly ||
+                        [undefined, 'unverified'].includes(
+                            asset.peraMetadata?.verificationTier,
+                        )),
+            ),
+    ),
+    upsertPeraAssets: vi.fn(async ({ items }: { items: PeraAsset[] }) => {
+        repository.pera.push(...items)
+    }),
     getStaleOrMissingAssetIds: vi.fn(
         async ({ assetIds }: { assetIds: string[] }) =>
             repository.stale(assetIds),
@@ -94,7 +118,7 @@ vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
 vi.mock('@perawallet/wallet-core-config', async importOriginal =>
     (await import('../../__tests__/pera-backend')).withEthereumPeraBackend(
         importOriginal,
-        ['nfts'],
+        ['nfts', 'tokenSearch'],
     ),
 )
 
@@ -192,6 +216,8 @@ beforeEach(() => {
     repository.node.length = 0
     repository.full.length = 0
     repository.cached = null
+    repository.stored = []
+    repository.pera = []
     vi.mocked(getStaleOrMissingAssetIds).mockClear()
     vi.mocked(upsertAssets).mockClear()
     vi.mocked(upsertNodeAssets).mockClear()
@@ -413,10 +439,40 @@ describe('syncAssets', () => {
             expect.objectContaining({
                 assetIds: [USDC, DAI],
                 recheckMissingLogo: true,
+                recheckBackendless: false,
             }),
         )
         expect(requested).toEqual([{ ids: [USDC_CAIP19] }])
         expect(full.map(a => a.assetId)).toEqual([USDC])
+    })
+
+    it('rechecks chain-only tokens for assets on screen', async () => {
+        const { persistence } = memoryPersistence(() => [])
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: ['assets'] }),
+            ETHEREUM,
+        )
+
+        await ops.syncAssets([USDC].map(ref), SCOPE, { isOnDemand: true })
+
+        expect(persistence.getStaleOrMissingAssetIds).toHaveBeenCalledWith(
+            expect.objectContaining({ recheckBackendless: true }),
+        )
+    })
+
+    it('leaves chain-only tokens alone on a network with no assets service', async () => {
+        server.use(...rpc({ [USDC]: usdcOnChain }))
+        const { persistence } = memoryPersistence(() => [])
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: [] }),
+            ETHEREUM,
+        )
+
+        await ops.syncAssets([USDC].map(ref), SCOPE, { isOnDemand: true })
+
+        expect(persistence.getStaleOrMissingAssetIds).toHaveBeenCalledWith(
+            expect.objectContaining({ recheckBackendless: false }),
+        )
     })
 
     it("stores the native coin under the chain's name with the backend's cross-chain group only", async () => {
@@ -488,6 +544,33 @@ describe('syncAssets', () => {
         ])
         // Unread, not null: the unread-group recheck asks again.
         expect(full[0]?.peraMetadata?.crossChainAssetGroup).toBeUndefined()
+    })
+
+    it('re-reads a token that is not verified daily, and leaves the metadata TTL at a week', async () => {
+        const { persistence } = memoryPersistence(() => [])
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: ['assets'] }),
+            ETHEREUM,
+        )
+        const weekMs = 7 * 24 * 60 * 60 * 1000
+
+        await ops.syncAssets(
+            [USDC, ETHEREUM_NATIVE_ASSET.assetId].map(ref),
+            SCOPE,
+        )
+
+        const calls = vi
+            .mocked(persistence.getStaleOrMissingAssetIds)
+            .mock.calls.map(([params]) => params)
+        expect(calls.find(call => call.assetIds.includes(USDC))).toMatchObject({
+            ttlMs: weekMs,
+            recheckNonVerified: true,
+        })
+        const native = calls.find(call =>
+            call.assetIds.includes(ETHEREUM_NATIVE_ASSET.assetId),
+        )
+        expect(native).toMatchObject({ ttlMs: weekMs })
+        expect(native).not.toHaveProperty('recheckNonVerified')
     })
 
     it('checks staleness under the checksummed id', async () => {
@@ -720,7 +803,7 @@ describe('syncAssets', () => {
                     [USDC_CAIP19]: usdcFromPera,
                     [DAI_CAIP19]: {
                         ...unknownAssetItem(DAI_CAIP19),
-                        usd_value: '1.5',
+                        verification_tier: 'trusted',
                     },
                 },
             }),
@@ -887,6 +970,335 @@ describe('syncAssets', () => {
         )
 
         await expect(ops.syncAssets([USDC].map(ref), SCOPE)).rejects.toThrow()
+    })
+})
+
+describe('spam names', () => {
+    const PAWS = '✅$PAWS Token Distribution'
+    const listedUsdc: WhitelistRow = {
+        assetId: USDC,
+        type: 'erc20',
+        asset: { assetId: USDC, name: 'USD Coin', unitName: 'USDC' },
+    }
+    const listedTokens = async () => [listedUsdc]
+    const daiNamed = (
+        name: string,
+        unitName: string,
+        tier: 'unverified' | 'verified' = 'unverified',
+    ): AssetItemResponse => ({
+        ...unknownAssetItem(DAI_CAIP19),
+        type: 'erc20',
+        name,
+        unit_name: unitName,
+        fraction_decimals: 18,
+        verification_tier: tier,
+    })
+    const adapter = (services: string[] = ['assets']) =>
+        createEthereumAssetsAdapter(
+            testChainContext({ services }),
+            ETHEREUM,
+            listedTokens,
+        )
+
+    it('flags a backend-unverified token whose name advertises a claim', async () => {
+        server.use(
+            ...rpc({ [DAI]: daiOnChain }),
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                assets: { [DAI_CAIP19]: daiNamed(PAWS, 'PAWS') },
+            }),
+        )
+        const { full } = memoryPersistence()
+
+        await adapter().syncAssets([ref(DAI)], SCOPE)
+
+        expect(full).toEqual([
+            expect.objectContaining({
+                assetId: DAI,
+                peraMetadata: expect.objectContaining({
+                    verificationTier: 'suspicious',
+                }),
+            }),
+        ])
+    })
+
+    it('never flags a backend-verified token', async () => {
+        server.use(
+            ...rpc({ [DAI]: daiOnChain }),
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                assets: {
+                    [DAI_CAIP19]: daiNamed('Claim DAI', 'DAI', 'verified'),
+                },
+            }),
+        )
+        const { full } = memoryPersistence()
+
+        await adapter().syncAssets([ref(DAI)], SCOPE)
+
+        expect(full[0]?.peraMetadata?.verificationTier).toBe('verified')
+    })
+
+    it('flags a look-alike of a listed symbol the backend has no record of', async () => {
+        server.use(
+            ...rpc({
+                [DAI]: { ...daiOnChain, name: 'USD Coin', symbol: 'USDC' },
+            }),
+            ...peraEvmAssetHandlers({ baseUrl: TEST_PERA_URL, assets: {} }),
+        )
+        const { full } = memoryPersistence()
+
+        await adapter().syncAssets([ref(DAI)], SCOPE)
+
+        expect(full[0]?.peraMetadata?.verificationTier).toBe('suspicious')
+    })
+
+    it('leaves a token the backend knows alone for sharing a listed symbol, as a bridged USDC does', async () => {
+        server.use(
+            ...rpc({ [DAI]: daiOnChain }),
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                assets: { [DAI_CAIP19]: daiNamed('USD Coin (Arb1)', 'USDC') },
+            }),
+        )
+        const { full } = memoryPersistence()
+
+        await adapter().syncAssets([ref(DAI)], SCOPE)
+
+        expect(full[0]?.peraMetadata?.verificationTier).toBe('unverified')
+    })
+
+    it('leaves the listed contract itself unflagged', async () => {
+        server.use(
+            ...rpc({ [USDC]: usdcOnChain }),
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                assets: {
+                    [USDC_CAIP19]: {
+                        ...unknownAssetItem(USDC_CAIP19),
+                        type: 'erc20',
+                        name: 'USD Coin',
+                        unit_name: 'USDC',
+                        fraction_decimals: 6,
+                    },
+                },
+            }),
+        )
+        const { full } = memoryPersistence()
+
+        await adapter().syncAssets([ref(USDC)], SCOPE)
+
+        expect(full[0]?.peraMetadata?.verificationTier).toBe('unverified')
+    })
+
+    it('stores a spam-named token as suspicious without the assets service', async () => {
+        server.use(
+            ...rpc({ [DAI]: { ...daiOnChain, name: 'Visit t.me/s/NFT_PAWS' } }),
+        )
+        const { node, full } = memoryPersistence()
+
+        await adapter([]).syncAssets([ref(DAI)], SCOPE)
+
+        expect(node).toEqual([])
+        expect(full).toEqual([
+            expect.objectContaining({
+                assetId: DAI,
+                name: 'Visit t.me/s/NFT_PAWS',
+                peraMetadata: expect.objectContaining({
+                    verificationTier: 'suspicious',
+                }),
+            }),
+        ])
+    })
+
+    it('stores an ordinary token the backend lacks as a node row only', async () => {
+        server.use(
+            ...rpc({ [DAI]: daiOnChain }),
+            ...peraEvmAssetHandlers({ baseUrl: TEST_PERA_URL, assets: {} }),
+        )
+        const { node, full } = memoryPersistence()
+
+        await adapter().syncAssets([ref(DAI)], SCOPE)
+
+        expect(full).toEqual([])
+        expect(node.map(asset => asset.assetId)).toEqual([DAI])
+    })
+
+    it('clears a stored name flag once a token the backend lacks no longer matches', async () => {
+        repository.stored = [
+            {
+                assetId: DAI,
+                name: 'Old claim name',
+                unitName: 'DAI',
+                decimals: 18,
+                creator: { address: '' },
+                totalSupply: new Decimal(0),
+                peraMetadata: {
+                    isDeleted: false,
+                    verificationTier: 'suspicious',
+                    type: 'standard_asset',
+                },
+            } as PeraAsset,
+        ]
+        server.use(
+            ...rpc({ [DAI]: daiOnChain }),
+            ...peraEvmAssetHandlers({ baseUrl: TEST_PERA_URL, assets: {} }),
+        )
+        const { full } = memoryPersistence()
+
+        await adapter().syncAssets([ref(DAI)], SCOPE)
+
+        expect(full).toEqual([
+            expect.objectContaining({
+                assetId: DAI,
+                name: daiOnChain.name,
+                peraMetadata: expect.objectContaining({
+                    verificationTier: 'unverified',
+                }),
+            }),
+        ])
+    })
+
+    it('keeps a stored suspicious tier when the backend is out of reach, as it may be its own verdict', async () => {
+        repository.stored = [
+            {
+                assetId: DAI,
+                name: 'Dai',
+                unitName: 'DAI',
+                decimals: 18,
+                creator: { address: '' },
+                totalSupply: new Decimal(0),
+                peraMetadata: {
+                    isDeleted: false,
+                    verificationTier: 'suspicious',
+                    type: 'standard_asset',
+                },
+            } as PeraAsset,
+        ]
+        server.use(...rpc({ [DAI]: daiOnChain }))
+        const { node, full } = memoryPersistence()
+
+        await adapter([]).syncAssets([ref(DAI)], SCOPE)
+
+        expect(full).toEqual([])
+        expect(node.map(asset => asset.assetId)).toEqual([DAI])
+    })
+
+    it('judges a single token read by its symbol only when the backend has no record', async () => {
+        server.use(
+            ...rpc({
+                [DAI]: { ...daiOnChain, name: 'USD Coin', symbol: 'USDC' },
+            }),
+            ...peraEvmAssetHandlers({ baseUrl: TEST_PERA_URL, assets: {} }),
+        )
+        memoryPersistence()
+
+        const asset = await adapter().getAssetMetadata(ref(DAI), SCOPE)
+
+        expect(asset.peraMetadata?.verificationTier).toBe('suspicious')
+    })
+
+    it('leaves a single token the backend knows alone for sharing a listed symbol', async () => {
+        server.use(
+            ...rpc({
+                [DAI]: { ...daiOnChain, name: 'USD Coin', symbol: 'USDC' },
+            }),
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                assets: { [DAI_CAIP19]: daiNamed('USD Coin (Arb1)', 'USDC') },
+            }),
+        )
+        memoryPersistence()
+
+        const asset = await adapter().getAssetMetadata(ref(DAI), SCOPE)
+
+        expect(asset.peraMetadata?.verificationTier).not.toBe('suspicious')
+    })
+
+    it('leaves a single token alone for its symbol when the backend row cannot be read', async () => {
+        server.use(
+            ...rpc({
+                [DAI]: { ...daiOnChain, name: 'USD Coin', symbol: 'USDC' },
+            }),
+            http.post(`${TEST_PERA_URL}${ASSETS_PATH}`, () =>
+                HttpResponse.json({
+                    results: [{ asset_id: DAI_CAIP19, type: 'erc20' }],
+                }),
+            ),
+        )
+        const { full } = memoryPersistence()
+
+        const asset = await adapter().getAssetMetadata(ref(DAI), SCOPE)
+
+        expect(asset.peraMetadata?.verificationTier).not.toBe('suspicious')
+        expect(full).toEqual([])
+    })
+
+    it('leaves a single token alone for its symbol when the backend request fails', async () => {
+        server.use(
+            ...rpc({
+                [DAI]: { ...daiOnChain, name: 'USD Coin', symbol: 'USDC' },
+            }),
+            http.post(`${TEST_PERA_URL}${ASSETS_PATH}`, () =>
+                HttpResponse.json({}, { status: 503 }),
+            ),
+        )
+        const { full } = memoryPersistence()
+
+        const asset = await adapter().getAssetMetadata(ref(DAI), SCOPE)
+
+        expect(asset.peraMetadata?.verificationTier).not.toBe('suspicious')
+        expect(full).toEqual([])
+    })
+
+    it('re-flags a fresh cached unverified token without a network read', async () => {
+        repository.stored = [
+            {
+                assetId: DAI,
+                name: PAWS,
+                unitName: 'PAWS',
+                decimals: 18,
+                creator: { address: '' },
+                totalSupply: new Decimal(0),
+                peraMetadata: {
+                    isDeleted: false,
+                    verificationTier: 'unverified',
+                    type: 'standard_asset',
+                },
+            } as PeraAsset,
+        ]
+        const urls = recordRequests()
+        const { node, full } = memoryPersistence(() => [])
+
+        await adapter().syncAssets([ref(DAI)], SCOPE)
+
+        expect(urls).toEqual([])
+        // Only Pera's half: the chain half and its freshness stay as stored.
+        expect(full).toEqual([])
+        expect(node).toEqual([])
+        expect(repository.pera).toEqual([
+            expect.objectContaining({
+                assetId: DAI,
+                peraMetadata: expect.objectContaining({
+                    verificationTier: 'suspicious',
+                }),
+            }),
+        ])
+    })
+
+    it('returns a spam-named token from getAssetMetadata as suspicious', async () => {
+        server.use(
+            ...rpc({ [DAI]: { ...daiOnChain, name: PAWS } }),
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                assets: { [DAI_CAIP19]: daiNamed(PAWS, 'PAWS') },
+            }),
+        )
+        memoryPersistence()
+
+        const asset = await adapter().getAssetMetadata(ref(DAI), SCOPE)
+
+        expect(asset.peraMetadata?.verificationTier).toBe('suspicious')
     })
 })
 
@@ -1603,6 +2015,53 @@ describe('NFTs', () => {
         expect(asset.peraMetadata?.isUnique).toBe(false)
     })
 
+    it('takes the described ERC-1155 answer over the blank ERC-721 one, and stores it', async () => {
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                nfts: {
+                    [ERC1155_ID]: evmNftItem({
+                        asset_id: ERC1155_ID,
+                        standard: 'erc1155',
+                    }),
+                },
+            }),
+        )
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: nftServices }),
+            ETHEREUM,
+        )
+
+        const asset = await ops.getAssetMetadata(ref(APE), SCOPE)
+
+        expect(asset.peraMetadata).toMatchObject({
+            isUnique: false,
+            collectible: { standard: 'erc1155', title: 'Bored Ape #1234' },
+        })
+        expect(repository.full).toHaveLength(1)
+    })
+
+    it('keeps the cached row when the backend answers blank for both standards', async () => {
+        const cached: PeraAsset = {
+            assetId: APE,
+            name: 'Stored ape',
+            decimals: 0,
+            creator: { address: BAYC },
+            totalSupply: ETHEREUM_NATIVE_ASSET.totalSupply,
+        }
+        repository.cached = cached
+        server.use(...peraEvmAssetHandlers({ baseUrl: TEST_PERA_URL }))
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: nftServices }),
+            ETHEREUM,
+        )
+
+        await expect(ops.getAssetMetadata(ref(APE), SCOPE)).resolves.toBe(
+            cached,
+        )
+        expect(repository.full).toEqual([])
+    })
+
     it('falls back to the cached row when the backend fails', async () => {
         const cached: PeraAsset = {
             assetId: APE,
@@ -1709,6 +2168,250 @@ describe('NFTs', () => {
 // The same code serves every EVM chain, so what a tester sees on Base is what
 // each of these reads off the wire: the chain's own EIP-155 id in the path, and
 // the backend's refusal told apart from a build with no assets service.
+describe('token search', () => {
+    const SERVICES = ['assets', 'tokenSearch']
+    const BASE_USDC = `eip155:8453/erc20:${USDC.toLowerCase()}`
+    const searchWith = (
+        params: { query: string; cursor?: string },
+        services = SERVICES,
+    ) =>
+        createEthereumAssetsAdapter(testChainContext({ services }), ETHEREUM)
+            .search!(params, SCOPE)
+    const searchRequests = (urls: string[]) =>
+        urls
+            .map(url => new URL(url))
+            .filter(url => url.pathname === TOKEN_SEARCH_PATH)
+            .map(url => Object.fromEntries(url.searchParams))
+
+    it("pages the backend's search on the chain, with each result's tier", async () => {
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                tokenSearch: [
+                    [
+                        { ...unknownAssetItem(ETH_CAIP19), name: 'Ether' },
+                        usdcFromPera,
+                    ],
+                    [
+                        {
+                            ...daiFromPera,
+                            verification_tier: 'unverified',
+                        },
+                    ],
+                ],
+            }),
+        )
+        const urls = recordRequests()
+
+        const first = await searchWith({ query: ' usd ' })
+        const second = await searchWith({
+            query: ' usd ',
+            cursor: first.nextCursor,
+        })
+
+        expect(first.results).toEqual([
+            expect.objectContaining({
+                assetId: ETHEREUM_NATIVE_ASSET.assetId,
+                name: ETHEREUM_NATIVE_ASSET.name,
+                unitName: ETHEREUM_NATIVE_ASSET.unitName,
+            }),
+            expect.objectContaining({
+                assetId: USDC,
+                name: 'Pera USD Coin',
+                peraMetadata: expect.objectContaining({
+                    verificationTier: 'verified',
+                    logo: 'https://pera.test/usdc.png',
+                }),
+            }),
+        ])
+        expect(first.nextCursor).toBe('search-1')
+        expect(second).toEqual({
+            results: [
+                expect.objectContaining({
+                    assetId: DAI,
+                    peraMetadata: expect.objectContaining({
+                        verificationTier: 'unverified',
+                    }),
+                }),
+            ],
+            nextCursor: undefined,
+        })
+        expect(searchRequests(urls)).toEqual([
+            { q: 'usd', chains: 'eip155:1' },
+            { q: 'usd', chains: 'eip155:1', cursor: 'search-1' },
+        ])
+    })
+
+    it('drops an item of another chain or one this client cannot read', async () => {
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                tokenSearch: [
+                    [
+                        { ...usdcFromPera, asset_id: BASE_USDC },
+                        {
+                            ...daiFromPera,
+                            verification_tier: 'trusted',
+                        } as unknown as AssetItemResponse,
+                        usdcFromPera,
+                    ],
+                ],
+            }),
+        )
+
+        const page = await searchWith({ query: 'usd' })
+
+        expect(page.results.map(asset => asset.assetId)).toEqual([USDC])
+    })
+
+    it.each([
+        ['an empty query', ''],
+        ['a single character', 'u'],
+        ['a query over 100 code points', '🪙'.repeat(101)],
+        ['a query containing NUL', 'us\u0000dc'],
+        ['an address', USDC.toLowerCase()],
+        ['the start of an address', '0x6b17'],
+    ])('answers %s from the token list, without a search', async (_, query) => {
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                whitelist: { 1: [nativeWhitelistItem(1)] },
+                tokenSearch: 500,
+            }),
+            ...rpc({ [USDC]: usdcOnChain }),
+        )
+        const urls = recordRequests()
+
+        await searchWith({ query })
+
+        expect(searchRequests(urls)).toEqual([])
+    })
+
+    it('filters the token list when the build lists no token search for the chain', async () => {
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                tokenSearch: 500,
+            }),
+        )
+        const urls = recordRequests()
+
+        const page = await searchWith({ query: 'eth' }, ['assets'])
+
+        expect(page.results.map(asset => asset.assetId)).toEqual([
+            ETHEREUM_NATIVE_ASSET.assetId,
+        ])
+        expect(searchRequests(urls)).toEqual([])
+    })
+
+    it('rejects when the search fails', async () => {
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                tokenSearch: 503,
+            }),
+        )
+
+        await expect(searchWith({ query: 'usd' })).rejects.toThrow()
+    })
+
+    describe('across chains', () => {
+        const BASE = EVM_TEST_CHAINS.find(chain => chain.row.id === 'base')!
+        const searchOn = (chain: typeof ETHEREUM) =>
+            createEthereumAssetsAdapter(
+                testChainContext({ services: SERVICES, chain }),
+                chain,
+            ).search!({ query: 'usd' }, evmScopeOf(chain, 'mainnet'))
+        const answerSearch = (
+            answer: (chains: string) => Response,
+        ): string[] => {
+            const asked: string[] = []
+            server.use(
+                http.get(
+                    `${TEST_PERA_URL}${TOKEN_SEARCH_PATH}`,
+                    ({ request }) => {
+                        const chains =
+                            new URL(request.url).searchParams.get('chains') ??
+                            ''
+                        asked.push(chains)
+                        return answer(chains)
+                    },
+                ),
+            )
+            return asked
+        }
+
+        it('asks once for the chains of a deployment searched together, each keeping its own items', async () => {
+            const asked = answerSearch(() =>
+                HttpResponse.json({
+                    next: 'search-1',
+                    previous: null,
+                    results: [
+                        usdcFromPera,
+                        { ...usdcFromPera, asset_id: BASE_USDC },
+                    ],
+                }),
+            )
+
+            const [onEthereum, onBase] = await Promise.all([
+                searchOn(ETHEREUM),
+                searchOn(BASE),
+            ])
+
+            expect(asked).toEqual(['eip155:1,eip155:8453'])
+            expect(onEthereum.results.map(asset => asset.assetId)).toEqual([
+                USDC,
+            ])
+            expect(onBase.results.map(asset => asset.assetId)).toEqual([USDC])
+            expect(onBase.nextCursor).toBe('search-1')
+        })
+
+        it('asks each chain alone after a refusal, so only the refused chain reads as refused', async () => {
+            const { resetPeraScopeRefusals } =
+                await import('@perawallet/wallet-core-config')
+            const asked = answerSearch(chains =>
+                chains.includes('eip155:8453')
+                    ? HttpResponse.json(
+                          { error: 'Chain refused', code: 'unknown_chain' },
+                          { status: 422 },
+                      )
+                    : HttpResponse.json({
+                          next: null,
+                          previous: null,
+                          results: [usdcFromPera],
+                      }),
+            )
+
+            try {
+                const [onEthereum, onBase] = await Promise.allSettled([
+                    searchOn(ETHEREUM),
+                    searchOn(BASE),
+                ])
+
+                expect(asked[0]).toBe('eip155:1,eip155:8453')
+                expect(asked.slice(1).sort()).toEqual([
+                    'eip155:1',
+                    'eip155:8453',
+                ])
+                expect(onEthereum).toEqual({
+                    status: 'fulfilled',
+                    value: expect.objectContaining({
+                        results: [expect.objectContaining({ assetId: USDC })],
+                    }),
+                })
+                expect(onBase.status).toBe('rejected')
+                expect(
+                    isChainRefusedError(
+                        (onBase as PromiseRejectedResult).reason,
+                    ),
+                ).toBe(true)
+            } finally {
+                resetPeraScopeRefusals()
+            }
+        })
+    })
+})
+
 describe('search on every EVM chain and network', () => {
     const NETWORKS = EVM_TEST_CHAINS.flatMap(chain =>
         (['mainnet', 'testnet'] as const).map(
@@ -1843,4 +2546,96 @@ describe('search on every EVM chain and network', () => {
             expect(requested).toEqual([])
         },
     )
+})
+
+describe('fetchAssetVerdicts', () => {
+    beforeEach(async () => {
+        const { resetPeraScopeRefusals } =
+            await import('@perawallet/wallet-core-config')
+        resetPeraScopeRefusals()
+    })
+
+    it("answers each token's tier from the backend alone, keyed by the caller's id, and stores nothing", async () => {
+        const requested: unknown[] = []
+        server.use(
+            http.post(`${TEST_PERA_URL}${ASSETS_PATH}`, async ({ request }) => {
+                requested.push(await request.json())
+                return HttpResponse.json({
+                    results: [usdcFromPera, unknownAssetItem(DAI_CAIP19)],
+                })
+            }),
+        )
+        const ethCalls = recordEthCalls()
+        const { full, node } = memoryPersistence()
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: ['assets'] }),
+            ETHEREUM,
+        )
+
+        const verdicts = await ops.fetchAssetVerdicts!(
+            [USDC.toLowerCase(), DAI].map(ref),
+            SCOPE,
+        )
+
+        expect([...verdicts!]).toEqual([
+            [USDC.toLowerCase(), { verificationTier: 'verified' }],
+        ])
+        expect(requested).toEqual([{ ids: [USDC_CAIP19, DAI_CAIP19] }])
+        expect(ethCalls).toEqual([])
+        expect(full).toEqual([])
+        expect(node).toEqual([])
+    })
+
+    it('answers a quarantined token as suspicious', async () => {
+        server.use(
+            http.post(`${TEST_PERA_URL}${ASSETS_PATH}`, () =>
+                HttpResponse.json({ results: [quarantinedDai] }),
+            ),
+        )
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: ['assets'] }),
+            ETHEREUM,
+        )
+
+        const verdicts = await ops.fetchAssetVerdicts!([ref(DAI)], SCOPE)
+
+        expect(verdicts?.get(DAI)).toEqual({ verificationTier: 'suspicious' })
+    })
+
+    it('marks an NFT a collectible without asking', async () => {
+        const requested: unknown[] = []
+        server.use(
+            http.post(`${TEST_PERA_URL}${ASSETS_PATH}`, ({ request }) => {
+                requested.push(request.url)
+                return HttpResponse.json({ results: [] })
+            }),
+        )
+        const nftId = `${DAI}/7`
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: ['assets'] }),
+            ETHEREUM,
+        )
+
+        const verdicts = await ops.fetchAssetVerdicts!([ref(nftId)], SCOPE)
+
+        expect(verdicts?.get(nftId)).toEqual({ type: 'collectible' })
+        expect(requested).toEqual([])
+    })
+
+    it('answers null, asking nothing, on a scope without the assets service', async () => {
+        const requested: unknown[] = []
+        server.use(
+            http.post(`${TEST_PERA_URL}${ASSETS_PATH}`, ({ request }) => {
+                requested.push(request.url)
+                return HttpResponse.json({ results: [] })
+            }),
+        )
+        const ops = createEthereumAssetsAdapter(
+            testChainContext({ services: [] }),
+            ETHEREUM,
+        )
+
+        expect(await ops.fetchAssetVerdicts!([ref(DAI)], SCOPE)).toBeNull()
+        expect(requested).toEqual([])
+    })
 })

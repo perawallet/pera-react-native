@@ -38,7 +38,7 @@ export type AccountChainAddress = { chainId: ChainId; address: string }
  * `createSyncStorePorts` is the store-backed implementation every app wires in.
  */
 export type SyncStorePorts = {
-    /** Every chain entry of every account, in account order. */
+    /** Every chain entry of every account: the selected account's, then account order. */
     getAccountChainAddresses: () => AccountChainAddress[]
     getSelectedScope: (chainId: ChainId) => ChainScope
     /** Null for a scope never synced, including one absent from the map. */

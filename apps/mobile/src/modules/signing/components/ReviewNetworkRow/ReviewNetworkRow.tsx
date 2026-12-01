@@ -17,12 +17,9 @@ import {
 } from '@perawallet/wallet-core-chain-shared'
 import { PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { ChainIcon } from '@modules/chain-ui/icon'
+import { ChainLabel } from '@modules/chain-ui/icon'
 import { ReviewDetailRow } from '../ReviewDetailRow'
 import { useStyles } from './styles'
-
-// lanekeep-ignore-next-line pera/no-numeric-sizes reason: network row chain icon size
-const CHAIN_ICON_SIZE = 20
 
 export type ReviewNetworkRowProps = {
     scope: ChainScope
@@ -40,16 +37,12 @@ export const ReviewNetworkRow = ({ scope }: ReviewNetworkRowProps) => {
             testID='review_network'
         >
             <PWView style={styles.value}>
-                <ChainIcon
+                <ChainLabel
                     chainId={scope.chainId}
-                    size={CHAIN_ICON_SIZE}
+                    size='md'
+                    label={chain}
+                    isLabelProminent
                 />
-                <PWText
-                    variant='h4'
-                    style={styles.name}
-                >
-                    {chain}
-                </PWText>
                 {scope.networkId !== 'mainnet' && (
                     <PWText style={styles.network}>{network}</PWText>
                 )}

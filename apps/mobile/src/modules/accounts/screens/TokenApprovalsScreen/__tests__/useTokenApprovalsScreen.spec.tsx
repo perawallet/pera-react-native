@@ -19,6 +19,10 @@ import type {
 } from '@perawallet/wallet-core-chain-contract'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
+import {
+    PeraNetworkError,
+    PeraServiceUnavailableError,
+} from '@perawallet/wallet-core-shared'
 import { useTokenApprovalsScreen } from '../useTokenApprovalsScreen'
 
 const mocks = vi.hoisted(() => {
@@ -33,7 +37,9 @@ const mocks = vi.hoisted(() => {
         approvals: {
             data: [] as unknown[],
             isPending: false,
+            isPreparing: false,
             isError: false,
+            error: null as unknown,
         },
         assets: new Map<string, unknown>(),
         isAssetsPending: false,
@@ -46,6 +52,7 @@ const ADDRESS = '0x00000000000000000000000000000000000000aa'
 const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const APES = '0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d'
 const SPENDER = '0xE592427A0AEce92De3Edee1F18E0157C05861564'
+const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3'
 
 const account: WalletAccount = {
     id: 'eth-1',
@@ -129,7 +136,13 @@ describe('useTokenApprovalsScreen', () => {
         mocks.params = { accountId: 'eth-1', scope }
         mocks.canSign = true
         mocks.revokingApproval = null
-        mocks.approvals = { data: [], isPending: false, isError: false }
+        mocks.approvals = {
+            data: [],
+            isPending: false,
+            isPreparing: false,
+            isError: false,
+            error: null,
+        }
         mocks.assets = new Map()
         mocks.isAssetsPending = false
         mocks.revoke.mockResolvedValue(undefined)
@@ -143,7 +156,7 @@ describe('useTokenApprovalsScreen', () => {
 
         expect(result.current.items).toEqual([
             {
-                id: `${USDC}:${SPENDER}`.toLowerCase(),
+                id: `${USDC}:${SPENDER}:`.toLowerCase(),
                 approval: unlimited,
                 asset: USDC_ASSET,
                 isTokenPending: false,
@@ -159,6 +172,18 @@ describe('useTokenApprovalsScreen', () => {
                 amount: null,
             },
         ])
+    })
+
+    it('keeps an allowance held in Permit2 apart from the same pair approved on the token', () => {
+        const throughPermit2: TokenApproval = {
+            ...unlimited,
+            via: { contract: PERMIT2, name: 'Permit2' },
+        }
+        mocks.approvals.data = [unlimited, throughPermit2]
+
+        const ids = render().current.items.map(item => item.id)
+
+        expect(new Set(ids).size).toBe(2)
     })
 
     it('shows a limited allowance in display units of its token', () => {
@@ -244,7 +269,7 @@ describe('useTokenApprovalsScreen', () => {
         mocks.revokingApproval = unlimited
 
         expect(render().current.revokingId).toBe(
-            `${USDC}:${SPENDER}`.toLowerCase(),
+            `${USDC}:${SPENDER}:`.toLowerCase(),
         )
     })
 
@@ -276,14 +301,84 @@ describe('useTokenApprovalsScreen', () => {
     })
 
     it('reports the list reading, failing and reading again', () => {
-        mocks.approvals = { data: [], isPending: true, isError: false }
+        mocks.approvals.isPending = true
         expect(render().current.isPending).toBe(true)
 
-        mocks.approvals = { data: [], isPending: false, isError: true }
+        mocks.approvals.isPending = false
+        mocks.approvals.isError = true
+        mocks.approvals.error = new Error('boom')
         const result = render()
-        expect(result.current.isError).toBe(true)
+        expect(result.current.loadError).toBe('failed')
 
         result.current.handleRetry()
         expect(mocks.refetch).toHaveBeenCalledOnce()
+    })
+
+    it('reports the backend still setting up the account', () => {
+        mocks.approvals.isPending = true
+        mocks.approvals.isPreparing = true
+
+        expect(render().current).toMatchObject({
+            isPending: true,
+            isPreparing: true,
+            loadError: null,
+        })
+    })
+
+    it('reports no load error while the list is readable', () => {
+        expect(render().current.loadError).toBeNull()
+    })
+
+    it.each([
+        [
+            'a scope the backend serves no approvals for',
+            () => new PeraServiceUnavailableError(scope, 'approvals'),
+        ],
+        [
+            'an approvals endpoint the backend has not deployed',
+            () => new PeraNetworkError('client', { status: 404 }),
+        ],
+        [
+            'a chain the backend has not switched approvals on for',
+            () =>
+                new PeraNetworkError('client', {
+                    status: 422,
+                    backendCode: 'approvals_not_supported',
+                }),
+        ],
+    ])('says approvals are unavailable for %s', (_name, makeError) => {
+        mocks.approvals.isError = true
+        mocks.approvals.error = makeError()
+
+        expect(render().current.loadError).toBe('unavailable')
+    })
+
+    it('blames the connection only when the device or node is unreachable', () => {
+        mocks.approvals.isError = true
+        mocks.approvals.error = new PeraNetworkError('offline')
+
+        expect(render().current.loadError).toBe('offline')
+    })
+
+    it.each([
+        [
+            'a server error',
+            () => new PeraNetworkError('server', { status: 503 }),
+        ],
+        ['a timeout', () => new PeraNetworkError('timeout')],
+        [
+            'a cursor the backend rejected mid-read',
+            () =>
+                new PeraNetworkError('client', {
+                    status: 404,
+                    backendCode: 'invalid_cursor',
+                }),
+        ],
+        ['an unclassified failure', () => new Error('boom')],
+    ])('makes no claim about the connection on %s', (_name, makeError) => {
+        mocks.approvals.isError = true
+        mocks.approvals.error = makeError()
+
+        expect(render().current.loadError).toBe('failed')
     })
 })

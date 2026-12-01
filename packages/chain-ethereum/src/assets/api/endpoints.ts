@@ -10,18 +10,25 @@
  limitations under the License
  */
 
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type {
+    ChainScope,
+    WalletMode,
+} from '@perawallet/wallet-core-chain-contract'
 import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-integrity'
+import { peraDeploymentOf } from '@perawallet/wallet-core-config'
 import { Decimal } from 'decimal.js'
 import type { PriceHistoryPoint } from '@perawallet/wallet-core-assets'
 import {
     CHART_QUERY_TIMEOUT_MS,
+    isChainRefusedError,
     isPeraNetworkError,
+    logger,
+    PeraServiceUnavailableError,
     queryClient,
     type HistoryPeriod,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
-import { DISCOVERY_LOOKUP_BOUNDS } from '../../accounts/discovery-bounds'
 import { eip155ChainIdOf, toCaip19 } from '../../blockchain/utils/caip19'
 import type { EvmChain } from '../../chains/types'
 import {
@@ -31,6 +38,7 @@ import {
     nftHoldingsPageSchema,
     nftItemSchema,
     nftsResponseSchema,
+    tokenSearchPageSchema,
     whitelistResponseSchema,
     type AssetItemSchemaOutput,
     type NftItemSchemaOutput,
@@ -40,15 +48,19 @@ import { toWhitelistRow, type WhitelistRow } from './transformers'
 export const ASSETS_SERVICE = 'assets'
 export const PRICES_SERVICE = 'prices'
 export const NFTS_SERVICE = 'nfts'
+export const TOKEN_SEARCH_SERVICE = 'tokenSearch'
 
 export const ASSETS_PATH = '/api/v4/assets/'
 // The backend rejects a request naming more ids than this (422).
 export const ASSETS_MAX_IDS = 500
+const UNREADABLE_LOG_SAMPLE = 5
 
 export const whitelistPath = (eip155ChainId: number | string): string =>
     `/api/v3/evm/${eip155ChainId}/tokens/`
 
 export const CHART_PATH = '/api/v4/assets/chart/'
+
+export const TOKEN_SEARCH_PATH = '/api/v4/assets/search/'
 
 export const NFTS_PATH = '/api/v4/nfts/'
 // The backend rejects a request naming more ids than this (422).
@@ -60,6 +72,24 @@ export const nftHoldingsPath = (
     eip155ChainId: number | string,
     address: string,
 ): string => `/api/v3/evm/${eip155ChainId}/accounts/${address}/nfts/`
+
+/**
+ * The cursor a holdings page's `next` URL carries. Throws on anything else, so a
+ * malformed page fails the read instead of looping.
+ */
+export const nftCursorOf = (next: string): string => {
+    const cursor = new URL(next).searchParams.get('cursor')
+    if (cursor === null || cursor === '') {
+        throw new Error('Pera NFT holdings page named no cursor in `next`')
+    }
+    return cursor
+}
+
+/** A chain the backend runs no NFT reads for answers 422 `nft_not_supported`. */
+export const isNftNotSupportedError = (error: unknown): boolean =>
+    isPeraNetworkError(error) &&
+    error.status === 422 &&
+    error.backendCode === 'nft_not_supported'
 
 /**
  * One entry per id, in request order, null where the row is one this client
@@ -97,10 +127,174 @@ export const fetchAssetItems = async (
             `Pera assets for ${scope.chainId}/${scope.networkId} answered out of request order`,
         )
     }
-    return results.map(row => {
+    const unreadable: string[] = []
+    const fields = new Set<string>()
+    const items = results.map(row => {
         const parsed = assetItemSchema.safeParse(row)
-        return parsed.success ? parsed.data : null
+        if (parsed.success) return parsed.data
+        unreadable.push(row.asset_id)
+        for (const issue of parsed.error.issues)
+            fields.add(issue.path.join('.'))
+        return null
     })
+    // One line per response: a field the backend changes on every row would
+    // otherwise log once per asset.
+    if (unreadable.length > 0) {
+        logger.warn('Pera asset rows unreadable; treating them as unknown', {
+            scope,
+            count: unreadable.length,
+            assetIds: unreadable.slice(0, UNREADABLE_LOG_SAMPLE),
+            fields: [...fields],
+        })
+    }
+    return items
+}
+
+export type TokenSearchPage = {
+    items: AssetItemSchemaOutput[]
+    nextCursor: Optional<string>
+}
+
+type WaitingSearch = {
+    scope: ChainScope
+    eip155ChainId: number
+    resolve: (page: TokenSearchPage) => void
+    reject: (error: unknown) => void
+}
+
+// A search across scopes starts one per EVM chain in the same tick, and the
+// backend counts every page-1 request against the device's 60 searches per 10
+// minutes, so the chains of one deployment share a request.
+const waitingSearches = new Map<string, WaitingSearch[]>()
+
+/**
+ * One page of the backend's token search, shared with the other chains of the
+ * scope's deployment searched in the same tick: the page holds every chain's
+ * items, and an item of another chain is the caller's to drop. Every page
+ * repeats `query`, which the cursor is bound to. Rejects with a
+ * `PeraNetworkError` on a failed request, including 422 `search_cursor_expired`
+ * once the search is 5 minutes old.
+ */
+export const fetchTokenSearchPage = (
+    scope: ChainScope,
+    chain: EvmChain,
+    query: string,
+    cursor?: string,
+): Promise<TokenSearchPage> =>
+    new Promise((resolve, reject) => {
+        const eip155ChainId = eip155ChainIdOf(scope, chain)
+        const deployment = peraDeploymentOf(scope)
+        const key = JSON.stringify([deployment ?? null, query, cursor ?? null])
+        let waiting = waitingSearches.get(key)
+        if (!waiting) {
+            const batch: WaitingSearch[] = []
+            waiting = batch
+            waitingSearches.set(key, batch)
+            queueMicrotask(() => {
+                waitingSearches.delete(key)
+                void searchTogether(deployment, batch, query, cursor)
+            })
+        }
+        waiting.push({ scope, eip155ChainId, resolve, reject })
+    })
+
+const byChain = (waiting: WaitingSearch[]): WaitingSearch[][] => {
+    const groups = new Map<number, WaitingSearch[]>()
+    for (const search of waiting) {
+        groups.set(search.eip155ChainId, [
+            ...(groups.get(search.eip155ChainId) ?? []),
+            search,
+        ])
+    }
+    return [...groups.values()]
+}
+
+const settleWith = (
+    page: Promise<TokenSearchPage>,
+    waiting: WaitingSearch[],
+): Promise<void> =>
+    page.then(
+        result => waiting.forEach(({ resolve }) => resolve(result)),
+        (error: unknown) => waiting.forEach(({ reject }) => reject(error)),
+    )
+
+const searchEachChain = async (
+    waiting: WaitingSearch[],
+    query: string,
+    cursor: Optional<string>,
+): Promise<void> => {
+    await Promise.all(
+        byChain(waiting).map(group =>
+            settleWith(
+                requestTokenSearchPage(
+                    { scope: group[0]!.scope },
+                    [group[0]!.eip155ChainId],
+                    query,
+                    cursor,
+                ),
+                group,
+            ),
+        ),
+    )
+}
+
+const searchTogether = async (
+    deployment: Optional<WalletMode>,
+    waiting: WaitingSearch[],
+    query: string,
+    cursor: Optional<string>,
+): Promise<void> => {
+    const chainIds = [...new Set(waiting.map(w => w.eip155ChainId))]
+    if (deployment === undefined || chainIds.length === 1) {
+        await searchEachChain(waiting, query, cursor)
+        return
+    }
+    try {
+        const page = await requestTokenSearchPage(
+            { deployment },
+            chainIds,
+            query,
+            cursor,
+        )
+        waiting.forEach(({ resolve }) => resolve(page))
+    } catch (error) {
+        if (!isChainRefusedError(error)) {
+            waiting.forEach(({ reject }) => reject(error))
+            return
+        }
+        // The refusal doesn't name its chain. Asked one by one, the refused
+        // chain's scope is remembered as refused and the others still answer.
+        await searchEachChain(waiting, query, cursor)
+    }
+}
+
+const requestTokenSearchPage = async (
+    target: { scope: ChainScope } | { deployment: WalletMode },
+    eip155ChainIds: readonly number[],
+    query: string,
+    cursor: Optional<string>,
+): Promise<TokenSearchPage> => {
+    const { data } = await queryClient<unknown>({
+        backend: 'pera',
+        service: TOKEN_SEARCH_SERVICE,
+        ...target,
+        method: 'GET',
+        url: TOKEN_SEARCH_PATH,
+        params: {
+            q: query,
+            chains: eip155ChainIds.map(id => `eip155:${id}`).join(','),
+            ...(cursor === undefined ? {} : { cursor }),
+        },
+        headers: await buildIntegrityHeadersWhenReady(),
+    })
+    const { results, next } = tokenSearchPageSchema.parse(data)
+    return {
+        items: results.flatMap(row => {
+            const parsed = assetItemSchema.safeParse(row)
+            return parsed.success ? [parsed.data] : []
+        }),
+        nextCursor: next ?? undefined,
+    }
 }
 
 /**
@@ -124,22 +318,61 @@ export const fetchWhitelist = async (
     return results.flatMap(row => toWhitelistRow(row, scope, chain) ?? [])
 }
 
+export type NftHoldingsListing = {
+    /** Page one as the backend answered it. */
+    pageOne: string
+    items: NftItemSchemaOutput[]
+    /** Epoch ms of the full read the items came from. */
+    readAt: number
+    /** The read stopped at `NFT_HOLDINGS_MAX_PAGES`: `items` is a prefix. */
+    isTruncated?: boolean
+}
+
+export type NftHoldingsOptions = {
+    forceRefresh?: boolean
+    prior?: NftHoldingsListing
+    now?: () => number
+}
+
+/**
+ * How long `prior` may stand in for a full read: one backend rate-limit
+ * window. An NFT received past page one leaves page one as it was, so this
+ * bounds how long it stays unlisted.
+ */
+export const NFT_LISTING_REUSE_MS = 10 * 60_000
+
 /**
  * Every NFT `address` holds on the scope's chain, across all pages; a row
- * this client can't read is skipped. Rejects with a `PeraNetworkError` on a
- * failed page, so a partial list never stands in for the whole.
+ * this client can't read is skipped. `prior` is answered again, with no cursor
+ * page read, when page one is unchanged and `prior` is younger than
+ * `NFT_LISTING_REUSE_MS`; `forceRefresh` skips the backend's
+ * page-one cache and `prior`, for a refresh the user asked for. Rejects on a
+ * failed page, so a partial list never stands in for the whole: with a
+ * `PeraServiceUnavailableError` when the chain has no NFT reads, and a plain
+ * `Error` on a malformed `next`. A collection past `NFT_HOLDINGS_MAX_PAGES`
+ * answers what was read, marked `isTruncated`: failing it would fail every
+ * read of that account.
  */
 export const fetchNftHoldings = async (
     scope: ChainScope,
     chain: EvmChain,
     address: string,
-): Promise<NftItemSchemaOutput[]> => {
+    { forceRefresh = false, prior, now = Date.now }: NftHoldingsOptions = {},
+): Promise<NftHoldingsListing> => {
+    const readAt = now()
+    const reusable =
+        !forceRefresh &&
+        prior !== undefined &&
+        readAt - prior.readAt < NFT_LISTING_REUSE_MS
     const url = nftHoldingsPath(
         eip155ChainIdOf(scope, chain),
         address.toLowerCase(),
     )
     const items = new Map<string, NftItemSchemaOutput>()
-    let cursor: Nullable<string> = null
+    let params: Optional<Record<string, string>> = forceRefresh
+        ? { force_refresh: 'true' }
+        : undefined
+    let pageOne = ''
     for (let page = 0; page < NFT_HOLDINGS_MAX_PAGES; page++) {
         const { data } = await queryClient<unknown>({
             backend: 'pera',
@@ -147,49 +380,41 @@ export const fetchNftHoldings = async (
             scope,
             method: 'GET',
             url,
-            params: cursor === null ? undefined : { cursor },
+            params,
             headers: await buildIntegrityHeadersWhenReady(),
+        }).catch((error: unknown) => {
+            // The chain has no NFT reads: the same as a scope without the
+            // service, so the syncer keeps stored rows instead of flagging.
+            if (isNftNotSupportedError(error)) {
+                throw new PeraServiceUnavailableError(scope, NFTS_SERVICE)
+            }
+            throw error
         })
         const { results, next } = nftHoldingsPageSchema.parse(data)
+        if (page === 0) {
+            pageOne = JSON.stringify(data)
+            // The backend drops its cached page one on a transfer, while every
+            // cursor page is uncached and counts against the device's limit.
+            if (reusable && prior.pageOne === pageOne) return prior
+        }
         for (const row of results) {
             const parsed = nftItemSchema.safeParse(row)
             if (parsed.success) {
                 items.set(parsed.data.asset_id.toLowerCase(), parsed.data)
             }
         }
-        if (next === null) return [...items.values()]
-        cursor = next
+        if (next === null) {
+            return { pageOne, items: [...items.values()], readAt }
+        }
+        params = { cursor: nftCursorOf(next) }
     }
-    throw new Error(
-        `Pera NFT holdings for ${scope.chainId}/${scope.networkId} ran past ${NFT_HOLDINGS_MAX_PAGES} pages`,
-    )
-}
-
-/**
- * Whether `address` holds any NFT the backend lists: one GET of the first
- * page, never a cursor. Rejects with a `PeraNetworkError` on a failed request.
- */
-export const fetchHasNftHoldings = async (
-    scope: ChainScope,
-    chain: EvmChain,
-    address: string,
-    signal?: AbortSignal,
-): Promise<boolean> => {
-    const { data } = await queryClient<unknown>({
-        backend: 'pera',
-        service: NFTS_SERVICE,
+    logger.warn('NFT holdings ran past the page cap; using the pages read', {
         scope,
-        method: 'GET',
-        url: nftHoldingsPath(
-            eip155ChainIdOf(scope, chain),
-            address.toLowerCase(),
-        ),
-        headers: await buildIntegrityHeadersWhenReady(),
-        signal,
-        ...DISCOVERY_LOOKUP_BOUNDS,
+        address,
+        pages: NFT_HOLDINGS_MAX_PAGES,
+        items: items.size,
     })
-    const { results, next } = nftHoldingsPageSchema.parse(data)
-    return results.length > 0 || next !== null
+    return { pageOne, items: [...items.values()], readAt, isTruncated: true }
 }
 
 /**
@@ -244,16 +469,17 @@ export type ChartQuery =
     | { from: string; to: string; interval: 'hourly' | 'daily' }
 
 /**
- * Oldest first; `[]` for a token the backend has no chart for. Rejects with a
+ * Oldest first; `null` for a token the backend has no chart for, while `[]` is a
+ * charted token with no stored price inside the window. Rejects with a
  * `PeraNetworkError` on any other failed request.
  */
-export const fetchPriceChart = async (
+export const fetchPriceChartOrNotFound = async (
     scope: ChainScope,
     chain: EvmChain,
     assetId: string,
     query: ChartQuery,
     signal?: AbortSignal,
-): Promise<PriceHistoryPoint[]> => {
+): Promise<Nullable<PriceHistoryPoint[]>> => {
     try {
         const { data } = await queryClient<unknown>({
             backend: 'pera',
@@ -275,8 +501,19 @@ export const fetchPriceChart = async (
             isPeraNetworkError(error) &&
             error.backendCode === 'chart_not_found'
         ) {
-            return []
+            return null
         }
         throw error
     }
 }
+
+/** Oldest first; `[]` for a token the backend has no chart for. */
+export const fetchPriceChart = async (
+    scope: ChainScope,
+    chain: EvmChain,
+    assetId: string,
+    query: ChartQuery,
+    signal?: AbortSignal,
+): Promise<PriceHistoryPoint[]> =>
+    (await fetchPriceChartOrNotFound(scope, chain, assetId, query, signal)) ??
+    []

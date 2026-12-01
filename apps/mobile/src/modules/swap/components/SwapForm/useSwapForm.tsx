@@ -16,10 +16,8 @@ import { Decimal } from 'decimal.js'
 import {
     useAccountAssetBalanceQuery,
     addressOn,
-    ownAddressOf,
     useAccountBalancesInvalidator,
-    useSelectedAccount,
-    useSelectedAccountId,
+    useAllAccounts,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -28,12 +26,17 @@ import {
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import { nativeAssetFor, useAssetsQuery } from '@perawallet/wallet-core-assets'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
 import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import { useSpendableBalanceQuery } from '@perawallet/wallet-core-transactions'
 import {
+    canSwapCrossChain,
     peraFeeInSourceAsset,
     pickBestByAmountOut,
     swapAdapterFor,
+    swapPayoutAddressOn,
+    useSwapAccount,
+    useSwapFeeReservesQuery,
     useSwaps,
     type SwapQuote,
     type SwapQuoteFailure,
@@ -64,7 +67,6 @@ import {
     SwapAssetSelectionContent,
     type SwapAssetSelection,
 } from '../SwapAssetSelectionContent'
-import { SwapReceivingAccountContent } from '../SwapReceivingAccountContent'
 import { SwapConfigurationContent } from '../SwapConfigurationContent'
 import {
     SwapConfirmationContent,
@@ -76,16 +78,19 @@ import {
 } from '../SwapProviderContent'
 import { useSwapMinimum } from './useSwapMinimum'
 
+const ZERO = new Decimal(0)
+
 type UseSwapFormResult = {
-    selectedAccount: Nullable<WalletAccount>
+    swapAccount: Nullable<WalletAccount>
     payAssetId: string
     receiveAssetId: string
     /** Where the receive asset lives: the swap scope, or another chain's. */
     receiveScope: ChainScope
-    receivingAccount: Nullable<WalletAccount>
-    isDirectionDisabled: boolean
+    /** Why the pair can't flip, shown on press and read by screen readers; null when it can. */
+    flipUnavailableReason: Nullable<string>
     isChainShown: boolean
-    isReceivingAccountShown: boolean
+    /** Names the network the swap enables on the account; null when it is already on it. */
+    enableNetworkNote: Nullable<string>
     payAmount: Nullable<Decimal>
     receiveAmount: Nullable<Decimal>
     payBalance: Nullable<Decimal>
@@ -94,12 +99,15 @@ type UseSwapFormResult = {
     quoteFailure: Nullable<SwapQuoteFailure>
     selectedQuote: Nullable<SwapQuote>
     providerSelectionMode: 'auto' | 'manual'
+    canChooseProvider: boolean
     canSwap: boolean
     /** Pay amount exceeds what the account actually holds of the pay asset. */
     hasInsufficientBalance: boolean
     isLocalCurrencyInput: boolean
     /** The router refused the amount as too small, named a minimum, and the account can spend at least that. */
     canUseMinimum: boolean
+    /** The router's minimum is more than the account can spend. */
+    isMinimumAboveSpendable: boolean
     handleRetryQuote: () => void
     handleUseMinimum: () => void
     handlePayAmountChange: (amount: Nullable<Decimal>) => void
@@ -108,7 +116,6 @@ type UseSwapFormResult = {
     handleMaxPress: () => void
     handleOpenPayAssetSelection: () => void
     handleOpenReceiveAssetSelection: () => void
-    handleOpenReceivingAccount: () => void
     handleOpenConfig: () => void
     handleOpenProvider: () => void
     handleOpenConfirm: () => void
@@ -139,6 +146,8 @@ export const useSwapForm = (
         setToAsset,
         setSourceAsset,
         setAccountPair,
+        flipAcrossChains,
+        takeFlippedPayAmount,
         setSlippage,
         setIsLocalCurrencyInput,
         resetAssetPair,
@@ -148,15 +157,19 @@ export const useSwapForm = (
     const [selectedProviderName, setSelectedProviderName] =
         useState<Nullable<string>>(null)
     const { request: requestBottomSheet } = useBottomSheet()
-    const selectedAccount = useSelectedAccount()
-    const { setSelectedAccountId } = useSelectedAccountId()
-    const selectedAddress = selectedAccount
-        ? addressOn(selectedAccount, scope)
+    const swapAccount = useSwapAccount()
+    const accounts = useAllAccounts()
+    const selectedAddress = swapAccount
+        ? addressOn(swapAccount, scope)
         : undefined
     const nativeAssetId = nativeAssetFor(scope.chainId).assetId
     // Only a MAX or percentage fill follows the balance and the quote's fee; a
     // typed amount stays as typed and fails at the balance checks instead.
     const isPercentageFillRef = useRef(false)
+    // The swap the confirmation sends enters the ledger as in flight and takes
+    // the spendable balance with it; following that drop would clear the amount
+    // and say the balance is too low while the swap goes through.
+    const [isConfirming, setIsConfirming] = useState(false)
 
     const { invalidate: invalidateAccountBalances } =
         useAccountBalancesInvalidator()
@@ -171,22 +184,16 @@ export const useSwapForm = (
         data: payAssetBalance,
         isFetched: isPayBalanceFetched,
         isError: isPayBalanceError,
-    } = useAccountAssetBalanceQuery(
-        selectedAccount ?? undefined,
-        fromAsset,
-        scope,
-    )
-    const sourceChainIds = useSwapSourceChains(selectedAccount)
+    } = useAccountAssetBalanceQuery(swapAccount ?? undefined, fromAsset, scope)
+    const sourceChainIds = useSwapSourceChains(swapAccount)
     const {
         receiveScope,
         isCrossChain,
-        receivingAccount,
         receivingAddress,
-        receivingAccounts,
-        selectReceivingAccount,
+        shouldEnableReceiveChain,
     } = useSwapReceiveTarget(scope)
     const { data: receiveAssetBalance } = useAccountAssetBalanceQuery(
-        receivingAccount ?? undefined,
+        swapAccount ?? undefined,
         toAsset,
         receiveScope,
     )
@@ -196,17 +203,27 @@ export const useSwapForm = (
     // unsettled receive balance reserves too: short of MAX beats failing at
     // confirm. A holding on another chain locks nothing on this one.
     const swapAdapter = swapAdapterFor(scope)
+    // A token's MAX is its whole balance, so only the native coin reads the fee.
+    const isNativePay = fromAsset === nativeAssetId
+    const feeReserveScopes = useMemo(
+        () => (isNativePay ? [scope] : []),
+        [isNativePay, scope],
+    )
+    const {
+        reserves: [feeReserve],
+    } = useSwapFeeReservesQuery(feeReserveScopes)
+    const maxAmountFeeReserve = isNativePay ? feeReserve : ZERO
     const { data: spendable, isPending: isSpendablePending } =
         useSpendableBalanceQuery(
-            selectedAccount
+            swapAccount && maxAmountFeeReserve
                 ? {
-                      account: selectedAccount,
+                      account: swapAccount,
                       asset: { chainId: scope.chainId, assetId: fromAsset },
                       scope,
                       fee:
                           isCrossChain || receiveAssetBalance
-                              ? swapAdapter.maxAmountFeeReserve
-                              : swapAdapter.maxAmountFeeReserve.add(
+                              ? maxAmountFeeReserve
+                              : maxAmountFeeReserve.add(
                                     swapAdapter.holdingReserve(scope),
                                 ),
                   }
@@ -234,14 +251,18 @@ export const useSwapForm = (
     })
 
     const bestQuote = useMemo(() => pickBestByAmountOut(allQuotes), [allQuotes])
+    const canChooseProvider = useMemo(
+        () => new Set(allQuotes.map(quote => quote.provider)).size > 1,
+        [allQuotes],
+    )
 
     // When a manually selected provider drops from the latest quote set, fall
     // back to the best quote for display and reset selection state to null so
     // providerSelectionMode reports 'auto'.
     const selectedQuote = useMemo<Nullable<SwapQuote>>(() => {
         if (selectedProviderName === null) return bestQuote
-        const match = allQuotes.find(
-            quote => quote.provider === selectedProviderName,
+        const match = pickBestByAmountOut(
+            allQuotes.filter(quote => quote.provider === selectedProviderName),
         )
         return match ?? bestQuote
     }, [allQuotes, selectedProviderName, bestQuote])
@@ -292,10 +313,10 @@ export const useSwapForm = (
         previousAddressRef.current = address
         resetAmounts()
         // A pick that also chose the account made the pair for it.
-        if (selectedAccount?.id !== pairAccountId) resetAssetPair()
+        if (swapAccount?.id !== pairAccountId) resetAssetPair()
     }, [
         selectedAddress,
-        selectedAccount?.id,
+        swapAccount?.id,
         pairAccountId,
         resetAmounts,
         resetAssetPair,
@@ -336,6 +357,13 @@ export const useSwapForm = (
         shouldReopenConfirmRef.current = true
         setPayAmount(pending.amount)
     }, [fromAsset, scope.chainId])
+
+    // A cross-chain flip remounts the form on the new chain, so its amount
+    // arrives through the store. It never reopens a confirmation.
+    useEffect(() => {
+        const flipped = takeFlippedPayAmount(scope.chainId, fromAsset)
+        if (flipped) setPayAmount(flipped)
+    }, [scope.chainId, fromAsset, takeFlippedPayAmount])
 
     // Leaving the tab must clear the form: the screen stays mounted, so without
     // this the next visit opens on the previous session's amounts. A source
@@ -413,23 +441,53 @@ export const useSwapForm = (
         })
     }, [scope.chainId])
 
+    const flipUnavailableReason =
+        !isCrossChain || sourceChainIds.includes(receiveScope.chainId)
+            ? null
+            : t('swap.form.flip_unavailable_body', {
+                  network:
+                      chainDisplayNameOf(receiveScope.chainId) ??
+                      receiveScope.chainId,
+              })
+
     const handleSwapDirection = useCallback(() => {
-        if (isCrossChain) return
+        if (flipUnavailableReason) {
+            infoToast(
+                t('swap.form.flip_unavailable_title'),
+                flipUnavailableReason,
+            )
+            return
+        }
         haptics.light()
+        if (isCrossChain) {
+            flipAcrossChains({
+                sourceChainId: receiveScope.chainId,
+                fromAsset: toAsset,
+                toAsset: fromAsset,
+                toAssetScope: scope,
+                payAmount: receiveAmount,
+            })
+            return
+        }
         previousFromAssetRef.current = toAsset
         isPercentageFillRef.current = false
         setFromAsset(toAsset)
         setToAsset(fromAsset)
         setPayAmount(receiveAmount)
-        setReceiveAmount(payAmount)
+        setReceiveAmount(null)
         setSelectedProviderName(null)
         resetQuotes()
     }, [
+        flipUnavailableReason,
         isCrossChain,
+        infoToast,
+        t,
+        receiveScope.chainId,
+        scope,
         haptics,
+        flipAcrossChains,
         fromAsset,
         toAsset,
-        payAmount,
         receiveAmount,
         setFromAsset,
         setToAsset,
@@ -450,7 +508,12 @@ export const useSwapForm = (
         isPercentageFillRef.current = false
         setPayAmount(amount)
     }, [])
-    const { liftToMinimum, canUseMinimum, handleUseMinimum } = useSwapMinimum({
+    const {
+        liftToMinimum,
+        canUseMinimum,
+        isMinimumAboveSpendable,
+        handleUseMinimum,
+    } = useSwapMinimum({
         pairMinimum,
         quoteFailure,
         spendableMax: spendable?.max ?? null,
@@ -513,7 +576,7 @@ export const useSwapForm = (
     // Shrink only: the smaller amount's lower fee must not grow it back into
     // another request.
     useEffect(() => {
-        if (!isPercentageFillRef.current) return
+        if (!isPercentageFillRef.current || isConfirming) return
         if (!payAmount || !spendable || isSpendablePending) return
         const decimals = payAsset?.decimals ?? 0
         const amount = displayUnitsToBaseUnits(payAmount, decimals)
@@ -536,6 +599,7 @@ export const useSwapForm = (
         selectedQuote,
         spendable,
         isSpendablePending,
+        isConfirming,
         resetAmounts,
         resetQuotes,
         showBalanceTooLow,
@@ -549,22 +613,33 @@ export const useSwapForm = (
         (selection: SwapAssetSelection) => {
             if (
                 selection.accountId &&
-                selection.accountId !== selectedAccount?.id
+                selection.accountId !== swapAccount?.id
             ) {
                 // The receive side survives an account switch on the same
-                // network, as it does a new pay asset on the same account.
-                const isSameScope =
-                    toScopeKey(selection.scope) === toScopeKey(scope)
+                // network, as it does a new pay asset on the same account,
+                // unless the swap couldn't pay the new account out on it.
+                const nextAccount = accounts.find(
+                    ({ id }) => id === selection.accountId,
+                )
+                const canKeepReceive =
+                    toScopeKey(selection.scope) === toScopeKey(scope) &&
+                    (!isCrossChain ||
+                        (nextAccount !== undefined &&
+                            canSwapCrossChain(nextAccount) &&
+                            swapPayoutAddressOn(
+                                nextAccount,
+                                accounts,
+                                receiveScope.chainId,
+                            ) !== undefined))
                 setAccountPair({
                     accountId: selection.accountId,
                     chainId: selection.scope.chainId,
                     fromAsset: selection.assetId,
-                    ...(isSameScope && {
+                    ...(canKeepReceive && {
                         toAsset,
                         toAssetScope: isCrossChain ? receiveScope : null,
                     }),
                 })
-                setSelectedAccountId(selection.accountId)
                 return
             }
             if (toScopeKey(selection.scope) !== toScopeKey(scope)) {
@@ -585,9 +660,9 @@ export const useSwapForm = (
             toAsset,
             isCrossChain,
             receiveScope,
-            selectedAccount?.id,
+            swapAccount?.id,
+            accounts,
             setAccountPair,
-            setSelectedAccountId,
             setSourceAsset,
             fromAsset,
             setFromAsset,
@@ -670,35 +745,9 @@ export const useSwapForm = (
         applyPaySelection,
     ])
 
-    const handleOpenReceivingAccount = useCallback(async () => {
-        await requestBottomSheet<string>({
-            contents: (
-                <SwapReceivingAccountContent
-                    accounts={receivingAccounts}
-                    chainId={receiveScope.chainId}
-                    selectedAddress={
-                        receivingAccount
-                            ? (ownAddressOf(receivingAccount) ?? null)
-                            : null
-                    }
-                    onSelect={selectReceivingAccount}
-                />
-            ),
-            options: {
-                size: 'modal',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        })
-    }, [
-        requestBottomSheet,
-        receivingAccounts,
-        receiveScope.chainId,
-        receivingAccount,
-        selectReceivingAccount,
-    ])
-
     const handleOpenProvider = useCallback(async () => {
+        if (!canChooseProvider) return
+
         trackEvent(SwapEvent.SelectProviderOpen, {
             [AnalyticsMetadataKey.ChainId]: scope.chainId,
             [AnalyticsMetadataKey.RouterName]:
@@ -726,7 +775,13 @@ export const useSwapForm = (
         // undefined means the sheet was dismissed; null means Auto was applied.
         if (result === undefined) return
         setSelectedProviderName(result)
-    }, [requestBottomSheet, scope, allQuotes, selectedProviderName])
+    }, [
+        canChooseProvider,
+        requestBottomSheet,
+        scope,
+        allQuotes,
+        selectedProviderName,
+    ])
 
     const handleOpenConfirm = useCallback(async () => {
         if (!selectedQuote) return
@@ -759,12 +814,14 @@ export const useSwapForm = (
             })
         }
         let result: Optional<SwapConfirmationResult>
+        setIsConfirming(true)
         try {
             result = await requestBottomSheet<SwapConfirmationResult>({
                 contents: (
                     <SwapConfirmationContent
                         scope={scope}
                         quote={selectedQuote}
+                        canChooseProvider={canChooseProvider}
                     />
                 ),
                 options: {
@@ -776,6 +833,7 @@ export const useSwapForm = (
             })
         } finally {
             clearTabResumeIntent()
+            setIsConfirming(false)
         }
         if (!result || result.kind === 'cancelled') return
         if (result.kind === 'stale-quote') {
@@ -790,6 +848,9 @@ export const useSwapForm = (
             return
         }
         if (result.kind === 'error') {
+            // A failure after submission leaves the swap in flight until the
+            // chain settles it, so the amount stays as confirmed.
+            isPercentageFillRef.current = false
             errorToast(
                 result.title ?? t('swap.execution.error_title'),
                 result.message,
@@ -814,11 +875,16 @@ export const useSwapForm = (
         const fromUnit = selectedQuote.assetIn.unitName ?? ''
         const toUnit = selectedQuote.assetOut.unitName ?? ''
 
-        // A cross-chain payout lands minutes later; the tracked list follows it.
-        const isTracked = selectedQuote.routeKind === 'cross-chain'
-        const successTitle = isTracked
-            ? t('swap.tracking.started')
-            : t('swap.execution.success_title')
+        // A cross-chain or deposit payout lands minutes later; the tracked list
+        // follows it.
+        const isCrossChainQuote = selectedQuote.routeKind === 'cross-chain'
+        const isTracked = isCrossChainQuote || result.isPaidOutLater
+        let successTitle = t('swap.execution.success_title')
+        if (isCrossChainQuote) {
+            successTitle = t('swap.tracking.started')
+        } else if (result.isPaidOutLater) {
+            successTitle = t('swap.tracking.same_chain_started')
+        }
         const successBody = isTracked
             ? t('swap.tracking.in_progress')
             : t('swap.execution.success_body', {
@@ -834,6 +900,7 @@ export const useSwapForm = (
         receivingAddress,
         scope,
         selectedQuote,
+        canChooseProvider,
         requestBottomSheet,
         invalidateAccountBalances,
         successToast,
@@ -886,14 +953,19 @@ export const useSwapForm = (
     ])
 
     return {
-        selectedAccount: selectedAccount ?? null,
+        swapAccount: swapAccount ?? null,
         payAssetId: fromAsset,
         receiveAssetId: toAsset,
         receiveScope,
-        receivingAccount,
-        isDirectionDisabled: isCrossChain,
+        flipUnavailableReason,
         isChainShown: isCrossChain || sourceChainIds.length > 1,
-        isReceivingAccountShown: isCrossChain,
+        enableNetworkNote: shouldEnableReceiveChain
+            ? t('swap.form.enable_network_note', {
+                  network:
+                      chainDisplayNameOf(receiveScope.chainId) ??
+                      receiveScope.chainId,
+              })
+            : null,
         payAmount,
         receiveAmount,
         payBalance: payAssetBalance?.amount ?? null,
@@ -902,6 +974,7 @@ export const useSwapForm = (
         quoteFailure,
         selectedQuote,
         providerSelectionMode,
+        canChooseProvider,
         canSwap,
         hasInsufficientBalance,
         isLocalCurrencyInput,
@@ -911,11 +984,11 @@ export const useSwapForm = (
         handleSwapDirection,
         handleMaxPress,
         canUseMinimum,
+        isMinimumAboveSpendable,
         handleUseMinimum,
         handleOpenPayAssetSelection: () => void handleOpenPayAssetSelection(),
         handleOpenReceiveAssetSelection: () =>
             void handleOpenReceiveAssetSelection(),
-        handleOpenReceivingAccount: () => void handleOpenReceivingAccount(),
         handleOpenConfig: () => void handleOpenConfig(),
         handleOpenProvider: () => void handleOpenProvider(),
         handleOpenConfirm: () => void handleOpenConfirm(),

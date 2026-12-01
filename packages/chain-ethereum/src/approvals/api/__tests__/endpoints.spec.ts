@@ -33,6 +33,7 @@ import {
 import {
     evmAllowanceCandidate,
     evmOperatorCandidate,
+    evmPermit2Candidate,
     peraEvmApprovalHandlers,
 } from '../msw-handlers'
 
@@ -92,7 +93,9 @@ describe('fetchEvmApprovalCandidates', () => {
             }),
             expect.objectContaining({
                 kind: 'operator',
-                collectionName: 'Bored Ape Yacht Club',
+                collection: getAddress(
+                    '0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d',
+                ),
             }),
         ])
     })
@@ -111,7 +114,7 @@ describe('fetchEvmApprovalCandidates', () => {
                                 spender: 'nope',
                             },
                             { kind: 'mystery' },
-                            evmOperatorCandidate({ collection_name: null }),
+                            evmOperatorCandidate(),
                         ],
                     }),
             ),
@@ -121,7 +124,31 @@ describe('fetchEvmApprovalCandidates', () => {
 
         expect(candidates).toHaveLength(1)
         expect(candidates[0]).toMatchObject({ kind: 'operator' })
-        expect(candidates[0]).not.toHaveProperty('collectionName')
+    })
+
+    it('keeps a Permit2 pair apart from the same pair approved on the token', async () => {
+        server.use(
+            ...peraEvmApprovalHandlers({
+                baseUrl: PERA_URL,
+                approvals: {
+                    [OWNER.toLowerCase()]: [
+                        [
+                            evmAllowanceCandidate(),
+                            evmPermit2Candidate({
+                                spender: evmAllowanceCandidate().spender,
+                            }),
+                        ],
+                    ],
+                },
+            }),
+        )
+
+        const candidates = await fetchCandidates()
+
+        expect(candidates.map(candidate => candidate.kind)).toEqual([
+            'allowance',
+            'permit2',
+        ])
     })
 
     it('reads a pair once however many pages list it', async () => {

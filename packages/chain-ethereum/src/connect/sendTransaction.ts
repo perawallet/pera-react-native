@@ -24,7 +24,7 @@ import { EvmErrorCode, toEvmError } from '../blockchain/errors'
 import { eip155ChainIdOf } from '../blockchain/utils/caip19'
 import type { EvmChain } from '../chains/types'
 import { createEvmClient } from '../blockchain/utils/createEvmClient'
-import { decodedCallSummary } from '../history/decoded-call-summary'
+import { readDecodedCallSummary } from '../history/decoded-call-summary'
 import type {
     EthereumRevertedEstimate,
     EthereumTransactionPayload,
@@ -34,7 +34,9 @@ import {
     evmFeePresetOf,
     readEvmFeePresets,
     readEvmGas,
+    readEvmSurcharge,
     withRequestedEvmFees,
+    type EvmPricedTransaction,
 } from '../transfer/fees'
 import { allocateEthereumNonce } from '../transfer/nonce-pool'
 
@@ -101,6 +103,17 @@ const readQuantity = (value: unknown): Optional<bigint> =>
         ? BigInt(value)
         : undefined
 
+// Uniswap's async submission sends chainId and type as JSON numbers. Amounts
+// stay hex-only: a JS number past 2^53 has already lost precision.
+const readIdentifierQuantity = (value: unknown): Optional<bigint> => {
+    if (typeof value === 'number') {
+        return Number.isSafeInteger(value) && value >= 0
+            ? BigInt(value)
+            : undefined
+    }
+    return readQuantity(value)
+}
+
 const isEvenHex = (value: unknown): value is Hex =>
     typeof value === 'string' &&
     isHex(value, { strict: true }) &&
@@ -149,7 +162,7 @@ export const validateEthereumSendTransaction = (
     const from = getAddress(params.from as string)
 
     if (params.type !== undefined) {
-        const type = readQuantity(params.type)
+        const type = readIdentifierQuantity(params.type)
         if (type === undefined || !REBUILT_AS_EIP1559_TYPES.includes(type)) {
             return invalid(
                 'Only legacy, EIP-2930 and EIP-1559 transactions are supported',
@@ -164,7 +177,8 @@ export const validateEthereumSendTransaction = (
     if (
         params.chainId !== undefined &&
         (session.eip155ChainId === undefined ||
-            readQuantity(params.chainId) !== BigInt(session.eip155ChainId))
+            readIdentifierQuantity(params.chainId) !==
+                BigInt(session.eip155ChainId))
     ) {
         return invalid('The chainId is not the active chain')
     }
@@ -327,20 +341,27 @@ export const buildEthereumSendTransaction = async (
             DAPP_HIGH_FEE_MULTIPLIER *
                 estimate.gasLimit *
                 paidPerGas(fast.maxFeePerGas, fast.maxPriorityFeePerGas)
+    const transaction: EvmPricedTransaction = {
+        type: 'eip1559',
+        chainId: eip155ChainIdOf(scope, chain),
+        nonce,
+        to,
+        value,
+        data,
+        gas,
+        maxFeePerGas,
+        maxPriorityFeePerGas,
+        ...(accessList && { accessList }),
+    }
+    const surcharge = await readEvmSurcharge(client, chain, transaction).catch(
+        (error: unknown) => {
+            throw toEvmError(error, chain.row.nativeAsset.symbol)
+        },
+    )
     const payload: EthereumTransactionPayload = {
         from,
-        transaction: {
-            type: 'eip1559',
-            chainId: eip155ChainIdOf(scope, chain),
-            nonce,
-            to,
-            value,
-            data,
-            gas,
-            maxFeePerGas,
-            maxPriorityFeePerGas,
-            ...(accessList && { accessList }),
-        },
+        transaction,
+        ...(surcharge > 0n && { surcharge }),
         ...(hasHighFee && { hasHighFee: true as const }),
         ...('revertedEstimate' in estimate &&
             estimate.revertedEstimate && {
@@ -357,7 +378,7 @@ export const buildEthereumSendTransaction = async (
         scope,
         payload,
         summary: ethereumCallSummary(call, chain),
-        historySummary: decodedCallSummary(
+        historySummary: await readDecodedCallSummary(
             call,
             chain,
             scope,

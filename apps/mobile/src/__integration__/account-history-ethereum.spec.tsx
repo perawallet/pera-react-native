@@ -23,9 +23,11 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi,
 } from 'vitest'
 import React from 'react'
+import { Linking } from 'react-native'
 import { Decimal } from 'decimal.js'
 import {
     act,
@@ -55,7 +57,7 @@ const nftService = vi.hoisted(() => ({ isServed: false }))
 vi.mock('@perawallet/wallet-core-config', async importOriginal => {
     const withBackend = await (
         await import('@packages/chain-ethereum/src/__tests__/pera-backend')
-    ).withEthereumPeraBackend(importOriginal)
+    ).withEthereumPeraBackend(importOriginal, ['contracts'])
     return {
         ...withBackend,
         // An entry's calldata is read from the node, which the test build has no URL for.
@@ -109,8 +111,12 @@ const { setTestTheme } = await import('@test-utils/test-theme')
 const { getTheme } = await import('@theme/theme')
 setTestTheme(getTheme('light'))
 const { useAccountsStore } = await import('@perawallet/wallet-core-accounts')
-const { evmHistoryItem, evmNftTransferLeg, evmRpcHandlers, evmRpcTransaction } =
-    await import('@perawallet/wallet-core-chain-ethereum/test-handlers')
+const {
+    evmHistoryItem,
+    evmNftTransferLeg,
+    evmRpcHandlers,
+    evmSignedRpcTransaction,
+} = await import('@perawallet/wallet-core-chain-ethereum/test-handlers')
 const {
     nativeAssetFor,
     PeraAssetType,
@@ -123,13 +129,19 @@ const { setCapabilityOverrides } =
     await import('@test-utils/capability-overrides')
 const { TransactionDetailsScreen } = await import('@modules/signing/routes')
 const { useWebViewStore } = await import('@modules/webview')
-const { recordSubmissionAttempt } =
-    await import('@perawallet/wallet-core-signing')
+const {
+    recordSubmissionAttempt,
+    recordSubmissionOutcome,
+    resolveSubmissionAttempt,
+} = await import('@perawallet/wallet-core-signing')
 const { i18nKey } = await import('@perawallet/wallet-core-chain-contract')
-const { closestPressable } = await import('@test-utils/rnw')
+const { closestPressable, waitPastDoublePressGuard } =
+    await import('@test-utils/rnw')
 const { useRoute } = await import('@react-navigation/native')
 const { peraEvmHistoryHandlers } =
     await import('@packages/chain-ethereum/src/history/api/msw-handlers')
+const { contractMetadataResponse, peraEvmContractHandlers } =
+    await import('@packages/chain-ethereum/src/contracts/api/msw-handlers')
 const { evmNftItem, peraEvmAssetHandlers } =
     await import('@packages/chain-ethereum/src/assets/api/msw-handlers')
 const { renderWithNavigation } =
@@ -145,7 +157,8 @@ const { AccountHistory } =
 const { useAccountHistory } =
     await import('@modules/accounts/components/AccountHistory/useAccountHistory')
 
-const ETH_ADDRESS = '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed'
+// The address of the throwaway key 0x11…11, which signed the node copies below.
+const ETH_ADDRESS = '0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a'
 const COUNTERPARTY = '0x1111111111111111111111111111111111111111'
 
 const ETH_ACCOUNT: WalletAccount = {
@@ -156,6 +169,40 @@ const ETH_ACCOUNT: WalletAccount = {
 }
 
 const hashOf = (n: number) => `0x${String(n).padStart(64, '0')}`
+
+const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+const SPENDER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
+// approve(SPENDER, amount), hard-coded because viem isn't an apps/mobile dependency.
+const approveData = (amount: string): `0x${string}` =>
+    `0x095ea7b3${SPENDER.slice(2).toLowerCase().padStart(64, '0')}${amount.padStart(64, '0')}`
+// The node's copy of an entry, signed by ETH_ADDRESS: viem's `signTransaction`
+// with its key, precomputed since keys may not be held in test code.
+const nodeCopyOf = (
+    to: `0x${string}`,
+    data: `0x${string}`,
+    [r, s, yParity]: readonly [`0x${string}`, `0x${string}`, 0 | 1],
+) =>
+    evmSignedRpcTransaction(
+        { chainId: 1, to, data, gas: 60_000n, gasPrice: 1n },
+        { r, s, yParity, v: 27n + BigInt(yParity) },
+    )
+const [APPROVE_TX, REVOKE_TX, SWAP_TX] = await Promise.all([
+    nodeCopyOf(USDC, approveData('f'.repeat(64)), [
+        '0xab1cd14de0adb6a5e6d55eeee23af59d7e85f0e4fbca5c1593028b57adc5001b',
+        '0x1dea2f54324e77cdf481b26fc139c69b809310acac28db01d01f764faadbffd3',
+        1,
+    ]),
+    nodeCopyOf(USDC, approveData('0'), [
+        '0xa53079d984b14e97d38324ce5b25669bb8c030fd42a8c283b7279518dc17fef0',
+        '0x6a7cb65dc35e6a4519cddf468876d6d6cbc84203ba669b83476d872b8696529b',
+        0,
+    ]),
+    nodeCopyOf(COUNTERPARTY, '0x38ed1739', [
+        '0xea8abadc5ac9f4a2ee6e6922718d7e8a74b104ef0d6712d0e5b8e3a8ffd6dd65',
+        '0x3f6b3892e213060295a456804fea5e2924e4571824184fd093c8b0686b93fb5b',
+        0,
+    ]),
+])
 
 const received = (n: number, blockTime: string): EvmHistoryItemResponse =>
     evmHistoryItem({
@@ -313,10 +360,8 @@ describe('Flow: History on an Ethereum account', () => {
 
     describe('opening an entry', () => {
         const SCOPE = { chainId: 'ethereum', networkId: 'mainnet' } as const
-        const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
-        const SPENDER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
-        const APPROVE_HASH = hashOf(11)
-        const REVOKE_HASH = hashOf(12)
+        const APPROVE_HASH = APPROVE_TX.hash
+        const REVOKE_HASH = REVOKE_TX.hash
         const nodeReads: string[] = []
 
         const approval = (hash: string) =>
@@ -335,12 +380,9 @@ describe('Flow: History on an Ethereum account', () => {
                     },
                 ],
             })
-        // approve(SPENDER, amount), hard-coded because viem isn't an apps/mobile dependency.
-        const approveData = (amount: string): `0x${string}` =>
-            `0x095ea7b3${SPENDER.slice(2).toLowerCase().padStart(64, '0')}${amount.padStart(64, '0')}`
-        const calldata = new Map([
-            [APPROVE_HASH, approveData('f'.repeat(64))],
-            [REVOKE_HASH, approveData('0')],
+        const nodeCopies = new Map<string, typeof APPROVE_TX>([
+            [APPROVE_HASH, APPROVE_TX],
+            [REVOKE_HASH, REVOKE_TX],
         ])
 
         const serveApprovals = () => {
@@ -364,19 +406,14 @@ describe('Flow: History on an Ethereum account', () => {
                         eth_getTransactionByHash: params => {
                             const hash = String(params[0])
                             nodeReads.push(hash)
-                            return evmRpcTransaction({
-                                hash: hash as `0x${string}`,
-                                from: ETH_ADDRESS as `0x${string}`,
-                                to: USDC,
-                                input: calldata.get(hash),
-                            })
+                            return nodeCopies.get(hash) ?? null
                         },
                     },
                 }),
             )
         }
 
-        const SWAP_HASH = hashOf(14)
+        const SWAP_HASH = SWAP_TX.hash
         const UNKNOWN_TOKEN = '0x1111111111111111111111111111111111111112'
         const OTHER_TOKEN = '0x1111111111111111111111111111111111111113'
         const swapRow = (
@@ -424,7 +461,7 @@ describe('Flow: History on an Ethereum account', () => {
                 ...overrides,
             })
         const rpcRequests: string[] = []
-        const serveSwap = (input: `0x${string}`, row = swapRow()) => {
+        const serveSwap = (row = swapRow()) => {
             nodeReads.length = 0
             rpcRequests.length = 0
             server.use(
@@ -435,12 +472,7 @@ describe('Flow: History on an Ethereum account', () => {
                     responses: {
                         eth_getTransactionByHash: params => {
                             nodeReads.push(String(params[0]))
-                            return evmRpcTransaction({
-                                hash: SWAP_HASH as `0x${string}`,
-                                from: ETH_ADDRESS as `0x${string}`,
-                                to: COUNTERPARTY as `0x${string}`,
-                                input,
-                            })
+                            return SWAP_TX
                         },
                     },
                 }),
@@ -684,27 +716,35 @@ describe('Flow: History on an Ethereum account', () => {
                 expect(nodeReads).toEqual([])
             })
 
-            it('Given an unlimited USDC approval, when its row is opened, then it reads as an approval to its spender marked Unlimited, with its gas still shown', async () => {
+            it('Given an unlimited USDC approval, when its row is opened, then it says the unlimited approval was granted to its spender, with no signing warning and its gas still shown', async () => {
                 serveApprovals()
                 renderHistory()
 
                 await openRow(APPROVE_HASH)
 
-                await waitFor(
-                    () =>
-                        expect(
-                            screen.getAllByTestId(
-                                'message-signing-spend-approval-warning',
-                            ),
-                        ).not.toHaveLength(0),
+                const grant = await screen.findByTestId(
+                    'ethereum_mined_approval_text',
+                    undefined,
                     { timeout: SLOW_WAIT_TIMEOUT_MS },
                 )
+                expect(grant.textContent).toContain(
+                    'transactions.record_detail.approval_granted_unlimited',
+                )
+                expect(
+                    screen.queryByTestId(
+                        'message-signing-spend-approval-warning',
+                    ),
+                ).toBeNull()
                 expect(
                     screen.getAllByText('transactions.list_item.approve_asset'),
                 ).not.toHaveLength(0)
                 expect(
-                    screen.getAllByText('signing.spend_approval.unlimited'),
-                ).not.toHaveLength(0)
+                    screen.getByTestId('ethereum_approval_spender'),
+                ).toBeTruthy()
+                // An address no registry lists stands alone, with no name or check mark.
+                expect(
+                    screen.queryByTestId('ethereum_approval_spender_name'),
+                ).toBeNull()
                 expect(
                     screen.getByTestId('transaction_detail_fee'),
                 ).toBeTruthy()
@@ -714,7 +754,6 @@ describe('Flow: History on an Ethereum account', () => {
             it('Given a call neither the decoder nor History can name, when its row is opened, then it keeps the function name and balance changes and says the call is not decoded', async () => {
                 // Two tokens out and one in: no swap shape for History to name.
                 serveSwap(
-                    '0x38ed1739',
                     swapRow({
                         balance_impacts: [
                             ...swapRow().balance_impacts,
@@ -739,7 +778,7 @@ describe('Flow: History on an Ethereum account', () => {
                 expect(nodeReads).toEqual([SWAP_HASH])
                 expect(
                     screen.getByText(
-                        'transactions.list_item.interpreted_title',
+                        'transactions.list_item.contract_call_named',
                     ),
                 ).toBeTruthy()
                 expect(
@@ -753,7 +792,7 @@ describe('Flow: History on an Ethereum account', () => {
             })
 
             it('Given a swap History could only guess from its balance changes, when its row is opened, then the page says the name was guessed, not that the call is unknown', async () => {
-                serveSwap('0x38ed1739')
+                serveSwap()
                 renderHistory()
 
                 await openRow(SWAP_HASH)
@@ -772,14 +811,16 @@ describe('Flow: History on an Ethereum account', () => {
                 ).toBeNull()
             })
 
-            it("Given the QA account's rows, when History lists them, then each says what it did with its own amounts and the approval carries a fee instead of a red ETH line", async () => {
+            it("Given the QA account's rows, when History lists them, then each says what it did with its own amounts and the approval shows neither a fee nor a red ETH line", async () => {
                 serveActionRows()
 
                 renderHistory()
 
                 const swap = await rowText(ROUTER_SWAP_HASH, /ETH/)
-                expect(swap).toContain('transactions.list_item.swap_pair')
-                expect(swap).toContain(
+                expect(swap).toContain('transactions.list_item.swap')
+                expect(swap).toContain('transactions.list_item.swap_assets')
+                // The provider is the detail screen's, not the row's.
+                expect(swap).not.toContain(
                     'transactions.list_item.interpreted_title',
                 )
                 expect(swap).toMatch(/-.*0\.001143.*ETH/)
@@ -790,7 +831,7 @@ describe('Flow: History on an Ethereum account', () => {
                 expect(approve).toContain(
                     'transactions.list_item.approve_asset',
                 )
-                expect(approve).toContain('transactions.common.fee')
+                expect(approve).not.toContain('transactions.common.fee')
                 expect(approve).not.toContain('-')
                 expect(
                     within(
@@ -798,7 +839,7 @@ describe('Flow: History on an Ethereum account', () => {
                             `transaction_row_${USDT_APPROVE_HASH}`,
                         ),
                     ).queryByText(/ETH/),
-                ).not.toBeNull()
+                ).toBeNull()
 
                 const supply = await rowText(SUPPLY_HASH)
                 expect(supply).toContain('transactions.list_item.supply')
@@ -810,7 +851,161 @@ describe('Flow: History on an Ethereum account', () => {
                 expect(supply).not.toContain('transactions.common.fee')
             })
 
-            it('Given a named swap row, when it is opened, then the page carries the same title', async () => {
+            it('Given an Aave supply, when its row is opened, then it names the pool it went to and says which leg was sent and which received, with no node read behind a spinner', async () => {
+                serveActionRows()
+                renderHistory()
+
+                await openRow(SUPPLY_HASH)
+
+                const contract = await screen.findByTestId(
+                    'transaction_detail_contract',
+                    undefined,
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+                expect(contract.textContent).toContain('Aave V3 Pool')
+                expect(contract.textContent).toContain('0x8787')
+                expect(
+                    screen.getAllByText('transactions.record_detail.you_sent'),
+                ).toHaveLength(1)
+                expect(
+                    screen.getAllByText(
+                        'transactions.record_detail.you_received',
+                    ),
+                ).toHaveLength(1)
+                expect(
+                    screen.queryAllByText('transactions.common.amount'),
+                ).toHaveLength(0)
+                expect(
+                    screen.queryByTestId('ethereum_record_loading'),
+                ).toBeNull()
+                expect(nodeReads).not.toContain(SUPPLY_HASH)
+            })
+
+            it('Given calls to a contract Pera curates but the app does not bundle and to an unknown address, when History lists them, then only the curated one is named by its project', async () => {
+                const CURATED = '0x00000000000000000000000000000000000000cc'
+                const UNKNOWN = '0x00000000000000000000000000000000000000dd'
+                const CURATED_HASH = hashOf(34)
+                const UNKNOWN_HASH = hashOf(35)
+                const call = (hash: string, to: string, blockTime: string) =>
+                    evmHistoryItem({
+                        hash,
+                        block_time: blockTime,
+                        from: ETH_ADDRESS,
+                        to,
+                        value: '0',
+                        method: 'stake',
+                        fee: GAS,
+                        balance_impacts: [
+                            { asset_id: ETH_ASSET_ID, amount: `-${GAS}` },
+                        ],
+                    })
+                const lookedUp: string[] = []
+                const trackLookups = ({ request }: { request: Request }) => {
+                    if (request.url.includes('/contracts/')) {
+                        lookedUp.push(new URL(request.url).pathname)
+                    }
+                }
+                server.events.on('request:start', trackLookups)
+                onTestFinished(() =>
+                    server.events.removeListener('request:start', trackLookups),
+                )
+                server.use(
+                    ...peraEvmHistoryHandlers({
+                        history: {
+                            [ETH_ADDRESS]: [
+                                [
+                                    call(
+                                        CURATED_HASH,
+                                        CURATED,
+                                        '2026-01-12T00:00:00Z',
+                                    ),
+                                    call(
+                                        UNKNOWN_HASH,
+                                        UNKNOWN,
+                                        '2026-01-11T00:00:00Z',
+                                    ),
+                                ],
+                            ],
+                        },
+                    }),
+                    ...peraEvmContractHandlers({
+                        contractMetadata: {
+                            [CURATED]: contractMetadataResponse(
+                                'Staking Pool',
+                                'Lido',
+                                'https://lido.fi',
+                            ),
+                        },
+                    }),
+                )
+
+                renderHistory()
+
+                expect(await rowText(CURATED_HASH)).toContain(
+                    'transactions.list_item.interpreted_title',
+                )
+                expect(await rowText(UNKNOWN_HASH)).not.toContain(
+                    'transactions.list_item.interpreted_title',
+                )
+                expect([...new Set(lookedUp)].sort()).toEqual([
+                    `/api/v3/evm/1/contracts/${CURATED}/`,
+                    `/api/v3/evm/1/contracts/${UNKNOWN}/`,
+                ])
+            })
+
+            it("Given the QA account's rows, when a type is picked in the filter, then only that type's rows list, read from the page already loaded", async () => {
+                serveActionRows()
+                let historyReads = 0
+                const countHistoryRead = ({
+                    request,
+                }: {
+                    request: Request
+                }) => {
+                    if (request.url.includes('/transactions/')) historyReads++
+                }
+                server.events.on('request:start', countHistoryRead)
+                renderHistory()
+                await waitFor(() => expect(rowIds()).toHaveLength(3), {
+                    timeout: SLOW_WAIT_TIMEOUT_MS,
+                })
+
+                const pickType = async (type: string) => {
+                    fireEvent.click(
+                        screen.getByText(
+                            'asset_details.transaction_list.filter',
+                        ),
+                    )
+                    fireEvent.click(
+                        await screen.findByTestId(`history-type-${type}`),
+                    )
+                    // Filtering the loaded pages is instant, so the next pick
+                    // would land inside the Filter button's double-press guard.
+                    await waitPastDoublePressGuard()
+                }
+
+                await pickType('approvals')
+                await waitFor(
+                    () =>
+                        expect(rowIds()).toEqual([
+                            `transaction_row_${USDT_APPROVE_HASH}`,
+                        ]),
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+
+                await pickType('defi')
+                await waitFor(
+                    () =>
+                        expect(rowIds()).toEqual([
+                            `transaction_row_${SUPPLY_HASH}`,
+                        ]),
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+                // Switching types filters the loaded page; nothing is read again.
+                expect(historyReads).toBe(1)
+                server.events.removeListener('request:start', countHistoryRead)
+            })
+
+            it('Given a named swap row, when it is opened, then the page carries the same title and names the contract it went through', async () => {
                 serveActionRows()
                 renderHistory()
                 await rowText(ROUTER_SWAP_HASH)
@@ -828,6 +1023,9 @@ describe('Flow: History on an Ethereum account', () => {
                     screen.queryByText('transactions.list_item.contract_call'),
                 ).toBeNull()
                 expect(screen.queryByTestId('ethereum_record_asset')).toBeNull()
+                expect(
+                    screen.getByText('transactions.common.via_project'),
+                ).toBeTruthy()
             })
 
             // A received NFT as the backend sends it: transfer log only, sender's gas still reported.
@@ -1055,6 +1253,105 @@ describe('Flow: History on an Ethereum account', () => {
                 expect(nodeReads).toEqual([])
             })
 
+            it('Given two NFTs received in one transaction, when its row is opened, then each amount reads as a bare quantity without the collection ticker', async () => {
+                const RECEIVE_HASH = hashOf(18)
+                server.use(
+                    ...peraEvmHistoryHandlers({
+                        history: {
+                            [ETH_ADDRESS]: [
+                                [
+                                    evmHistoryItem({
+                                        hash: RECEIVE_HASH,
+                                        block_time: '2026-01-07T00:00:00Z',
+                                        nft_transfers: [
+                                            evmNftTransferLeg({
+                                                from: COUNTERPARTY,
+                                                to: ETH_ADDRESS,
+                                            }),
+                                            evmNftTransferLeg({
+                                                token_id: '5678',
+                                                from: COUNTERPARTY,
+                                                to: ETH_ADDRESS,
+                                            }),
+                                        ],
+                                    }),
+                                ],
+                            ],
+                        },
+                    }),
+                    ...evmRpcHandlers({
+                        responses: { eth_getTransactionByHash: () => null },
+                    }),
+                )
+                renderHistory()
+
+                await openRow(RECEIVE_HASH)
+
+                // An amount ending in its figure has no unit after it; waiting on
+                // both rows keeps one still loading from passing.
+                await waitFor(
+                    () => {
+                        for (const testID of [
+                            'ethereum_record_amount_0',
+                            'ethereum_record_amount_1',
+                        ]) {
+                            expect(
+                                screen.getByTestId(testID).textContent,
+                            ).toMatch(/1$/)
+                        }
+                    },
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+            })
+
+            it('Given a revocation whose calldata the history carries, when it lists, then the row says revoke without asking the node, and its page says the same', async () => {
+                nodeReads.length = 0
+                server.use(
+                    ...peraEvmHistoryHandlers({
+                        history: {
+                            [ETH_ADDRESS]: [
+                                [
+                                    {
+                                        ...approval(REVOKE_HASH),
+                                        input: approveData('0'),
+                                    },
+                                ],
+                            ],
+                        },
+                    }),
+                    ...evmRpcHandlers({
+                        responses: {
+                            eth_getTransactionByHash: params => {
+                                nodeReads.push(String(params[0]))
+                                return REVOKE_TX
+                            },
+                        },
+                    }),
+                )
+                renderHistory()
+
+                expect(
+                    await rowText(REVOKE_HASH, /revoke_approval/),
+                ).not.toMatch(/approve_asset/)
+                expect(nodeReads).toEqual([])
+
+                await openRow(REVOKE_HASH)
+
+                await screen.findByTestId('transaction_detail_fee', undefined, {
+                    timeout: SLOW_WAIT_TIMEOUT_MS,
+                })
+                expect(
+                    screen.getAllByText(
+                        'transactions.list_item.revoke_approval',
+                    ).length,
+                ).toBeGreaterThan(0)
+                expect(
+                    screen.queryByText('transactions.list_item.approve_asset'),
+                ).toBeNull()
+                // The page reads the node for the signed call, a refetch possibly more than once; only the list goes without.
+                expect(new Set(nodeReads)).toEqual(new Set([REVOKE_HASH]))
+            })
+
             it('Given a later revocation, when its row is opened, then it reads as a revocation', async () => {
                 serveApprovals()
                 renderHistory()
@@ -1101,13 +1398,90 @@ describe('Flow: History on an Ethereum account', () => {
             })
         })
 
+        describe('opened by a link that names only its id', () => {
+            const renderById = (transactionId: string) =>
+                renderWithNavigation(
+                    TransactionDetailsScreen,
+                    'TransactionDetails',
+                    {
+                        queryClient,
+                        initialParams: {
+                            scope: SCOPE,
+                            transactionId,
+                            accountAddress: ETH_ADDRESS,
+                        },
+                    },
+                )
+
+            it('Given the hash is on the first history page, when the screen opens, then it renders that record', async () => {
+                serveApprovals()
+                renderById(APPROVE_HASH)
+
+                await screen.findByTestId('transaction_detail_fee', undefined, {
+                    timeout: SLOW_WAIT_TIMEOUT_MS,
+                })
+                expect(
+                    screen.getAllByText('transactions.list_item.approve_asset'),
+                ).not.toHaveLength(0)
+            })
+
+            it('Given the hash is on the second history page, when the screen opens, then it renders after reading that page', async () => {
+                server.use(
+                    ...peraEvmHistoryHandlers({
+                        history: {
+                            [ETH_ADDRESS]: [
+                                [
+                                    {
+                                        ...approval(REVOKE_HASH),
+                                        block_time: '2026-01-06T00:00:00Z',
+                                    },
+                                ],
+                                [approval(APPROVE_HASH)],
+                            ],
+                        },
+                    }),
+                    ...evmRpcHandlers({
+                        responses: {
+                            eth_getTransactionByHash: params =>
+                                nodeCopies.get(String(params[0])) ?? null,
+                        },
+                    }),
+                )
+                renderById(APPROVE_HASH)
+
+                await screen.findByTestId('transaction_detail_fee', undefined, {
+                    timeout: SLOW_WAIT_TIMEOUT_MS,
+                })
+                expect(
+                    screen.getAllByText('transactions.list_item.approve_asset'),
+                ).not.toHaveLength(0)
+            })
+
+            it('Given no page lists the hash, when the screen opens, then it says the transaction was not found and offers Retry', async () => {
+                serveApprovals()
+                renderById(hashOf(99))
+
+                await screen.findByTestId(
+                    'transaction_details_error_view',
+                    undefined,
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+                expect(
+                    screen.getByText(
+                        'transactions.record_detail.not_found.title',
+                    ),
+                ).toBeTruthy()
+                expect(screen.getByText('common.retry.label')).toBeTruthy()
+            })
+        })
+
         describe('with contractDecoding off', () => {
             beforeEach(() => {
                 setCapabilityOverrides({ contractDecoding: false }, 'ethereum')
             })
 
             it('Given a swap of a token the wallet has never held, when its row is opened, then the page names the balance changes without asking the node anything', async () => {
-                serveSwap('0x38ed1739')
+                serveSwap()
                 renderHistory()
 
                 await openRow(SWAP_HASH)
@@ -1137,7 +1511,6 @@ describe('Flow: History on an Ethereum account', () => {
                 expect(approve).toContain(
                     'transactions.list_item.approve_asset',
                 )
-                expect(approve).toContain('transactions.common.fee')
 
                 const swap = await rowText(ROUTER_SWAP_HASH)
                 expect(swap).toContain(
@@ -1243,22 +1616,159 @@ describe('Flow: History on an Ethereum account', () => {
                     ).toBeTruthy()
                 })
 
+                const openURL = vi
+                    .spyOn(Linking, 'openURL')
+                    .mockResolvedValue(true)
+                onTestFinished(() => openURL.mockRestore())
                 fireEvent.click(
                     closestPressable(
                         screen.getByTestId('transaction_detail_explorer'),
                     ) ?? screen.getByTestId('transaction_detail_explorer'),
                 )
-                expect(
-                    useWebViewStore.getState().openWebViews.map(v => v.url),
-                ).toEqual([`https://etherscan.io/tx/${SENT_HASH}`])
+                expect(openURL).toHaveBeenCalledWith(
+                    `https://etherscan.io/tx/${SENT_HASH}`,
+                )
+                expect(useWebViewStore.getState().openWebViews).toEqual([])
                 expect(nodeReads).toEqual([])
+            })
+
+            it('Given a sent transfer of 0.0000575 ETH, when History lists it and its row is opened, then both read 0.0000575 ETH', async () => {
+                const TINY_HASH = hashOf(22)
+                server.use(
+                    ...peraEvmHistoryHandlers({
+                        history: {
+                            [ETH_ADDRESS]: [
+                                [
+                                    evmHistoryItem({
+                                        hash: TINY_HASH,
+                                        block_number: 19_000_001,
+                                        block_time: '2026-01-09T00:00:00Z',
+                                        from: ETH_ADDRESS,
+                                        to: COUNTERPARTY,
+                                        value: '57500000000000',
+                                        fee: '21000000000000',
+                                    }),
+                                ],
+                            ],
+                        },
+                    }),
+                )
+                renderHistory()
+
+                expect(await rowText(TINY_HASH, /ETH/)).toMatch(
+                    /-\s*0\.0000575(?!\d)/,
+                )
+
+                await openRow(TINY_HASH)
+
+                const amount = await screen.findByTestId(
+                    'transaction_detail_amount',
+                    undefined,
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+                await waitFor(() =>
+                    expect(amount.textContent).toMatch(/0\.0000575(?!\d)/),
+                )
+            })
+
+            it('Given a sent transfer of 0.013499892065126118 ETH, when History lists it and its row is opened, then the row rounds it down to 0.013499 and the detail shows every digit', async () => {
+                const LONG_HASH = hashOf(23)
+                server.use(
+                    ...peraEvmHistoryHandlers({
+                        history: {
+                            [ETH_ADDRESS]: [
+                                [
+                                    evmHistoryItem({
+                                        hash: LONG_HASH,
+                                        block_number: 19_000_002,
+                                        block_time: '2026-01-10T00:00:00Z',
+                                        from: ETH_ADDRESS,
+                                        to: COUNTERPARTY,
+                                        value: '13499892065126118',
+                                        fee: '21000000000000',
+                                    }),
+                                ],
+                            ],
+                        },
+                    }),
+                )
+                renderHistory()
+
+                expect(await rowText(LONG_HASH, /ETH/)).toMatch(
+                    /-\s*0\.013499(?![\d.])/,
+                )
+
+                await openRow(LONG_HASH)
+
+                const amount = await screen.findByTestId(
+                    'transaction_detail_amount',
+                    undefined,
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+                await waitFor(() =>
+                    expect(amount.textContent).toMatch(
+                        /0\.013499892065126118(?!\d)/,
+                    ),
+                )
+            })
+
+            it('Given a sent 18-decimal token transfer of 0.000123456789, when History lists it and its row is opened, then the row rounds it down and the detail shows every digit', async () => {
+                const TOKEN_HASH = hashOf(24)
+                const TINY_TOKEN = '0x7777777777777777777777777777777777777777'
+                server.use(
+                    ...peraEvmHistoryHandlers({
+                        history: {
+                            [ETH_ADDRESS]: [
+                                [
+                                    evmHistoryItem({
+                                        hash: TOKEN_HASH,
+                                        block_number: 19_000_003,
+                                        block_time: '2026-01-11T00:00:00Z',
+                                        from: ETH_ADDRESS,
+                                        to: TINY_TOKEN,
+                                        value: '0',
+                                        method: 'transfer',
+                                        fee: '21000000000000',
+                                        token_transfers: [
+                                            {
+                                                asset_id: `eip155:1/erc20:${TINY_TOKEN}`,
+                                                contract: TINY_TOKEN,
+                                                from: ETH_ADDRESS,
+                                                to: COUNTERPARTY,
+                                                value: '123456789000000',
+                                                token_name: 'Tiny Token',
+                                                token_symbol: 'TNY',
+                                                token_decimals: 18,
+                                            },
+                                        ],
+                                    }),
+                                ],
+                            ],
+                        },
+                    }),
+                )
+                renderHistory()
+
+                expect(await rowText(TOKEN_HASH, /TNY/)).toMatch(
+                    /-\s*0\.00012345(?!\d)/,
+                )
+
+                await openRow(TOKEN_HASH)
+
+                await waitFor(
+                    () =>
+                        expect(document.body.textContent).toMatch(
+                            /0\.000123456789(?!\d)\s*TNY/,
+                        ),
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
             })
         })
 
         describe('a send the chain has not listed yet', () => {
             const PENDING_HASH = hashOf(41)
 
-            it('Given an approval the wallet broadcast, when History lists it and its row is opened, then its fee reads as the most it can be charged', async () => {
+            it('Given an approval the wallet broadcast, when History lists it and its row is opened, then the row shows it pending with no fee, and the detail shows its fee as the most it can be charged', async () => {
                 server.use(
                     ...peraEvmHistoryHandlers({
                         history: {
@@ -1288,8 +1798,9 @@ describe('Flow: History on an Ethereum account', () => {
                 })
                 renderHistory()
 
-                const row = await rowText(PENDING_HASH, /ETH/)
-                expect(row).toContain('send_funds.fee.max_fee')
+                const row = await rowText(PENDING_HASH)
+                expect(row).toContain('transactions.common.pending')
+                expect(row).not.toContain('send_funds.fee.max_fee')
                 expect(row).not.toContain('transactions.common.fee')
 
                 await openRow(PENDING_HASH)
@@ -1301,6 +1812,59 @@ describe('Flow: History on an Ethereum account', () => {
                 )
                 expect(fee.textContent).toContain('send_funds.fee.max_fee')
                 expect(fee.textContent).not.toContain('transactions.common.fee')
+            })
+
+            it('Given an approval that landed before the backend lists it, when History lists it and its row is opened, then its row shows no fee, as no approval row does, and its detail shows the fee it was charged and its block', async () => {
+                server.use(
+                    ...peraEvmHistoryHandlers({
+                        history: {
+                            [ETH_ADDRESS]: [
+                                [received(1, '2026-01-01T00:00:00Z')],
+                            ],
+                        },
+                    }),
+                )
+                const id = await recordSubmissionAttempt({
+                    scope: SCOPE,
+                    txIds: [PENDING_HASH],
+                    flow: 'pipeline',
+                    sender: ETH_ADDRESS,
+                    historyEntry: {
+                        summary: {
+                            kind: 'approval',
+                            title: {
+                                key: i18nKey('transactions.list_item.approval'),
+                            },
+                            direction: 'none',
+                            icon: 'approval',
+                        },
+                        chainData: { family: 'evm' },
+                        fee: new Decimal('46000000000000'),
+                    },
+                })
+                await recordSubmissionOutcome({
+                    id,
+                    chargedFee: new Decimal('21000000000000'),
+                    blockNumber: 19_000_123,
+                })
+                await resolveSubmissionAttempt({ id, status: 'confirmed' })
+                renderHistory()
+
+                const row = await rowText(PENDING_HASH)
+                expect(row).toContain('transactions.list_item.approval')
+                expect(row).not.toContain('transactions.common.fee')
+
+                await openRow(PENDING_HASH)
+
+                const block = await screen.findByTestId(
+                    'transaction_detail_block',
+                    undefined,
+                    { timeout: SLOW_WAIT_TIMEOUT_MS },
+                )
+                expect(block.textContent).toContain('19000123')
+                const fee = screen.getByTestId('transaction_detail_fee')
+                expect(fee.textContent).not.toContain('send_funds.fee.max_fee')
+                expect(fee.textContent).toMatch(/0\.000021/)
             })
         })
     })

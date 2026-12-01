@@ -15,13 +15,18 @@ import {
     isEvmChainId,
     type EvmChainId,
 } from '@perawallet/wallet-core-chain-contract'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import {
+    EVM_NFT_STANDARD_LABELS,
+    parseEvmNftAssetId,
+} from '@perawallet/wallet-core-chain-ethereum'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
     extractDomain,
     resolveTotalSupply,
     type AssetAboutDisplay,
     type AssetDisplayParams,
     type AssetSupplyDisplay,
+    type CollectibleDetailsDisplay,
 } from '@modules/assets'
 import type { ChainUi, ChainUiOverride } from '@modules/chain-ui'
 import {
@@ -61,17 +66,10 @@ export const resolveEthereumAssetAbout = ({
 
 export const resolveEthereumAssetSupply = (
     params: AssetDisplayParams,
-): AssetSupplyDisplay => {
-    if (params.isNativeAsset) {
-        return {
-            labelKey: i18nKey('asset_details.markets.circulating_supply'),
-            infoBodyKey: i18nKey(
-                'asset_details.markets.circulating_supply_info_body',
-            ),
-            // A native coin has no contract, so no total supply; its circulating supply is market data.
-            amount: null,
-        }
-    }
+): Nullable<AssetSupplyDisplay> => {
+    // A native coin has no contract, so no total supply, and no source serves
+    // its circulating supply: the row is left out rather than shown blank.
+    if (params.isNativeAsset) return null
     return {
         ...resolveTotalSupply(params),
         infoBodyKey: i18nKey(
@@ -80,10 +78,23 @@ export const resolveEthereumAssetSupply = (
     }
 }
 
+// An EVM NFT's asset id is `{contract}/{tokenId}`: the row shows the token id
+// alone, and the contract sits on the creator row above it.
+export const ethereumCollectibleDetailsDisplay: CollectibleDetailsDisplay = {
+    identityLabelKey: i18nKey('asset_details.collectible.token_id'),
+    creatorLabelKey: i18nKey('asset_details.collectible.contract'),
+    hasTotalSupply: false,
+    explorerLabelKey: null,
+    isIdentityLinked: false,
+    identityOf: assetId => parseEvmNftAssetId(assetId)?.tokenId ?? assetId,
+    standardLabels: EVM_NFT_STANDARD_LABELS,
+}
+
 // metro.config.js swaps this for the stub unless the baked CHAINS lists
 // ethereum, which keeps viem out of an Algorand-only bundle.
 export const ethereumChainUi: Optional<ChainUi> = {
     familyLabel: i18nKey('chain_families.evm'),
+    addressCopiedTitle: i18nKey('common.address_copied.evm'),
     passphraseCompatibilityKey: i18nKey('view_passphrase.compatibility.evm'),
     transactionDetails: {
         ReviewBody: EthereumTransactionReviewBody,
@@ -98,6 +109,7 @@ export const ethereumChainUi: Optional<ChainUi> = {
         resolveAbout: resolveEthereumAssetAbout,
         resolveSupply: resolveEthereumAssetSupply,
     },
+    collectibleDetails: ethereumCollectibleDetailsDisplay,
     accountOptions: {
         ExpandedSection: EthereumAccountSection,
         useHasExpandedSection: useHasEthereumAccountSection,

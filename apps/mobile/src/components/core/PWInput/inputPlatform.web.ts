@@ -10,7 +10,9 @@
  limitations under the License
  */
 
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { ComponentType } from 'react'
+import type { TextInputProps } from 'react-native'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 
 // RNW doesn't reset the browser's default :focus-visible ring; longhand is
 // required since RNW rejects the `outline` shorthand.
@@ -21,3 +23,7 @@ export const inputFocusRingReset: Nullable<object> = {
 // mousedown on the icon blurs the input first, which would unmount a
 // focus-conditional toggle before its press lands.
 export const isVisibilityToggleAlwaysMounted = true
+
+// gorhom's input throws outside a real gorhom sheet, and web never mounts one.
+export const sheetTextInputComponent: Optional<ComponentType<TextInputProps>> =
+    undefined

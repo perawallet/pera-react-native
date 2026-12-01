@@ -22,6 +22,7 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-integrity'
 import {
+    getAssetPricesByIds,
     getAssetsByIds,
     type PriceHistoryPoint,
 } from '@perawallet/wallet-core-assets'
@@ -53,7 +54,7 @@ import {
     ASSETS_MAX_IDS,
     ASSETS_SERVICE,
     fetchAssetItems,
-    fetchPriceChart,
+    fetchPriceChartOrNotFound,
     PRICES_SERVICE,
 } from '../assets/api/endpoints'
 import {
@@ -110,6 +111,8 @@ export type GridPoint = {
     /** Unix ms. */
     timestamp: number
     balances: Balances
+    /** Counted tokens (lowercase CAIP-19) whose balance the backend couldn't read at this point. */
+    unreadable?: Set<string>
 }
 
 // One gate for every chart on every EVM chain: the account screens load
@@ -206,22 +209,34 @@ export const fetchGridBalances = async (
     const answers = await Promise.all(calls)
     if (answers.some(answer => answer === null)) return null
 
-    const merged = new Map<string, Nullable<Balances>>()
+    const merged = new Map<
+        string,
+        Nullable<{ balances: Balances; unreadable: Set<string> }>
+    >()
     for (const results of answers) {
         for (const { timestamp, error, balances } of results!) {
-            if (!merged.has(timestamp)) merged.set(timestamp, new Map())
-            const into = merged.get(timestamp)
-            if (!into) continue
+            if (!merged.has(timestamp)) {
+                merged.set(timestamp, {
+                    balances: new Map(),
+                    unreadable: new Set(),
+                })
+            }
+            const point = merged.get(timestamp)
+            if (!point) continue
             if (error === 'before_chain_start') continue
             if (error !== null || !balances) {
                 merged.set(timestamp, null)
                 continue
             }
+            const into = point.balances
             for (const [address, byAsset] of Object.entries(balances)) {
                 for (const [id, amount] of Object.entries(byAsset)) {
-                    if (amount === null) continue
                     const key = id.toLowerCase()
                     if (isExcluded?.(address.toLowerCase(), key)) continue
+                    if (amount === null) {
+                        point.unreadable.add(key)
+                        continue
+                    }
                     into.set(
                         key,
                         (into.get(key) ?? new Decimal(0)).plus(amount),
@@ -231,8 +246,8 @@ export const fetchGridBalances = async (
         }
     }
     return [...merged]
-        .flatMap(([timestamp, balances]) =>
-            balances ? [{ timestamp: Date.parse(timestamp), balances }] : [],
+        .flatMap(([timestamp, point]) =>
+            point ? [{ timestamp: Date.parse(timestamp), ...point }] : [],
         )
         .sort((a, b) => a.timestamp - b.timestamp)
 }
@@ -256,13 +271,21 @@ export const priceAt = (
     return price
 }
 
-/** An asset with no price yet at a point adds nothing to it, as on the account screen. */
+/**
+ * An asset with no price yet at a point adds nothing to it, as on the account
+ * screen. A point missing the balance of an asset priced there is left out
+ * rather than valued as if it held none.
+ */
 export const valuePortfolio = (
     points: GridPoint[],
     assets: Map<string, PricedAsset>,
     nativeCaip19: string,
 ): PortfolioHistoryPoint[] =>
-    points.map(({ timestamp, balances }) => {
+    points.flatMap(({ timestamp, balances, unreadable }) => {
+        for (const id of unreadable ?? []) {
+            const asset = assets.get(id)
+            if (asset && priceAt(asset.prices, timestamp)) return []
+        }
         let usdValue = new Decimal(0)
         for (const [id, baseUnits] of balances) {
             const asset = assets.get(id)
@@ -274,25 +297,27 @@ export const valuePortfolio = (
         }
         const native = assets.get(nativeCaip19)
         const nativePrice = native && priceAt(native.prices, timestamp)
-        return {
-            timestamp,
-            usdValue,
-            nativeValue:
-                nativePrice && !nativePrice.isZero()
-                    ? usdValue.div(nativePrice)
-                    : new Decimal(0),
-        }
+        return [
+            {
+                timestamp,
+                usdValue,
+                nativeValue:
+                    nativePrice && !nativePrice.isZero()
+                        ? usdValue.div(nativePrice)
+                        : new Decimal(0),
+            },
+        ]
     })
 
-/** A point with no price behind it is left out rather than valued at 0. */
+/** A point with no price or no readable balance behind it is left out rather than valued at 0. */
 export const valueHolding = (
     points: GridPoint[],
     caip19: string,
     asset: PricedAsset,
 ): HoldingBalanceHistoryPoint[] =>
-    points.flatMap(({ timestamp, balances }) => {
+    points.flatMap(({ timestamp, balances, unreadable }) => {
         const price = priceAt(asset.prices, timestamp)
-        if (!price) return []
+        if (!price || unreadable?.has(caip19)) return []
         const amount = baseUnitsToDisplayUnits(
             balances.get(caip19) ?? new Decimal(0),
             asset.decimals,
@@ -326,9 +351,9 @@ export const createEthereumBalanceHistoryOps = (
     const caip19Of = (scope: ChainScope, assetId: string) =>
         toCaip19(assetId, scope, chain).toLowerCase()
 
-    // The backend never answers "now": the stored holdings the account screen
-    // shows make that point, valued at the spot price ending a range that
-    // reaches today.
+    // The backend never answers "now": for one holding's chart, the stored
+    // holdings the account screen shows make that point, valued at the spot
+    // price ending a range that reaches today.
     const readHoldings = async (
         scope: ChainScope,
         addresses: string[],
@@ -341,10 +366,10 @@ export const createEthereumBalanceHistoryOps = (
                         accountAddress,
                         scope,
                         hideZeroBalance: true,
-                        // The total leaves suspicious and hidden tokens out, so
+                        // The total leaves uncounted and hidden tokens out, so
                         // the portfolio does too; one token's own history is
                         // read by someone looking at that token.
-                        hideSuspicious: isCounted,
+                        hideUnapproved: isCounted,
                         excludeHidden: isCounted,
                     }),
                 ),
@@ -417,13 +442,17 @@ export const createEthereumBalanceHistoryOps = (
         const decimals = new Map<string, number>([
             [chain.nativeAsset.assetId, chain.nativeAsset.decimals],
         ])
-        if (tokenIds.length > 0) {
-            for (const asset of await getAssetsByIds({
-                assetIds: tokenIds,
+        const [storedAssets, storedPrices] = await Promise.all([
+            tokenIds.length > 0
+                ? getAssetsByIds({ assetIds: tokenIds, scope })
+                : [],
+            getAssetPricesByIds({
+                assetIds: [...assetIdByCaip19.values()],
                 scope,
-            })) {
-                decimals.set(asset.assetId, asset.decimals)
-            }
+            }),
+        ])
+        for (const asset of storedAssets) {
+            decimals.set(asset.assetId, asset.decimals)
         }
         // A token held only in the past may have no local row (sold before
         // import, fresh install); dropping it would read the history low.
@@ -444,6 +473,17 @@ export const createEthereumBalanceHistoryOps = (
                 })
             }
         }
+        // The chart is [] when no price was stored inside the window (a quiet
+        // token over one day); the backend leaves the current price to us.
+        const spotPrices = new Map(
+            storedPrices.map(({ assetId, usdPrice }) => [assetId, usdPrice]),
+        )
+        const spotOnly = (assetId: string): Nullable<PriceHistoryPoint[]> => {
+            const usdPrice = spotPrices.get(assetId)
+            return usdPrice && !usdPrice.isZero()
+                ? [{ timestamp: points[0]!.timestamp, usdPrice }]
+                : null
+        }
         const priced = await Promise.all(
             [...assetIdByCaip19].map(async ([caip19, assetId]) => {
                 const assetDecimals = decimals.get(assetId)
@@ -451,23 +491,46 @@ export const createEthereumBalanceHistoryOps = (
                 const isSkippable =
                     shouldSkipFailedTokens &&
                     assetId !== chain.nativeAsset.assetId
-                if (isSkippable && isUncharted(caip19)) return null
+                if (isSkippable && isUncharted(caip19)) {
+                    const fallback = spotOnly(assetId)
+                    return fallback
+                        ? ([
+                              caip19,
+                              { decimals: assetDecimals, prices: fallback },
+                          ] as const)
+                        : null
+                }
                 // The native coin can't be skipped: without it the whole chain
                 // would read as worthless.
-                const prices = await limit(() =>
-                    fetchPriceChart(scope, chain, assetId, query, signal),
+                const chart = await limit(() =>
+                    fetchPriceChartOrNotFound(
+                        scope,
+                        chain,
+                        assetId,
+                        query,
+                        signal,
+                    ),
                 ).catch((error: unknown) => {
                     if (isNotFoundError(error)) unchartedAt.set(caip19, now())
                     if (!isSkippable || signal?.aborted) throw error
                     logger.warn('ethereum balance history: price read failed', {
                         error,
                     })
-                    return null
+                    return undefined
                 })
-                if (prices === null) return null
-                // The service's chart_not_found answer arrives as no points.
-                if (prices.length === 0) unchartedAt.set(caip19, now())
-                return [caip19, { decimals: assetDecimals, prices }] as const
+                if (chart === undefined) return null
+                // Only a token with no chart at all is skipped for the hour: an
+                // empty window (a quiet day) says nothing about a longer period.
+                if (chart === null) unchartedAt.set(caip19, now())
+                return [
+                    caip19,
+                    {
+                        decimals: assetDecimals,
+                        prices: chart?.length
+                            ? chart
+                            : (spotOnly(assetId) ?? []),
+                    },
+                ] as const
             }),
         )
         return new Map(priced.filter(entry => entry !== null))
@@ -514,30 +577,30 @@ export const createEthereumBalanceHistoryOps = (
             )
             if (grid === null) return holdsNothing(holdings) ? [] : null
             if (grid.length === 0) return []
-            const points = [
-                ...grid,
-                { timestamp: now(), balances: sumBalances(scope, holdings) },
-            ]
+            // No "now" point: the chart ends on the total the app shows, at
+            // render time, so a persisted series can't keep an old one.
 
             // Only what was ever held needs a chart; the native coin always
-            // does, as the unit of nativeValue.
+            // does, as the unit of nativeValue. An unreadable balance may have
+            // been held: its price decides whether the point can be valued.
             const held = new Set([nativeCaip19])
-            for (const { balances } of points) {
+            for (const { balances, unreadable } of grid) {
                 for (const [id, amount] of balances) {
                     if (!amount.isZero()) held.add(id)
                 }
+                for (const id of unreadable ?? []) held.add(id)
             }
             const assets = await priceAssets(
                 scope,
                 new Map(
                     [...assetIdByCaip19].filter(([caip19]) => held.has(caip19)),
                 ),
-                points,
+                grid,
                 period,
                 { shouldSkipFailedTokens: true, limit: gatedChartRequest },
                 signal,
             )
-            return valuePortfolio(points, assets, nativeCaip19)
+            return valuePortfolio(grid, assets, nativeCaip19)
         }
 
     const fetchHoldingBalanceHistory: AccountsChainAdapter['fetchHoldingBalanceHistory'] =

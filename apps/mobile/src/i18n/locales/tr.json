@@ -36,10 +36,13 @@
     "discover": {
         "home": {
             "title": "Discover",
-            "top_dapps": "Popüler dApp’ler",
+            "explore_dapps": "dApp’leri keşfet",
+            "see_chain_dapps": "{{chain}} ağındaki dApp’leri gör",
+            "see_chain_dapps_count": "{{chain}} ağındaki dApp’leri gör ({{count}})",
             "news": "Haberler",
             "dapps_error": "Öne çıkan dApp’ler yüklenemedi",
-            "dapps_empty": "{{chain}} ağında henüz dApp yok"
+            "dapps_empty_open_url": "{{chain}} için henüz listelenmiş dApp yok. Herhangi bir dApp’i açmak için URL’sini yukarıya yaz.",
+            "dapps_empty_title": "Henüz listelenen dApp yok"
         },
         "dapp_row": {
             "favorite": "Favorilere ekle",
@@ -50,13 +53,18 @@
             "recent_title": "Son aramalar",
             "clear_all": "Tümünü temizle",
             "no_recent": "Son arama yok",
+            "no_recent_body": "Aradığın siteler ve dApp’ler burada görünür.",
             "filter_all": "Tümü",
             "filter_markets": "Piyasalar",
             "filter_dapps": "dApp’ler",
             "search_web": "Web’de ara",
             "no_results": "Sonuç yok",
+            "no_results_body": "Farklı bir ad veya URL dene.",
             "assets_unavailable": "Varlık araması şu anda kullanılamıyor",
-            "dapps_unavailable": "dApp araması şu anda kullanılamıyor"
+            "dapps_unavailable": "dApp araması şu anda kullanılamıyor",
+            "unverified": "Doğrulanmamış",
+            "suspicious": "Şüpheli",
+            "show_unverified": "Doğrulanmamış sonuçları göster"
         },
         "news": {
             "title": "Haberler",
@@ -77,35 +85,32 @@
             "website": "Web sitesi",
             "open": "Aç"
         },
-        "folders": {
-            "name_sheet": {
-                "title_new": "Yeni klasör",
-                "title_rename": "Klasörü yeniden adlandır",
-                "placeholder": "Klasör adı",
-                "create": "Oluştur",
-                "save": "Kaydet"
-            },
-            "empty": "Bu klasörde henüz dApp yok"
-        },
         "favorites": {
             "title": "Favoriler",
-            "new_folder": "Yeni klasör",
-            "all_favorites": "Tüm favoriler",
-            "dapp_count": "{{count}} dApp",
-            "dapp_count_one": "{{count}} dApp",
             "see_all": "Tümünü gör",
             "empty_title": "Henüz favorin yok",
             "empty_body": "dApp'leri keşfetmeye başla",
-            "all_folders_title": "Tüm klasörler",
+            "suggestions": {
+                "body": "En çok kullandığın dApp'leri ekle. Başlamak için birkaç öneri:",
+                "add": "Ekle"
+            },
             "added_toast": {
-                "title": "Favorilere eklendi",
-                "body": "Bir klasöre eklemek için dokun"
+                "title": "Favorilere eklendi"
+            },
+            "search_placeholder": "Favorilerde ara",
+            "filter": {
+                "all_categories": "Tüm kategoriler",
+                "categories_title": "Kategoriler",
+                "all": "Tümü",
+                "sort_title": "Sırala",
+                "sort_recent": "Son eklenenler",
+                "sort_visits": "En çok ziyaret edilenler"
+            },
+            "rearrange": {
+                "title": "Yeniden sırala",
+                "open_label": "Favorileri yeniden sırala",
+                "remove_label": "Favorilerden çıkar: {{name}}"
             }
-        },
-        "add_to_folder": {
-            "title": "Klasöre ekle",
-            "new_folder": "Yeni klasör",
-            "done": "Tamam"
         }
     },
     "account_menu": {
@@ -147,6 +152,7 @@
         }
     },
     "app": {
+        "updating_data": "Verilerin güncelleniyor. Bu bir dakika sürebilir, lütfen uygulamayı açık tut.",
         "initialization_failed": {
             "title": "Uygulama başlatılamadı",
             "body": "Uygulama başlatılırken bir hata oluştu. Lütfen uygulamayı yeniden başlatmayı dene. Sorun devam ederse destek ekibiyle iletişime geç.\n\nFonların blok zincirinde güvende.",
@@ -173,7 +179,7 @@
         "display_opted_in_nfts": "Opt-in olduğun NFT’leri göster",
         "display_opted_in_nfts_description": "Opt-in olduğun ama sana ait olmayan NFT’leri gösterebilir veya gizleyebilirsin",
         "show_suspicious": "Şüpheli varlıkları göster",
-        "show_suspicious_description": "Pera’nın olası spam veya dolandırıcılık olarak işaretlediği token’ları gösterir. Bakiyene asla dahil edilmezler"
+        "show_suspicious_description": "Gelen kutunda bekleyen token’ları ve Pera’nın olası spam veya dolandırıcılık olarak işaretlediği token’ları da gösterir. Bakiyene asla dahil edilmezler"
     },
     "add_asset": {
         "title": "Varlık ekle",
@@ -181,6 +187,7 @@
         "search_placeholder_evm": "Ad, sembol veya kontrat adresine göre ara",
         "search_placeholder_all": "Ad, sembol, varlık ID’si veya adrese göre ara",
         "no_results": "Varlık bulunamadı",
+        "no_results_body": "Adı veya varlık ID’sini kontrol et ve tekrar dene.",
         "partial_results": "Bazı ağlarda arama yapılamadı, bu yüzden bazı sonuçlar eksik olabilir.",
         "not_listed": {
             "title": "Henüz kullanılamıyor",
@@ -195,7 +202,8 @@
         },
         "select_account": {
             "title": "Bir hesap seç",
-            "empty": "Opt-in için uygun hesap yok"
+            "empty": "Opt-in için uygun hesap yok",
+            "empty_title": "Uygun hesap yok"
         },
         "confirmation": {
             "title": "Varlık ekleniyor",
@@ -263,15 +271,27 @@
     "token_approvals": {
         "title": "Token onayları",
         "unlimited": "Sınırsız",
+        "via": "{{contract}} üzerinden",
         "all_items": "{{collection}} içindeki tüm öğeler",
         "revoke": "İptal et",
         "revoke_unavailable": "Token bilgileri yüklenemedi, bu yüzden burada iptal edilemiyor.",
         "empty_title": "Açık onay yok",
         "empty_body": "Bu hesap için açık token veya koleksiyon onayı bulunamadı.",
+        "preparing_title": "Onaylar hazırlanıyor",
+        "preparing_body": "Pera bu hesabın geçmişini ilk kez kontrol ediyor. Bu işlem bir dakika kadar sürebilir.",
         "error_title": "Onaylar yüklenemedi",
-        "error_body": "Bağlantını kontrol et ve tekrar dene.",
+        "error_body": "Yüklenirken bir sorun oluştu. Birazdan tekrar dene.",
+        "offline_body": "Bağlantını kontrol et ve tekrar dene.",
+        "unavailable_title": "Onaylar bu ağda henüz kullanılamıyor",
+        "unavailable_body": "Pera bu hesabın token onaylarını bu ağda henüz sorgulayamıyor.",
         "revoke_error_title": "İptal onaylanmadı",
         "revoke_error_body": "Tekrar denemeden önce listede onayın güncel durumuna bak."
+    },
+    "nft_visibility": {
+        "hidden_badge": "Gizli",
+        "hide": "NFT’yi gizle",
+        "unhide": "NFT’yi göster",
+        "hidden_toast_body": "NFT’lerinde görünmez. Yeniden görmek için Yönet > Filtrele’de Gizlenen NFT’leri göster seçeneğini aç."
     },
     "token_visibility": {
         "hide": "Tokenı gizle",
@@ -282,7 +302,8 @@
         "hidden_toast_body": "Varlıklarında görünmez ve bakiyene dahil edilmez. Varlıkları yönet > Tokenları gizle bölümünden yeniden gösterebilirsin.",
         "hidden_swipe_toast_body": "Geri almak için dokun. Varlıklarında görünmez ve bakiyene dahil edilmez.",
         "shown_toast_title": "{{assetName}} gösterildi",
-        "filtered_note": "Pera bu tokenı şüpheli olarak işaretledi, bu yüzden varlıklarında görünmez. Varlık filtrelerindeki “Şüpheli varlıkları göster” ile listeleyebilirsin."
+        "filtered_note": "Bu token gelen kutunda bekliyor. Varlıklarında görünmesi için onu orada kabul et.",
+        "inbox_row_title": "Gelen kutundaki token’lar ({{total}})"
     },
     "deeplink": {
         "error": {
@@ -337,9 +358,18 @@
         "my_accounts": "Hesaplar",
         "no_accounts_found": "Hesap bulunamadı",
         "no_accounts_body": "Eşleşen hesap yok",
+        "invalid_address": {
+            "title": "Geçersiz adres",
+            "body": "Bu geçerli bir {{network}} adresi değil. Kontrol edip tekrar dene."
+        },
+        "name_not_found": {
+            "title": "Ad bulunamadı",
+            "body": "{{name}} yok ya da {{network}} adresi yok."
+        },
         "search_placeholder": "Hesap adresi, NFD adı veya kısa ad",
         "search_placeholder_evm": "0x adresi, ENS adı veya hesap adı",
         "search_placeholder_neutral": "Adres veya hesap adı",
+        "search_placeholder_recipient": "Adres, ad veya kişi",
         "nfd_results": "NFDomains",
         "ens_results": "ENS",
         "name_resolving": "İsim çözümleniyor...",
@@ -368,11 +398,68 @@
             "empty_title": "Bekleyen varlık transfer isteği yok",
             "empty_body": "Bir varlık transfer isteğin olduğunda burada görüntüleyebilirsin. Bu özellik hakkında daha fazla bilgi için dokun.",
             "info_title": "Varlık transfer istekleri",
-            "info_body": "Bu özellik, hesabın için bir gelen kutusudur. Başkaları, sen açıkça eklememiş olsan bile sana varlık ve NFT gönderebilir. Buradan varlık transfer isteklerini kabul etmeyi veya reddetmeyi seçebilirsin."
+            "info_body": "Bu, hesabının gelen kutusu. Opt-in yapmadan önce Algorand’da gönderilen varlıklar burada talep edilmeyi ya da reddedilmeyi bekler; Ethereum gibi ağlarda Pera’nın doğrulamadığı token’lar da öyle. Kabul ettiğin token varlıklarında görünür, reddettiğin token gizlenir.",
+            "reject_all": "Tümünü reddet",
+            "reject_all_title": "Tüm token’lar reddedilsin mi?",
+            "reject_all_body_one": "{{count}} token varlıklarından ve geçmişinden gizlenecek ve gelen kutuna geri dönmeyecek.",
+            "reject_all_body_other": "{{count}} token varlıklarından ve geçmişinden gizlenecek ve gelen kutuna geri dönmeyecek.",
+            "reject_all_skips_claims": "İşlem gerektiren istekler gelen kutunda kalır. Birkaçını aynı anda talep etmek veya reddetmek için birine basılı tutup seç.",
+            "rejected_all_toast_one": "{{count}} token reddedildi",
+            "rejected_all_toast_other": "{{count}} token reddedildi",
+            "select_all": "Tümünü seç",
+            "deselect_all": "Seçimi kaldır",
+            "selected_count_one": "Seçilen: {{count}}",
+            "selected_count_other": "Seçilen: {{count}}",
+            "claim_selected_one": "Talep et ({{count}})",
+            "claim_selected_other": "Talep et ({{count}})",
+            "reject_selected_one": "Reddet ({{count}})",
+            "reject_selected_other": "Reddet ({{count}})",
+            "bulk_claim_title_one": "{{count}} istek talep edilsin mi?",
+            "bulk_claim_title_other": "{{count}} istek talep edilsin mi?",
+            "bulk_reject_title_one": "{{count}} istek reddedilsin mi?",
+            "bulk_reject_title_other": "{{count}} istek reddedilsin mi?",
+            "bulk_transactions_note_one": "{{count}} istek bir işlem gerektirir ve ağ ücreti öder.",
+            "bulk_transactions_note_other": "{{count}} isteğin her biri ayrı bir işlem gerektirir ve her biri ağ ücreti öder.",
+            "bulk_reject_irreversible": "Reddedilen varlıklar dolaşımdan kalıcı olarak kaldırılır ve gönderenlerine iade edilmez.",
+            "bulk_tokens_note_one": "{{count}} token hemen varlıklarına eklenecek.",
+            "bulk_tokens_note_other": "{{count}} token hemen varlıklarına eklenecek.",
+            "bulk_skipped_note_one": "Atlanacak istek sayısı: {{count}}. Bu hesapta yeterli {{symbol}} yok.",
+            "bulk_skipped_note_other": "Atlanacak istek sayısı: {{count}}. Bu hesapta yeterli {{symbol}} yok.",
+            "accepted_tokens_toast_one": "{{count}} token varlıklarına eklendi",
+            "accepted_tokens_toast_other": "{{count}} token varlıklarına eklendi",
+            "bulk_claimed_toast_one": "{{count}} varlık talep edildi",
+            "bulk_claimed_toast_other": "{{count}} varlık talep edildi",
+            "bulk_rejected_toast_one": "{{count}} istek reddedildi",
+            "bulk_rejected_toast_other": "{{count}} istek reddedildi",
+            "bulk_min_balance_note": "Her talep bu hesabın tutması gereken minimum {{symbol}} miktarını artırır, bu yüzden yetmezse sonrakiler başarısız olabilir."
         },
         "claim": {
             "reject": "Reddet",
-            "native_gain": "Opt-in masraflarını karşılamak için {{amount}} alacaksın."
+            "native_gain": "Opt-in masraflarını karşılamak için {{amount}} alacaksın.",
+            "token_accepted_toast": "{{assetName}} varlıklarına eklendi",
+            "token_rejected_toast": "{{assetName}} reddedildi"
+        },
+        "token_request": {
+            "screen_title": "Gelen token",
+            "accept": "Kabul et",
+            "reject": "Reddet",
+            "network": "Ağ",
+            "question": "Bu token varlıklarına eklensin mi?",
+            "explanation": "Bu hesaba sen istemeden geldi. Varlıklarında görünmesi ve bakiyene dahil edilmesi için kabul et. Gizlemek için reddet; gelen kutuna geri dönmez. Her iki durumda da ağa hiçbir şey gönderilmez."
+        },
+        "bulk": {
+            "claiming_title": "Talep ediliyor: {{current}} / {{total}}",
+            "rejecting_title": "Reddediliyor: {{current}} / {{total}}",
+            "subtitle": "Tüm istekler gönderilene kadar Pera’yı açık tut.",
+            "status_waiting": "Bekliyor",
+            "status_sending": "Gönderiliyor",
+            "status_claimed": "Talep edildi",
+            "status_rejected": "Reddedildi",
+            "status_failed": "Başarısız",
+            "status_cancelled": "İptal edildi",
+            "failed_title_one": "Tamamlanamayan istek sayısı: {{count}}",
+            "failed_title_other": "Tamamlanamayan istek sayısı: {{count}}",
+            "failed_subtitle": "Hâlâ gelen kutunda duruyorlar, yeniden deneyebilirsin."
         }
     },
     "asset": {
@@ -380,7 +467,8 @@
         "imitated_currency": {
             "marker": "Gerçek {{code}} değil",
             "title": "Bu varlık {{code}} değil",
-            "body": "Birim adı {{code}} olsa da herkesin oluşturabileceği ayrı bir varlıktır. Bunu almak sana hiç {{code}} kazandırmaz."
+            "body": "Birim adı {{code}} olsa da herkesin oluşturabileceği ayrı bir varlıktır. Bunu almak sana hiç {{code}} kazandırmaz.",
+            "unit_label": "Bilinmeyen varlık"
         }
     },
     "asset_details": {
@@ -407,6 +495,7 @@
         "markets": {
             "something_went_wrong_title": "Bir şeyler ters gitti",
             "something_went_wrong_body": "Bu varlığın detaylarını yükleyemedik. Lütfen bağlantını kontrol edip tekrar dene.",
+            "no_market_data": "Bu varlık için piyasa verisi yok",
             "title": "Piyasalar",
             "stats": "İstatistikler",
             "price": "Fiyat",
@@ -423,8 +512,6 @@
             "social_media": "Sosyal medya",
             "chart_empty_body": "Bir bakiye geçmişin oluştuğunda burada bir grafik göreceksin",
             "total_supply_info_body": "Bir varlığın toplam arzı oluşturulma anında belirlenir ve varlığın oluşturulan toplam birim sayısına karşılık gelir.",
-            "circulating_supply": "Dolaşımdaki arz",
-            "circulating_supply_info_body": "Dolaşımdaki arz, şu anda dolaşımda olan coin sayısıdır. Bir ağın yerel coin’inin sabit bir toplamı yoktur; bu rakam coin’ler basıldıkça veya yakıldıkça değişir.",
             "token_total_supply_info_body": "Toplam arz, sözleşmenin ihraç ettiği token sayısından yakılanların çıkarılmasıyla bulunur. İhraççı token bastığında veya yaktığında değişir."
         },
         "action_buttons": {
@@ -436,12 +523,17 @@
         },
         "transaction_list": {
             "title": "İşlemler",
-            "empty_body": "İşlem bulunamadı",
-            "empty_on_network_body": "{{network}} ağında henüz işlem yok",
+            "empty_body": "Gönderdiğin ve aldığın işlemler burada görünür.",
+            "empty_title": "Henüz işlem yok",
+            "empty_filtered_body": "Bu filtreyle eşleşen işlem yok",
+            "empty_filtered_title": "Eşleşen işlem yok",
+            "empty_on_network_body": "{{network}} ağındaki işlemler burada görünür.",
             "network_failed": "{{networks}} ağındaki işlemler yüklenemedi",
+            "network_unavailable": "{{networks}} ağında geçmişin tamamı kullanılamıyor",
             "offline_empty_title": "Çevrimdışısın",
             "offline_empty_body": "Bu cihazda henüz kayıtlı işlem yok. Yeniden çevrimiçi olduğunda görünecekler.",
             "search_paused_body": "Yakın geçmişte işlem bulunamadı.",
+            "search_paused_title": "Yakın geçmişte bir şey yok",
             "search_older": "Daha eskileri ara",
             "filter": "Filtrele",
             "csv": "CSV"
@@ -453,6 +545,7 @@
             "asset_id": "Varlık ID",
             "token_id": "Token ID",
             "contract": "Sözleşme",
+            "standard": "Standart",
             "total_supply": "Toplam arz",
             "show_on": "Şurada göster",
             "explorer": "Pera Explorer",
@@ -476,7 +569,7 @@
         },
         "token_warning": {
             "suspicious_title": "Şüpheli token",
-            "body": "Pera bu tokenı şüpheli olarak işaretledi. Bunu sen istemedin ve bir dolandırıcılık olabilir. Bununla ilgili web siteleriyle veya bağlantılarla etkileşime girme."
+            "body": "Pera bu tokenı şüpheli olarak işaretledi. Bunu sen istemedin ve bir dolandırıcılık olabilir. Onunla veya ilgili web siteleri ve bağlantılarla etkileşime girerken dikkatli ol."
         },
         "copy_full_amount_hint": "Tam tutarı kopyalamak için basılı tutun",
         "toggle_amount_hint": "Değer ile varlık miktarı arasında geçiş yapmak için dokun"
@@ -514,14 +607,21 @@
             "empty_title": "NFT’ler",
             "empty_body": "NFT galerine hoş geldin! Henüz hiç NFT’n yok. Cüzdanındaki tüm NFT’ler burada görünecek.",
             "empty_body_multichain": "NFT galerine hoş geldin!\nHenüz hiç NFT’n yok. Ethereum gibi ağlarda aldığın NFT’ler burada kendiliğinden görünür. Algorand NFT’leri için önce opt-in olman gerekir.",
+            "empty_body_unsupported": "{{chains}} üzerindeki NFT’ler henüz Pera’da gösterilmiyor.",
             "empty_optin": "NFT ekle",
             "empty_optin_algorand": "Algorand NFT’sine opt-in ol",
             "nomatch_title": "Eşleşen NFT yok",
             "nomatch_body": "Arama terimiyle eşleşen NFT bulunamadı",
             "network_empty_title": "NFT yok",
             "network_empty_body": "{{chain}} ağında hiç NFT’n yok.",
+            "refresh_error_title": "NFT’ler güncellenemedi: {{chains}}",
+            "refresh_error_body": "Tekrar denemek için aşağı çek.",
+            "load_error_title": "NFT’ler yüklenemedi",
+            "load_error_body": "NFT’lerin yüklenemedi: {{chains}}",
             "suspicious_hidden_title": "Şüpheli NFT’ler gizlendi",
             "suspicious_hidden_body": "Pera bu NFT’leri olası spam veya dolandırıcılık olarak işaretledi. Görmek için Yönet > Filtrele’de Şüpheli NFT’leri göster seçeneğini aç.",
+            "user_hidden_title": "Gizlenen NFT’ler",
+            "user_hidden_body": "Bu NFT’leri sen gizledin. Görmek için Yönet > Filtrele’de Gizlenen NFT’leri göster seçeneğini aç.",
             "count": "{{count}} NFT",
             "count_one": "{{count}} NFT",
             "manage": "Yönet",
@@ -535,6 +635,8 @@
             "filter_watch_accounts_description": "Bu, kendi hesaplarının yanı sıra izleme hesaplarındaki NFT’leri de gösterir",
             "filter_suspicious": "Şüpheli NFT’leri göster",
             "filter_suspicious_description": "Bu, Pera’nın olası spam veya dolandırıcılık olarak işaretlediği NFT’leri de gösterir",
+            "filter_hidden": "Gizlenen NFT’leri göster",
+            "filter_hidden_description": "Bu, gizlediğin NFT’leri de gösterir, böylece onları yeniden gösterebilirsin",
             "sort_title_asc": "Ad (A-Z)",
             "sort_title_desc": "Ad (Z-A)",
             "sort_newest_first": "Yeniden eskiye",
@@ -602,6 +704,10 @@
         "backup_warning_title": "Hesabını yedekledin mi?",
         "backup_warning_message": "Bu hesabın kurtarma passphrase’inin bir kopyası sende yoksa ya da hesap bir Ledger cihazıyla yedeklenmemiş veya bir Auth Account tarafından yönetilmiyorsa, bu hesaba ve içindeki fonlara erişim kalıcı olarak kaybolur.",
         "backup_warning_message_with_cloud_backup": "Bu hesabın kurtarma passphrase’inin bir kopyası sende yoksa, hesap bulut yedeklemede veya bir Ledger cihazında yedekli değilse ve bir Auth Account tarafından yönetilmiyorsa, bu hesaba ve içindeki fonlara erişim kalıcı olarak kaybolur.",
+        "backup_warning_passphrase_message": "Bu hesabın kurtarma passphrase’inin bir kopyası sende yoksa, bu hesaba ve içindeki fonlara erişim kalıcı olarak kaybolur.",
+        "backup_warning_passphrase_message_with_cloud_backup": "Bu hesabın kurtarma passphrase’inin bir kopyası sende yoksa ve hesap bulut yedeklemede değilse, bu hesaba ve içindeki fonlara erişim kalıcı olarak kaybolur.",
+        "backup_warning_private_key_message": "Bu hesabın özel anahtarının bir kopyası sende yoksa, bu hesaba ve içindeki fonlara erişim kalıcı olarak kaybolur.",
+        "backup_warning_private_key_message_with_cloud_backup": "Bu hesabın özel anahtarının bir kopyası sende yoksa ve hesap bulut yedeklemede değilse, bu hesaba ve içindeki fonlara erişim kalıcı olarak kaybolur.",
         "backup_warning_continue": "Evet, devam et",
         "backup_warning_cancel": "Hayır, hesabı koru",
         "remove_rekey_error_title": "Hesap kaldırılamıyor",
@@ -613,6 +719,8 @@
         "enable_network_success": "{{network}} ağı etkinleştirildi",
         "see_all_networks": "Tüm ağları gör",
         "view_passphrase": "Passphrase’i görüntüle",
+        "write_down_passphrase": "Passphrase’ini de yaz",
+        "write_down_passphrase_subtitle": "Önerilir, zorunlu değil",
         "network_options": "Diğer seçenekler"
     },
     "account_info": {
@@ -631,6 +739,7 @@
         "name_taken": "Bu isimde bir hesabın zaten var. Birbirinden ayırt edebilmek için farklı bir isim seç.",
         "type_universal_wallet": "Universal Wallet",
         "type_algo25": "Algo25 hesabı",
+        "type_private_key": "Özel anahtarlı hesap",
         "type_watch": "İzleme hesabı",
         "type_ledger": "Ledger hesabı",
         "ledger_usb_device": "Ledger (USB)",
@@ -670,6 +779,9 @@
         "multisig_no_auth_description": "Bu paylaşılan bir hesap, ancak imzalayan hesaplarından hiçbiri cüzdanında değil. Bu hesap için işlem imzalayamazsın. İmzalamak için imzalayan hesaplardan birini cüzdanına ekle.",
         "quantum_title": "Quantum hesabı",
         "quantum_description": "Gelecekteki kuantum bilgisayarlara karşı bile varlıklarını güvende tutmak için tasarlanmış, kuantum sonrası kriptografiyle korunan standart bir hesap.",
+        "private_key_title": "Özel anahtarlı hesap",
+        "private_key_description": "Hesabın cüzdanına özel anahtarıyla eklendi. Kurtarma passphrase’i yoktur, bu yüzden özel anahtarın bir kopyasını güvenli bir yerde sakla.",
+        "unknown_description": "Pera bu hesabın ne tür bir hesap olduğunu belirleyemiyor.",
         "learn_more": "Daha fazla bilgi"
     },
     "min_balance_info": {
@@ -715,18 +827,30 @@
     "backup": {
         "banner": {
             "text": "Kurtarma passphrase’ini yedeklemen gerekiyor",
-            "cta": "Şimdi yedekle"
+            "cta": "Şimdi yedekle",
+            "text_with_cloud_backup": "Bu hesabı yedeklemen gerekiyor",
+            "cta_passphrase": "Kurtarma passphrase’ini yedekle",
+            "cta_turn_on_cloud_backup": "Bulut yedeklemeyi etkinleştir",
+            "cta_fix_cloud_backup": "Bulut yedeklemeyi düzelt",
+            "cta_confirm_cloud_backup": "Bulut yedeklemeyi onayla"
+        },
+        "status": {
+            "cloud_backup": "Yedeklendi · Bulut yedekleme"
         },
         "info": {
             "title": "Hesabın için kurtarma passphrase’i yedeklemesi oluştur",
             "body": "Kurtarma passphrase’i yedeklemesi oluşturmak, hesabını kurtarmanı sağlar. Kurtarma passphrase’i olmadan; cihazını kaybedersen, hesabı kaldırırsan veya uygulamayı silersen, Algorand hesabına erişimini kalıcı olarak kaybedebilirsin!",
-            "body_all_networks": "Kurtarma passphrase’in, hesabını tüm ağlarda kurtarmanın tek yoludur: {{networks}}. Yedeğin olmadan cihazını kaybedersen, hesabı kaldırırsan veya uygulamayı silersen fonlarına erişimini kalıcı olarak kaybedersin.",
+            "body_all_networks": "Kurtarma passphrase’i yedeklemesi, hesabını tüm ağlarda kurtarmanı sağlar: {{networks}}. Yedeğin olmadan cihazını kaybedersen, hesabı kaldırırsan veya uygulamayı silersen fonlarına erişimini kalıcı olarak kaybedersin.",
+            "body_with_cloud_backup": "Kurtarma passphrase’i yedeklemesi, Algorand hesabını kurtarmanı sağlar. Bulut yedekleme de hesabı geri yükleyebilir. İki yedeğin de yoksa, cihazını kaybedersen, hesabı kaldırırsan veya uygulamayı silersen hesabına erişimini kalıcı olarak kaybedebilirsin.",
+            "body_all_networks_with_cloud_backup": "Kurtarma passphrase’i yedeklemesi, hesabını tüm ağlarda kurtarmanı sağlar: {{networks}}. Bulut yedekleme de hesabı geri yükleyebilir. İki yedeğin de yoksa, cihazını kaybedersen, hesabı kaldırırsan veya uygulamayı silersen fonlarına erişimini kalıcı olarak kaybedersin.",
             "cta": "Anladım"
         },
         "write_down": {
             "title": "Kurtarma passphrase’ini yazmaya hazırlan",
-            "body": "Bir Algorand hesabını kurtarmanın tek yolu bu kurtarma passphrase’idir.",
-            "body_all_networks": "Bu kurtarma passphrase’i, hesabını ve tüm ağlardaki adreslerini kurtarmanın tek yoludur.",
+            "body": "Bu kurtarma passphrase’i Algorand hesabını kurtarır.",
+            "body_all_networks": "Bu kurtarma passphrase’i, hesabını ve tüm ağlardaki adreslerini kurtarır.",
+            "body_with_cloud_backup": "Bu kurtarma passphrase’i Algorand hesabını kurtarır. Bulut yedekleme, onu geri yüklemenin diğer yoludur.",
+            "body_all_networks_with_cloud_backup": "Bu kurtarma passphrase’i, hesabını ve tüm ağlardaki adreslerini kurtarır. Bulut yedekleme, onu geri yüklemenin diğer yoludur.",
             "warning": "Bu kurtarma passphrase’ini kimseyle paylaşma; hesabına tam erişim sağlar.",
             "warning_all_networks": "Bu kurtarma passphrase’ini kimseyle paylaşma. Ona sahip olan herkes tüm ağlardaki fonlarını kontrol eder.",
             "cta": "Başlamaya hazırım"
@@ -809,7 +933,7 @@
     },
     "cloud_backup": {
         "encryption_key_label": "Şifreleme anahtarı",
-        "deleted_remotely": "Bulut yedeklemesi başka bir cihazda silindi",
+        "deleted_remotely": "Bulut yedekleme başka bir cihazda kapatıldı. Bu hesaplar artık yedeklenmiyor.",
         "main": {
             "title": "Bulut yedekleme",
             "subtitle": "Devam etmek için bir seçenek seç",
@@ -834,6 +958,17 @@
             "description": "12 kelimelik anahtarını güvenle sakladığını onaylamak için doğru kelimeleri seç.",
             "proceed": "Devam et",
             "error_message": "Yanlış seçim. Lütfen tekrar dene."
+        },
+        "confirm_credentials": {
+            "warning": "Yedekleme anahtarını kaydettiğini onayla",
+            "title": "Yedekleme anahtarını onayla",
+            "description": "12 kelimelik anahtarından doğru kelimeleri seç ve şifreleme anahtarını girerek ikisini de sakladığını onayla.",
+            "confirm": "Onayla",
+            "error_words": "Seçilen kelimelerden bazıları yanlış. Lütfen tekrar dene.",
+            "error_key": "Bu şifreleme anahtarı yedeğinle eşleşmiyor.",
+            "hint_words": "Devam etmek için her numara için bir kelime seç.",
+            "hint_key": "Devam etmek için şifreleme anahtarını gir.",
+            "success": "Yedekleme anahtarı onaylandı"
         },
         "store_encryption_key": {
             "title": "Şifreleme anahtarını sakla",
@@ -1051,6 +1186,12 @@
             "confirm_button": "Yedeklemeyi sil",
             "confirm_checkbox_label": "Yedeklememin sunucudan kalıcı olarak silineceğini ve bu işlemin geri alınamayacağını anlıyorum."
         },
+        "turn_off_at_risk": {
+            "summary_one": "<0/> tutarındaki bu hesap artık yedeklenmeyecek.",
+            "summary_other": "Toplam <0/> tutarındaki bu {{count}} hesap artık yedeklenmeyecek.",
+            "back_up_first": "Önce passphrase’leri yedekle",
+            "turn_off_anyway": "Yine de kapat"
+        },
         "restore": {
             "sheet_title": "Yedeklemeyi geri yükle/al",
             "sheet_description": "QR kodu tarayarak veya kimlik bilgilerini elle girerek yedeklemeni geri yükle.",
@@ -1095,6 +1236,19 @@
             "update_to_restore": "{{count}} hesabı daha geri yüklemek için Pera’yı güncelle.",
             "update_to_restore_one": "{{count}} hesabı daha geri yüklemek için Pera’yı güncelle."
         },
+        "restore_accounts": {
+            "title": "Geri yüklenecek hesapları seç",
+            "description": "Bu yedeklemede {{count}} hesap var. Bu cihaza hangilerini eklemek istediğini seç.",
+            "description_one": "Bu yedeklemede {{count}} hesap var. Bu cihaza eklemek isteyip istemediğini seç.",
+            "description_empty": "Bu yedeklemede hesap yok. Kişileri ve ayarları bu cihaza eklenecek.",
+            "all_accounts": "Tüm hesaplar",
+            "selected_accounts": "Seçili hesaplar",
+            "left_out_hint": "Seçmediğin hesaplar yedeklemede kalır. Onları daha sonra Bulut yedekleme üzerinden bu cihaza ekleyebilirsin.",
+            "device_notice_title": "Bu cihazdaki hesapların yedeklenecek",
+            "device_notice_body": "Bu cihazdaki {{count}} hesap bu yedeklemeye eklenecek. Yedekleme ifadesine ve şifreleme anahtarına sahip olan herkes, kurtarma passphrase’leri ve özel anahtarları dahil bu hesaplara erişebilir.",
+            "device_notice_body_one": "Bu cihazdaki hesap bu yedeklemeye eklenecek. Yedekleme ifadesine ve şifreleme anahtarına sahip olan herkes, kurtarma passphrase’i veya özel anahtarı dahil bu hesaba erişebilir.",
+            "restore": "Geri yükle"
+        },
         "restore_scan": {
             "title": "QR kodu tara",
             "instructions": "Diğer cihazında Bulut yedekleme ekranını aç, “Diğer cihazlarla eşitle” seçeneğini seç ve gösterilen kodu tara.",
@@ -1120,6 +1274,7 @@
         }
     },
     "common": {
+        "app_name": "Pera Wallet",
         "networks_list": "{{first}} ve {{last}}",
         "offline_mode": "Çevrimdışı mod",
         "offline_mode_description": "Bakiyeler güncel olmayabilir ve yeniden bağlanana kadar bazı özellikler kullanılamaz.",
@@ -1175,6 +1330,10 @@
             "title": "Panoya kopyalandı",
             "body": ""
         },
+        "address_copied": {
+            "algorand": "Algorand adresi kopyalandı",
+            "evm": "EVM adresi kopyalandı"
+        },
         "email_failed": {
             "title": "E-posta uygulaması açılamadı",
             "body": "Bu cihazda kurulu bir e-posta uygulaması yok. Doğrudan {{email}} adresine yazabilirsin."
@@ -1198,9 +1357,12 @@
         },
         "wealth_chart": {
             "empty_body": "Bakiye geçmişin olduğunda burada bir grafik göreceksin",
+            "empty_title": "Henüz geçmiş yok",
             "asset_empty_body": "Bu hesapta bu varlık için bakiye geçmişin olduğunda burada bir grafik göreceksin",
             "excludes_networks": "Bu grafik henüz {{networks}} varlıklarını içermiyor",
-            "currency_unavailable_body": "Bu grafik şu anda {{currency}} para biriminde kullanılamıyor"
+            "failed_networks": "{{networks}} geçmişi yüklenemedi, bu yüzden bu grafikte yer almıyor",
+            "currency_unavailable_body": "Bu grafik şu anda {{currency}} para biriminde kullanılamıyor",
+            "balance_change_label": "Bakiye değişimi"
         },
         "webview": {
             "failed_title": "Sayfa yüklenemedi",
@@ -1225,6 +1387,9 @@
             "million": "{{amount}} Mn",
             "billion": "{{amount}} Mr",
             "trillion": "{{amount}} Tn"
+        },
+        "add_account": {
+            "label": "Hesap ekle"
         }
     },
     "contacts": {
@@ -1232,6 +1397,7 @@
             "name_label": "Ad",
             "address_label": "Adres",
             "add_photo": "Fotoğraf ekle",
+            "change_photo": "Fotoğrafı değiştir",
             "add_contact": "Kişi ekle",
             "done": "Bitti",
             "delete_this": "Bu kişiyi sil",
@@ -1432,6 +1598,10 @@
             "server_error": {
                 "title": "Sunucu hatası",
                 "body": "Sunucu isteğini işlerken bir sorunla karşılaştı. Tekrar dene."
+            },
+            "rate_limited": {
+                "title": "Ağ yoğun",
+                "body": "Ağ şu anda çok fazla istek alıyor. Biraz bekle ve tekrar dene."
             }
         },
         "transaction": {
@@ -1464,6 +1634,10 @@
             "asset_frozen": {
                 "title": "Varlık donduruldu",
                 "body": "{{assetId}} ID’li varlık dondurulmuş, bu yüzden bu transfer tamamlanamıyor. Önce varlığın dondurma yöneticisinin dondurmayı kaldırması gerekir."
+            },
+            "fee_above_shown": {
+                "title": "Ağ ücreti değişti",
+                "body": "Ağ artık gösterilenden daha yüksek bir ücret istiyor, bu yüzden hiçbir şey imzalanmadı. Güncel ücreti görmek için tekrar dene."
             }
         },
         "kms": {
@@ -1497,7 +1671,8 @@
             "request_expired_body": "Bu imza isteğinin süresi yanıtlanmadan önce doldu. Uygulamadan isteği tekrar göndermesini iste.",
             "unsupported_method_body": "{{dappName}} uygulaması Pera’nın desteklemediği bir yöntem istedi ({{method}}). İstek reddedildi.",
             "unsupported_network_body": "{{dappName}} uygulaması, Pera’nın desteklemediği zincir kimliği {{chainId}} olan ağı kullanmak istedi. İstek reddedildi.",
-            "unsupported_chains_body": "Bu uygulama Pera’nın desteklemediği bir ağ kullanmak istedi. Bağlantı reddedildi."
+            "unsupported_chains_body": "Bu uygulama Pera’nın desteklemediği bir ağ kullanmak istedi. Bağlantı reddedildi.",
+            "unselected_network_body": "Bu uygulama yalnızca Pera’nın şu anda kullanmadığı ağları sunuyor. Bağlantı reddedildi. Uygulamaya uyması için geliştirici modunu aç ya da kapat, sonra tekrar dene."
         },
         "signing": {
             "title": "İmzalama isteği işlenirken bir hata oluştu",
@@ -1559,7 +1734,8 @@
             "refunds": "İadeler",
             "transactions_title": "İşlemler",
             "show_all": "Tümünü göster",
-            "transactions_empty": "Henüz hiç işlemin yok.",
+            "transactions_empty": "Kartınla yaptığın alışverişler burada görünür.",
+            "transactions_empty_title": "Henüz işlem yok",
             "transaction_fallback": "İşlem",
             "reveal_card_details": "Kart bilgilerini göster",
             "hide_card_details": "Kart bilgilerini gizle",
@@ -2179,7 +2355,7 @@
         },
         "inbox": {
             "empty_title": "Bekleyen mesaj yok",
-            "empty_body": "Gelen kutusu, opt-in olmadan önce sana gönderilen Algorand varlıklarını, paylaşılan hesap davetlerini ve imza isteklerini tutar. Diğer ağlardaki token’lar doğrudan bakiyene gelir.",
+            "empty_body": "Gelen kutusu, kabul etmeni bekleyen varlıkları tutar: opt-in olmadan önce sana gönderilen Algorand varlıkları ve Ethereum gibi ağlarda Pera’nın doğrulamadığı token’lar. Paylaşılan hesap davetleri ve imza istekleri de buraya gelir.",
             "asa_requests_one": "1 gelen varlık",
             "asa_requests_other": "{{count}} gelen varlık",
             "multisig_sign": {
@@ -2197,8 +2373,7 @@
                 "algorand_title": "Algorand",
                 "algorand_body": "Bir Algorand hesabının bir varlığı tutabilmesi için önce o varlığa opt-in olması gerekir. Opt-in olmadan önce sana gönderilen varlıklar, sen talep edene ya da reddedene kadar burada, gelen kutusunda bekler. Paylaşılan hesap davetleri ve imza istekleri de buraya gelir.",
                 "other_networks_title": "Diğer ağlar",
-                "other_networks_body": "Ethereum ve Base gibi ağlarda opt-in yoktur. Bu ağlarda sana gönderilen token’lar doğrudan bakiyene gelir ve gelen kutusunda hiç görünmez.",
-                "find_tokens_body": "Onları görmek için hesabı aç ve o ağdaki varlıklarına bak.",
+                "other_networks_body": "Ethereum ve Base gibi ağlarda opt-in yoktur, bu yüzden herkes sana token gönderebilir. Pera’nın doğrulamadığı token’lar, sen kabul edene ya da reddedene kadar burada bekler. Kabul ettiğin token varlıklarında görünür, reddettiğin token gizlenir.",
                 "learn_more": "Daha fazla bilgi"
             }
         },
@@ -2217,11 +2392,13 @@
             "processing_subtitle": "İşlemin Algorand ağı tarafından işleniyor",
             "success_title": "İşlem tamamlandı",
             "success_subtitle": "İşlemin Algorand ağı tarafından başarıyla alındı",
-            "sender_count_more": "+{{count}} daha",
             "insufficient_native_title": "Yeterli {{symbol}} yok",
             "insufficient_native_claim": "Bu varlığı talep etmek için yeterli {{symbol}} yok. Minimum bakiye gereksinimini karşılamak için fon ekle.",
             "insufficient_native_reject": "Bu varlığı reddetmek için yeterli {{symbol}} yok. İşlem ücretlerini karşılamak için fon ekle.",
-            "insufficient_native_cta": "Bakiye ekle"
+            "insufficient_native_cta": "Bakiye ekle",
+            "from_sender": "Gönderen: {{sender}}",
+            "from_senders_one": "Gönderen: {{sender}} ve {{count}} kişi daha",
+            "from_senders_other": "Gönderen: {{sender}} ve {{count}} kişi daha"
         }
     },
     "multisig": {
@@ -2344,6 +2521,8 @@
             "load_error": "Bu işlem yüklenemedi. Süresi dolmuş veya kaldırılmış olabilir.",
             "cosign_rejected_title": "Bu işlem imzalanamıyor",
             "cosign_rejected_body": "Bu istek, paylaşılan hesabın yetkilendirmediği bir işlem içeriyor. Gönderen, paylaşılan hesaba rekey edilmiş bir hesapsa onu cüzdanına ekle ve tekrar dene.",
+            "request_open_title": "Önce açık isteği kapat",
+            "request_open_body": "İmza isteğini tamamla veya kapat, ardından bağlantıyı yeniden aç.",
             "retry": "Tekrar dene",
             "canceled": "İşlem iptal edildi.",
             "declined": "İşlem reddedildi.",
@@ -2485,6 +2664,9 @@
             "cancelled_none_body": "Durdurmadan önce yeni bir şey bulunamadı.",
             "retry_networks": "Yeniden kontrol et: {{networks}}",
             "scan_again": "Yeniden tara",
+            "limit_reached_title": "Daha fazla hesap olabilir",
+            "limit_reached_body": "Tarama belirli sayıda adresten sonra durur. Bu cüzdanda daha fazlasını kullandıysan bulmak için taramaya devam et.",
+            "scan_further": "Taramaya devam et",
             "done": "Tamam",
             "incomplete_title": "Tarama tamamlanmadı",
             "updated_title_one": "{{count}} hesapta yeni ağlar bulundu",
@@ -2534,11 +2716,15 @@
             "import_button": "Hesapları içe aktar",
             "go_to_wallet": "Cüzdana git",
             "total_value": "Toplam <0/>",
+            "also_gives_address": "Bu passphrase size ayrıca bir {{network}} adresi verir",
             "all_imported_title": "Zaten cüzdanında",
             "all_imported_body": "Bu cüzdandaki tüm hesaplar zaten Pera’da. Biri izleme hesabı olarak eklendiyse önce onu kaldır, ardından tam erişimle eklemek için yeniden içe aktar.",
             "unchecked_networks_title": "Kontrol edilemeyen ağlar: {{networks}}",
             "unchecked_networks_body": "Diğer ağlardaki hesaplar listelendi. Yeni hesapları daha sonra yeniden tarayabilirsin.",
-            "retry_networks": "Yeniden kontrol et: {{networks}}"
+            "retry_networks": "Yeniden kontrol et: {{networks}}",
+            "limit_reached_title": "Daha fazla hesap olabilir",
+            "limit_reached_body": "Arama belirli sayıda adresten sonra durur. Bu cüzdanda daha fazlasını kullandıysan bulmak için taramaya devam et.",
+            "scan_further": "Taramaya devam et"
         },
         "import_rekeyed_addresses": {
             "title_one": "{{count}} rekey yapılmış hesap bulundu",
@@ -2566,9 +2752,11 @@
             "import_account_option_title": "Hesap içe aktar",
             "import_account_option_description": "Mevcut bir hesabı içe aktar veya Ledger’ını bağla",
             "qr_scan_invalid_title": "Geçersiz QR kodu",
-            "qr_scan_invalid_body": "Bu QR kodu geçerli bir hesap kurtarma bağlantısı içermiyor",
+            "qr_scan_invalid_body": "Bir kurtarma passphrase’ini veya Pera kurtarma QR kodunu tara",
             "qr_scan_invalid_mnemonic_title": "Geçersiz passphrase",
             "qr_scan_invalid_mnemonic_body": "Taranan QR kodundaki passphrase beklenmeyen sayıda kelime içeriyor",
+            "qr_scan_unknown_word_body": "Taranan QR kodu, kurtarma passphrase’i kelime listesinde olmayan bir kelime içeriyor",
+            "qr_scan_invalid_checksum_body": "Taranan QR kodundaki kelimeler geçerli bir kurtarma passphrase’i oluşturmuyor",
             "watch_address_option_title": "Adres izle",
             "watch_address_option_description": "Adresini girerek bir Algorand adresini takip et",
             "watch_address_option_description_generic": "Adresini girerek bir hesabı takip et",
@@ -2731,6 +2919,14 @@
                 "fetch_failed_title": "Yedekleme yüklenemedi",
                 "decrypt_failed_title": "Yedeklemenin kilidi açılamadı"
             },
+            "review": {
+                "title": "Hesapları gözden geçir",
+                "body_one": "Bu kod {{count}} hesap içe aktarır. İçe aktarmadan önce senin olduğundan emin ol.",
+                "body_other": "Bu kod {{count}} hesap içe aktarır. İçe aktarmadan önce senin olduklarından emin ol.",
+                "body": "Bu kod {{count}} hesap içe aktarır. İçe aktarmadan önce senin olduklarından emin ol.",
+                "confirm": "Hesapları içe aktar",
+                "interrupted": "İçe aktarma kesintiye uğradı. Devam etmek için QR kodunu yeniden tara."
+            },
             "result": {
                 "success_title": "Hesaplar içe aktarıldı",
                 "success_body_one": "Cüzdanına {{count}} hesap eklendi.",
@@ -2844,7 +3040,8 @@
             "select": {
                 "title": "Hesap seç",
                 "subtitle": "Rekey yapmak istediğin hesabı seç. Burada seçtiğin hesap, kaynak hesabın tüm işlemlerini imzalamaktan sorumlu olacak.",
-                "empty": "Hesap bulunamadı"
+                "empty": "Önce standart bir hesap ekle, sonra rekey yapmak için buraya dön.",
+                "empty_title": "Uygun hesap yok"
             },
             "confirm": {
                 "title": "Rekey işlemini onayla",
@@ -2882,7 +3079,9 @@
             "select": {
                 "title": "Quantum hesabı seç",
                 "subtitle": "Rekey yapmak istediğin Quantum hesabını seç. Burada seçtiğin hesap, kaynak hesabın tüm işlemlerini imzalamaktan sorumlu olacak.",
-                "empty": "Quantum hesabı bulunamadı. Önce bir Quantum hesabı oluştur veya içe aktar."
+                "empty": "Quantum hesabı bulunamadı. Önce bir Quantum hesabı oluştur veya içe aktar.",
+                "empty_title": "Henüz Quantum hesabı yok",
+                "empty_action": "Quantum hesabı oluştur"
             },
             "confirm": {
                 "title": "Rekey işlemini onayla",
@@ -2919,7 +3118,9 @@
             "select": {
                 "title": "Paylaşılan hesap seç",
                 "subtitle": "Rekey yapmak istediğin paylaşılan hesabı seç. Burada seçtiğin hesap, kaynak hesabın tüm işlemlerini imzalamaktan sorumlu olacak.",
-                "empty": "Paylaşılan hesap bulunamadı. Önce bir paylaşılan hesap oluştur."
+                "empty": "Paylaşılan hesap bulunamadı. Önce bir paylaşılan hesap oluştur.",
+                "empty_title": "Henüz paylaşılan hesap yok",
+                "empty_action": "Paylaşılan hesap oluştur"
             },
             "confirm": {
                 "title": "Rekey işlemini onayla",
@@ -2957,7 +3158,9 @@
             "select": {
                 "title": "Ledger hesabı seç",
                 "subtitle": "Rekey yapmak istediğin Ledger hesabını seç. Burada seçtiğin hesap, kaynak hesabın tüm işlemlerini imzalamaktan sorumlu olacak.",
-                "empty": "Ledger hesabı bulunamadı. Önce bir Ledger hesabı içe aktar."
+                "empty": "Ledger hesabı bulunamadı. Önce bir Ledger hesabı içe aktar.",
+                "empty_title": "Henüz Ledger hesabı yok",
+                "empty_action": "Ledger hesabı içe aktar"
             },
             "confirm": {
                 "title": "Rekey işlemini onayla",
@@ -3108,6 +3311,7 @@
             "verify_title": "PIN kodunu gir",
             "unlock_title": "PIN kodunu gir",
             "change_old_title": "Eski 6 haneli PIN\nkodunu gir",
+            "matches_duress_pin": "Yeni PIN’in zorlama PIN’inden farklı olmalı.",
             "logging_in": "Giriş yapılıyor"
         },
         "lockout": {
@@ -3232,6 +3436,7 @@
             "max_fee": "Maksimum ücret",
             "max_fee_for_preset": "Maksimum ücret ({{preset}})",
             "max_fee_info": "Ağ ücretleri artarsa ödeyeceğin en yüksek tutar. Genellikle daha az ödersin.",
+            "max_fee_info_l1": "Ağ ücretleri artarsa ödeyeceğin en yüksek tutar; işlemini Ethereum'a kaydetmek için alınan L1 veri ücreti de buna dahil. Genellikle daha az ödersin.",
             "wait_seconds": "~{{seconds}} sn",
             "wait_minutes": "~{{minutes}} dk",
             "show_options": "Ücret seçeneklerini gösterir"
@@ -3255,7 +3460,8 @@
             },
             "fee_shortfall": {
                 "title": "Ücret için yeterli {{symbol}} yok",
-                "body": "Bu gönderim en fazla {{fee}} ücret tutabilir. Miktarı azalt veya daha yavaş bir ücret seç."
+                "body": "Bu gönderim en fazla {{fee}} ücret tutabilir. Miktarı azalt veya daha yavaş bir ücret seç.",
+                "body_non_native": "Bu gönderim {{network}} ağında en fazla {{fee}} ücret tutabilir. {{symbol}} ekle veya daha yavaş bir ücret seç."
             },
             "fee_unavailable": {
                 "title": "Ücret tahmin edilemedi",
@@ -3331,11 +3537,18 @@
     "settings": {
         "currency": {
             "title": "Ana para birimi",
-            "description": "Ana para birimin <0>{{preferredCurrency}}</0>, ikincil para birimin ise <0>{{fallbackCurrency}}</0>.",
+            "main_description": "Pera bakiyelerini, toplamlarını ve varlık değerlerini <0>{{preferredCurrency}}</0> cinsinden gösterir.",
             "search_placeholder": "Ara",
+            "no_results_title": "Eşleşen para birimi yok",
+            "no_results_body": "Farklı bir para birimi adı veya kodu dene.",
             "offline_rate": {
                 "title": "Çevrimdışıyken kur bilgisi yok",
                 "body": "{{currency}} tutarları yeniden çevrimiçi olana kadar gösterilemez. Seçimin kaydedildi."
+            },
+            "secondary_crypto": {
+                "title": "Toplamları kripto olarak da göster",
+                "picker": "Kripto para",
+                "description": "Portföy ve hesap toplamlarının altına yaklaşık bir kripto değeri ekler. Hangisinin büyük gösterileceğini değiştirmek için ona dokun."
             }
         },
         "main": {
@@ -3424,7 +3637,6 @@
                 "genesis_required": "Genesis hash’i al veya gir",
                 "genesis_id_required": "Genesis ID’yi al veya gir",
                 "save": "Kaydet ve geç",
-                "cancel": "İptal",
                 "reset": "Varsayılanlara dön",
                 "override_endpoint": "RPC’yi değiştir",
                 "endpoint_overridden": "{{host}} (değiştirildi)",
@@ -3509,12 +3721,14 @@
         "notifications": {
             "push_notifications": "Push bildirimleri",
             "account_notifications": "Bildirim gösterilecek hesaplar",
+            "network_notifications": "Bildirim gösterilecek ağlar",
             "push_service_unavailable": "Bu tarayıcı push bildirimlerini iletmiyor. Brave'de gizlilik ayarlarından \"Push mesajlaşma için Google hizmetlerini kullan\" seçeneğini aç, ardından Pera'yı yeniden aç.",
             "no_accounts": "Hesap bulunamadı.",
             "no_accounts_body": "Hesap bulunamadı. Bildirim tercihlerini yönetmek için bir hesap ekle."
         },
         "passkeys": {
             "empty_title": "Henüz passkey yok",
+            "empty_body": "Pera Wallet ile kaydettiğin passkey’ler burada görünür.",
             "disabled_body_ios": "Herhangi bir web sitesi için passkey’lerini doğrudan Pera Wallet’te sakla ve TouchID ya da FaceID ile giriş yapmak için kullan.",
             "disabled_body_android": "Herhangi bir web sitesi için passkey’lerini doğrudan Pera Wallet’te sakla ve parmak izi ya da yüz taramasıyla giriş yapmak için kullan.",
             "disabled_info_header": "Passkey’leri etkinleştir",
@@ -3585,6 +3799,31 @@
             "typed_data_warning_title": "Bu imza token’larını hareket ettirebilir",
             "typed_data_warning_body": "Yapılandırılmış veriyi imzalamak, bir uygulamaya token’larını sana tekrar sormadan harcama veya takas etme yetkisi verebilir. Yalnızca bu uygulamaya güveniyorsan onayla."
         },
+        "sign_in": {
+            "title": "Oturum aç: {{domain}}",
+            "domain": "Alan adı",
+            "address": "Adres",
+            "uri": "URI",
+            "chain_id": "Zincir kimliği",
+            "nonce": "Nonce",
+            "issued_at": "Oluşturulma",
+            "expires_at": "Bitiş",
+            "advanced": "Gelişmiş",
+            "site_mismatch_title": "Bu oturum açma başka bir site için",
+            "site_mismatch_body": "Mesaj şu alan adında oturum açar: {{domain}}. Ancak istek şu siteden geliyor: {{site}}. Yalnızca ikisine de güveniyorsan onayla.",
+            "other_address_note": "Mesajdaki adres imzalayan hesap değil: {{address}}",
+            "other_chain_note": "Mesajdaki ağ bu isteğin ağı değil: {{chain}}. Oturum açmak işlem göndermez.",
+            "other_chain_id_note": "Mesajdaki zincir kimliği bu isteğin ağı değil: {{chainId}}. Oturum açmak işlem göndermez.",
+            "statement_label": "{{domain}} sitesinden mesaj",
+            "not_before": "Geçerlilik başlangıcı",
+            "request_id": "İstek kimliği",
+            "resource": "Kaynak",
+            "grants_title": "Bu oturum açma izin de veriyor",
+            "grants_body": "İmzaladığında bu site aşağıdaki izinlerle senin adına işlem yapabilir: {{domain}}. Yalnızca siteye güveniyorsan onayla.",
+            "grants_unreadable_body": "Bu oturum açma, Pera'nın okuyamadığı izinler veriyor. Site: {{domain}}. Yalnızca siteye güveniyorsan onayla.",
+            "malformed_title": "Bu oturum açma mesajında beklenmeyen içerik var",
+            "malformed_body": "Bu mesajın bazı bölümleri oturum açma biçimine uymuyor, bu yüzden {{domain}} onu burada gösterilenden farklı okuyabilir. Tam mesajı Gelişmiş bölümünde kontrol et ve yalnızca siteye güveniyorsan onayla."
+        },
         "spend_approval": {
             "spend_warning": "Bu imza, başka bir adresin hesabından sana tekrar sormadan token hareket ettirmesine izin verir.",
             "spend_warning_transaction": "Bu işlem, başka bir adresin hesabından sana tekrar sormadan token hareket ettirmesine izin verir.",
@@ -3596,7 +3835,11 @@
             "no_deadline_warning": "Bu izin hiçbir zaman sona ermez.",
             "spender_label": "Yetkili adres",
             "unlimited": "Sınırsız",
-            "deadline_label": "Son tarih",
+            "expiry_label": "İznin sona ereceği tarih",
+            "signature_deadline_label": "İmzanın geçerli olduğu son tarih",
+            "signature_long_deadline_warning": "Bu imza bir yıldan uzun süre geçerli kalır, bu yüzden imzaladıktan çok sonra da kullanılabilir.",
+            "expired_title": "Bu isteğin süresi doldu",
+            "expired_body": "İmzalama süresi geçti, bu yüzden reddedilir. İptal et ve uygulamada yeniden başla.",
             "never": "Hiçbir zaman",
             "known_title": "Bu onay hakkında",
             "known_description": "{{name}} bilinen bir sözleşme",
@@ -3735,11 +3978,19 @@
             "changes_title": "Cüzdanındaki tahmini değişiklikler",
             "fee_max": "En fazla <0/> · ödeme birimi: {{symbol}}",
             "network_fee": "Ağ ücreti",
+            "not_detected": "Algılanmadı",
+            "not_detected_receive_body": "Pera yalnızca bu ağı görebilir. Başka bir ağa gönderilenler burada görünmez.",
             "nothing": "Hiçbir şey",
             "nothing_back_body": "Cüzdanından varlık çıkıyor ve karşılığında hiçbir şey gelmiyor. Bunu bekliyorsan devam et.",
             "nothing_back_title": "Karşılığında hiçbir şey almıyorsun",
+            "nothing_detected_body": "Cüzdanından varlık çıkıyor ve Pera bu ağda karşılığında bir şey geldiğini görmüyor. Bunu bekliyorsan devam et, örneğin fonları başka bir ağa taşırken.",
+            "nothing_detected_title": "Karşılığında bir şey algılanmadı",
+            "on_network": "Ağ: {{network}}",
+            "other_network_receive_body": "O ağdaki kendi adresine gider. Pera o ağı göremez, bu yüzden tutar gösterilmez.",
             "permission_collection": "Tüm {{collection}} NFT’lerin",
             "permission_collection_note": "Bu koleksiyondaki tüm NFT’lerini, bu izni kaldırana kadar şimdi ve daha sonra taşıyabilir.",
+            "permission_increase": "Ek harcama izni verilen: {{spender}}",
+            "permission_increase_note": "Bu tutar {{spender}} için mevcut harcama iznine eklenir, bu yüzden toplam limit daha yüksek olabilir.",
             "permission_no_change": "Bu işlemle cüzdanından hiçbir token çıkmaz.",
             "permission_revoke": "Harcama izni kaldırılıyor: {{spender}}",
             "permission_spender": "Harcama izni verilen: {{spender}}",
@@ -3757,6 +4008,8 @@
             "title_clawback": "Geri alma",
             "title_contract_interaction": "Sözleşme etkileşimi",
             "token_contract": "Token sözleşmesi: {{symbol}}",
+            "unknown": "Bilinmiyor",
+            "unknown_receive_body": "Pera bu uygulamadan ne alacağını belirleyemiyor",
             "unverified": "Doğrulanmamış",
             "you_receive": "Alacağın",
             "you_send": "Göndereceğin",
@@ -3816,18 +4069,22 @@
             "note": "İşlem notu",
             "view_raw_transaction": "JSON’u görüntüle",
             "network": "Ağ",
+            "receive_network": "Alım ağı",
+            "send_network": "Gönderim ağı",
             "block": "Blok",
             "view_in_explorer": "{{explorer}} üzerinde görüntüle",
+            "view_swap_payout_in": "Ödemeyi {{explorer}} üzerinde görüntüle",
+            "swap_payout_on": "{{chain}} ağındaki ödeme",
             "view_asset_url": "Varlık URL’sini görüntüle",
             "view_note": "Notu görüntüle",
             "view_metadata": "Metadata’yı görüntüle",
             "completed": "Tamamlandı",
             "failed": "Başarısız",
             "pending": "Beklemede",
-            "raw_transaction": "Ham işlem"
+            "raw_transaction": "Ham işlem",
+            "via_project": "{{name}} üzerinden"
         },
         "notice": {
-            "confirming": "Onaylanıyor",
             "pending": "Beklemede, başlangıç zamanı: {{since}}",
             "failed": "Başarısız",
             "replaced": "Başka bir işlemle değiştirildi",
@@ -3844,6 +4101,7 @@
             "withdraw": "Çek",
             "borrow": "Borçlan",
             "repay": "Geri öde",
+            "bridge": "Bridge",
             "opt_in": "Opt-in",
             "opt_out": "Opt-out",
             "asset_config": "Varlık yapılandırması",
@@ -3851,9 +4109,14 @@
             "app_call": "Uygulama çağrısı",
             "contract_call": "Sözleşme çağrısı",
             "approve_asset": "{{asset}} onayla",
+            "approve_all": "{{collection}} koleksiyonunun tümünü onayla",
+            "approval_for": "Harcayan: {{spender}}",
+            "unlimited_approval_for": "Sınırsız · Harcayan: {{spender}}",
             "swap_pair": "Swap {{from}} → {{to}}",
+            "swap_assets": "{{from}} → {{to}}",
             "add_liquidity": "Likidite ekle",
             "remove_liquidity": "Likidite çek",
+            "collect_fees": "Ücretleri topla",
             "contract_interaction": "Sözleşme etkileşimi",
             "approval": "Onay",
             "revoke_approval": "Onayı iptal et",
@@ -3866,15 +4129,29 @@
             "nft_subtitle": "{{collection}} #{{tokenId}}",
             "nft_batch_subtitle": "{{collection}} · {{count}} öğe",
             "inner_transaction_count": "{{innerCount}} iç işlem",
-            "cancel_transaction": "İşlem iptali"
+            "cancel_transaction": "İşlem iptali",
+            "send_by_approval": "Gönderim (onaylı)",
+            "spoofed_send": "Sahte gönderim",
+            "contract_call_named": "Sözleşme: {{method}}"
         },
         "record_detail": {
             "read_failed": "Bu işlemin çağrı ayrıntıları ağdan okunamadı.",
+            "not_found": {
+                "title": "İşlem bulunamadı",
+                "body": "Pera bu işlemi hesabın geçmişinde bulamadı. Yeni bir işlemin görünmesi bir dakika sürebilir, bu yüzden kısa süre sonra tekrar dene."
+            },
             "inferred_notice": "Ad, bakiye değişikliklerinden çıkarıldı. Pera çağrının kendisini okuyamadı.",
             "transaction_id": "İşlem Kimliği",
             "quantity": "Adet",
             "nft_collection": "{{collection}} · {{standard}}",
-            "nft_fallback": "{{collection}} · Token ID {{tokenId}}"
+            "nft_fallback": "{{collection}} · Token ID {{tokenId}}",
+            "contract": "Sözleşme",
+            "approval_granted_unlimited": "{{spender}} için sınırsız onay verildi",
+            "approval_granted": "{{spender}} için onay verildi",
+            "collection_approval_granted": "{{spender}} için tüm koleksiyona erişim izni verildi",
+            "manage_approvals": "Token onaylarını yönet",
+            "you_sent": "Gönderdin",
+            "you_received": "Aldın"
         },
         "contract_call": {
             "warning": "Pera bu sözleşme çağrısının ne yaptığını anlayamıyor.",
@@ -4012,10 +4289,19 @@
             "title": "Filtre",
             "all_time": "Tüm zamanlar",
             "today": "Bugün",
+            "show_suspicious": "Şüpheli işlemleri göster",
+            "show_suspicious_description": "Sahte gönderimleri, taklit ve spam token’ları, şüpheli adres zehirlemelerini ve gelen kutunda bekleyen token’ların transferlerini gösterir.",
             "yesterday": "Dün",
             "last_week": "Geçen hafta",
             "last_month": "Geçen ay",
-            "custom_range": "Özel aralık"
+            "custom_range": "Özel aralık",
+            "type": "Tür",
+            "type_all": "Tümü",
+            "type_swaps": "Takaslar",
+            "type_approvals": "Onaylar",
+            "type_defi": "DeFi",
+            "type_transfers": "Gönderme ve alma",
+            "type_other": "Diğer"
         },
         "replacement": {
             "title": "Bekleyen işlem",
@@ -4027,15 +4313,20 @@
             "blocked_body": "Bu hesaptan yapılan önceki bir işlem ağa hiç ulaşmadı, bu yüzden onun yerini bir şey almadan bu işlem onaylanamaz. Engeli kaldır, onun yerine kendine boş bir transfer gönderir; bu da bir ağ ücreti gerektirir.",
             "unblock": "Engeli kaldır"
         },
+        "suspected_fake_transfer": {
+            "title": "Sahte transfer şüphesi",
+            "body": "Hesabınız bu transferi imzalamadı ve transfer hiçbir şey taşımadı. Herkes, hiçbir onay olmadan 0 tokenlik bir transferi hesabınızdan gelmiş gibi gösterebilir. Dolandırıcılar bunu, adreslerinin geçmişinizde görünüp daha sonra kopyalanması için yapar. Buradan adres kopyalamayın."
+        },
         "suspected_poisoning": {
-            "marker": "Şüpheli adres zehirlenmesi",
             "title": "Şüpheli adres zehirlenmesi",
-            "body": "Bu transfer değerli hiçbir şey taşımadı ve tanıdığın bir adrese benzeyecek şekilde oluşturulmuş bir adresten geliyor. Dolandırıcılar bunu, adresleri geçmişinde görünsün ve daha sonra kopyalansın diye gönderir. Bu adresi kopyalama ve ona gönderim yapma.",
+            "body": "Bu transfer değerli hiçbir şey taşımadı ve tanıdığın bir adrese benzeyecek şekilde oluşturulmuş bir adresten geliyor. Dolandırıcılar bunu, adresleri geçmişinde görünsün ve daha sonra kopyalansın diye gönderir.",
+            "do_not_reuse": "Bu adresi kopyalama ve ona gönderim yapma.",
             "sender_label": "Bu adres",
             "reuse_title": "Bu adres tanıdığın bir adresi taklit ediyor",
             "reuse_body": "Tanıdığın bir adres gibi başlayıp bitiyor ama aynı değil. Kullanmadan önce tam adresleri karşılaştır.",
             "reuse_confirm": "Yine de devam et",
-            "reuse_cancel": "İptal"
+            "reuse_cancel": "İptal",
+            "dismiss": "Anladım"
         }
     },
     "tabbar": {
@@ -4059,6 +4350,7 @@
             "origin_verified": "WalletConnect tarafından doğrulandı",
             "accounts_title": "HESAPLARI SEÇ",
             "no_accounts": "Hesaplarından hiçbiri bu ağda bağlanamıyor.",
+            "no_accounts_title": "Bağlanacak hesap yok",
             "success_sheet_title": "{{name}} bağlantısı kuruldu",
             "success_sheet_body": "Devam etmek ve işlemini tamamlamak için {{name}} uygulamasına geri dön. Bağlı tüm oturumları ilgili ayarlar sayfasında bulabilirsin.",
             "success_sheet_return_to_dapp": "{{name}} uygulamasına geri dön",
@@ -4083,15 +4375,34 @@
             "view_accounts": "Adresini ve bakiyelerini görüntüleme",
             "approve_transactions": "İşlemleri onaylamanı isteme",
             "sign_messages": "Mesajları imzalamanı isteme",
-            "switch_networks": "Ağ değiştirmeyi isteme"
+            "switch_networks": "Ağ değiştirmeyi isteme",
+            "add_tokens": "Hesabına token eklemeyi isteme"
         },
         "connection": {
             "approve_delivery_failed": "Bağlantıyı onaylamak için dApp’e ulaşılamadı. İnternet bağlantını kontrol et ve tekrar dene."
         },
         "switch_network": {
             "title": "Ağ erişimine izin verilsin mi?",
-            "body": "{{name}}, {{network}} ağında {{chain}} hesaplarını kullanmak istiyor.",
+            "body": "{{name}}, {{chain}} ağındaki hesaplarını kullanmak istiyor.",
+            "body_with_network": "{{name}}, {{chain}} {{network}} ağındaki hesaplarını kullanmak istiyor.",
             "confirm": "İzin ver"
+        },
+        "watch_asset": {
+            "title": "Token eklensin mi?",
+            "body": "{{name}}, bu token’ı hesabına eklemek istiyor.",
+            "unreadable": "{{chain}} üzerinde bu adresteki token okunamadı.",
+            "confirm": "Token ekle",
+            "token": "Token",
+            "verification": "Doğrulama",
+            "contract": "Kontrat",
+            "decimals": "Ondalık basamak",
+            "network": "Ağ",
+            "account": "Hesap",
+            "tier": {
+                "verified": "Doğrulanmış",
+                "unverified": "Doğrulanmamış",
+                "suspicious": "Şüpheli"
+            }
         },
         "settings": {
             "empty_title": "WalletConnect oturumu yok",
@@ -4157,7 +4468,7 @@
     "swap": {
         "introduction": {
             "title": "Pera’da swap",
-            "description": "Pera Wallet, varlıkları takas etmenin kolay ve hızlı bir yolunu sunar. P.E.R.A. sayesinde swap talepleri, mevcut en iyi fiyatı yakalamak için Algorand tabanlı birden fazla merkeziyetsiz borsa arasında akıllıca yönlendirilir.",
+            "description": "Pera Wallet, varlıkları takas etmenin kolay ve hızlı bir yolunu sunar. P.E.R.A. sayesinde swap talepleri, mevcut en iyi fiyatı yakalamak için birden fazla takas sağlayıcısı arasında akıllıca yönlendirilir.",
             "powered_by": "Destekleyen: <0>P.E.R.A.</0>",
             "start_swapping": "Swap’a başla",
             "terms_agreement": "Devam ederek swap partnerimizin <0>Hizmet Şartları</0> belgesini kabul etmiş olursun"
@@ -4176,7 +4487,11 @@
             "to": "Hedef",
             "balance_label": "Bakiye: <0/>",
             "max": "MAKS",
-            "select_asset": "Seç"
+            "select_asset": "Seç",
+            "flip": "Ödenen ve alınanı değiştir",
+            "flip_unavailable_title": "Bu takas ters çevrilemiyor",
+            "flip_unavailable_body": "Bu hesap {{network}} ağından ödeme yapamıyor.",
+            "enable_network_note": "Bu swap işlemi hesabında {{network}} ağını etkinleştirecek."
         },
         "asset_selection": {
             "swap_from_title": "Kaynak varlık",
@@ -4187,6 +4502,8 @@
             "no_results_title": "Eşleşen varlık yok",
             "no_results_body": "Arama terimine uyan varlık bulunamadı",
             "no_chain_results_body": "Bu ağda kullanılabilir varlık yok",
+            "total_across_accounts": "{{accounts}} hesabın toplamı",
+            "show_zero_balance": "Bakiyesi olmayan varlıkları göster",
             "cross_network_empty_title": "{{network}} ağına {{asset}} swap edilemiyor",
             "cross_network_empty_body": "{{payNetwork}} ağındaki {{asset}}, {{network}} ağındaki varlıklarla henüz swap edilemiyor. Bunlara ulaşmak için bunun yerine {{network}} ağındaki bir varlıkla öde.",
             "cross_network_empty_body_other_account": "{{payNetwork}} ağındaki {{asset}}, {{network}} ağındaki varlıklarla henüz swap edilemiyor. Bunlara ulaşmak için {{network}} ağındaki bir hesaba geç ve onun varlıklarından biriyle öde.",
@@ -4217,8 +4534,7 @@
             "provider_fee": "Sağlayıcı ücreti",
             "route": "Rota",
             "cross_chain_note": "Sağlayıcı swap işlemini tamamladığında {{asset}} varlığın {{network}} ağına ulaşır. İşlemi Swap ekranından takip edebilirsin.",
-            "spend_approval_note": "Önce bu swap tutarı için bir onay, ardından swap işlemini imzalayacaksın.",
-            "insufficient_network_fee": "Ağ ücretini ödemek için yeterli {{symbol}} yok.",
+            "insufficient_network_fee": "Ağ ücreti için yeterli {{symbol}} olmayabilir. Pera, herhangi bir şey imzalanmadan önce kesin ücreti kontrol eder.",
             "provider": "Sağlayıcı",
             "minimum_received": "Minimum alınacak miktar",
             "confirm_swap": "Swap’ı onayla",
@@ -4228,6 +4544,7 @@
             "quote_error": "Teklifler alınamadı. Lütfen tekrar dene.",
             "amount_too_low": "Tutar, {{network}} ağında swap için çok düşük. Minimum {{amount}} {{unit}}.",
             "amount_too_low_fiat": "Tutar, {{network}} ağında swap için çok düşük. Minimum {{amount}} {{unit}} (~{{fiat}}).",
+            "amount_too_low_above_balance": "Kullanılabilir bakiyen, {{network}} ağında swap için gereken {{amount}} {{unit}} minimumun altında.",
             "use_minimum": "Minimumu kullan",
             "amount_too_low_unknown": "Tutar, {{network}} ağında swap için çok düşük. Daha yüksek bir tutar veya daha düşük ücretli bir ağ dene.",
             "amount_too_high": "Tutar swap için çok yüksek. Maksimum {{amount}} {{unit}}.",
@@ -4241,9 +4558,21 @@
         },
         "execution": {
             "error_title": "Swap başarısız",
-            "error_body": "Swap sırasında bir şeyler ters gitti. Lütfen tekrar dene.",
+            "failed_title": {
+                "prepare": "Swap başlatılamadı",
+                "approval": "Onay başarısız",
+                "swap": "Swap başarısız"
+            },
             "provider_failed_body": "Bu sağlayıcı swap işlemini tamamlayamadı. Başka bir sağlayıcı dene.",
-            "insufficient_native_title": "Yetersiz {{symbol}}",
+            "provider_failed_single_body": "Sağlayıcı swap işlemini tamamlayamadı. Daha sonra tekrar dene veya farklı bir tutar dene.",
+            "provider_unavailable_body": "Sağlayıcı şu anda kullanılamıyor. Biraz sonra tekrar dene.",
+            "quote_mismatch_body": "Sağlayıcının işlemleri bu teklifle eşleşmedi, bu yüzden hiçbir şey imzalanmadı. Tekrar dene veya başka bir sağlayıcı seç.",
+            "quote_mismatch_single_body": "Sağlayıcının işlemleri bu teklifle eşleşmedi, bu yüzden hiçbir şey imzalanmadı. Daha sonra tekrar dene.",
+            "unsupported_order_body": "Pera bu sağlayıcının siparişini tamamlayamıyor, bu yüzden hiçbir şey imzalanmadı. Başka bir sağlayıcı seç.",
+            "unsupported_order_single_body": "Pera bu sağlayıcının siparişini tamamlayamıyor, bu yüzden hiçbir şey imzalanmadı. Daha sonra tekrar dene.",
+            "signing_failed_body": "İşlem imzalanamadı, bu yüzden gönderilmedi. Tekrar dene.",
+            "enable_network_failed_body": "Hesabında {{network}} ağı etkinleştirilemediği için swap işlemi başlatılmadı.",
+            "order_insufficient_balance_body": "Bakiyen bu tutarı ve ağ ücretini karşılamıyor. Daha küçük bir tutar dene veya ücret için bakiye ekle.",
             "insufficient_native_body": "Bu hesapta bu swap işlemini, ücretleri ve minimum bakiyeyi karşılamak için en az {{amount}} {{symbol}} daha gerekiyor. Daha fazla {{symbol}} ekle ve tekrar dene.",
             "success_title": "Swap tamamlandı",
             "success_body": "Swap başarıyla tamamlandı: {{fromAsset}} → {{toAsset}}",
@@ -4280,11 +4609,23 @@
             },
             "list": {
                 "item": {
-                    "description": "Takas: <0/> → <1/>"
+                    "description": "Takas: <0/> → <1/>",
+                    "description_unsettled": "Takas: <0/> → <1/>",
+                    "status": {
+                        "in_progress": "Devam ediyor",
+                        "failed": "Başarısız",
+                        "refunded": "İade edildi"
+                    }
                 },
+                "account_filter_all": "Tüm hesaplar",
+                "load_more": "Daha fazla yükle",
                 "empty": {
                     "title": "Henüz swap yok",
                     "body": "Swap geçmişin burada görünecek."
+                },
+                "not_on_device": {
+                    "title": "Geçmiş henüz kullanılamıyor",
+                    "body": "Bu hesap bu cihazda henüz ayarlanmadı, bu yüzden swap geçmişi yüklenemiyor. Lütfen daha sonra tekrar dene."
                 },
                 "error": {
                     "title": "Bir şeyler ters gitti",
@@ -4294,17 +4635,13 @@
         },
         "tracking": {
             "started": "Zincirler arası swap gönderildi",
+            "same_chain_started": "Swap gönderildi",
             "in_progress": "Devam ediyor. Varlıkların yolda.",
             "completed": "Tamamlandı. {{toAsset}} varlığın hesabına ulaştı.",
             "failed": "Swap tamamlanamadı. Varlıkların gönderildiyse sağlayıcı onları hesabına iade edecek.",
             "refunded": "Swap iade edildi. {{fromAsset}} varlığın hesabına geri döndü.",
             "expired": "Swap başlamadan süresi doldu. Varlıkların hesabından çıktıysa durum 7 güne kadar değişebilir.",
-            "cancelled": "Swap başlamadan iptal edildi. Varlıkların hesabından çıktıysa durum 7 güne kadar değişebilir.",
-            "dismiss": "Kapat"
-        },
-        "receiving_account": {
-            "title": "Alıcı hesap",
-            "label": "Alınacak hesap"
+            "cancelled": "Swap başlamadan iptal edildi. Varlıkların hesabından çıktıysa durum 7 güne kadar değişebilir."
         },
         "source_account": {
             "title": "Hesap seç",
@@ -4354,12 +4691,15 @@
             "no_payment_methods": "Cihazın için kullanılabilir ödeme yöntemi yok.",
             "amount_below_min": "Miktar {{min}} değerinden büyük olmalı",
             "amount_below_min_unknown": "Miktar, sağlayıcının minimum değerinin altında",
-            "amount_above_max": "Miktar {{max}} değerinden küçük olmalı"
+            "amount_above_max": "Miktar {{max}} değerinden küçük olmalı",
+            "quote_refreshed_title": "Teklif yenilendi",
+            "quote_refreshed_body": "O teklifin süresi dolmuştu, bu yüzden yeni bir fiyat aldık. Kontrol edip yeniden devam et."
         },
         "pair_selection": {
             "title_to": "Hedef",
             "search": "Ara",
-            "empty": "Kullanılabilir token yok"
+            "empty": "Kullanılabilir token yok",
+            "empty_body": "Başka bir ağ dene veya daha sonra tekrar bak."
         },
         "source_selection": {
             "title": "Kaynak",
@@ -4372,7 +4712,8 @@
             "crypto_section": "Kripto",
             "see_all_fiat": "Tüm fiat para birimlerini gör",
             "network_suffix": "{{symbol}} · {{network}}",
-            "empty": "Kullanılabilir varlık yok"
+            "empty": "Kullanılabilir varlık yok",
+            "empty_body": "Başka bir ağ dene veya daha sonra tekrar bak."
         },
         "provider": {
             "title": "Sağlayıcı seç",
@@ -4381,6 +4722,10 @@
         "payment_method": {
             "title": "Ödeme yöntemi",
             "apply": "Uygula"
+        },
+        "no_offers": {
+            "title": "Bu miktar için teklif yok",
+            "body": "Ödeme yöntemlerini ve sağlayıcıları görmek için başka bir miktar gir."
         },
         "sender_address": {
             "title": "Gönderen adresi",
@@ -4410,6 +4755,7 @@
             "destination_amount": "Hedef miktarı",
             "network": "Ağ",
             "created_at": "Oluşturulma tarihi",
+            "pay_by": "Son ödeme tarihi",
             "exchange_rate": "Gerçekleşen kur",
             "to_address": "Alıcı adresi"
         },
@@ -4434,6 +4780,8 @@
             "for": "karşılığında",
             "empty_title": "Henüz işlem yok",
             "empty_body": "Satın alma işlemlerin burada görünecek.",
+            "not_on_device_title": "Geçmiş henüz kullanılamıyor",
+            "not_on_device_body": "Bu hesap bu cihazda henüz ayarlanmadı, bu yüzden satın alma geçmişi yüklenemiyor. Lütfen daha sonra tekrar dene.",
             "error_title": "Bir şeyler ters gitti",
             "error_body": "Satın alma geçmişin yüklenemedi. Lütfen tekrar dene."
         }
@@ -5042,6 +5390,7 @@
     },
     "migration": {
         "splash": {
+            "running_message": "Hesapların yeni Pera Wallet’a taşınıyor. Bu bir dakika sürebilir, lütfen uygulamayı açık tut.",
             "failure_message_one": "{{count}} hesap taşınamadı",
             "failure_message_other": "{{count}} hesap taşınamadı",
             "continue": "Devam et",
@@ -5129,6 +5478,7 @@
             "receive": "Alırsın",
             "receive_at_least": "En az alırsın",
             "entire_balance": "Tüm bakiye",
+            "destination": "Varış ağı",
             "fee": "Ücret",
             "fee_share": "Swap çıktısının {{percent}} kadarı",
             "fee_recipient": "Alıcı",
@@ -5142,6 +5492,8 @@
             "gwei": "Gwei",
             "nonce": "Nonce",
             "gas_limit": "Gas limiti",
+            "gas_used": "Kullanılan gas",
+            "gas_price": "Gas fiyatı",
             "max_fee_per_gas": "Gas başına maks. ücret",
             "max_priority_fee_per_gas": "Gas başına maks. öncelik ücreti"
         },
@@ -5151,7 +5503,9 @@
         "review_warnings": {
             "high_fee_title": "Alışılmadık şekilde yüksek ağ ücreti",
             "high_fee_body": "{{domain}} bu işlemin ücretini, Pera’nın Hızlı ayarında kullanacağı ücretin iki katından fazlasına ayarladı. En fazla <0/> (maksimum ücret) ödersin, genellikle daha azını.",
-            "high_fee_body_no_source": "Bu isteği gönderen uygulama, ücreti Pera’nın Hızlı ayarında kullanacağı ücretin iki katından fazlasına ayarladı. En fazla <0/> (maksimum ücret) ödersin, genellikle daha azını."
+            "high_fee_body_no_source": "Bu isteği gönderen uygulama, ücreti Pera’nın Hızlı ayarında kullanacağı ücretin iki katından fazlasına ayarladı. En fazla <0/> (maksimum ücret) ödersin, genellikle daha azını.",
+            "bridge_payout_title": "Pera, ne geleceğini kontrol edemez",
+            "bridge_payout_body": "Diğer ağda alacağın token'ı ve tutarı uygulama belirler, Pera da bunları kontrol etmek için o ağı göremez. Yalnızca bu uygulamaya güveniyorsan devam et."
         },
         "simulation": {}
     }

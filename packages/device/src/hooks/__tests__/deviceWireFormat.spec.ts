@@ -20,6 +20,7 @@ import type {
 } from '../../models'
 import { toDeviceRegistrationRequest } from '../serializers'
 import {
+    GOLDEN_ALGORAND_MUTED_REQUEST,
     GOLDEN_CREATE_REQUEST,
     GOLDEN_DEVICE_ACCOUNT_TYPES,
     GOLDEN_UPDATE_REQUEST,
@@ -29,11 +30,18 @@ import {
 // wire: an `undefined` field is dropped there, and must not count here.
 const chains = createFakeChainRegistry()
 
+const muteChannelOf = (chainId: ChainId) =>
+    ({ algorand: 'accountItems', ethereum: 'mutedChains' } as const)[
+        chainId as 'algorand' | 'ethereum'
+    ] ?? null
+
 const onTheWire = (registration: DeviceRegistration): unknown =>
     JSON.parse(
         JSON.stringify(
-            toDeviceRegistrationRequest(registration, chainId =>
-                registrationChainOf(chains, chainId, 'live'),
+            toDeviceRegistrationRequest(
+                registration,
+                chainId => registrationChainOf(chains, chainId, 'live'),
+                muteChannelOf,
             ),
         ),
     )
@@ -90,10 +98,35 @@ describe('devices API wire format', () => {
                     'ethereum',
                 ),
             ],
+            mutedChainIds: ['ethereum'],
         }
 
         expect(onTheWire(registration)).toStrictEqual(
             JSON.parse(GOLDEN_UPDATE_REQUEST),
+        )
+    })
+
+    it('sends a muted Algorand network as per-item flags, never as a muted chain', () => {
+        const registration: DeviceRegistration = {
+            id: '3502762836822418987',
+            pushToken: 'fcm-token',
+            platform: 'ios',
+            locale: 'en-US',
+            appVersion: '7.0.1',
+            accounts: [
+                account('ALGOADDR', types.hdWallet),
+                account(
+                    '0x52908400098527886e0f7030069857d2e4169ee7',
+                    types.hdWallet,
+                    true,
+                    'ethereum',
+                ),
+            ],
+            mutedChainIds: ['algorand'],
+        }
+
+        expect(onTheWire(registration)).toStrictEqual(
+            JSON.parse(GOLDEN_ALGORAND_MUTED_REQUEST),
         )
     })
 
@@ -104,6 +137,7 @@ describe('devices API wire format', () => {
             locale: 'en-US',
             appVersion: '7.0.1',
             accounts: [],
+            mutedChainIds: [],
         }
 
         expect(onTheWire(registration)).toStrictEqual(

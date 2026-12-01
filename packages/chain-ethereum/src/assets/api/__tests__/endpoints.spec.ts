@@ -22,14 +22,21 @@ import {
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { PeraNetworkError } from '@perawallet/wallet-core-shared'
+import {
+    isPeraServiceUnavailableError,
+    logger,
+    PeraNetworkError,
+} from '@perawallet/wallet-core-shared'
 import {
     fetchAssetItems,
     fetchNftHoldings,
+    NFT_LISTING_REUSE_MS,
     fetchNftItems,
     fetchWhitelist,
     NFT_HOLDINGS_MAX_PAGES,
+    nftCursorOf,
 } from '../endpoints'
+import { isDescribedNftItem } from '../transformers'
 import {
     evmNftItem,
     nativeWhitelistItem,
@@ -141,12 +148,12 @@ describe('fetchAssetItems', () => {
         ).rejects.toBeInstanceOf(PeraNetworkError)
     })
 
-    it('answers null for a row it cannot read and keeps the rest', async () => {
+    it('answers null for a row it cannot read, logs it and keeps the rest', async () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
         server.use(
             http.post(`${PERA_URL}/api/v4/assets/`, () =>
                 HttpResponse.json({
                     results: [
-                        { ...usdc, usd_value: '1.5' },
                         {
                             ...unknownAssetItem(DAI_CAIP19),
                             verification_tier: 'trusted',
@@ -157,9 +164,40 @@ describe('fetchAssetItems', () => {
             ),
         )
 
-        const items = await fetchAssetItems(SCOPE, ETHEREUM, [USDC, DAI, USDC])
+        const items = await fetchAssetItems(SCOPE, ETHEREUM, [DAI, USDC])
 
-        expect(items).toEqual([null, null, usdc])
+        expect(items).toEqual([null, usdc])
+        expect(warn).toHaveBeenCalledTimes(1)
+        expect(warn).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({
+                count: 1,
+                assetIds: [DAI_CAIP19],
+                fields: ['verification_tier'],
+            }),
+        )
+        warn.mockRestore()
+    })
+
+    it.each([
+        ['a price at another precision', { usd_value: '1.5' }],
+        [
+            'a price change of another type',
+            { last_24_hours_usd_price_change_percentage: '0.1' },
+        ],
+    ])('keeps the logo and name of a row with %s', async (_name, price) => {
+        server.use(
+            http.post(`${PERA_URL}/api/v4/assets/`, () =>
+                HttpResponse.json({ results: [{ ...usdc, ...price }] }),
+            ),
+        )
+
+        const [item] = await fetchAssetItems(SCOPE, ETHEREUM, [USDC])
+
+        expect(item).toEqual({
+            ...usdc,
+            ...Object.fromEntries(Object.keys(price).map(key => [key, null])),
+        })
     })
 
     it('rejects a row with no asset_id, since its position cannot be checked', async () => {
@@ -240,7 +278,7 @@ describe('fetchWhitelist', () => {
                         },
                         { ...usdcRow, asset_id: `eip155:10/erc20:${DAI}` },
                         { ...usdcRow, verification_tier: 'trusted' },
-                        { ...usdcRow, usd_value: '1.5' },
+                        { ...usdcRow, is_verified: 'yes' },
                         { ...usdcRow, asset_id: DAI_CAIP19, type: 'algo' },
                         usdcRow,
                     ],
@@ -301,7 +339,7 @@ describe('fetchNftHoldings', () => {
             }),
         )
 
-        const items = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER)
+        const { items } = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER)
         server.events.removeAllListeners()
 
         expect(items.map(item => item.asset_id)).toEqual([
@@ -329,7 +367,7 @@ describe('fetchNftHoldings', () => {
             ),
         )
 
-        const items = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER)
+        const { items } = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER)
 
         expect(path).toBe(
             `/api/v3/evm/1/accounts/${HOLDER.toLowerCase()}/nfts/`,
@@ -337,29 +375,214 @@ describe('fetchNftHoldings', () => {
         expect(items).toHaveLength(1)
     })
 
-    it.each([502, 429])('rejects on a %s', async status => {
+    it('keeps paging past an empty page that names a next one', async () => {
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: PERA_URL,
+                nftHoldings: { [HOLDER.toLowerCase()]: [[], [ape('7')]] },
+            }),
+        )
+
+        const { items } = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER)
+
+        expect(items.map(item => item.asset_id)).toEqual([
+            `eip155:1/erc721:${BAYC}/7`,
+        ])
+    })
+
+    it.each([
+        [502, undefined],
+        [503, 'upstream_unavailable'],
+        [429, 'upstream_rate_limited'],
+    ])('rejects on a %s', async (status, backendCode) => {
         server.use(
             ...peraEvmAssetHandlers({ baseUrl: PERA_URL, nftHoldings: status }),
         )
 
-        await expect(
-            fetchNftHoldings(SCOPE, ETHEREUM, HOLDER),
-        ).rejects.toBeInstanceOf(PeraNetworkError)
+        const error = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER).catch(
+            (reason: unknown) => reason,
+        )
+
+        expect(error).toBeInstanceOf(PeraNetworkError)
+        expect((error as PeraNetworkError).backendCode).toBe(backendCode)
     })
 
-    it('rejects a cursor that never ends', async () => {
+    it('reads a 422 nft_not_supported as a scope without the nfts service', async () => {
+        server.use(
+            ...peraEvmAssetHandlers({ baseUrl: PERA_URL, nftHoldings: 422 }),
+        )
+
+        const error = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER).catch(
+            (reason: unknown) => reason,
+        )
+
+        expect(isPeraServiceUnavailableError(error)).toBe(true)
+    })
+
+    it('answers the pages read, marked truncated, when the cursor runs past the cap', async () => {
         let requests = 0
         server.use(
             http.get(`${PERA_URL}/api/v3/evm/1/accounts/:address/nfts/`, () => {
                 requests++
-                return HttpResponse.json({ next: 'again', results: [] })
+                return HttpResponse.json({
+                    next: `${PERA_URL}/api/v3/evm/1/accounts/x/nfts/?cursor=again`,
+                    results: [],
+                })
             }),
+        )
+
+        const listing = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER)
+
+        expect(requests).toBe(NFT_HOLDINGS_MAX_PAGES)
+        expect(listing.isTruncated).toBe(true)
+        expect(listing.items).toEqual([])
+    })
+
+    it('rejects a next that is not a URL with a cursor', async () => {
+        server.use(
+            http.get(`${PERA_URL}/api/v3/evm/1/accounts/:address/nfts/`, () =>
+                HttpResponse.json({ next: 'page:1', results: [] }),
+            ),
         )
 
         await expect(
             fetchNftHoldings(SCOPE, ETHEREUM, HOLDER),
         ).rejects.toThrow()
-        expect(requests).toBe(NFT_HOLDINGS_MAX_PAGES)
+    })
+    it('asks page one, and only it, to skip the cache on a forced refresh', async () => {
+        const queries: string[] = []
+        server.events.on('request:start', ({ request }) => {
+            queries.push(new URL(request.url).search)
+        })
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: PERA_URL,
+                nftHoldings: {
+                    [HOLDER.toLowerCase()]: [[ape('1')], [ape('2')]],
+                },
+            }),
+        )
+
+        await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER, { forceRefresh: true })
+        server.events.removeAllListeners()
+
+        expect(queries).toEqual(['?force_refresh=true', '?cursor=page%3A1'])
+    })
+
+    it('answers the prior list from page one alone while page one is unchanged', async () => {
+        const cursors: (string | null)[] = []
+        server.events.on('request:start', ({ request }) => {
+            cursors.push(new URL(request.url).searchParams.get('cursor'))
+        })
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: PERA_URL,
+                nftHoldings: {
+                    [HOLDER.toLowerCase()]: [[ape('1')], [ape('2')]],
+                },
+            }),
+        )
+        const prior = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER, {
+            now: () => 0,
+        })
+        cursors.length = 0
+
+        const again = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER, {
+            prior,
+            now: () => NFT_LISTING_REUSE_MS - 1,
+        })
+        server.events.removeAllListeners()
+
+        expect(again).toBe(prior)
+        expect(cursors).toEqual([null])
+    })
+
+    it('reads every page again once the prior list is a rate-limit window old', async () => {
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: PERA_URL,
+                nftHoldings: {
+                    [HOLDER.toLowerCase()]: [[ape('1')], [ape('2')]],
+                },
+            }),
+        )
+        const prior = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER, {
+            now: () => 0,
+        })
+        const cursors: (string | null)[] = []
+        server.events.on('request:start', ({ request }) => {
+            cursors.push(new URL(request.url).searchParams.get('cursor'))
+        })
+
+        const again = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER, {
+            prior,
+            now: () => NFT_LISTING_REUSE_MS,
+        })
+        server.events.removeAllListeners()
+
+        expect(cursors).toEqual([null, 'page:1'])
+        expect(again).not.toBe(prior)
+        expect(again.readAt).toBe(NFT_LISTING_REUSE_MS)
+    })
+
+    it.each([
+        [
+            'page one changed',
+            { [HOLDER.toLowerCase()]: [[ape('9')], [ape('2')]] },
+            false,
+        ],
+        [
+            'the refresh is forced',
+            { [HOLDER.toLowerCase()]: [[ape('1')], [ape('2')]] },
+            true,
+        ],
+    ])(
+        'reads every page again when %s',
+        async (_, nftHoldings, forceRefresh) => {
+            server.use(
+                ...peraEvmAssetHandlers({
+                    baseUrl: PERA_URL,
+                    nftHoldings: {
+                        [HOLDER.toLowerCase()]: [[ape('1')], [ape('2')]],
+                    },
+                }),
+            )
+            const prior = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER)
+            const cursors: (string | null)[] = []
+            server.events.on('request:start', ({ request }) => {
+                cursors.push(new URL(request.url).searchParams.get('cursor'))
+            })
+            server.use(
+                ...peraEvmAssetHandlers({ baseUrl: PERA_URL, nftHoldings }),
+            )
+
+            const again = await fetchNftHoldings(SCOPE, ETHEREUM, HOLDER, {
+                prior,
+                forceRefresh,
+            })
+            server.events.removeAllListeners()
+
+            expect(cursors).toEqual([null, 'page:1'])
+            expect(again).not.toBe(prior)
+        },
+    )
+})
+
+describe('nftCursorOf', () => {
+    it('reads the cursor from a full next URL', () => {
+        expect(
+            nftCursorOf(
+                'https://pera.test/api/v3/evm/1/accounts/x/nfts/?cursor=abc%3D',
+            ),
+        ).toBe('abc=')
+    })
+
+    it.each([
+        'page:1',
+        'https://pera.test/nfts/',
+        'https://pera.test/?cursor=',
+    ])('throws on %s', next => {
+        expect(() => nftCursorOf(next)).toThrow()
     })
 })
 
@@ -367,7 +590,7 @@ describe('fetchNftItems', () => {
     const known = `eip155:1/erc721:${BAYC}/1`
     const unknown = `eip155:1/erc1155:${BAYC}/1`
 
-    it('answers in request order, null for an unknown id', async () => {
+    it('answers in request order, a blank item for an unknown id', async () => {
         server.use(
             ...peraEvmAssetHandlers({
                 baseUrl: PERA_URL,
@@ -377,8 +600,46 @@ describe('fetchNftItems', () => {
 
         const items = await fetchNftItems(SCOPE, ETHEREUM, [unknown, known])
 
-        expect(items[0]).toBeNull()
+        expect(items[0]).toMatchObject({
+            asset_id: unknown,
+            name: null,
+            primary_image: null,
+            media: [],
+            traits: [],
+        })
+        expect(items[0] !== null && isDescribedNftItem(items[0])).toBe(false)
         expect(items[1]?.asset_id).toBe(known)
+    })
+
+    it('parses a null balance and a described item with live-shaped traits and media', async () => {
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: PERA_URL,
+                nfts: { [known]: ape('1') },
+            }),
+        )
+
+        const [item] = await fetchNftItems(SCOPE, ETHEREUM, [known])
+
+        expect(item?.balance).toBeNull()
+        expect(item?.traits).toEqual([
+            { trait_type: 'Background', value: 'Orange' },
+        ])
+        expect(item?.media).toHaveLength(1)
+    })
+
+    it.each([
+        [503, 'upstream_unavailable'],
+        [429, 'upstream_rate_limited'],
+    ])('rejects with the backend code on a %s', async (status, backendCode) => {
+        server.use(...peraEvmAssetHandlers({ baseUrl: PERA_URL, nfts: status }))
+
+        const error = await fetchNftItems(SCOPE, ETHEREUM, [known]).catch(
+            (reason: unknown) => reason,
+        )
+
+        expect(error).toBeInstanceOf(PeraNetworkError)
+        expect((error as PeraNetworkError).backendCode).toBe(backendCode)
     })
 
     it('rejects a misaligned answer', async () => {

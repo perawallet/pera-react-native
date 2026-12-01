@@ -99,7 +99,7 @@ import {
     mockAlgodTransactionParams,
 } from '@perawallet/wallet-core-chain-algorand/test-handlers'
 
-import { isElementDisabled } from '@test-utils/rnw'
+import { findEnabledByTestId, isElementDisabled } from '@test-utils/rnw'
 import {
     ALGO25_TEST_ADDRESS,
     ALGO25_TEST_MNEMONIC_INDICES,
@@ -596,6 +596,9 @@ describe('Flow: Onramp buy (native XO)', () => {
                 expect(
                     screen.getByTestId('onramp-receive-amount').textContent,
                 ).toContain('999.5')
+                expect(
+                    screen.getByTestId('onramp-pay-fiat-value').textContent,
+                ).toBe('---')
             },
             { timeout: 5000 },
         )
@@ -966,6 +969,77 @@ describe('Flow: Onramp buy (native XO)', () => {
         await waitFor(() => expect(isElementDisabled(buyButton())).toBe(false))
     })
 
+    it('Given a Meld amount the router refuses, when the user taps Payment method or Provider, then both rows fold away without a chevron or a sheet, and once MIN brings an offer they open again', async () => {
+        seedSelectedAccount()
+        markIntroSeen()
+        useOnrampStore.setState({
+            selectedSourceTokenId: USD_ID,
+            selectedDestinationTokenId: ALGO_ID,
+        })
+
+        server.use(
+            ...buildMeldPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockCreateRampQuoteError({
+                response: buildBelowMinQuoteErrorBody(),
+            }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        await screen.findByText(
+            'onramp.form.amount_below_min',
+            {},
+            { timeout: 5000 },
+        )
+
+        const paymentMethodRow = screen.getByTestId('onramp-payment-method-row')
+        const providerRow = screen.getByTestId('onramp-provider-row')
+        expect(isElementDisabled(paymentMethodRow)).toBe(true)
+        expect(isElementDisabled(providerRow)).toBe(true)
+        expect(
+            screen.queryByTestId('onramp-payment-method-row-chevron'),
+        ).toBeNull()
+        expect(screen.queryByTestId('onramp-provider-row-chevron')).toBeNull()
+
+        const requestsBefore = useBottomSheetStore.getState().requests.length
+        fireEvent.click(paymentMethodRow)
+        fireEvent.click(providerRow)
+        expect(useBottomSheetStore.getState().requests).toHaveLength(
+            requestsBefore,
+        )
+
+        server.use(
+            mockCreateRampQuote({
+                response: { results: [buildMeldQuoteResponse()] },
+            }),
+        )
+        fireEvent.click(screen.getByTestId('onramp-min-button'))
+
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('onramp-receive-amount').textContent,
+                ).toContain('950.5')
+            },
+            { timeout: 5000 },
+        )
+
+        await findEnabledByTestId('onramp-provider-row')
+        expect(screen.getByTestId('onramp-provider-row-chevron')).toBeTruthy()
+        const openRow = await findEnabledByTestId('onramp-payment-method-row')
+        expect(
+            screen.getByTestId('onramp-payment-method-row-chevron'),
+        ).toBeTruthy()
+
+        fireEvent.click(openRow)
+        await screen.findByTestId(
+            'onramp-payment-method-option-CREDIT_DEBIT_CARD',
+            {},
+            { timeout: 5000 },
+        )
+    })
+
     it('Given one provider quoting two payment methods, when the user opens the provider sheet, then that provider is listed once with the fiat value of what it pays out', async () => {
         seedSelectedAccount()
         markIntroSeen()
@@ -1004,8 +1078,8 @@ describe('Flow: Onramp buy (native XO)', () => {
 
         renderWithNavigation(OnrampScreen, 'Fund')
 
-        // Wait for the quote to land — the row renders a skeleton first,
-        // and tapping it before then opens the sheet with no quotes.
+        // Wait for the quote to land: the row renders a skeleton first and
+        // stays disabled until a quote arrives.
         await waitFor(
             () => {
                 expect(
@@ -1130,6 +1204,110 @@ describe('Flow: Onramp buy (native XO)', () => {
             ),
         ).toBeTruthy()
         expect(screen.getAllByText(HISTORY_ORDER_ID).length).toBeGreaterThan(0)
+    })
+
+    it('Given a pending deposit order this device never placed, when the user opens it from History, then the pay-in address, memo, deadline and Cancel come from the router', async () => {
+        seedSelectedAccount()
+        seedDeviceId()
+        markIntroSeen()
+        const orderId = 'history-deposit-1'
+        const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000)
+            .toISOString()
+            .replace(/\.\d{3}Z$/, 'Z')
+
+        server.use(
+            ...buildXoPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockRampHistory({
+                response: {
+                    next: null,
+                    previous: null,
+                    results: [
+                        {
+                            ...buildMeldHistoryItem(orderId, 'pending'),
+                            aggregator: 'xo',
+                            provider: 'XO',
+                            funding_method: 'external_deposit',
+                            source_asset: BTC_ASSET,
+                            source_amount: '50000000',
+                            expires_at: expiresAt,
+                            steps: [
+                                {
+                                    kind: 'deposit_instructions',
+                                    address: PAY_IN_ADDRESS,
+                                    memo: '4242',
+                                    amount: '50000000',
+                                    expires_at: expiresAt,
+                                },
+                            ],
+                        },
+                    ],
+                },
+            }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        fireEvent.click(
+            await screen.findByTestId(
+                'onramp-tab-history',
+                {},
+                { timeout: 5000 },
+            ),
+        )
+        fireEvent.click(
+            await screen.findByTestId(
+                `onramp-history-item-${orderId}`,
+                {},
+                { timeout: 5000 },
+            ),
+        )
+
+        expect(
+            await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
+        ).toBeTruthy()
+        expect(screen.getByText('4242')).toBeTruthy()
+        expect(screen.getByText('onramp.order_details.pay_by')).toBeTruthy()
+        expect(screen.getByTestId('onramp-cancel-order')).toBeTruthy()
+    })
+
+    it('Given an account the device has not registered, when the user opens the History tab, then it explains the account is not set up instead of failing', async () => {
+        seedSelectedAccount()
+        seedDeviceId()
+        markIntroSeen()
+
+        server.use(
+            ...buildXoPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            http.get('*/history/', () =>
+                HttpResponse.json(
+                    {
+                        error: 'Not an account of this device',
+                        code: 'account_not_on_device',
+                    },
+                    { status: 422 },
+                ),
+            ),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        fireEvent.click(
+            await screen.findByTestId(
+                'onramp-tab-history',
+                {},
+                { timeout: 5000 },
+            ),
+        )
+
+        expect(
+            await screen.findByText(
+                'onramp.history.not_on_device_title',
+                {},
+                { timeout: 5000 },
+            ),
+        ).toBeTruthy()
+        expect(screen.queryByText('onramp.history.error_title')).toBeNull()
     })
 
     it('Given mixed-status history, when the user filters by status and switches back to All, then the full list is restored', async () => {

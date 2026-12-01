@@ -14,7 +14,6 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useAccountsStore } from '@perawallet/wallet-core-accounts'
 import type { LegacyWalletConnectV1Session } from '@perawallet/wallet-extension-platform'
 import {
-    ALL_PERMISSIONS,
     buildWalletConnectV1Connection,
     createKeystoreSessionKeyStore,
     isWalletConnectV1Connection,
@@ -181,6 +180,7 @@ export const migrateWalletConnect = async (
     // step complete whenever nothing escapes, which would orphan an already
     // committed session key with no retry path. Attempt the rest, then rethrow.
     let firstFailure: Nullable<Error> = null
+    const migratedAt = Date.now()
 
     for (const session of sessions) {
         const reconstructed = toConnection(session)
@@ -213,17 +213,16 @@ export const migrateWalletConnect = async (
                 accounts: reconstructed.accounts,
                 secretRef,
                 createdAt: reconstructed.createdAt,
-                // The native export records no last-activity time.
-                lastActiveAt: reconstructed.createdAt,
+                // The native export has no activity time; its creation date would let
+                // the idle rule end a session still in use. The cost is that migrated
+                // rows tie in the list's last-active ordering, which `createdAt` kept.
+                lastActiveAt: migratedAt,
                 metadata: {
                     bridge: reconstructed.bridge,
                     handshakeTopic: reconstructed.topic,
                     peerId: reconstructed.peerId,
                     chainId: reconstructed.chainId,
                     handshakeId: reconstructed.handshakeId,
-                    // The native export has no per-session method list and the
-                    // legacy apps gated none; this is the v1 handler's fallback too.
-                    permissions: [...ALL_PERMISSIONS],
                 },
             })
             await store.upsert(connection)

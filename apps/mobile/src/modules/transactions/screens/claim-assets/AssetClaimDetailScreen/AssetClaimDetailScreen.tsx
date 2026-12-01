@@ -32,7 +32,7 @@ import { AddressDisplay } from '@components/AddressDisplay'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { baseUnitsToDisplayUnits } from '@perawallet/wallet-core-shared'
 import { isCollectible } from '@perawallet/wallet-core-assets'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { InfoCallout } from '@components/InfoCallout'
 
 export const AssetClaimDetailScreen = () => {
@@ -48,6 +48,7 @@ export const AssetClaimDetailScreen = () => {
         isClaimBlocked,
         isRejectBlocked,
         imitatedCurrency,
+        isSuspicious,
         handleClaim,
         canBuy,
         handleAddFunds,
@@ -57,7 +58,9 @@ export const AssetClaimDetailScreen = () => {
 
     if (!request) {
         return (
-            <EmptyView
+            <EmptyState
+                visual='inbox'
+                placement='screen'
                 title={t('asset_inbox.requests.empty_title')}
                 body={t('asset_inbox.requests.empty_body')}
             />
@@ -171,6 +174,19 @@ export const AssetClaimDetailScreen = () => {
                     usdPrice={request.usdValue ?? undefined}
                 />
             </PWView>
+
+            {isSuspicious && (
+                <InfoCallout
+                    icon='warning'
+                    iconVariant='error'
+                    iconSize='sm'
+                    titleVariant='bodySemibold'
+                    title={t('asset_details.token_warning.suspicious_title')}
+                    body={t('asset_details.token_warning.body')}
+                    style={styles.imitatedCurrencyCallout}
+                    testID='asset_inbox_claim_suspicious'
+                />
+            )}
 
             {imitatedCurrency !== null && (
                 <InfoCallout

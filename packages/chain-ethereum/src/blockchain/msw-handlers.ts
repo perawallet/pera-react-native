@@ -15,16 +15,20 @@ import {
     decodeAbiParameters,
     decodeFunctionData,
     encodeAbiParameters,
+    parseAbiParameters,
     encodeFunctionData,
     encodeFunctionResult,
     erc20Abi,
     getAddress,
+    getTransactionType,
     isAddress,
     isAddressEqual,
     keccak256,
     multicall3Abi,
+    numberToHex,
     parseAbi,
     parseTransaction,
+    recoverTransactionAddress,
     serializeTransaction,
     toFunctionSelector,
     type Address,
@@ -32,6 +36,8 @@ import {
     type RpcFeeHistory,
     type RpcTransaction,
     type RpcTransactionReceipt,
+    type Signature,
+    type TransactionSerializable,
 } from 'viem'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import { MULTICALL3_ADDRESS } from './utils/erc20'
@@ -91,6 +97,42 @@ export type EvmRpcFixtures = {
 
 const GWEI = '0x3b9aca00'
 
+const OP_STACK_GAS_PRICE_ORACLE: Address =
+    '0x420000000000000000000000000000000000000F'
+
+const opStackOracleAbi = parseAbi([
+    'function getL1Fee(bytes _data) view returns (uint256)',
+    'function getOperatorFee(uint256 _gasUsed) view returns (uint256)',
+])
+
+/** Wei the default node's GasPriceOracle quotes for any transaction's L1 data, about what Base charges a transfer. */
+const DEFAULT_OP_STACK_L1_FEE = 2_000_000_000_000n
+/** Wei the default node's GasPriceOracle quotes as the operator fee for any gas. */
+const DEFAULT_OP_STACK_OPERATOR_FEE = 0n
+
+// Answers only the OP-stack oracle, so an OP-stack chain's fees price as a node
+// would; any other call gets empty return data, as a target with no code does.
+const defaultEthCall = (params: readonly unknown[]): Hex => {
+    const { to, data } = params[0] as { to?: Hex; data?: Hex }
+    if (
+        !to ||
+        !data ||
+        !isAddress(to) ||
+        !isAddressEqual(to, OP_STACK_GAS_PRICE_ORACLE)
+    ) {
+        return '0x'
+    }
+    const { functionName } = decodeFunctionData({ abi: opStackOracleAbi, data })
+    return encodeFunctionResult({
+        abi: opStackOracleAbi,
+        functionName,
+        result:
+            functionName === 'getL1Fee'
+                ? DEFAULT_OP_STACK_L1_FEE
+                : DEFAULT_OP_STACK_OPERATOR_FEE,
+    })
+}
+
 /** Mainnet, an empty account at block 1, and a 1 gwei base fee and tip. */
 export const DEFAULT_EVM_RPC_RESPONSES: {
     [M in EvmRpcMethod]: EvmRpcResponder<M>
@@ -109,7 +151,7 @@ export const DEFAULT_EVM_RPC_RESPONSES: {
     // 30M gas, a typical block gas limit.
     eth_getBlockByNumber: { gasLimit: '0x1c9c380' },
     eth_maxPriorityFeePerGas: GWEI,
-    eth_call: '0x',
+    eth_call: defaultEthCall,
     // The hash a node returns is the keccak of the signed payload.
     eth_sendRawTransaction: params => keccak256(params[0] as Hex),
     eth_getTransactionReceipt: null,
@@ -137,6 +179,61 @@ export const evmRpcTransaction = (
         s: '0x1',
         ...overrides,
     }) as RpcTransaction
+
+const RPC_TRANSACTION_TYPE = {
+    legacy: '0x0',
+    eip2930: '0x1',
+    eip1559: '0x2',
+    eip4844: '0x3',
+    eip7702: '0x4',
+} as const
+
+// Keys stay in the keystore; any curve point's x recovers to some sender.
+const STAND_IN_SIGNATURE = {
+    r: '0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+    s: '0x1',
+    v: 27n,
+    yParity: 0,
+} as const
+
+const toRpcQuantities = (value: unknown): unknown => {
+    if (typeof value === 'bigint' || typeof value === 'number') {
+        return numberToHex(value)
+    }
+    if (Array.isArray(value)) return value.map(toRpcQuantities)
+    if (value !== null && typeof value === 'object') {
+        return Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [
+                key,
+                toRpcQuantities(item),
+            ]),
+        )
+    }
+    return value
+}
+
+/**
+ * `tx` mined and signed, with the `hash` and `from` its signed bytes give. Pass
+ * a `signature` precomputed over `tx` to choose the sender; the default
+ * recovers to an arbitrary one.
+ */
+export const evmSignedRpcTransaction = async (
+    tx: TransactionSerializable,
+    signature: Signature = STAND_IN_SIGNATURE,
+): Promise<RpcTransaction> => {
+    const raw = serializeTransaction(tx, signature)
+    const { data, to, gas = 0n, ...fields } = parseTransaction(raw)
+    return evmRpcTransaction({
+        gas: numberToHex(gas),
+        gasPrice: '0x0',
+        ...(toRpcQuantities(fields) as object),
+        hash: keccak256(raw),
+        from: await recoverTransactionAddress({ serializedTransaction: raw }),
+        type: RPC_TRANSACTION_TYPE[getTransactionType(tx)],
+        to: to ?? null,
+        input: data ?? '0x',
+    } as Partial<RpcTransaction> & { hash: Hex })
+}
 
 /** A mined, successful receipt; pass the fields the test asserts on. */
 export const evmTransactionReceipt = (
@@ -408,22 +505,39 @@ export type EvmApprovalFixture = {
     >
     /** Keyed by checksummed collection contract; a pair left out reads false. */
     operators?: Record<string, { owner: string; operator: string }[]>
+    /** A collection's `name()`, keyed by checksummed contract; one left out reverts. */
+    names?: Record<string, string>
+    /** Permit2 allowances; `expiration` in unix seconds. A pair left out reads 0. */
+    permit2?: {
+        owner: string
+        token: string
+        spender: string
+        amount: bigint
+        expiration: number
+    }[]
 }
 
 const APPROVAL_READS = parseAbi([
     'function allowance(address owner, address spender) view returns (uint256)',
     'function isApprovedForAll(address owner, address operator) view returns (bool)',
+    'function name() view returns (string)',
+    'function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)',
 ])
 
+const PERMIT2 = getAddress('0x000000000022D473030F116dDEE9F6B43aC78BA3')
+
 /**
- * `eth_call` answers for `allowance` and `isApprovedForAll` reads, keyed by
- * checksummed contract; any other call, or a contract left out, reverts.
+ * `eth_call` answers for `allowance`, `isApprovedForAll`, `name` and Permit2
+ * `allowance` reads, keyed by checksummed contract; any other call, or a
+ * contract left out, reverts.
  * `evmRpcHandlers` runs each call of a Multicall3 `aggregate3` through it.
  */
 export const evmApprovalCallResponder =
     ({
         allowances = {},
         operators = {},
+        names = {},
+        permit2 = [],
     }: EvmApprovalFixture): ((
         params: readonly unknown[],
     ) => Hex | EvmRpcErrorFixture) =>
@@ -432,6 +546,25 @@ export const evmApprovalCallResponder =
         const contract = getAddress(to)
         try {
             const read = decodeFunctionData({ abi: APPROVAL_READS, data })
+            if (read.functionName === 'allowance' && read.args.length === 3) {
+                if (contract !== PERMIT2) return revert()
+                const [owner, token, spender] = read.args
+                const held = permit2.find(
+                    entry =>
+                        isAddressEqual(entry.owner as Address, owner) &&
+                        isAddressEqual(entry.token as Address, token) &&
+                        isAddressEqual(entry.spender as Address, spender),
+                )
+                return encodeAbiParameters(
+                    parseAbiParameters('uint160, uint48, uint48'),
+                    [held?.amount ?? 0n, held?.expiration ?? 0, 0],
+                )
+            }
+            if (read.functionName === 'name') {
+                const name = names[contract]
+                if (name === undefined) return revert()
+                return encodeAbiParameters(parseAbiParameters('string'), [name])
+            }
             if (read.functionName === 'allowance') {
                 const held = allowances[contract]
                 if (!held) return revert()
@@ -490,8 +623,15 @@ export const encodeErc20Approve = (spender: Address, amount: bigint): Hex =>
         args: [spender, amount],
     })
 
+export const encodeErc20Transfer = (recipient: Address, amount: bigint): Hex =>
+    encodeFunctionData({
+        abi: erc20Abi,
+        functionName: 'transfer',
+        args: [recipient, amount],
+    })
+
 /** What a node sees in a raw transaction, `hash` as it answers with it. */
 export const readRawEvmTransaction = (raw: Hex) => {
-    const { to, nonce, value } = parseTransaction(raw)
-    return { hash: keccak256(raw), to, nonce, value }
+    const { to, nonce, value, chainId } = parseTransaction(raw)
+    return { hash: keccak256(raw), to, nonce, value, chainId }
 }

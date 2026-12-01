@@ -70,7 +70,7 @@ async function readAccountFromDb(
     })
     if (!row) {
         try {
-            await fetchAndPersistAccount(address, scope)
+            await fetchAndPersistAccount(address, scope, { isPriority: true })
         } catch (error) {
             logger.warn('On-demand account fetch failed', {
                 address,

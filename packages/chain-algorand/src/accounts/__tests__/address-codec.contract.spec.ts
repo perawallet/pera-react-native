@@ -24,12 +24,25 @@ addressCodecContractTests(() => algorandAddressCodec, {
         '2SSSXMFNG55PKDGKJB7MLTGIRSIYAXFCJAWSQFD6C3M7L6JLG5NJIBTGAA',
         '2SSSXMBXVWYMJ33BCFI5PED5O7LMFJZWXXSAJCU44W5M4NP4Q5YIJBTGAA',
     ],
+    nearMissPair: [
+        'GI4BM3CBF3YIFD5VBH6VLWNVIDEZQAN3GDFVDDF4VHZ3AL4KHGTPKGDNLE',
+        'GI4BMXKT5F6XO7SVE65TIFCVWOLEGFLFD4VYNDS4MMKY2SVDEASOJ6DNLE',
+    ],
     invalid: [
         VALID.toLowerCase(),
         `${VALID.slice(0, -1)}A`,
         VALID.slice(1),
         '0x52908400098527886E0F7030069857D2E4169EE7',
     ],
+    malformed: [
+        VALID.toLowerCase(),
+        `${VALID.slice(0, -1)}A`,
+        VALID.slice(1),
+        `${VALID}A`,
+        `${VALID.slice(0, -1)}0`,
+    ],
+    partial: [VALID.slice(0, 45)],
+    notAddressShaped: ['alice.algo', 'My main account', 'savings', '0x1234'],
     foreignUri: `ethereum:0x52908400098527886E0F7030069857D2E4169EE7`,
     paymentUriOpts: {
         assetRef: { chainId: ALGORAND_CHAIN_ID, assetId: '31566704' },

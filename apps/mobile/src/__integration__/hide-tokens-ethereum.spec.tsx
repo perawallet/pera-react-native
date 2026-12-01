@@ -37,6 +37,7 @@ import {
     useAccountsStore,
     useHiddenTokensInvalidation,
     useHiddenTokensStore,
+    useKeptTokensStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -102,7 +103,7 @@ const token = (
 })
 
 // A priced token from a swap, an airdrop Pera hasn't vetted that the account
-// holds a million of, and one it flags as spam.
+// holds a million of and has accepted from its inbox, and one Pera flags as spam.
 const seed = async () => {
     const ether = nativeAssetFor('ethereum')
     await upsertAssets({
@@ -139,6 +140,11 @@ const seed = async () => {
             { assetId: TSLAX, usdPrice: new Decimal('357') },
         ],
         scope: ETH_SCOPE,
+    })
+    useKeptTokensStore.getState().keepTokens({
+        address: ETH_ADDRESS,
+        scope: ETH_SCOPE,
+        assetIds: [PVC],
     })
 }
 
@@ -204,6 +210,7 @@ describe('Flow: hiding a token an Ethereum account holds', () => {
         useRemoteConfigStore.getState().resetState()
         useAssetPreferencesStore.getState().resetState()
         useHiddenTokensStore.getState().resetState()
+        useKeptTokensStore.getState().resetState()
         useAssetListViewStore.setState({
             selectedChainId: null,
             expandedGroupIds: [],
@@ -217,6 +224,7 @@ describe('Flow: hiding a token an Ethereum account holds', () => {
         useAccountsStore.getState().setAccounts([])
         useAssetPreferencesStore.getState().resetState()
         useHiddenTokensStore.getState().resetState()
+        useKeptTokensStore.getState().resetState()
     })
 
     it('Given an unvetted token with a balance, when the user hides it on the Hide Tokens screen, then it moves under Hidden Tokens and the asset list stops showing it', async () => {
@@ -332,5 +340,23 @@ describe('Flow: hiding a token an Ethereum account holds', () => {
         renderList()
         await screen.findByTestId(`asset_row_${TSLAX}`)
         expect(screen.queryByTestId(`asset_row_${PVC}`)).toBeNull()
+    })
+
+    it('Given a token Pera flags suspicious, when the asset list opens, then the inbox row counts it in place of its row', async () => {
+        renderList()
+
+        const row = await screen.findByTestId('token_inbox_row')
+
+        expect(row.textContent).toContain('token_visibility.inbox_row_title')
+        expect(screen.queryByTestId(`asset_row_${SPAM}`)).toBeNull()
+    })
+
+    it('Given suspicious assets are switched on, when the asset list opens, then it lists the flagged token and shows no inbox row', async () => {
+        act(() => useAssetPreferencesStore.getState().setShowSuspicious(true))
+
+        renderList()
+
+        expect(await screen.findByTestId(`asset_row_${SPAM}`)).toBeTruthy()
+        expect(screen.queryByTestId('token_inbox_row')).toBeNull()
     })
 })

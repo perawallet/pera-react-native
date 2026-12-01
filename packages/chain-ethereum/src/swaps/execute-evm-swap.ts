@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { getAddress } from 'viem'
+import { erc20Abi, getAddress } from 'viem'
 import type { Address, Hex, PublicClient } from 'viem'
 import type {
     ChainContext,
@@ -46,6 +46,7 @@ import {
     type SwapOrder,
     type SwapReportedTransaction,
     type SwapSignTransactionsStep,
+    type SwapTransactionStep,
 } from '@perawallet/wallet-core-swaps'
 import { EvmErrorCode, evmErrorCodeOf, toEvmError } from '../blockchain/errors'
 import { createEvmClient } from '../blockchain/utils/createEvmClient'
@@ -53,7 +54,12 @@ import type { EvmChain } from '../chains/types'
 import type { EthereumTransactionPayload } from '../signing/adapter'
 import { decodeEvmStandardCall } from '../signing/standard-calls'
 import type { EvmTransferCall } from '../transfer/builder'
-import { readTransferGasAndPresets } from '../transfer/fees'
+import {
+    readEvmSurcharge,
+    readTransferGasAndPresets,
+    SURCHARGE_HEADROOM,
+    type EvmPricedTransaction,
+} from '../transfer/fees'
 import { allocateEthereumNonce } from '../transfer/nonce-pool'
 import {
     ETHEREUM_CONFIRMATION_TIMEOUT_MS,
@@ -66,11 +72,7 @@ import {
     decodeSwapTransaction,
     type EvmSwapCall,
 } from './decode-swap-transaction'
-import {
-    estimateEvmSwapSourceCost,
-    evmShortfallOf,
-    readEvmAllowance,
-} from './source-cost'
+import { evmShortfallOf } from './source-cost'
 import {
     validateEvmSwapTransactions,
     type EvmSwapPlan,
@@ -78,6 +80,21 @@ import {
 
 // The router's label for the allowance transaction it prepares in a swap step.
 const APPROVAL_PURPOSE = 'approval'
+
+const readEvmAllowance = (
+    client: PublicClient,
+    {
+        token,
+        owner,
+        spender,
+    }: { token: Address; owner: Address; spender: Address },
+): Promise<bigint> =>
+    client.readContract({
+        address: token,
+        abi: erc20Abi,
+        functionName: 'allowance',
+        args: [owner, spender],
+    })
 
 const failed = (failure: SwapExecutionFailure): ExecuteSwapResult => ({
     kind: 'failed',
@@ -128,7 +145,6 @@ const toPlan = (
     { quote }: ExecuteSwapParams,
     { scope }: SwapExecutionContext,
     chain: EvmChain,
-    routeContracts: readonly Address[],
 ): EvmSwapPlan =>
     validateEvmSwapTransactions({
         calls: steps
@@ -137,7 +153,6 @@ const toPlan = (
         request: quote.request,
         scope,
         chain,
-        routeContracts,
     })
 
 const requestSignature = (
@@ -170,7 +185,7 @@ const requestSignature = (
         addSignRequest(request)
     })
 
-/** `maxCost` in wei: what the signature could spend of the native asset. */
+/** `maxCost` in wei: what the transaction could spend of the native asset, an OP-stack surcharge with its headroom included. */
 type BuiltCall = { unsigned: UnsignedTransaction; maxCost: bigint }
 
 const buildCall = async (
@@ -188,23 +203,29 @@ const buildCall = async (
         readTransferGasAndPresets(client, transfer, chain, scope.networkId),
     ])
     const { maxFeePerGas, maxPriorityFeePerGas } = fees.presets.normal
+    const transaction: EvmPricedTransaction = {
+        type: 'eip1559',
+        chainId,
+        nonce,
+        to,
+        value,
+        data,
+        gas: fees.gasLimit,
+        maxFeePerGas,
+        maxPriorityFeePerGas,
+    }
+    const surcharge = await readEvmSurcharge(client, chain, transaction)
     const payload: EthereumTransactionPayload = {
         from: sender,
-        transaction: {
-            type: 'eip1559',
-            chainId,
-            nonce,
-            to,
-            value,
-            data,
-            gas: fees.gasLimit,
-            maxFeePerGas,
-            maxPriorityFeePerGas,
-        },
+        transaction,
+        ...(surcharge > 0n && { surcharge }),
     }
     return {
         unsigned: { scope, payload, summary, chainData: { family: 'evm' } },
-        maxCost: value + fees.gasLimit * maxFeePerGas,
+        maxCost:
+            value +
+            fees.gasLimit * maxFeePerGas +
+            SURCHARGE_HEADROOM * surcharge,
     }
 }
 
@@ -235,6 +256,7 @@ const buildAndSign = async (
     sender: Address,
     call: EvmSwapCall,
     summary: TransactionSummary,
+    step: SwapTransactionStep,
     { signingSource }: ExecuteSwapParams,
     { scope, addSignRequest }: SwapExecutionContext,
 ): Promise<SignedCall | ExecuteSwapResult> => {
@@ -254,6 +276,7 @@ const buildAndSign = async (
             phase: 'prepare',
             reason: 'prepare-failed',
             error: toEvmError(error, chain.row.nativeAsset.symbol),
+            step,
         })
     }
     if (shortfall) {
@@ -262,6 +285,7 @@ const buildAndSign = async (
             reason: 'insufficient-native-balance',
             chainId: scope.chainId,
             shortfall,
+            step,
         })
     }
     try {
@@ -276,7 +300,7 @@ const buildAndSign = async (
     } catch (error) {
         if (isUserRejection(error)) return { kind: 'user-rejected' }
         logger.warn('[swap] signing failed', { error: `${error}` })
-        return failed({ phase: 'signing', reason: 'signing-failed' })
+        return failed({ phase: 'signing', reason: 'signing-failed', step })
     }
 }
 
@@ -306,6 +330,7 @@ const sendApproval = async (
         sender,
         approval,
         summary,
+        'approval',
         input,
         context,
     )
@@ -332,32 +357,8 @@ const sendApproval = async (
                     ? 'reverted'
                     : 'submission-failed',
             error,
+            step: 'approval',
         })
-    }
-}
-
-const preflightShortfall = async (
-    client: PublicClient,
-    chain: EvmChain,
-    routeContracts: readonly Address[],
-    { quote }: ExecuteSwapParams,
-    { scope }: SwapExecutionContext,
-): Promise<ReturnType<typeof evmShortfallOf>> => {
-    try {
-        const { shortfall } = await estimateEvmSwapSourceCost({
-            client,
-            chain,
-            quote,
-            scope,
-            routeContracts,
-        })
-        return shortfall
-    } catch (error) {
-        // Advisory: the node still refuses what the account can't pay.
-        logger.warn('[swap] balance preflight lookup failed', {
-            error: `${error}`,
-        })
-        return null
     }
 }
 
@@ -379,50 +380,26 @@ const isRefusedUnsent = (error: unknown): boolean =>
 export const executeEvmSwap = async ({
     ctx,
     chain,
-    routeContracts,
     input,
     context,
 }: {
     ctx: ChainContext
     chain: EvmChain
-    routeContracts: readonly Address[]
     input: ExecuteSwapParams
     context: SwapExecutionContext
 }): Promise<ExecuteSwapResult> => {
-    const { quote, account, onProgress, isCancelled } = input
+    const { quote, onProgress, isCancelled } = input
     const { scope, createOrder, reportOrder } = context
     const { onOrderSubmitting, onOrderRejected } = context
 
     if (!isQuoteFresh(quote)) return { kind: 'stale-quote' }
 
-    // With nothing declared the check would refuse any order, so don't create one.
-    if (routeContracts.length === 0) {
-        return failed({ phase: 'prepare', reason: 'quote-mismatch' })
-    }
-
     const client = createEvmClient(scope, ctx, chain)
     const sender = getAddress(quote.request.sourceAddress)
 
-    if (account) {
-        onProgress('preparing')
-        const shortfall = await preflightShortfall(
-            client,
-            chain,
-            routeContracts,
-            input,
-            context,
-        )
-        if (isCancelled()) return { kind: 'cancelled' }
-        if (shortfall) {
-            return failed({
-                phase: 'prepare',
-                reason: 'insufficient-native-balance',
-                chainId: scope.chainId,
-                shortfall,
-            })
-        }
-    }
-
+    // No preflight against the estimate: it prices an order not yet made, so it
+    // can refuse a swap the account can pay. Each transaction's exact check
+    // refuses a real shortfall before anything is signed.
     let order: SwapOrder
     try {
         onProgress('preparing')
@@ -459,7 +436,7 @@ export const executeEvmSwap = async ({
 
     let plan: EvmSwapPlan
     try {
-        plan = toPlan(steps, input, context, chain, routeContracts)
+        plan = toPlan(steps, input, context, chain)
     } catch (error) {
         // Raw text goes to the log only; it must never reach the toast body.
         logger.warn('[swap] validation failed', { error: `${error}` })
@@ -505,28 +482,48 @@ export const executeEvmSwap = async ({
             return outcome
         }
         reported.push({ scope, txHash: outcome, purpose: APPROVAL_PURPOSE })
-
-        // The wait can outlast the swap's deadline, and past it the swap reverts
-        // at the user's gas. The grant stays: it covers the re-quoted swap too.
-        if (!isQuoteFresh(quote) || isOrderExpired(order)) {
-            cancelOrder()
-            return { kind: 'stale-quote' }
-        }
     }
 
-    const { sourceAsset, sourceAmount } = quote.request
+    // Past the order's deadline the swap reverts at the user's gas. An approval's
+    // wait or the final signature, a Ledger's above all, can outlast it, so it is
+    // checked before the swap is signed and again before it is sent. A grant
+    // stays, at most this swap's amount, to this order's contract: the re-quote
+    // may name another, which leaves it unused. Revoking would cost the user
+    // another signature and gas for an allowance XO's own contract holds.
+    if (!isQuoteFresh(quote) || isOrderExpired(order)) {
+        cancelOrder()
+        return { kind: 'stale-quote' }
+    }
+
+    const { sourceAsset, destinationAsset, sourceAmount } = quote.request
+    const sourceRef = {
+        chainId: sourceAsset.chainId,
+        assetId: sourceAsset.assetId,
+    }
     const outcome = await buildAndSign(
         client,
         chain,
         sender,
         plan.swap,
-        swapSummary(sender, plan.swap.to, {
-            assetRef: {
-                chainId: sourceAsset.chainId,
-                assetId: sourceAsset.assetId,
+        swapSummary(
+            sender,
+            plan.counterparty,
+            { assetRef: sourceRef, value: sourceAmount },
+            {
+                from: {
+                    assetRef: sourceRef,
+                    unitName: quote.assetIn.unitName ?? '',
+                },
+                to: {
+                    assetRef: {
+                        chainId: destinationAsset.chainId,
+                        assetId: destinationAsset.assetId,
+                    },
+                    unitName: quote.assetOut.unitName ?? '',
+                },
             },
-            value: sourceAmount,
-        }),
+        ),
+        'swap',
         input,
         context,
     )
@@ -534,9 +531,14 @@ export const executeEvmSwap = async ({
         cancelOrder()
         return outcome
     }
+    // Only the deadline: the signed swap already carries the minimum out the quote's TTL guards.
+    if (isOrderExpired(order)) {
+        cancelOrder()
+        return { kind: 'stale-quote' }
+    }
 
     let swapTxId: string
-    onOrderSubmitting(orderId)
+    onOrderSubmitting(orderId, { isPaidOutLater: plan.isPaidOutLater })
     try {
         onProgress('submitting')
         ;[swapTxId] = await submit(
@@ -551,6 +553,7 @@ export const executeEvmSwap = async ({
             phase: 'submission',
             reason: 'submission-failed',
             error,
+            step: 'swap',
         })
     }
     reported.push({ scope, txHash: swapTxId, purpose: lastStep.purpose })
@@ -579,6 +582,7 @@ export const executeEvmSwap = async ({
                 phase: 'submission',
                 reason: 'reverted',
                 error,
+                step: 'swap',
             })
         }
         // Reported and in the ledger: the reconciler settles it from here.
@@ -589,5 +593,6 @@ export const executeEvmSwap = async ({
         kind: 'success',
         orderId,
         txIds: reported.map(({ txHash }) => txHash),
+        isPaidOutLater: plan.isPaidOutLater,
     }
 }

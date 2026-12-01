@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { LegacyWalletConnectV1Session } from '@perawallet/wallet-extension-platform'
 import type { Connection } from '@perawallet/wallet-extension-connections'
@@ -78,7 +78,6 @@ vi.mock('@perawallet/wallet-core-walletconnect', async () => {
             read: async () => null,
             remove: async () => {},
         }),
-        ALL_PERMISSIONS: ['algo_getAccounts', 'algo_signTxn', 'algo_signData'],
         toPeer: peer.toPeer,
         buildWalletConnectV1Connection:
             connection.buildWalletConnectV1Connection,
@@ -148,6 +147,8 @@ const existingV1 = (id: string, handshakeTopic: string): Connection => ({
     },
 })
 
+const MIGRATED_AT = 1_800_000_000_000
+
 describe('migrateWalletConnect', () => {
     beforeEach(() => {
         keystoreCommit.mockReset()
@@ -164,6 +165,12 @@ describe('migrateWalletConnect', () => {
     })
 
     it('maps an Android-shaped session field-by-field, preferring currentKey and approvedAccounts', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        vi.setSystemTime(MIGRATED_AT)
+        onTestFinished(() => {
+            vi.useRealTimers()
+        })
+
         const result = await migrateWalletConnect([buildSession()], 'algorand')
 
         expect(result).toEqual({ imported: 1, skipped: 0 })
@@ -181,20 +188,16 @@ describe('migrateWalletConnect', () => {
             },
             accounts: ['APPROVED_ADDR'],
             secretRef: 'wc1-session-key:client-1',
-            status: 'active',
+            status: 'inactive',
             createdAt: 1_700_000_000_000,
-            lastActiveAt: 1_700_000_000_000,
+            // The native export has no activity time, so the migration stands in.
+            lastActiveAt: MIGRATED_AT,
             metadata: {
                 bridge: 'https://bridge.walletconnect.org',
                 handshakeTopic: 'topic-1',
                 peerId: 'peer-1',
                 chainId: 416_002,
                 handshakeId: 1_690_000_000_000_001,
-                permissions: [
-                    'algo_getAccounts',
-                    'algo_signTxn',
-                    'algo_signData',
-                ],
             },
         })
         expect(keystoreCommit).toHaveBeenCalledWith('client-1', 'current-key')
@@ -218,20 +221,6 @@ describe('migrateWalletConnect', () => {
         const written = await listConnections()
         expect(written[0].peer).toEqual({ name: 'Padded', icons: [] })
         expect(written[0].name).toBe('Padded')
-    })
-
-    it('grants the full method set so the permissions panel is not blank', async () => {
-        // The native export carries no per-session method list. Without a
-        // fallback, a natively-migrated session shows an empty permissions
-        // panel where a blob-migrated one shows a full one.
-        await migrateWalletConnect([buildSession()], 'algorand')
-
-        const written = await listConnections()
-        expect(written[0].metadata?.permissions).toEqual([
-            'algo_getAccounts',
-            'algo_signTxn',
-            'algo_signData',
-        ])
     })
 
     it('maps an iOS-shaped session: handshake key fallback, handshakeId omitted', async () => {

@@ -20,12 +20,17 @@ import {
 import { PWView } from '@components/core/PWView'
 import { useCallback, useEffect, useRef } from 'react'
 import { isIOS } from '@utils/platform'
+import {
+    HiddenContainerProvider,
+    useIsAnimationVisible,
+} from '@hooks/useIsAnimationVisible'
 import { useStyles } from './styles'
 import { Keyboard, useWindowDimensions, View } from 'react-native'
 import { NotifierWrapper } from 'react-native-notifier'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PWInBottomSheetContext } from './inSheetContext'
+import { PWSheetSizeContext } from './sheetSizeContext'
 import { useSheetNotifierRef } from './sheetNotifier'
 import type { PWBottomSheetProps, PWBottomSheetSize } from './sheet-types'
 
@@ -69,12 +74,16 @@ export const PWBottomSheet = ({
     children,
     enableCloseOnBackdropPress = true,
     avoidKeyboard = true,
+    handleOverlaysContent = false,
 }: PWBottomSheetProps) => {
     const bottomSheetModalRef = useRef<BottomSheetModal>(null)
     const notifierRef = useSheetNotifierRef()
     const insets = useSafeAreaInsets()
     const { height: windowHeight } = useWindowDimensions()
     const defaults = DEFAULT_PROPS[size]
+    // Read here, above the portal: inside the sheet the owner's screen focus
+    // and lock state are out of reach.
+    const isOwnerVisible = useIsAnimationVisible()
 
     // Against the container `topInset` has already shortened, the basis of
     // `modal`'s percentage snap point too: a whole-window ratio leaves a tall
@@ -151,21 +160,25 @@ export const PWBottomSheet = ({
         ? [styles.background, containerStyle]
         : styles.background
 
-    const sheetContent = autoCreateContainer ? (
-        <BottomSheetView
-            style={[styles.innerContainer, innerContainerStyle]}
-            testID={testID}
-        >
-            {children}
-        </BottomSheetView>
-    ) : (
-        <PWView
-            style={[styles.innerContainer, innerContainerStyle]}
-            testID={testID}
-        >
-            {children}
-        </PWView>
-    )
+    // BottomSheetView is absolute and content-sized: it only serves `auto`'s
+    // measurement. In a fixed-height sheet it lets a scroll body overrun the
+    // sheet's bottom edge, clipping the last rows.
+    const sheetContent =
+        autoCreateContainer && size === 'auto' ? (
+            <BottomSheetView
+                style={[styles.innerContainer, innerContainerStyle]}
+                testID={testID}
+            >
+                {children}
+            </BottomSheetView>
+        ) : (
+            <PWView
+                style={[styles.innerContainer, innerContainerStyle]}
+                testID={testID}
+            >
+                {children}
+            </PWView>
+        )
 
     return (
         <BottomSheetModal
@@ -181,6 +194,9 @@ export const PWBottomSheet = ({
             backdropComponent={renderBackdrop}
             onDismiss={handleDismiss}
             onAnimate={handleAnimate}
+            handleStyle={
+                handleOverlaysContent ? styles.handleOverlay : undefined
+            }
             handleIndicatorStyle={
                 enablePanDownToClose && !isFullScreen
                     ? styles.handleIndicator
@@ -207,6 +223,9 @@ export const PWBottomSheet = ({
             // travel, so taps reach the touchables underneath — gorhom's
             // documented remedy for Android tap-swallowing.
             activeOffsetY={[-10, 10]}
+            // A mostly sideways drag belongs to a horizontal scroller inside
+            // (filter chips), which gorhom doesn't coordinate with.
+            failOffsetX={[-10, 10]}
             enableOverDrag={false}
         >
             <NotifierWrapper
@@ -215,28 +234,34 @@ export const PWBottomSheet = ({
                 componentProps={{ ContainerComponent: SafeAreaView }}
             >
                 <PWInBottomSheetContext.Provider value={true}>
-                    <PWView style={styles.contentWrapper}>
-                        {isFullScreen && avoidKeyboard ? (
-                            // Fixed-height sheets shrink to the space above the
-                            // keyboard via keyboard-controller — the app's single
-                            // keyboard owner (KeyboardProvider). gorhom's own
-                            // keyboardBehavior is inert while it's active (and is
-                            // switched to `extend` above when it is not). Skipped
-                            // for `auto` (content-sized) sheets, where a
-                            // height-based avoider would collapse to zero.
-                            <KeyboardAvoidingView
-                                behavior={isIOS() ? 'padding' : 'height'}
-                                keyboardVerticalOffset={
-                                    isIOS() ? insets.bottom : 0
-                                }
-                                style={styles.keyboardAvoider}
-                            >
-                                {sheetContent}
-                            </KeyboardAvoidingView>
-                        ) : (
-                            sheetContent
-                        )}
-                    </PWView>
+                    <HiddenContainerProvider value={!isOwnerVisible}>
+                        <PWSheetSizeContext.Provider value={size}>
+                            <PWView style={styles.contentWrapper}>
+                                {isFullScreen && avoidKeyboard ? (
+                                    // Fixed-height sheets shrink to the space above the
+                                    // keyboard via keyboard-controller — the app's single
+                                    // keyboard owner (KeyboardProvider). gorhom's own
+                                    // keyboardBehavior is inert while it's active (and is
+                                    // switched to `extend` above when it is not). Skipped
+                                    // for `auto` (content-sized) sheets, where a
+                                    // height-based avoider would collapse to zero.
+                                    <KeyboardAvoidingView
+                                        behavior={
+                                            isIOS() ? 'padding' : 'height'
+                                        }
+                                        keyboardVerticalOffset={
+                                            isIOS() ? insets.bottom : 0
+                                        }
+                                        style={styles.keyboardAvoider}
+                                    >
+                                        {sheetContent}
+                                    </KeyboardAvoidingView>
+                                ) : (
+                                    sheetContent
+                                )}
+                            </PWView>
+                        </PWSheetSizeContext.Provider>
+                    </HiddenContainerProvider>
                 </PWInBottomSheetContext.Provider>
             </NotifierWrapper>
         </BottomSheetModal>

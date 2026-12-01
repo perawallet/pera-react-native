@@ -218,6 +218,13 @@ export const armApprovalAction = async (
     await expect(control).not.toHaveAttribute('aria-disabled', 'true')
 }
 
+/** Taps the review's "more below" hint: signing holds Confirm until a review that overflows is read to its end. */
+export const scrollReviewToEnd = async (approvalPage: Page): Promise<void> => {
+    const hint = approvalPage.getByTestId('review_scroll_hint')
+    await hint.click()
+    await expect(hint).toBeHidden()
+}
+
 /** Arms the web tap-to-confirm, then taps twice with the required gap. */
 export const tapToConfirm = async (
     approvalPage: Page,
@@ -232,9 +239,7 @@ export const tapToConfirm = async (
 /**
  * Arms Connect, then selects the first account unless one is already selected.
  * Connect stays disabled until the arming delay passes and input lands inside
- * the approval window, so only then does its state report the selection. The
- * checkboxes can't be read instead: react-native-web renders no aria-checked
- * for them.
+ * the approval window, so only then does its state report the selection.
  */
 export const selectAccountAndArmConnect = async (
     approvalPage: Page,
@@ -251,24 +256,20 @@ export const selectAccountAndArmConnect = async (
 }
 
 /**
- * Picks the first offered account into the EVM connect row, then arms
- * Connect. A page-opened window starts the row empty, and the row waits for
- * the same arming as Connect before it opens the picker.
+ * Picks the first account in an EVM connect list, then arms Connect. A
+ * page-opened window starts with none picked, and the rows wait for the same
+ * arming as Connect. The radio's checked state is not exposed on web, so
+ * Connect enabling is what shows the pick landed.
  */
 export const selectEvmAccountAndArmConnect = async (
     approvalPage: Page,
     connectButton: Locator,
 ): Promise<Locator> => {
-    const row = approvalPage.getByTestId('wc_evm_account_row')
+    const row = approvalPage.getByRole('radio').first()
     await expect(row).toBeVisible({ timeout: 20_000 })
     await armApprovalAction(approvalPage, row)
     await row.click()
-    const option = approvalPage
-        .locator('[data-testid^="connect_account_picker-"]')
-        .first()
-    await expect(option).toBeVisible({ timeout: 20_000 })
-    await option.click()
-    await expect(option).toBeHidden()
+    // Connect enables only once an account is picked.
     await armApprovalAction(approvalPage, connectButton)
     return row
 }

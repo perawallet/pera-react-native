@@ -16,5 +16,16 @@ export const useStyles = makeStyles(theme => ({
     container: {
         flex: 1,
         backgroundColor: theme.colors.background,
+        justifyContent: 'center',
+    },
+    // LoadingView fills its parent by default, which would push the message
+    // to the bottom edge instead of under the spinner.
+    spinner: {
+        flex: 0,
+    },
+    message: {
+        textAlign: 'center',
+        color: theme.colors.textGray,
+        paddingHorizontal: theme.spacing.xl,
     },
 }))

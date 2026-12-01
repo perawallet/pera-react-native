@@ -67,6 +67,11 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     }
 })
 
+const mockIsSyncCatchingUp = vi.hoisted(() => vi.fn(() => false))
+vi.mock('@perawallet/wallet-core-background', () => ({
+    useIsSyncCatchingUp: mockIsSyncCatchingUp,
+}))
+
 vi.mock('@perawallet/wallet-core-currencies', () => ({
     useCurrency: vi.fn(() => ({
         preferredCurrency: 'USD',
@@ -333,6 +338,31 @@ describe('useAccountOverviewHeader', () => {
             { chainId: 'algorand', networkId: 'mainnet' },
             true,
         )
+    })
+
+    it('ends the chart on the fiat total once it has settled', () => {
+        const { result } = renderHook(
+            () => useAccountOverviewHeader(mockAccount, false),
+            { wrapper },
+        )
+
+        expect(result.current.chartEndValue?.toString()).toBe('300')
+    })
+
+    it('does not end the chart on a total that is still loading', async () => {
+        const { useAccountValueTotalsQuery } =
+            await import('@perawallet/wallet-core-accounts')
+        vi.mocked(useAccountValueTotalsQuery).mockReturnValue({
+            accountValueTotals: new Map(),
+            isPending: true,
+        } as unknown as ReturnType<typeof useAccountValueTotalsQuery>)
+
+        const { result } = renderHook(
+            () => useAccountOverviewHeader(mockAccount, false),
+            { wrapper },
+        )
+
+        expect(result.current.chartEndValue).toBeNull()
     })
 
     it('has no fiat total when every chain the account is on is a test network', () => {
@@ -611,6 +641,17 @@ describe('useAccountOverviewHeader', () => {
         )
 
         expect(result.current.hasBalance).toBe(true)
+    })
+
+    it('reports the balance as still settling while a chain waits for its first read since launch', () => {
+        mockIsSyncCatchingUp.mockReturnValueOnce(true)
+
+        const { result } = renderHook(
+            () => useAccountOverviewHeader(mockAccount, false),
+            { wrapper },
+        )
+
+        expect(result.current.isBalanceComplete).toBe(false)
     })
 
     it('toggles privacy mode when togglePrivacyMode is called', async () => {

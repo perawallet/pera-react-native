@@ -10,62 +10,81 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useAppNavigation } from '@hooks/useAppNavigation'
-import { useCreateFolder } from '../../hooks/useCreateFolder'
-import { useFolderRows, type FolderRowItem } from '../../hooks/useFolderRows'
+import { useDiscoverDirectory } from '../../hooks/useDiscoverDirectory'
+import { useOpenDapp } from '../../hooks/useOpenDapp'
+import { useOpenRearrangeFavorites } from '../../hooks/useOpenRearrangeFavorites'
+import { useToggleDiscoverFavorite } from '../../hooks/useToggleDiscoverFavorite'
+import { useFavoritesView } from '../../hooks/useFavoritesView'
 import { useDiscoverFavoritesStore } from '../../store/useDiscoverFavoritesStore'
+import type { DiscoverDapp, DiscoverFavorite } from '../../types'
+import { toDiscoverDapp, uniqueDappsByUrl } from '../../utils/toDiscoverDapp'
 
-/** Folder rows the home shows before "See all". */
-export const HOME_FOLDER_LIMIT = 4
+/** Favorites the home grid shows before "See all" (Figma: two rows of three). */
+export const FAVORITES_GRID_LIMIT = 6
 
-export type FavoritesFolderRow = FolderRowItem
+/** dApps offered while there are no favorites: one grid row. */
+export const FAVORITE_SUGGESTIONS_LIMIT = 3
 
 export type UseFavoritesSectionResult = {
-    favoriteCount: number
-    /** Newest first, at most `HOME_FOLDER_LIMIT`. */
-    folders: FavoritesFolderRow[]
-    hasMore: boolean
-    /** No favorites and no folders. */
+    /** At most `FAVORITES_GRID_LIMIT`, in the shared category and sort. */
+    dapps: DiscoverFavorite[]
+    /** No favorites at all (not just none in the chosen category). */
     isEmpty: boolean
-    openNewFolder: () => Promise<void>
-    openAllFavorites: () => void
-    openFolder: (id: string) => void
-    openAllFolders: () => void
+    /** The most popular dApps, only while there are no favorites; empty until they load. */
+    suggestions: DiscoverDapp[]
+    addSuggestion: (dapp: DiscoverDapp) => void
+    openDapp: (dapp: DiscoverDapp | DiscoverFavorite) => void
+    openAll: () => void
+    /** Where a favorite is removed or moved; the grid's long press. */
+    openRearrange: () => void
 }
 
 export const useFavoritesSection = (): UseFavoritesSectionResult => {
     const navigation = useAppNavigation()
+    const { openDapp: open } = useOpenDapp()
     const favoriteCount = useDiscoverFavoritesStore(s => s.favoriteOrder.length)
-
-    const rows = useFolderRows()
-
-    const createFolder = useCreateFolder()
-    const openNewFolder = useCallback(async () => {
-        await createFolder()
-    }, [createFolder])
-
-    const openAllFavorites = useCallback(() => {
-        navigation.navigate('DiscoverAllFavorites')
-    }, [navigation])
-    const openFolder = useCallback(
-        (id: string) => {
-            navigation.navigate('DiscoverFolder', { folderId: id })
-        },
-        [navigation],
+    const { dapps } = useFavoritesView({ limit: FAVORITES_GRID_LIMIT })
+    const isEmpty = favoriteCount === 0
+    const toggleFavorite = useToggleDiscoverFavorite()
+    const openRearrange = useOpenRearrangeFavorites()
+    // The directory arrives most popular first; it is only read while empty.
+    const { projects } = useDiscoverDirectory({ isEnabled: isEmpty })
+    const suggestions = useMemo(
+        () =>
+            isEmpty
+                ? uniqueDappsByUrl(
+                      projects.flatMap(project => {
+                          const dapp = toDiscoverDapp(project)
+                          return dapp === null ? [] : [dapp]
+                      }),
+                  ).slice(0, FAVORITE_SUGGESTIONS_LIMIT)
+                : [],
+        [isEmpty, projects],
     )
-    const openAllFolders = useCallback(() => {
-        navigation.navigate('DiscoverAllFolders')
+
+    const openDapp = useCallback(
+        (dapp: DiscoverDapp | DiscoverFavorite) => open(dapp, null),
+        [open],
+    )
+    const addSuggestion = useCallback(
+        (dapp: DiscoverDapp) => {
+            toggleFavorite(dapp, null)
+        },
+        [toggleFavorite],
+    )
+    const openAll = useCallback(() => {
+        navigation.navigate('DiscoverAllFavorites')
     }, [navigation])
 
     return {
-        favoriteCount,
-        folders: rows.slice(0, HOME_FOLDER_LIMIT),
-        hasMore: rows.length > HOME_FOLDER_LIMIT,
-        isEmpty: favoriteCount === 0 && rows.length === 0,
-        openNewFolder,
-        openAllFavorites,
-        openFolder,
-        openAllFolders,
+        dapps,
+        isEmpty,
+        suggestions,
+        addSuggestion,
+        openDapp,
+        openAll,
+        openRearrange,
     }
 }

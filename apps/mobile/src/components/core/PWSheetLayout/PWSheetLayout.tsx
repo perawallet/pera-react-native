@@ -19,7 +19,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useKeyboardState } from 'react-native-keyboard-controller'
 import { getTestProps } from '@utils/test-id-helper'
 import { PWView } from '../PWView'
+import { PWScreenNestedContext } from '../PWScreen/nestedContext'
 import { useStyles } from './styles'
+import { usePWSheetLayoutFooter } from './usePWSheetLayoutFooter'
 
 import type {
     LayoutChangeEvent,
@@ -51,8 +53,11 @@ export type PWSheetLayoutProps = {
 /**
  * Bottom-sheet layout with three stacked zones: an optional sticky `header`, a
  * scrollable `body`, and an optional sticky `footer` pinned below it. Mirrors
- * `PWScreen`'s `header`/`body`/`footer` slots for full screens. Open the sheet
- * with `autoCreateContainer: false` so the footer pins and the body scrolls.
+ * `PWScreen`'s `header`/`body`/`footer` slots for full screens. Open an `auto`
+ * sheet with `autoCreateContainer: false` so the footer pins and the body
+ * scrolls; `modal` and `full` sheets always do. In an `auto` sheet the footer
+ * is pinned over the bottom and the body is padded by its height, so the
+ * content-sized sheet counts the footer too.
  */
 export const PWSheetLayout = ({
     header,
@@ -75,11 +80,14 @@ export const PWSheetLayout = ({
     )
     const insets = useSafeAreaInsets()
     const isKeyboardVisible = useKeyboardState(state => state.isVisible)
+    const { overlaysFooter, footerInset, onFooterLayout } =
+        usePWSheetLayoutFooter(footer != null)
     const styles = useStyles({
         horizontalPadding,
         bottomInset: insets.bottom,
         hasFooter: footer != null,
         isKeyboardVisible,
+        footerInset,
     })
 
     const scrollable = (
@@ -98,7 +106,9 @@ export const PWSheetLayout = ({
             {header != null ? (
                 <PWView style={styles.header}>{header}</PWView>
             ) : null}
-            <PWView style={styles.body}>{children}</PWView>
+            <PWScreenNestedContext.Provider value={true}>
+                <PWView style={styles.body}>{children}</PWView>
+            </PWScreenNestedContext.Provider>
         </BottomSheetScrollView>
     )
 
@@ -109,7 +119,14 @@ export const PWSheetLayout = ({
     return (
         <PWView style={styles.root}>
             {scrollable}
-            <PWView style={styles.footer}>{footer}</PWView>
+            <PWView
+                style={[styles.footer, overlaysFooter && styles.pinnedFooter]}
+                onLayout={overlaysFooter ? onFooterLayout : undefined}
+                {...getTestProps(testID, 'footer')}
+                accessible={false}
+            >
+                {footer}
+            </PWView>
         </PWView>
     )
 }

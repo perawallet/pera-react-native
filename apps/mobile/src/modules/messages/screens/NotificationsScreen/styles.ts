@@ -22,10 +22,5 @@ export const useStyles = makeStyles(theme => {
         markAllSpent: {
             opacity: 0,
         },
-        emptyView: {
-            flex: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
-        },
     }
 })

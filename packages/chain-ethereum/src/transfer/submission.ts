@@ -55,7 +55,8 @@ import {
     isAfterUnconfirmedAttempt,
 } from '../blockchain/utils/nodeVerdict'
 import type { EvmChain } from '../chains/types'
-import { decodedCallSummary } from '../history/decoded-call-summary'
+import { readDecodedCallSummary } from '../history/decoded-call-summary'
+import { predictedBalanceChangesOf } from '../simulation/predictions'
 import { SURCHARGE_HEADROOM, readEvmSurcharge } from './fees'
 import { meetsReplacementBump, readReplaceableTransaction } from './replacement'
 
@@ -168,6 +169,8 @@ export type SubmitAndRecordEthereumTransactionsParams = {
     flow: SubmissionFlow
     /** Index-aligned with `signedTransactions`; a transaction without one is left out of history. */
     historyEntries: readonly SubmissionHistoryEntry[]
+    /** The pending send the wallet's own speed-up or cancel re-prices; nothing else may replace a send at a held nonce. */
+    replacesTxId?: string
     db?: Database
 }
 
@@ -280,13 +283,19 @@ const isSameAddress = (a: Maybe<string>, b: string): boolean =>
 // Two sends built before either was recorded pick the same nonce, and the
 // second would replace the first, leaving its dApp a hash that never mines.
 // A speed-up resends the original's call and a cancel sends nothing to the
-// sender; any other transaction at a held nonce is that collision.
+// sender; any other transaction at a held nonce is that collision. The shape
+// alone proves nothing: a dApp can ask for a zero-value self-send, and a gap
+// fill is cancel-shaped, so only a replacement naming the held send may replace.
 const isNonceCollision = (
     replaced: Optional<SubmissionAttempt>,
     parsed: ReturnType<typeof parseTransaction>,
     sender: string,
+    replacesTxId: Optional<string>,
 ): boolean => {
     if (!replaced) return false
+    if (replacesTxId === undefined || !replaced.txIds.includes(replacesTxId)) {
+        return true
+    }
     const original =
         replaced.rawTransaction != null
             ? readReplaceableTransaction(replaced.rawTransaction)
@@ -314,7 +323,7 @@ export const historyEntryOfSigned = async (
     const { to, value, data } = parseTransaction(serializedTransaction)
     const from = await recoverTransactionAddress({ serializedTransaction })
     return {
-        summary: decodedCallSummary(
+        summary: await readDecodedCallSummary(
             {
                 from,
                 to: to == null ? undefined : getAddress(to),
@@ -329,6 +338,34 @@ export const historyEntryOfSigned = async (
     }
 }
 
+// A dApp call's decoded summary names the action but at most the ETH it sends;
+// the review's simulation also has what comes back, so History shows that
+// while the call is pending. A transfer or approval keeps its own amount.
+const withPrediction = (
+    entry: SubmissionHistoryEntry,
+    scope: ChainScope,
+    sender: string,
+    { to, value, data }: ReturnType<typeof parseTransaction>,
+): SubmissionHistoryEntry => {
+    const { summary } = entry
+    if (
+        to == null ||
+        summary.kind !== 'contract-call' ||
+        summary.balanceChanges
+    ) {
+        return entry
+    }
+    const predictedBalanceChanges = predictedBalanceChangesOf(scope, {
+        from: sender,
+        to,
+        value: new Decimal((value ?? 0n).toString()),
+        data: data ?? '0x',
+    })
+    return predictedBalanceChanges
+        ? { ...entry, predictedBalanceChanges }
+        : entry
+}
+
 /** Refused before broadcast: the ledger read may pass on a retry, and nothing reached the node. */
 export class SubmissionLedgerUnreadableError extends TransportError {
     constructor(originalError?: Error) {
@@ -341,8 +378,8 @@ export class SubmissionLedgerUnreadableError extends TransportError {
  * Writes each transaction's ledger row before sending it, so a send that gets
  * no answer still holds its nonce. A ledger write failure never blocks the
  * send; a failed read of the nonce's open rows refuses it unsent with a
- * retryable `SubmissionLedgerUnreadableError`. A speed-up or cancel at a nonce an open attempt
- * already holds replaces it: the row links the two, and one that doesn't
+ * retryable `SubmissionLedgerUnreadableError`. A speed-up or cancel naming the
+ * open attempt that holds its nonce replaces it: the row links the two, and one that doesn't
  * outbid the original by the node's minimum bump is refused without being
  * sent. Any other send at a held nonce is refused the same way. On an
  * OP-stack chain the recorded max fee includes the oracle's fee for the
@@ -355,6 +392,7 @@ export const submitAndRecordEthereumTransactions = async ({
     signedTransactions,
     flow,
     historyEntries,
+    replacesTxId,
     db,
 }: SubmitAndRecordEthereumTransactionsParams): Promise<string[]> => {
     const txIds: string[] = []
@@ -388,7 +426,7 @@ export const submitAndRecordEthereumTransactions = async ({
                   ).catch((error: unknown) => {
                       throw new SubmissionLedgerUnreadableError(toError(error))
                   })
-        if (isNonceCollision(replaced, parsed, sender)) {
+        if (isNonceCollision(replaced, parsed, sender, replacesTxId)) {
             throw new SubmissionError(
                 [hash],
                 'rejected-by-node',
@@ -401,6 +439,7 @@ export const submitAndRecordEthereumTransactions = async ({
             throw underpricedReplacement(hash)
         }
         const fee = maxFeeOf(parsed, surcharge)
+        const predicted = entry && withPrediction(entry, scope, sender, parsed)
         let attemptId: Optional<string>
         await bestEffort('record', async () => {
             attemptId = await recordSubmissionAttempt({
@@ -411,7 +450,10 @@ export const submitAndRecordEthereumTransactions = async ({
                 sender,
                 nonce,
                 maxFee: fee,
-                historyEntry: entry && { ...entry, ...(fee && { fee }) },
+                historyEntry: predicted && {
+                    ...predicted,
+                    ...(fee && { fee }),
+                },
                 rawTransaction: serializedTransaction,
                 replacesAttemptId: replaced?.id,
                 chainData: { family: 'evm' },

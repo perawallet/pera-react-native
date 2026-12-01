@@ -20,6 +20,7 @@ import type {
     ChainId,
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
+import { useHistoricUsdToPreferred } from '@perawallet/wallet-core-currencies'
 import {
     IntegrityRequiredError,
     PeraNetworkError,
@@ -40,10 +41,16 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
             !chainsWithoutHistory.has(chain.chainId),
 }))
 
+const mockRates = vi.hoisted(() => ({
+    isPending: false,
+    rateAt: (_datetime: Date): number => 2,
+}))
 vi.mock('@perawallet/wallet-core-currencies', () => ({
-    useCurrency: () => ({
-        usdToPreferred: (amount: Decimal) => amount.mul(2),
-    }),
+    useHistoricUsdToPreferred: vi.fn(() => ({
+        usdToPreferredAt: (amount: Decimal, datetime: Date) =>
+            amount.mul(mockRates.rateAt(datetime)),
+        isPending: mockRates.isPending,
+    })),
 }))
 
 const ALGORAND: ChainScope = {
@@ -83,6 +90,47 @@ describe('usePortfolioHistoryQuery', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         chainsWithoutHistory.clear()
+        mockRates.isPending = false
+        mockRates.rateAt = () => 2
+    })
+
+    it("converts each point with its own day's rate", async () => {
+        mockRates.rateAt = datetime => (datetime.getTime() === 1 ? 3 : 5)
+        history.mockResolvedValue([point(1, '10'), point(2, '10')])
+
+        const { result } = renderHook(
+            () =>
+                usePortfolioHistoryQuery(
+                    [{ address: 'ALGO', scope: ALGORAND }],
+                    'one-month',
+                    ALGORAND,
+                ),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+        expect(result.current.data).toEqual([
+            { datetime: new Date(1), preferredValue: new Decimal(30) },
+            { datetime: new Date(2), preferredValue: new Decimal(50) },
+        ])
+    })
+
+    it("stays pending while the period's rates load", async () => {
+        mockRates.isPending = true
+        history.mockResolvedValue([point(1, '10')])
+
+        const { result } = renderHook(
+            () =>
+                usePortfolioHistoryQuery(
+                    [{ address: 'ALGO', scope: ALGORAND }],
+                    'one-month',
+                    ALGORAND,
+                ),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(history).toHaveBeenCalled())
+        expect(result.current.isPending).toBe(true)
     })
 
     it("sums each chain's history and converts it to the preferred currency", async () => {
@@ -202,6 +250,11 @@ describe('usePortfolioHistoryQuery', () => {
         expect(result.current.isPending).toBe(false)
         expect(result.current.excludedChainIds).toEqual([])
         expect(history).not.toHaveBeenCalled()
+        expect(useHistoricUsdToPreferred).toHaveBeenLastCalledWith(
+            ALGORAND,
+            'one-day',
+            false,
+        )
     })
 
     it('drops the cached sum once a chain is switched off, so the chart does not keep drawing it', async () => {
@@ -248,7 +301,7 @@ describe('usePortfolioHistoryQuery', () => {
         ])
     })
 
-    it('names every chain it leaves out, whether its history failed or its network serves none', async () => {
+    it('names a chain whose history failed apart from one whose network serves none', async () => {
         const BASE: ChainScope = {
             chainId: 'base' as ChainId,
             networkId: 'mainnet',
@@ -268,11 +321,9 @@ describe('usePortfolioHistoryQuery', () => {
         )
 
         await waitFor(() =>
-            expect(result.current.excludedChainIds).toEqual([
-                ETHEREUM.chainId,
-                BASE.chainId,
-            ]),
+            expect(result.current.failedChainIds).toEqual([ETHEREUM.chainId]),
         )
+        expect(result.current.excludedChainIds).toEqual([BASE.chainId])
         expect(result.current.isUnavailableOnNetwork).toBe(false)
         expect(result.current.data).toEqual([
             { datetime: new Date(1), preferredValue: new Decimal(20) },
@@ -357,8 +408,9 @@ describe('usePortfolioHistoryQuery', () => {
         )
 
         await waitFor(() =>
-            expect(result.current.excludedChainIds).toEqual([ETHEREUM.chainId]),
+            expect(result.current.failedChainIds).toEqual([ETHEREUM.chainId]),
         )
+        expect(result.current.excludedChainIds).toEqual([])
         expect(result.current.isPartial).toBe(true)
         expect(result.current.isError).toBe(false)
         expect(result.current.isPending).toBe(false)
@@ -439,7 +491,7 @@ describe('usePortfolioHistoryQuery', () => {
         )
 
         await waitFor(() =>
-            expect(result.current.excludedChainIds).toEqual([ETHEREUM.chainId]),
+            expect(result.current.failedChainIds).toEqual([ETHEREUM.chainId]),
         )
         expect(result.current.isError).toBe(false)
         expect(result.current.isPending).toBe(true)
@@ -465,11 +517,15 @@ describe('usePortfolioHistoryQuery', () => {
             return ({ children }: { children: React.ReactNode }) =>
                 React.createElement(QueryClientProvider, { client }, children)
         }
-        it('keeps charting the other chains until it answers', async () => {
+        it('keeps charting the other chains until it answers, asking again for the failed chain alone', async () => {
             const retried = pendingHistory()
             let ethereumCalls = 0
+            let algorandCalls = 0
             history.mockImplementation(async (_addresses, _period, scope) => {
-                if (scope.chainId === ALGORAND.chainId) return [point(1, '10')]
+                if (scope.chainId === ALGORAND.chainId) {
+                    algorandCalls += 1
+                    return [point(1, '10')]
+                }
                 ethereumCalls += 1
                 if (ethereumCalls === 1) throw new Error('history down')
                 return retried.promise
@@ -479,27 +535,32 @@ describe('usePortfolioHistoryQuery', () => {
                 { wrapper: stableWrapper() },
             )
             await waitFor(() =>
-                expect(result.current.excludedChainIds).toEqual([
+                expect(result.current.failedChainIds).toEqual([
                     ETHEREUM.chainId,
                 ]),
             )
 
-            act(() => result.current.refetch())
+            expect(result.current.isRetryingFailed).toBe(false)
+
+            act(() => result.current.refetchFailed())
             await waitFor(() => expect(ethereumCalls).toBe(2))
 
+            expect(algorandCalls).toBe(1)
             expect(result.current.data).toEqual([
                 { datetime: new Date(1), preferredValue: new Decimal(20) },
             ])
             expect(result.current.isPending).toBe(false)
             expect(result.current.isError).toBe(false)
             expect(result.current.isRetrying).toBe(false)
-            expect(result.current.excludedChainIds).toEqual([ETHEREUM.chainId])
+            expect(result.current.isRetryingFailed).toBe(true)
+            expect(result.current.failedChainIds).toEqual([ETHEREUM.chainId])
 
             retried.resolve([point(1, '5')])
 
             await waitFor(() =>
-                expect(result.current.excludedChainIds).toEqual([]),
+                expect(result.current.failedChainIds).toEqual([]),
             )
+            expect(result.current.isRetryingFailed).toBe(false)
             expect(result.current.isPartial).toBe(false)
             expect(result.current.data).toEqual([
                 { datetime: new Date(1), preferredValue: new Decimal(30) },
@@ -564,7 +625,7 @@ describe('usePortfolioHistoryQuery', () => {
             await waitFor(() => expect(ethereumCalls).toBe(2))
 
             expect(result.current.isPartial).toBe(false)
-            expect(result.current.excludedChainIds).toEqual([])
+            expect(result.current.failedChainIds).toEqual([])
             expect(result.current.isError).toBe(true)
             expect(result.current.error).toBe(blocked)
             expect(result.current.isPending).toBe(false)
@@ -673,6 +734,53 @@ describe('usePortfolioHistoryQuery', () => {
         expect(result.current.excludedChainIds).toEqual([])
     })
 
+    it('ends on the current value, stamped now, after the past points', async () => {
+        history.mockResolvedValue([point(1, '0'), point(2, '0')])
+
+        const { result } = renderHook(
+            () =>
+                usePortfolioHistoryQuery(
+                    [{ address: '0xeth', scope: ETHEREUM }],
+                    'one-week',
+                    ALGORAND,
+                    true,
+                    new Decimal('46.45'),
+                ),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.data).toHaveLength(3))
+        const last = result.current.data.at(-1)
+        expect(last?.preferredValue).toEqual(new Decimal('46.45'))
+        expect(last?.datetime.getTime()).toBeGreaterThan(2)
+    })
+
+    it('does not end on the current value while a chain is left out of the line', async () => {
+        history.mockImplementation(async (_addresses, _period, scope) => {
+            if (scope.chainId === ETHEREUM.chainId) {
+                throw new Error('history down')
+            }
+            return [point(1, '10')]
+        })
+
+        const { result } = renderHook(
+            () =>
+                usePortfolioHistoryQuery(
+                    both,
+                    'one-day',
+                    ALGORAND,
+                    true,
+                    new Decimal(999),
+                ),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isPartial).toBe(true))
+        expect(result.current.data).toEqual([
+            { datetime: new Date(1), preferredValue: new Decimal(20) },
+        ])
+    })
+
     it('does not fetch while disabled', () => {
         const { result } = renderHook(
             () =>
@@ -687,6 +795,26 @@ describe('usePortfolioHistoryQuery', () => {
 
         expect(history).not.toHaveBeenCalled()
         expect(result.current.data).toEqual([])
+        expect(result.current.isPending).toBe(false)
+    })
+
+    it('starts loading as soon as it is enabled', () => {
+        history.mockReturnValue(new Promise(() => {}))
+        const { result, rerender } = renderHook(
+            ({ enabled }: { enabled: boolean }) =>
+                usePortfolioHistoryQuery(
+                    [{ address: 'ALGO', scope: ALGORAND }],
+                    'one-day',
+                    ALGORAND,
+                    enabled,
+                ),
+            { wrapper, initialProps: { enabled: false } },
+        )
+        expect(result.current.isPending).toBe(false)
+
+        rerender({ enabled: true })
+
+        expect(result.current.isPending).toBe(true)
     })
 
     it('is settled and empty with no sources', () => {
@@ -698,5 +826,10 @@ describe('usePortfolioHistoryQuery', () => {
         expect(result.current.isPending).toBe(false)
         expect(result.current.data).toEqual([])
         expect(history).not.toHaveBeenCalled()
+        expect(useHistoricUsdToPreferred).toHaveBeenLastCalledWith(
+            ALGORAND,
+            'one-day',
+            false,
+        )
     })
 })

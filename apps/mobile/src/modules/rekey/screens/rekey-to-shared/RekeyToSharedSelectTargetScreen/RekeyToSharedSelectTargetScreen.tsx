@@ -18,7 +18,7 @@ import { useRekeyToSharedSelectTargetScreen } from './useRekeyToSharedSelectTarg
 
 export const RekeyToSharedSelectTargetScreen = () => {
     const { t } = useLanguage()
-    const { targets, chainId, handleSelect } =
+    const { targets, chainId, handleSelect, handleCreateSharedAccount } =
         useRekeyToSharedSelectTargetScreen()
 
     return (
@@ -34,7 +34,16 @@ export const RekeyToSharedSelectTargetScreen = () => {
             <AccountPicker
                 accounts={targets}
                 onSelect={handleSelect}
-                emptyBody={t('rekey.to_shared.select.empty')}
+                emptyState={{
+                    visual: 'sharedAccounts',
+                    title: t('rekey.to_shared.select.empty_title'),
+                    body: t('rekey.to_shared.select.empty'),
+                    action: {
+                        label: t('rekey.to_shared.select.empty_action'),
+                        onPress: handleCreateSharedAccount,
+                        testID: 'rekey_shared_create_button',
+                    },
+                }}
                 rowTestIDPrefix='rekey-target-row'
                 chainId={chainId}
             />

@@ -33,7 +33,10 @@ export {
     SyncService,
     createSyncStorePorts,
     releaseNetworkScopedQueries,
+    useIsSyncCatchingUp,
+    useSyncCatchUpStore,
     type RefreshSource,
+    type SyncCatchUpStore,
 } from './service'
 
 let instance: Nullable<SyncService> = null

@@ -11,13 +11,15 @@
  */
 
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
-import { render, waitFor } from '@test-utils/render'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor } from '@test-utils/render'
 import { App } from '../App.web'
 
 const mocks = vi.hoisted(() => ({
+    getSurface: vi.fn(() => 'offscreen'),
     hydratePlatform: vi.fn(() => Promise.resolve()),
     installOffscreenStorageShim: vi.fn(),
+    installOffscreenManifestShim: vi.fn(() => Promise.resolve()),
     runOffscreenApp: vi.fn(() => Promise.resolve()),
     registerHardwareWalletTransports: vi.fn(),
     registerChainAdapters: vi.fn(),
@@ -26,9 +28,16 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@perawallet/wallet-extension-platform-chrome/bootstrap', () => ({
-    getSurface: () => 'offscreen',
+    getSurface: mocks.getSurface,
     hydratePlatform: mocks.hydratePlatform,
     installOffscreenStorageShim: mocks.installOffscreenStorageShim,
+    installOffscreenManifestShim: mocks.installOffscreenManifestShim,
+}))
+vi.mock('../AppShell.web', () => ({ AppShell: () => <div>Wallet ready</div> }))
+vi.mock('../bootstrap/preReact.web', () => ({ initRuntime: vi.fn() }))
+vi.mock('../bootstrap/kvAuthKey.web', () => ({
+    watchSessionKvAuthKey: vi.fn(),
+    applySessionKvAuthKey: vi.fn(() => Promise.resolve()),
 }))
 vi.mock('@browser/offscreen/runOffscreenApp', () => ({
     runOffscreenApp: mocks.runOffscreenApp,
@@ -63,6 +72,36 @@ describe('App (web) on the offscreen surface', () => {
         )
     })
 
+    it('gives the offscreen document its manifest before the app starts', async () => {
+        render(<App />)
+
+        await waitFor(() =>
+            expect(mocks.runOffscreenApp).toHaveBeenCalledOnce(),
+        )
+        expect(mocks.installOffscreenManifestShim).toHaveBeenCalledOnce()
+        expect(
+            mocks.installOffscreenManifestShim.mock.invocationCallOrder[0],
+        ).toBeLessThan(mocks.runOffscreenApp.mock.invocationCallOrder[0])
+    })
+
+    it('closes the offscreen document when its manifest cannot be read, so it is rebuilt', async () => {
+        const failure = new Error('manifest.json answered 404')
+        mocks.installOffscreenManifestShim.mockRejectedValueOnce(failure)
+        const close = vi.spyOn(window, 'close').mockImplementation(() => {})
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        mocks.runOffscreenApp.mockClear()
+
+        try {
+            render(<App />)
+
+            await waitFor(() => expect(close).toHaveBeenCalledOnce())
+            expect(mocks.runOffscreenApp).not.toHaveBeenCalled()
+        } finally {
+            close.mockRestore()
+            log.mockRestore()
+        }
+    })
+
     it('hands the offscreen document a broadcast on the signed transactions’ own scope', async () => {
         render(<App />)
         await waitFor(() =>
@@ -81,5 +120,58 @@ describe('App (web) on the offscreen surface', () => {
 
         await expect(submitSignedTransactions(signed)).resolves.toEqual(['0xh'])
         expect(mocks.submitAndAutoRefresh).toHaveBeenCalledWith(scope, signed)
+    })
+})
+
+describe('App (web) startup', () => {
+    afterEach(() => {
+        vi.useRealTimers()
+        vi.restoreAllMocks()
+        mocks.getSurface.mockReturnValue('offscreen')
+    })
+
+    it('shows the wallet mark only if hydration is still pending after the delay', async () => {
+        vi.useFakeTimers()
+        vi.spyOn(performance, 'now').mockReturnValue(0)
+        mocks.getSurface.mockReturnValue('popup')
+        let finishHydration!: () => void
+        mocks.hydratePlatform.mockReturnValueOnce(
+            new Promise(resolve => {
+                finishHydration = resolve
+            }),
+        )
+        render(<App />)
+
+        expect(screen.queryByRole('status')).toBeNull()
+        await act(async () => vi.advanceTimersByTimeAsync(300))
+        expect(screen.getByRole('img', { name: 'Pera Wallet' })).toBeTruthy()
+
+        await act(async () => {
+            finishHydration()
+        })
+        expect(screen.getByText('Wallet ready')).toBeTruthy()
+        expect(screen.queryByRole('status')).toBeNull()
+    })
+
+    it('describes a startup failure without showing internal error details', async () => {
+        mocks.getSurface.mockReturnValue('popup')
+        const failure = new Error('storage initialization failed')
+        mocks.hydratePlatform.mockRejectedValueOnce(failure)
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+        try {
+            render(<App />)
+            const alert = await screen.findByRole('alert')
+            expect(alert.textContent).toBe(
+                'Pera Wallet failed to start. Reopen the extension to try again.',
+            )
+            expect(log).toHaveBeenCalledWith(
+                '[pera] popup bootstrap failed:',
+                failure,
+            )
+            expect(screen.queryByRole('status')).toBeNull()
+        } finally {
+            log.mockRestore()
+        }
     })
 })

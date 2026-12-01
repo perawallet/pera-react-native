@@ -305,6 +305,115 @@ describe('swaps/useSwapPairsInfiniteQuery', () => {
         ])
     })
 
+    test('asks the router for the one destination network, on every page it skips', async () => {
+        vi.mocked(fetchSwapPairs)
+            .mockResolvedValueOnce({ assets: [asset('7')], next: 'c2' })
+            .mockResolvedValueOnce({
+                assets: [asset('native', 'mainnet', 'ethereum')],
+                next: null,
+            })
+
+        const { result } = renderHook(
+            () =>
+                useSwapPairsInfiniteQuery({
+                    anchor: ANCHOR,
+                    scope: SCOPE,
+                    destinationScopes: [ETH_SCOPE],
+                }),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() =>
+            expect(result.current.assets.map(a => a.ref.chainId)).toEqual([
+                'ethereum',
+            ]),
+        )
+        expect(
+            vi
+                .mocked(fetchSwapPairs)
+                .mock.calls.map(([params]) => [
+                    params.counterpartScope,
+                    params.cursor,
+                ]),
+        ).toEqual([
+            [ETH_SCOPE, undefined],
+            [ETH_SCOPE, 'c2'],
+        ])
+    })
+
+    test.each([
+        ['destination scopes are omitted', undefined],
+        ['the one destination is the anchor network', [SCOPE]],
+    ])(
+        'does not narrow the same-network request when %s',
+        async (_, destinationScopes) => {
+            vi.mocked(fetchSwapPairs).mockResolvedValueOnce({
+                assets: [],
+                next: null,
+            })
+
+            const { result } = renderHook(
+                () =>
+                    useSwapPairsInfiniteQuery({
+                        anchor: ANCHOR,
+                        scope: SCOPE,
+                        destinationScopes,
+                    }),
+                { wrapper: createWrapper() },
+            )
+
+            await waitFor(() => expect(result.current.isLoading).toBe(false))
+            const [params] = vi.mocked(fetchSwapPairs).mock.calls[0]
+            expect(params.counterpartScope).toBeUndefined()
+            expect(params.q).toBeUndefined()
+        },
+    )
+
+    test('does not narrow the request when several networks are shown', async () => {
+        vi.mocked(fetchSwapPairs).mockResolvedValueOnce({
+            assets: [],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () =>
+                useSwapPairsInfiniteQuery({
+                    anchor: ANCHOR,
+                    scope: SCOPE,
+                    destinationScopes: [SCOPE, ETH_SCOPE],
+                }),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(
+            vi.mocked(fetchSwapPairs).mock.calls[0][0].counterpartScope,
+        ).toBeUndefined()
+    })
+
+    test('sends the typed search text without narrowing', async () => {
+        vi.mocked(fetchSwapPairs).mockResolvedValueOnce({
+            assets: [],
+            next: null,
+        })
+
+        const { result } = renderHook(
+            () =>
+                useSwapPairsInfiniteQuery({
+                    anchor: ANCHOR,
+                    scope: SCOPE,
+                    destinationScopes: [ETH_SCOPE],
+                    q: 'usd',
+                }),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        const [params] = vi.mocked(fetchSwapPairs).mock.calls[0]
+        expect(params.q).toBe('usd')
+        expect(params.counterpartScope).toBeUndefined()
+    })
+
     test('drops a pair on another chain by default', async () => {
         vi.mocked(fetchSwapPairs).mockResolvedValueOnce({
             assets: [asset('7'), asset('native', 'mainnet', 'ethereum')],
@@ -317,6 +426,45 @@ describe('swaps/useSwapPairsInfiniteQuery', () => {
         )
 
         await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(result.current.assets.map(a => a.assetId)).toEqual(['7'])
+    })
+
+    test('reports a failed first page as an error and recovers on refetch', async () => {
+        vi.mocked(fetchSwapPairs)
+            .mockRejectedValueOnce(new Error('500'))
+            .mockResolvedValueOnce({ assets: [asset('7')], next: null })
+
+        const { result } = renderHook(
+            () => useSwapPairsInfiniteQuery({ anchor: ANCHOR, scope: SCOPE }),
+            { wrapper: createWrapper() },
+        )
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(result.current.assets).toEqual([])
+
+        act(() => result.current.refetch())
+
+        await waitFor(() =>
+            expect(result.current.assets.map(a => a.assetId)).toEqual(['7']),
+        )
+        expect(result.current.isError).toBe(false)
+    })
+
+    test('keeps the loaded rows and reports no error when a later page fails', async () => {
+        vi.mocked(fetchSwapPairs)
+            .mockResolvedValueOnce({ assets: [asset('7')], next: 'c2' })
+            .mockRejectedValueOnce(new Error('500'))
+
+        const { result } = renderHook(
+            () => useSwapPairsInfiniteQuery({ anchor: ANCHOR, scope: SCOPE }),
+            { wrapper: createWrapper() },
+        )
+        await waitFor(() => expect(result.current.assets).toHaveLength(1))
+
+        act(() => result.current.fetchNextPage())
+
+        await waitFor(() => expect(fetchSwapPairs).toHaveBeenCalledTimes(2))
+        expect(result.current.isError).toBe(false)
         expect(result.current.assets.map(a => a.assetId)).toEqual(['7'])
     })
 })

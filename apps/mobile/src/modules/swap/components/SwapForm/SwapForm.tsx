@@ -13,11 +13,10 @@
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { PWButton, PWScrollView, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { SwapAccountPill } from '../SwapAccountPill'
 import { SwapAmountSection } from '../SwapAmountSection'
 import { SwapPairHistoryWidget } from '../SwapPairHistoryWidget'
 import { SwapProviderRow } from '../SwapProviderRow'
-import { SwapReceivingAccountRow } from '../SwapReceivingAccountRow'
-import { SwapTrackedOrders } from '../SwapTrackedOrders'
 import { SwapFormControls } from './SwapFormControls'
 import { SwapQuoteError } from './SwapQuoteError'
 import { useSwapForm, type SwapFormInitialPayAmount } from './useSwapForm'
@@ -33,13 +32,13 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
     const {
+        swapAccount,
         payAssetId,
         receiveAssetId,
         receiveScope,
-        receivingAccount,
-        isDirectionDisabled,
+        flipUnavailableReason,
         isChainShown,
-        isReceivingAccountShown,
+        enableNetworkNote,
         payAmount,
         receiveAmount,
         payBalance,
@@ -48,11 +47,13 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
         quoteFailure,
         selectedQuote,
         providerSelectionMode,
+        canChooseProvider,
         canSwap,
         hasInsufficientBalance,
         isLocalCurrencyInput,
         handleRetryQuote,
         canUseMinimum,
+        isMinimumAboveSpendable,
         handleUseMinimum,
         handlePayAmountChange,
         handlePayAmountFocus,
@@ -60,7 +61,6 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
         handleMaxPress,
         handleOpenPayAssetSelection,
         handleOpenReceiveAssetSelection,
-        handleOpenReceivingAccount,
         handleOpenConfig,
         handleOpenProvider,
         handleOpenConfirm,
@@ -71,7 +71,7 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
 
     return (
         <PWScrollView contentContainerStyle={styles.formContainer}>
-            <SwapTrackedOrders />
+            {swapAccount && <SwapAccountPill account={swapAccount} />}
 
             <PWView style={styles.amountSections}>
                 <SwapAmountSection
@@ -94,7 +94,7 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
                     onSwapPress={handleSwapDirection}
                     onMaxPress={handleMaxPress}
                     onConfigurePress={handleOpenConfig}
-                    isDirectionDisabled={isDirectionDisabled}
+                    flipUnavailableReason={flipUnavailableReason}
                 />
 
                 <SwapAmountSection
@@ -106,22 +106,24 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
                     amount={receiveAmount}
                     isLoading={isQuoteFetching && !receiveAmount}
                     onAssetPress={handleOpenReceiveAssetSelection}
+                    quote={selectedQuote}
                 />
             </PWView>
 
-            {isReceivingAccountShown && receivingAccount && (
-                <SwapReceivingAccountRow
-                    account={receivingAccount}
-                    scope={receiveScope}
-                    onPress={handleOpenReceivingAccount}
-                />
+            {enableNetworkNote && (
+                <PWView
+                    style={styles.enableNetworkNote}
+                    testID='swap_enable_network_note'
+                >
+                    <PWText variant='caption'>{enableNetworkNote}</PWText>
+                </PWView>
             )}
 
             {selectedQuote && (
                 <SwapProviderRow
                     quote={selectedQuote}
                     selectionMode={providerSelectionMode}
-                    onPress={handleOpenProvider}
+                    onPress={canChooseProvider ? handleOpenProvider : undefined}
                 />
             )}
 
@@ -146,6 +148,7 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
                     payAssetId={payAssetId}
                     receiveScope={receiveScope}
                     receiveAssetId={receiveAssetId}
+                    isMinimumAboveSpendable={isMinimumAboveSpendable}
                     onRetry={handleRetryQuote}
                     onUseMinimum={canUseMinimum ? handleUseMinimum : undefined}
                 />

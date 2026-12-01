@@ -9,25 +9,36 @@
  See the License for the specific language governing permissions and
  limitations under the License
  */
-
 import { makeStyles } from '@rneui/themed'
 
+// The account asset list's inset, so the inbox rows line up the same way.
 export const useStyles = makeStyles(theme => ({
     contentContainer: {
+        paddingHorizontal: theme.spacing.xl,
+        paddingBottom: theme.spacing.xl,
+    },
+    rejectAll: {
+        marginTop: theme.spacing.md,
+    },
+    selectionHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: theme.spacing.md,
+    },
+    selectionFooter: {
+        flexDirection: 'row',
+        gap: theme.spacing.md,
+        paddingHorizontal: theme.spacing.xl,
+        paddingTop: theme.spacing.md,
+    },
+    selectionAction: {
         flex: 1,
-        paddingVertical: theme.spacing.md,
+    },
+    sectionHeader: {
+        marginTop: theme.spacing.xl,
     },
     loadingView: {
         justifyContent: 'flex-start',
-    },
-    emptyView: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    separator: {
-        marginTop: theme.spacing.lg,
-        marginLeft: theme.spacing['4xl'],
-        marginRight: theme.spacing.xl,
     },
 }))

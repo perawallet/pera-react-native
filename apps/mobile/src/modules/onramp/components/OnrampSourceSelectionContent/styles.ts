@@ -24,10 +24,6 @@ export const useStyles = makeStyles(theme => ({
         justifyContent: 'center',
         paddingVertical: theme.spacing['3xl'],
     },
-    emptyText: {
-        color: theme.colors.textGray,
-        textAlign: 'center',
-    },
     // Search input + filter chips header that scrolls with the list.
     searchContainer: {
         paddingTop: theme.spacing.sm,

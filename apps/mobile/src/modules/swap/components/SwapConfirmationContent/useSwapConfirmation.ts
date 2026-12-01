@@ -14,12 +14,7 @@ import { useMemo } from 'react'
 import { Decimal } from 'decimal.js'
 import { type Nullable, type Optional } from '@perawallet/wallet-core-shared'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import {
-    addressOn,
-    useAllAccounts,
-    useSelectedAccount,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
+import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import {
     useAssetsQuery,
     formatAssetAmount,
@@ -33,6 +28,7 @@ import {
     scopeOfSwapAsset,
     useSwapSourceCostQuery,
     type SwapQuote,
+    useSwapAccount,
 } from '@perawallet/wallet-core-swaps'
 import { useHaptics } from '@hooks/useHaptics'
 import { useHapticOnCrossing } from '@hooks/useHapticOnCrossing'
@@ -50,24 +46,13 @@ type UseSwapConfirmationParams = {
     swapStatus: SwapExecutionStatus
 }
 
-export type SwapReceiveTarget = {
-    /** Null when no account in the wallet holds `address`. */
-    account: Nullable<WalletAccount>
-    address: string
-    scope: ChainScope
-}
-
 type UseSwapConfirmationResult = {
-    selectedAccount: ReturnType<typeof useSelectedAccount>
-    /** Where a cross-chain payout lands; null on a same-chain swap, which pays the swapper. */
-    receiveTarget: Nullable<SwapReceiveTarget>
+    swapAccount: Nullable<WalletAccount>
+    /** The destination network of a cross-chain swap, paid to the swap account; null on a same-chain swap. */
+    receiveScope: Nullable<ChainScope>
     inAsset: Optional<PeraAsset>
     outAsset: Optional<PeraAsset>
     isProcessing: boolean
-    /** Preparing only — the close affordance cancels instead of trapping. */
-    isCancellable: boolean
-    /** Signing onward — the sheet stays until the outcome lands. */
-    isCommitted: boolean
     payDisplay: string
     receiveDisplay: string
     /** In the preferred currency; null until a rate resolves. */
@@ -83,7 +68,6 @@ type UseSwapConfirmationResult = {
     providerFeeDisplay: Nullable<string>
     /** The source chain's own estimate, else the quote's source-chain fee; null while that estimate loads, or when neither has one. */
     networkFeeDisplay: Nullable<string>
-    needsSpendApproval: boolean
     /** Non-null while the account can't pay the source chain's fee: confirm stays off. */
     insufficientFeeMessage: Nullable<string>
     /** Set when the network fee is more than 10% of the swap's value; confirm stays on. */
@@ -105,8 +89,7 @@ export const useSwapConfirmation = ({
     const styles = useStyles()
     const { t } = useLanguage()
     const haptics = useHaptics()
-    const selectedAccount = useSelectedAccount()
-    const accounts = useAllAccounts()
+    const swapAccount = useSwapAccount()
     const { usdToPreferred } = useCurrency(scope)
     const { sourceCost, isLoading: isSourceCostLoading } =
         useSwapSourceCostQuery({ quote, scope })
@@ -118,20 +101,13 @@ export const useSwapConfirmation = ({
         scopeOfSwapAsset(quote.assetOut.ref),
         [assetOutId],
     )
-    const receiveTarget = useMemo<Nullable<SwapReceiveTarget>>(() => {
-        if (quote.routeKind !== 'cross-chain') return null
-        const { destinationAddress, destinationAsset } = quote.request
-        const receiveScope = scopeOfSwapAsset(destinationAsset)
-        return {
-            account:
-                accounts.find(
-                    account =>
-                        addressOn(account, receiveScope) === destinationAddress,
-                ) ?? null,
-            address: destinationAddress,
-            scope: receiveScope,
-        }
-    }, [quote, accounts])
+    const receiveScope = useMemo<Nullable<ChainScope>>(
+        () =>
+            quote.routeKind === 'cross-chain'
+                ? scopeOfSwapAsset(quote.request.destinationAsset)
+                : null,
+        [quote],
+    )
 
     const inAsset = inAssets?.get(assetInId)
     const outAsset = outAssets?.get(assetOutId)
@@ -141,10 +117,6 @@ export const useSwapConfirmation = ({
         swapStatus === 'signing' ||
         swapStatus === 'submitting' ||
         swapStatus === 'updating-status'
-    // Preparing hasn't signed or broadcast anything yet — the sheet's close
-    // affordance cancels cleanly instead of trapping the user.
-    const isCancellable = swapStatus === 'preparing'
-    const isCommitted = isProcessing && !isCancellable
 
     const payDisplay = useMemo(() => {
         if (!quote.amountIn) return '-'
@@ -253,22 +225,20 @@ export const useSwapConfirmation = ({
     }, [quote.priceImpact, styles])
 
     const crossChainNote = useMemo(() => {
-        if (!receiveTarget) return null
-        const { chainId } = receiveTarget.scope
+        if (!receiveScope) return null
+        const { chainId } = receiveScope
         return t('swap.quote.cross_chain_note', {
             asset: quote.assetOut.unitName ?? quote.assetOut.assetId,
             network: chainDisplayNameOf(chainId) ?? chainId,
         })
-    }, [receiveTarget, quote.assetOut, t])
+    }, [receiveScope, quote.assetOut, t])
 
     return {
-        selectedAccount,
-        receiveTarget,
+        swapAccount,
+        receiveScope,
         inAsset,
         outAsset,
         isProcessing,
-        isCancellable,
-        isCommitted,
         payDisplay,
         receiveDisplay,
         payFiatValue,
@@ -278,7 +248,6 @@ export const useSwapConfirmation = ({
         peraFeeDisplay,
         providerFeeDisplay,
         networkFeeDisplay,
-        needsSpendApproval: sourceCost?.needsSpendApproval ?? false,
         insufficientFeeMessage,
         highNetworkFeeMessage,
         slippageDisplay,

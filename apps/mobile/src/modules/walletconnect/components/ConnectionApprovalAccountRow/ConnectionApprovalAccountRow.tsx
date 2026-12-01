@@ -14,11 +14,7 @@ import { useCallback } from 'react'
 import { useTheme } from '@rneui/themed'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import {
-    getIconPixelSize,
-    PWCheckbox,
-    PWTouchableOpacity,
-} from '@components/core'
+import { getIconPixelSize, PWCheckbox, PWRadioButton } from '@components/core'
 import { AccountDisplay } from '@components/AccountDisplay'
 import { useStyles } from '@components/ConnectionApproval/styles'
 import { ChainIcon } from '@modules/chain-ui/icon'
@@ -29,6 +25,9 @@ export type ConnectionApprovalAccountRowProps = {
     chainId: ChainId
     isSelected: boolean
     onPress: (accountId: string) => void
+    /** A radio rather than a checkbox, for a grant of exactly one account. */
+    isSingleChoice?: boolean
+    isDisabled?: boolean
 }
 
 export const ConnectionApprovalAccountRow = ({
@@ -36,6 +35,8 @@ export const ConnectionApprovalAccountRow = ({
     chainId,
     isSelected,
     onPress,
+    isSingleChoice = false,
+    isDisabled = false,
 }: ConnectionApprovalAccountRowProps) => {
     const styles = useStyles()
     const { theme } = useTheme()
@@ -44,27 +45,44 @@ export const ConnectionApprovalAccountRow = ({
         [onPress, account.id],
     )
 
-    return (
-        <PWTouchableOpacity
-            style={styles.accountItem}
-            onPress={handlePress}
-            testID={`wc_account_row_${account.id}`}
-        >
-            <AccountDisplay
-                account={account}
-                chainId={chainId}
-                avatarBadge={
-                    <ChainIcon
-                        chainId={chainId}
-                        size={getIconPixelSize(theme, 'sm')}
-                    />
-                }
-                showChevron={false}
-            />
-            <PWCheckbox
+    const accountDisplay = (
+        <AccountDisplay
+            account={account}
+            chainId={chainId}
+            avatarBadge={
+                <ChainIcon
+                    chainId={chainId}
+                    size={getIconPixelSize(theme, 'sm')}
+                />
+            }
+            showChevron={false}
+        />
+    )
+    const testID = `wc_account_row_${account.id}`
+
+    if (isSingleChoice) {
+        return (
+            <PWRadioButton
+                isSelected={isSelected}
                 onPress={handlePress}
-                checked={isSelected}
-            />
-        </PWTouchableOpacity>
+                isDisabled={isDisabled}
+                containerStyle={styles.accountItem}
+                testID={testID}
+            >
+                {accountDisplay}
+            </PWRadioButton>
+        )
+    }
+
+    return (
+        <PWCheckbox
+            label={accountDisplay}
+            boxPosition='trailing'
+            isChecked={isSelected}
+            onPress={handlePress}
+            isDisabled={isDisabled}
+            style={styles.accountItem}
+            testID={testID}
+        />
     )
 }

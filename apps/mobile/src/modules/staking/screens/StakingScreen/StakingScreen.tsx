@@ -21,7 +21,7 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { LoadingView } from '@components/LoadingView'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { useLanguage } from '@hooks/useLanguage'
@@ -158,7 +158,9 @@ export const StakingScreen = () => {
                     )}
 
                     {!isLoading && !isError && projects.length === 0 && (
-                        <EmptyView
+                        <EmptyState
+                            visual='staking'
+                            placement='screen'
                             title={t('staking.empty_title')}
                             body={t('staking.empty_body')}
                             testID='staking-empty-view'

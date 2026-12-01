@@ -555,6 +555,7 @@ describe('useAccountBalances', () => {
         expect(mockFetchAndPersistAccount).toHaveBeenCalledWith(
             'NEW_ADDR',
             SCOPE,
+            { isPriority: true },
         )
         const algo = result.current.accountBalances
             .get('NEW_ADDR')

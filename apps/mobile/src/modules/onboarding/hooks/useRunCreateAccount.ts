@@ -10,20 +10,34 @@
  limitations under the License
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
+import {
+    i18nKey,
+    type ChainId,
+    type I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
 import { deferToNextCycle, type Nullable } from '@perawallet/wallet-core-shared'
 import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useErrorToast } from '@hooks/useErrorToast'
 import { useIsMounted } from '@hooks/useIsMounted'
 import { useLanguage } from '@hooks/useLanguage'
 import { useModalState } from '@hooks/useModalState'
+import type { PostCreateReturnTarget } from '../routes/types'
 
 // A key kind's create option can override it for its own keygen.
 const DEFAULT_CREATING_TITLE_KEY = i18nKey(
     'onboarding.create_account.processing',
 )
+
+export type RunCreateAccountOptions = {
+    /** Where naming the account returns to; defaults to Home. */
+    returnTo?: PostCreateReturnTarget
+    /** The chain whose address names the account; defaults to the home chain. */
+    chainId?: ChainId
+    /** Set when the caller sits outside the AddAccount stack, so NameAccount opens inside it. */
+    shouldOpenAddAccount?: boolean
+}
 
 export type UseRunCreateAccountResult = {
     isCreatingAccount: boolean
@@ -31,6 +45,7 @@ export type UseRunCreateAccountResult = {
     runCreateAccount: (
         create: () => Promise<Nullable<WalletAccount>>,
         titleKey?: I18nKey,
+        options?: RunCreateAccountOptions,
     ) => void
 }
 
@@ -47,25 +62,40 @@ export const useRunCreateAccount = (): UseRunCreateAccountResult => {
     const [creatingTitleKey, setCreatingTitleKey] = useState(
         DEFAULT_CREATING_TITLE_KEY,
     )
+    // A ref, so two taps in one frame can't both pass before the overlay renders.
+    const isRunningRef = useRef(false)
 
     const runCreateAccount = useCallback(
         (
             create: () => Promise<Nullable<WalletAccount>>,
             titleKey: I18nKey = DEFAULT_CREATING_TITLE_KEY,
+            options: RunCreateAccountOptions = {},
         ) => {
+            if (isRunningRef.current) return
+            isRunningRef.current = true
+            const { returnTo, chainId, shouldOpenAddAccount } = options
             setCreatingTitleKey(titleKey)
             openCreatingAccount()
             void deferToNextCycle(async () => {
                 try {
                     const newAccount = await create()
                     if (!isMounted()) return
-                    if (newAccount) {
-                        navigation.push('NameAccount', { account: newAccount })
+                    if (!newAccount) return
+                    const params = { account: newAccount, returnTo, chainId }
+                    // push, not navigate: an AddAccount stack already open below would be reused.
+                    if (shouldOpenAddAccount) {
+                        navigation.push('AddAccount', {
+                            screen: 'NameAccount',
+                            params,
+                        })
+                    } else {
+                        navigation.push('NameAccount', params)
                     }
                 } catch (error) {
                     if (!isMounted()) return
                     showError(error, t('onboarding.create_account.error_title'))
                 } finally {
+                    isRunningRef.current = false
                     if (isMounted()) closeCreatingAccount()
                 }
             })

@@ -18,6 +18,7 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi,
 } from 'vitest'
 import {
@@ -62,7 +63,6 @@ import {
     type CallBatchExecutorDeps,
 } from '../executor'
 import { ETH_IN_V3_EXACT_IN } from '../../../signing/__tests__/contract-action-fixtures'
-import { findKnownEvmContract } from '../../../signing/known-contracts'
 import { createEthereumReviewer } from '../../../signing/review'
 import { prepareEthereumCallBatch } from '../prepare'
 import { callsStatusCodeOf } from '../status'
@@ -309,6 +309,77 @@ describe('call batch execution', () => {
         expect(node.sentCount()).toBe(2)
     })
 
+    it('Given a locked app, when the unlock comes after the approval expired, then the native send waiting on it is never signed', async () => {
+        const node = fakeNode()
+        const signTransaction = vi.fn(signAsSender)
+        let unlock = () => {}
+        const unlocked = new Promise<void>(resolve => {
+            unlock = resolve
+        })
+        let reachUnlock = () => {}
+        const reachedUnlock = new Promise<void>(resolve => {
+            reachUnlock = resolve
+        })
+        const nativeSend: typeof SWAP = { ...SWAP, value: 1n, data: '0x' }
+
+        await approve([APPROVE, nativeSend], {
+            ...deps,
+            signTransaction,
+            whenUnlocked: () => {
+                reachUnlock()
+                return unlocked
+            },
+        })
+        await reachedUnlock
+        const expiredAt = Date.now() + REVIEW_APPROVAL_TTL_MS + 1
+        const now = vi.spyOn(Date, 'now').mockReturnValue(expiredAt)
+        onTestFinished(() => now.mockRestore())
+        unlock()
+
+        expect(await settled()).toMatchObject({
+            outcome: 'failed',
+            position: 1,
+        })
+        expect(signTransaction).not.toHaveBeenCalled()
+        expect(node.sentCount()).toBe(1)
+    })
+
+    it('Given a native send queued behind another sign request, when it is signed after the approval expired, then the signed bytes are dropped and never sent', async () => {
+        const node = fakeNode()
+        let release = () => {}
+        const released = new Promise<void>(resolve => {
+            release = resolve
+        })
+        let reachSigning = () => {}
+        const reachedSigning = new Promise<void>(resolve => {
+            reachSigning = resolve
+        })
+        const nativeSend: typeof SWAP = { ...SWAP, value: 1n, data: '0x' }
+
+        await approve([APPROVE, nativeSend], {
+            ...deps,
+            signTransaction: async (tx, approval) => {
+                if (approval.positions[0] === 1) {
+                    reachSigning()
+                    await released
+                }
+                return signAsSender(tx)
+            },
+        })
+        await reachedSigning
+        const expiredAt = Date.now() + REVIEW_APPROVAL_TTL_MS + 1
+        const now = vi.spyOn(Date, 'now').mockReturnValue(expiredAt)
+        onTestFinished(() => now.mockRestore())
+        release()
+
+        expect(await settled()).toMatchObject({
+            outcome: 'failed',
+            position: 1,
+            signedRaw: null,
+        })
+        expect(node.sentCount()).toBe(1)
+    })
+
     it('Given the swap fails before it reaches the node, when the batch runs, then it fails rather than rebuilding it forever', async () => {
         const node = fakeNode()
         const unreadable: CallBatchExecutorDeps = {
@@ -395,7 +466,7 @@ describe('call batch execution', () => {
             })
         })
 
-        it('Given contract decoding is on, when an approval on a known contract is recorded, then its row carries the protocol subtitle', async () => {
+        it("Given contract decoding is on, when an approval on a known token is recorded, then its row shows the spender rather than the token's protocol name", async () => {
             fakeNode()
             setContractDecoding(true)
 
@@ -404,9 +475,8 @@ describe('call batch execution', () => {
 
             const summary = await summaryOf(first.id)
             expect(summary?.kind).toBe('approval')
-            expect(summary?.subtitle?.params).toMatchObject({
-                title: findKnownEvmContract(1, WETH)?.name,
-            })
+            expect(summary?.subtitle).toBeUndefined()
+            expect(summary?.counterparty).toBe(ROUTER)
         })
 
         it('Given contract decoding is off, when an approval on a known contract is recorded, then its row has no subtitle', async () => {

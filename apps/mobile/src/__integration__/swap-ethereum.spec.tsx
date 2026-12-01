@@ -28,6 +28,7 @@ import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { ChainContext } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { SwapQuote, SwapStatus } from '@perawallet/wallet-core-swaps'
+import { http, HttpResponse } from 'msw'
 import { server } from '@test-utils/msw-server'
 import type { SwapExecutionOutcome } from '@modules/swap/hooks/useSwapExecution'
 
@@ -37,7 +38,7 @@ const panelAccount = vi.hoisted(() => ({
 }))
 const ROUTER = '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45'
 const NODE_BALANCE = '0x8ac7230489e80000'
-const SWAP_DATA = '0x5ae401dc'
+const SWAP_DATA = '0x3593564c'
 const FORM_TIMEOUT = { timeout: 8000 }
 const TOKEN_UNITS = 12_500_000n
 const WEI = 10n ** 17n
@@ -52,6 +53,15 @@ vi.mock(
         useAccountOverviewModal: () => ({ account: panelAccount.current }),
     }),
 )
+
+// The integration harness has no i18next instance, so <Trans> renders nothing;
+// echoing its components lets the spec read the Balance line's amount.
+vi.mock('react-i18next', async importOriginal => ({
+    ...(await importOriginal<typeof import('react-i18next')>()),
+    Trans: ({ components }: { components?: React.ReactNode[] }) => (
+        <>{components}</>
+    ),
+}))
 
 vi.mock('@perawallet/wallet-core-config', async importOriginal => {
     const withBackend = await (
@@ -87,6 +97,7 @@ const { useQueryClient } = await import('@tanstack/react-query')
 const { act, fireEvent, renderHook, screen, waitFor, within } =
     await import('@testing-library/react')
 const { Decimal } = await import('decimal.js')
+const { addressCodecs } = await import('@perawallet/wallet-core-chain-contract')
 const { insertAssetHolding, useAccountChainStateStore, useAccountsStore } =
     await import('@perawallet/wallet-core-accounts')
 const { getAccountBalancesQueryKey } =
@@ -94,6 +105,7 @@ const { getAccountBalancesQueryKey } =
 const { DeeplinkType } = await import('@perawallet/wallet-core-deeplinks')
 const {
     encodeErc20Approve,
+    encodeErc20Transfer,
     encodeUnsignedEvmCall,
     evmRpcHandlers,
     evmTransactionReceipt,
@@ -104,8 +116,10 @@ const { chainOverridesKey, useRemoteConfigStore } =
     await import('@perawallet/wallet-core-remote-config')
 const { usePreferences } = await import('@perawallet/wallet-core-settings')
 const {
+    SWAP_ROUTER_PATH,
     swapChainAdapters,
     useSwapOrderTracker,
+    useSwapSourceChainsResolver,
     useSwapsStore,
     useSwapSigningAccounts,
     useSwapTrackingStore,
@@ -120,6 +134,7 @@ const { resetTestKeystore } = await import('@test-utils/algorand-keystore-test')
 const {
     resetTestDatabase,
     seedAlgoAsset,
+    seedAlgorandAccountState,
     setupTestDatabase,
     teardownTestDatabase,
 } = await import('@test-utils/database-setup')
@@ -158,8 +173,12 @@ const {
     signWithSenderKey,
     TOKEN,
 } = await import('./__fixtures__/ethereum-send')
-const { mockEthereumSwapOrder, spyOnSwapSubmissionAndReports, SWAP_ORDER_ID } =
-    await import('./__fixtures__/swapRouter')
+const {
+    ALGORAND_MAINNET_CAIP2,
+    mockEthereumSwapOrder,
+    spyOnSwapSubmissionAndReports,
+    SWAP_ORDER_ID,
+} = await import('./__fixtures__/swapRouter')
 
 const ETH_ASSET = evmChainOf('ethereum').nativeAsset.assetId
 
@@ -175,15 +194,13 @@ const evmContext: ChainContext = {
     kms: kmsCore,
 }
 
-// The shipped table names no router yet, which is the fail-closed path.
-const pinFixtureRouter = () => {
+// Runs the registered adapter's swap against the fixture node at RPC_URL.
+const runOnFixtureNode = () => {
     const registered = swapChainAdapters.get('ethereum')
-    const pinned = createEvmSwapAdapter(evmContext, evmChainOf('ethereum'), {
-        routeContractsOf: () => [ROUTER],
-    })
-    vi.spyOn(registered, 'executeSwap').mockImplementation(pinned.executeSwap)
+    const adapter = createEvmSwapAdapter(evmContext, evmChainOf('ethereum'))
+    vi.spyOn(registered, 'executeSwap').mockImplementation(adapter.executeSwap)
     vi.spyOn(registered, 'estimateSourceCost').mockImplementation(
-        pinned.estimateSourceCost,
+        adapter.estimateSourceCost,
     )
 }
 
@@ -286,7 +303,7 @@ const tokenToEtherOffer = {
     funding_method: 'wallet_transaction',
     expires_at: null,
     deposit_address: null,
-    extras: null,
+    extras: null as Nullable<{ price_impact: string }>,
 }
 
 const routerOrder = (status: SwapStatus) => ({
@@ -316,6 +333,11 @@ const APPROVE_TX = encodeUnsignedEvmCall(
     encodeErc20Approve(ROUTER, TOKEN_UNITS),
 )
 const TOKEN_SWAP_TX = encodeUnsignedEvmCall(ROUTER, SWAP_DATA)
+const XO_DEPOSIT_ADDRESS = '0x7f3a1c2b9d8e4f5a6b7c8d9e0f1a2b3c4d5e6f70'
+const TOKEN_DEPOSIT_TX = encodeUnsignedEvmCall(
+    TOKEN,
+    encodeErc20Transfer(XO_DEPOSIT_ADDRESS, TOKEN_UNITS),
+)
 const ETHER_SWAP_TX = encodeUnsignedEvmCall(ROUTER, SWAP_DATA, WEI)
 
 const lowerCased = (address?: Nullable<string>) => address?.toLowerCase()
@@ -408,6 +430,20 @@ const startHost = async (): Promise<HostApi> => {
     return host!
 }
 
+const renderConfirmation = (quote: SwapQuote) =>
+    renderWithNavigation(
+        () => (
+            <BottomSheetIdContext.Provider value='swap-confirmation'>
+                <SwapConfirmationContent
+                    scope={ETH_SCOPE}
+                    quote={quote}
+                    canChooseProvider={false}
+                />
+            </BottomSheetIdContext.Provider>
+        ),
+        'SwapConfirmation',
+    )
+
 /** Takes a token swap from the real form as far as the open confirmation. */
 const openConfirmation = async (offer = tokenToEtherOffer) => {
     selectSender(ETHEREUM_SENDER)
@@ -472,7 +508,7 @@ describe('Flow: Swap from an Ethereum account', () => {
         useSwapsStore.getState().resetState()
         await useRemoteConfigStore.persist.rehydrate()
         vi.spyOn(kmsCore, 'sign').mockImplementation(signWithSenderKey)
-        pinFixtureRouter()
+        runOnFixtureNode()
     })
     afterEach(() => {
         host = null
@@ -490,7 +526,7 @@ describe('Flow: Swap from an Ethereum account', () => {
 
         const outcome = await api.execute(tokenToEtherQuote())
 
-        expect(outcome).toEqual({ kind: 'success' })
+        expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
         expect(sent.map(({ to }) => lowerCased(to))).toEqual(
             [TOKEN, ROUTER].map(lowerCased),
         )
@@ -539,7 +575,7 @@ describe('Flow: Swap from an Ethereum account', () => {
         )
     })
 
-    it('Given too little ether for the network fee, when the confirmation opens, then it says so and cannot be confirmed', async () => {
+    it('Given too little ether for the estimated network fee, when the confirmation opens, then it warns and can still be confirmed', async () => {
         fakeNode(0n, '0x1')
         await openConfirmation()
 
@@ -552,7 +588,7 @@ describe('Flow: Swap from an Ethereum account', () => {
         ).toBeTruthy()
         expect(
             isElementDisabled(screen.getByTestId('swap-confirm-slide')),
-        ).toBe(true)
+        ).toBe(false)
     })
 
     it('Given a network fee above 10% of the swap, when the confirmation opens, then it warns about the fee and can still be confirmed', async () => {
@@ -578,6 +614,19 @@ describe('Flow: Swap from an Ethereum account', () => {
             ),
         ).toBeTruthy()
         expect(screen.queryByTestId('swap-confirm-insufficient-fee')).toBeNull()
+    })
+
+    it('Given a high price impact, when the confirmation opens, then the warning shows beside the enabled slider', async () => {
+        fakeNode()
+        await openConfirmation({
+            ...tokenToEtherOffer,
+            extras: { price_impact: '12' },
+        })
+
+        expect(
+            await findEnabledByTestId('swap-confirm-slide', FORM_TIMEOUT),
+        ).toBeTruthy()
+        expect(screen.getByTestId('swap-confirm-warning')).toBeTruthy()
     })
 
     it('Given the router says the amount is too small, when the quote is refused, then the form names the minimum, offers neither Swap nor Retry, and Use minimum fills it', async () => {
@@ -671,27 +720,47 @@ describe('Flow: Swap from an Ethereum account', () => {
         fakeNode()
         renderWithNavigation(SwapScreen, 'Swap')
 
-        fireEvent.click(await screen.findByTestId('swap-pay-asset-selector'))
+        fireEvent.click(
+            await screen.findByTestId(
+                'swap-pay-asset-selector',
+                {},
+                FORM_TIMEOUT,
+            ),
+        )
         const namedRow = await screen.findByTestId(
             `asset-list-item-ethereum-${TOKEN}`,
+            {},
+            FORM_TIMEOUT,
         )
         expect(
             within(namedRow).getByTestId('chain_avatar_badge_ethereum'),
         ).toBeTruthy()
         fireEvent.click(
-            await screen.findByTestId('swap_from_chain_filter_ethereum'),
+            await screen.findByTestId(
+                'swap_from_chain_filter_ethereum',
+                {},
+                FORM_TIMEOUT,
+            ),
         )
-        fireEvent.click(await screen.findByTestId(`asset-list-item-${TOKEN}`))
+        fireEvent.click(
+            await screen.findByTestId(
+                `asset-list-item-${TOKEN}`,
+                {},
+                FORM_TIMEOUT,
+            ),
+        )
 
-        await waitFor(() =>
-            expect(useSwapsStore.getState().sourceChainId).toBe('ethereum'),
+        await waitFor(
+            () =>
+                expect(useSwapsStore.getState().sourceChainId).toBe('ethereum'),
+            FORM_TIMEOUT,
         )
         await settleRender()
         expect(useSwapsStore.getState().sourceChainId).toBe('ethereum')
         expect(useSwapsStore.getState().fromAsset).toBe(TOKEN)
     })
 
-    it('Given two accounts holding the same token, when the user picks it and chooses the second account, then the swap pays from that account with the token', async () => {
+    it('Given two accounts holding the same token, when the user picks it and chooses the second account, then the swap pays from that account with the token and Home keeps its account', async () => {
         const second = ETHEREUM_SECOND
         useAccountsStore.getState().setAccounts([ETHEREUM_SENDER, second])
         useAccountsStore.getState().setSelectedAccountId(ETHEREUM_SENDER.id)
@@ -715,24 +784,213 @@ describe('Flow: Swap from an Ethereum account', () => {
         renderWithNavigation(SwapScreen, 'Swap')
 
         fireEvent.click(await screen.findByTestId('swap-pay-asset-selector'))
-        fireEvent.click(await screen.findByTestId(`asset-list-item-${TOKEN}`))
+        const row = await screen.findByTestId(`asset-list-item-${TOKEN}`)
+        expect(row.textContent).toContain('350')
+        expect(
+            within(row).getByTestId('swap-from-holder-label').textContent,
+        ).toBe('swap.asset_selection.total_across_accounts')
+        fireEvent.click(row)
         expect(
             await screen.findByTestId('swap_source_account_header-title'),
         ).toBeTruthy()
-        fireEvent.click(
-            await screen.findByTestId(`swap_source_account_${second.id}`),
+        expect(
+            screen.getByTestId(`swap_source_account_${ETHEREUM_SENDER.id}`)
+                .textContent,
+        ).toContain('100')
+        const secondCard = screen.getByTestId(
+            `swap_source_account_${second.id}`,
         )
+        expect(secondCard.textContent).toContain('250')
+        fireEvent.click(secondCard)
 
         await waitFor(() =>
-            expect(useAccountsStore.getState().selectedAccountId).toBe(
-                second.id,
-            ),
+            expect(useSwapsStore.getState().accountId).toBe(second.id),
         )
         await settleRender()
         expect(useSwapsStore.getState()).toMatchObject({
             sourceChainId: 'ethereum',
             fromAsset: TOKEN,
             pairAccountId: second.id,
+        })
+        expect(useAccountsStore.getState().selectedAccountId).toBe(
+            ETHEREUM_SENDER.id,
+        )
+        const balance = (await screen.findByTestId('swap-pay-balance'))
+            .textContent
+        expect(balance).toContain('250')
+        expect(balance).not.toContain('350')
+        expect(screen.getByTestId('swap_account_pill').textContent).toContain(
+            'Second',
+        )
+    })
+
+    it("Given only another account holds the token, when Swap From opens, then the row names that account, and picking it moves the swap there at that account's balance while Home keeps its account", async () => {
+        const second = ETHEREUM_SECOND
+        useAccountsStore.getState().setAccounts([ETHEREUM_SENDER, second])
+        useAccountsStore.getState().setSelectedAccountId(ETHEREUM_SENDER.id)
+        await seedSenderEther('10000000000000000000')
+        await seedEtherAt(RECEIVER, '10000000000000000000')
+        await insertAssetHolding({
+            accountAddress: RECEIVER,
+            assetId: TOKEN,
+            scope: ETH_SCOPE,
+            amount: new Decimal('250000000'),
+        })
+        fakeNode()
+        // Ethereum's default receive asset is the token, which the pay picker leaves out.
+        useSwapsStore.getState().setFromAsset(ETH_ASSET)
+        useSwapsStore.getState().setToAsset(ETH_ASSET)
+        renderWithNavigation(SwapScreen, 'Swap')
+
+        fireEvent.click(await screen.findByTestId('swap-pay-asset-selector'))
+        const row = await screen.findByTestId(`asset-list-item-${TOKEN}`)
+        expect(row.textContent).toContain('250')
+        expect(
+            within(row).getByTestId('swap-from-holder-label').textContent,
+        ).toBe('Second')
+        fireEvent.click(row)
+
+        await waitFor(() =>
+            expect(useSwapsStore.getState()).toMatchObject({
+                accountId: second.id,
+                pairAccountId: second.id,
+                fromAsset: TOKEN,
+            }),
+        )
+        await settleRender()
+        expect(
+            screen.queryByTestId('swap_source_account_header-title'),
+        ).toBeNull()
+        expect(
+            (await screen.findByTestId('swap-pay-balance')).textContent,
+        ).toContain('250')
+        expect(screen.getByTestId('swap_account_pill').textContent).toContain(
+            'Second',
+        )
+        expect(useAccountsStore.getState().selectedAccountId).toBe(
+            ETHEREUM_SENDER.id,
+        )
+    })
+
+    it("Given an account with no ALGO while another account holds ALGO, when Swap From opens, then the ALGO row names that account, and picking it moves the swap there at that account's ALGO balance while Home keeps its account", async () => {
+        const algoHolder = await selectTwoChainAccount()
+        const second = ETHEREUM_SECOND
+        const algoAddress = algoHolder.chains.algorand!.address
+        await seedAlgorandAccountState({
+            accountAddress: algoAddress,
+            scope: ALGO_SCOPE,
+            nativeBalance: new Decimal(2_353_100),
+        })
+        await insertAssetHolding({
+            accountAddress: algoAddress,
+            assetId: '0',
+            scope: ALGO_SCOPE,
+            amount: new Decimal(2_353_100),
+        })
+        await seedEtherAt(RECEIVER, '10000000000000000000')
+        useAccountsStore.getState().setAccounts([algoHolder, second])
+        useAccountsStore.getState().setSelectedAccountId(second.id)
+        fakeNode()
+        useSwapsStore.getState().setFromAsset(ETH_ASSET)
+        useSwapsStore.getState().setToAsset(ETH_ASSET)
+        renderWithNavigation(SwapScreen, 'Swap')
+
+        fireEvent.click(await screen.findByTestId('swap-pay-asset-selector'))
+        const row = await screen.findByTestId('asset-list-item-algorand-0')
+        expect(row.textContent).toContain('2.3531')
+        expect(
+            within(row).getByTestId('swap-from-holder-label').textContent,
+        ).toBe(algoHolder.name)
+        fireEvent.click(row)
+
+        await waitFor(() =>
+            expect(useSwapsStore.getState()).toMatchObject({
+                accountId: algoHolder.id,
+                sourceChainId: 'algorand',
+                fromAsset: '0',
+            }),
+        )
+        await settleRender()
+        expect(
+            (await screen.findByTestId('swap-pay-balance')).textContent,
+        ).toContain('2.3531')
+        expect(screen.getByTestId('swap_account_pill').textContent).toContain(
+            algoHolder.name,
+        )
+        expect(useAccountsStore.getState().selectedAccountId).toBe(second.id)
+    })
+
+    it('Given an account on two chains swapping ALGO into ETH on its own Ethereum address, when it taps flip, then the swap pays ETH on Ethereum into ALGO on Algorand and quotes the carried amount', async () => {
+        await selectTwoChainAccount()
+        await seedSenderEther('10000000000000000000')
+        fakeNode()
+        useSwapsStore.getState().setFromAsset('0')
+        useSwapsStore.getState().setToAsset(ETH_ASSET, ETH_SCOPE)
+        const quoteRequests: Array<Record<string, string>> = []
+        server.use(
+            http.post(`*${SWAP_ROUTER_PATH}quotes/`, async ({ request }) => {
+                const body = (await request.json()) as Record<string, string>
+                quoteRequests.push(body)
+                const isEthSource = body.source_asset_id.startsWith('eip155')
+                return HttpResponse.json({
+                    results: [
+                        {
+                            ...tokenToEtherOffer,
+                            source_asset: routerAsset(
+                                body.source_asset_id,
+                                isEthSource ? 'ETH' : 'ALGO',
+                                isEthSource ? 18 : 6,
+                            ),
+                            destination_asset: routerAsset(
+                                body.destination_asset_id,
+                                isEthSource ? 'ALGO' : 'ETH',
+                                isEthSource ? 6 : 18,
+                            ),
+                            source_amount: body.source_amount,
+                            destination_amount_expected: isEthSource
+                                ? '400000'
+                                : '2500000000000000',
+                            destination_amount_minimum: null,
+                        },
+                    ],
+                })
+            }),
+        )
+        renderWithNavigation(SwapScreen, 'Swap')
+
+        fireEvent.change(await screen.findByTestId('swap-pay-input'), {
+            target: { value: '1' },
+        })
+        await waitFor(
+            () =>
+                expect(
+                    screen.getByTestId('swap-receive-amount').textContent,
+                ).toBe('0.0025'),
+            FORM_TIMEOUT,
+        )
+        fireEvent.click(screen.getByTestId('swap-flip-button'))
+
+        await waitFor(
+            () =>
+                expect(
+                    (screen.getByTestId('swap-pay-input') as HTMLInputElement)
+                        .value,
+                ).toBe('0.0025'),
+            FORM_TIMEOUT,
+        )
+        await waitFor(
+            () =>
+                expect(quoteRequests.at(-1)).toMatchObject({
+                    source_asset_id: expect.stringMatching(/^eip155:/),
+                    source_amount: '2500000000000000',
+                }),
+            FORM_TIMEOUT,
+        )
+        expect(useSwapsStore.getState()).toMatchObject({
+            sourceChainId: 'ethereum',
+            fromAsset: ETH_ASSET,
+            toAsset: '0',
+            toAssetScope: ALGO_SCOPE,
         })
     })
 
@@ -782,6 +1040,100 @@ describe('Flow: Swap from an Ethereum account', () => {
         expect(useSwapsStore.getState().fromAsset).toBe('0')
     })
 
+    it('Given an Ethereum asset whose pairs list Ethereum tokens first, when Swap To shows the Algorand chip, then it lists the Algorand assets the asset reaches', async () => {
+        await selectTwoChainAccount()
+        await seedSenderEther('10000000000000000000')
+        await insertAssetHolding({
+            accountAddress: SENDER,
+            assetId: TOKEN,
+            scope: ETH_SCOPE,
+            amount: new Decimal('100000000'),
+        })
+        fakeNode()
+        useSwapsStore.getState().setSourceChainId('ethereum')
+        useSwapsStore.getState().setFromAsset(TOKEN)
+        useSwapsStore.getState().setToAsset(ETH_ASSET)
+        server.use(
+            mockSwapPairs({
+                q: `${ALGORAND_MAINNET_CAIP2}/`,
+                response: {
+                    results: [
+                        {
+                            kind: 'token',
+                            asset: routerAsset(
+                                `${ALGORAND_MAINNET_CAIP2}/asa:31566704`,
+                                'USDC',
+                                6,
+                            ),
+                        },
+                    ],
+                },
+            }),
+            mockSwapPairs({
+                response: {
+                    next: 'page-2',
+                    results: [
+                        {
+                            kind: 'token',
+                            asset: routerAsset('eip155:1/slip44:60', 'ETH', 18),
+                        },
+                    ],
+                },
+            }),
+        )
+        renderWithNavigation(SwapScreen, 'Swap')
+
+        fireEvent.click(
+            await screen.findByTestId('swap-receive-asset-selector'),
+        )
+        fireEvent.click(
+            await screen.findByTestId('swap_to_chain_filter_algorand'),
+        )
+
+        await screen.findByTestId('swap-asset-item-algorand-31566704')
+        expect(screen.queryByTestId('swap_to_cross_network_empty')).toBeNull()
+    })
+
+    it('Given the pairs request fails, when Swap To opens, then it shows the error with Retry, and Retry lists the tokens once the router answers', async () => {
+        await selectTwoChainAccount()
+        await seedSenderEther('10000000000000000000')
+        fakeNode()
+        useSwapsStore.getState().setSourceChainId('ethereum')
+        useSwapsStore.getState().setFromAsset(ETH_ASSET)
+        server.use(
+            mockSwapPairs({
+                response: { error: 'unavailable', code: 'unavailable' },
+                status: 500,
+            }),
+        )
+        renderWithNavigation(SwapScreen, 'Swap')
+
+        fireEvent.click(
+            await screen.findByTestId('swap-receive-asset-selector'),
+        )
+        await screen.findByTestId('swap_to_load_error')
+        server.use(
+            mockSwapPairs({
+                response: {
+                    results: [
+                        {
+                            kind: 'token',
+                            asset: routerAsset(
+                                `eip155:1/erc20:${TOKEN.toLowerCase()}`,
+                                'USDC',
+                                6,
+                            ),
+                        },
+                    ],
+                },
+            }),
+        )
+        fireEvent.click(await screen.findByTestId('swap_to_retry_button'))
+
+        await screen.findByTestId(`swap-asset-item-${TOKEN}`)
+        expect(screen.queryByTestId('swap_to_load_error')).toBeNull()
+    })
+
     it('Given an allowance that covers the amount, when the swap runs, then only the swap is sent', async () => {
         selectSender(ETHEREUM_SENDER)
         await seedSenderEther('10000000000000000000')
@@ -792,13 +1144,43 @@ describe('Flow: Swap from an Ethereum account', () => {
 
         const outcome = await api.execute(tokenToEtherQuote())
 
-        expect(outcome).toEqual({ kind: 'success' })
+        expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
         expect(sent.map(({ to }) => lowerCased(to))).toEqual([
             lowerCased(ROUTER),
         ])
     })
 
-    it('Given an order calling a contract the route never declared, when the swap runs, then nothing is signed and the order is cancelled', async () => {
+    it('Given XO answers a token swap with one transfer to its deposit address, when the swap runs, then only that transfer is sent and the order is tracked until payout', async () => {
+        selectSender(ETHEREUM_SENDER)
+        await seedSenderEther('10000000000000000000')
+        const api = await startHost()
+        const sent = fakeNode()
+        mockEthereumSwapOrder([TOKEN_DEPOSIT_TX])
+        const { reports } = spyOnSwapSubmissionAndReports()
+
+        const outcome = await api.execute(tokenToEtherQuote())
+
+        expect(outcome).toEqual({ kind: 'success', isPaidOutLater: true })
+        expect(sent.map(({ to }) => lowerCased(to))).toEqual([
+            lowerCased(TOKEN),
+        ])
+        await waitFor(() => expect(reports).toHaveLength(1))
+        expect(reports[0]).toEqual({
+            status: 'sent',
+            transactions: [
+                { chain: 'eip155:1', tx_hash: sent[0].hash, purpose: 'swap' },
+            ],
+        })
+        expect(useSwapTrackingStore.getState().orders[SWAP_ORDER_ID]).toEqual(
+            expect.objectContaining({
+                sourceScope: ETH_SCOPE,
+                destinationScope: ETH_SCOPE,
+                status: 'pending',
+            }),
+        )
+    })
+
+    it('Given an order whose swap calls the token being swapped, when the swap runs, then nothing is signed and the order is cancelled', async () => {
         selectSender(ETHEREUM_SENDER)
         await seedSenderEther('10000000000000000000')
         const api = await startHost()
@@ -808,7 +1190,12 @@ describe('Flow: Swap from an Ethereum account', () => {
 
         const outcome = await api.execute(tokenToEtherQuote())
 
-        expect(outcome).toMatchObject({ kind: 'error', phase: 'prepare' })
+        expect(outcome).toMatchObject({
+            kind: 'error',
+            phase: 'prepare',
+            title: 'swap.execution.failed_title.prepare',
+            message: 'swap.execution.quote_mismatch_single_body',
+        })
         expect(sent).toEqual([])
         expect(kmsCore.sign).not.toHaveBeenCalled()
         await waitFor(() => expect(reports).toEqual([{ status: 'cancelled' }]))
@@ -827,7 +1214,7 @@ describe('Flow: Swap from an Ethereum account', () => {
         const algoAddress = account.chains.algorand?.address ?? ''
         const outcome = await api.execute(etherToAlgoQuote(algoAddress))
 
-        expect(outcome).toEqual({ kind: 'success' })
+        expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
         expect(sent[0].value).toBe(WEI)
         expect(useSwapTrackingStore.getState().orders[SWAP_ORDER_ID]).toEqual(
             expect.objectContaining({
@@ -853,23 +1240,32 @@ describe('Flow: Swap from an Ethereum account', () => {
         useSwapsStore.getState().setSourceChainId('ethereum')
         await seedSenderEther('10000000000000000000')
         fakeNode()
-        const quote = etherToAlgoQuote(account.chains.algorand?.address ?? '')
-
-        renderWithNavigation(
-            () => (
-                <BottomSheetIdContext.Provider value='swap-confirmation'>
-                    <SwapConfirmationContent
-                        scope={ETH_SCOPE}
-                        quote={quote}
-                    />
-                </BottomSheetIdContext.Provider>
-            ),
-            'SwapConfirmation',
+        renderConfirmation(
+            etherToAlgoQuote(account.chains.algorand?.address ?? ''),
         )
 
         expect(await screen.findByTestId('swap-confirm-route')).toBeTruthy()
         expect(screen.getByTestId('swap-confirm-cross-chain-note')).toBeTruthy()
         expect(screen.queryByTestId('swap-confirm-provider-fee')).toBeNull()
+    })
+
+    it('Given an account on two chains swapping from Ethereum, when the confirmation opens, then the header shows its Ethereum address, not its Algorand one', async () => {
+        const account = await selectTwoChainAccount()
+        useSwapsStore.getState().setSourceChainId('ethereum')
+        await seedSenderEther('10000000000000000000')
+        fakeNode()
+        const algorandAddress = account.chains.algorand?.address ?? ''
+        renderConfirmation(etherToAlgoQuote(algorandAddress))
+
+        const header = await screen.findByTestId('swap-confirm')
+        await within(header).findByText(
+            addressCodecs.get(ETH_SCOPE.chainId).truncate(SENDER),
+        )
+        expect(
+            within(header).queryByText(
+                addressCodecs.get('algorand').truncate(algorandAddress),
+            ),
+        ).toBeNull()
     })
 
     it('Given no override, then an Ethereum account can reach swap', () => {
@@ -892,6 +1288,22 @@ describe('Flow: Swap from an Ethereum account', () => {
         expect(buttons.current.canSwap).toBe(true)
         expect(panel.current.canSwap).toBe(true)
         expect(isDeeplinkAllowed.current(swapDeeplinkRequirement())).toBe(true)
+    })
+
+    it('updates existing Swap source eligibility when Pera services are switched off and back on', () => {
+        selectSender(ETHEREUM_SENDER)
+        const { result } = renderHook(() => useSwapSourceChainsResolver(), {
+            wrapper: createQueryClientWrapper(),
+        })
+        expect(result.current(ETHEREUM_SENDER)).toEqual(['ethereum'])
+
+        const key = chainOverridesKey('ethereum')
+        const { setConfigOverride } = useRemoteConfigStore.getState()
+        act(() => setConfigOverride(key, JSON.stringify({ enabled: false })))
+        expect(result.current(ETHEREUM_SENDER)).toEqual([])
+
+        act(() => setConfigOverride(key, JSON.stringify({ enabled: true })))
+        expect(result.current(ETHEREUM_SENDER)).toEqual(['ethereum'])
     })
 
     it('Given the remote override turns swap off, then an Ethereum account has no way into it', () => {

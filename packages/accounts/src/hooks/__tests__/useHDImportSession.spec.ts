@@ -20,6 +20,7 @@ import {
     type MockInstance,
 } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
+import { logger } from '@perawallet/wallet-core-shared'
 import { useHDImportSession } from '../useHDImportSession'
 import { accountsChainAdapters } from '../../chain-adapter'
 import { useHDImportSessionStore } from '../../import-session'
@@ -27,6 +28,7 @@ import { useAccountsStore } from '../../store'
 import { HDImportSessionNotFoundError } from '../../errors'
 import type { AccountsState, LocalAccount } from '../../models'
 import { buildAccount, addressOn, hdIndexOf } from '../../credentials'
+import { accountChainIdOf } from '../useAccountChain'
 import {
     ALGORAND,
     BASE,
@@ -46,6 +48,10 @@ const kmsMock = vi.hoisted(() => ({
     removeKeyAndChildren: vi.fn().mockResolvedValue(undefined),
 }))
 const prepareMock = vi.hoisted(() => vi.fn())
+const provisionalMock = vi.hoisted(() => ({
+    mark: vi.fn(),
+    clear: vi.fn(),
+}))
 const withDefaultChainsMock = vi.hoisted(() =>
     vi.fn(async <A>(draft: A): Promise<A> => draft),
 )
@@ -59,6 +65,8 @@ vi.mock('@perawallet/wallet-core-kms', async importOriginal => ({
     ...(await importOriginal<typeof import('@perawallet/wallet-core-kms')>()),
     useKMS: () => kmsMock,
     prepareHDMasterKey: prepareMock,
+    markSeedProvisional: provisionalMock.mark,
+    clearProvisionalSeed: provisionalMock.clear,
 }))
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
@@ -94,8 +102,9 @@ describe('useHDImportSession', () => {
         AccountsState['discoverWalletAccounts']
     >
 
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.clearAllMocks()
+        await useAccountsStore.persist.rehydrate()
         useHDImportSessionStore.getState().resetState()
         useAccountsStore.setState({ accounts: [] })
         discoverWalletAccounts = vi
@@ -128,6 +137,7 @@ describe('useHDImportSession', () => {
         })
         expect(prep.walletKeyId).toBe('w-1')
         expect(prepareMock).toHaveBeenCalledWith({ mnemonicIndices: INDICES })
+        expect(useHDImportSessionStore.getState().pending?.wordCount).toBe(24)
         expect(useHDImportSessionStore.getState().pending?.walletKeyId).toBe(
             'w-1',
         )
@@ -149,6 +159,10 @@ describe('useHDImportSession', () => {
         })
 
         const selected = [discovered()]
+        let accountsAtMint = 0
+        kmsMock.mintPasskeyMainKey.mockImplementationOnce(async () => {
+            accountsAtMint = useAccountsStore.getState().accounts.length
+        })
 
         let saved: any
         await act(async () => {
@@ -160,8 +174,16 @@ describe('useHDImportSession', () => {
 
         expect(kmsMock.persistHDMasterKey).toHaveBeenCalledWith(
             expect.objectContaining({ keyId: 'w-1' }),
+            { shouldMintPasskeyMainKey: false },
         )
-        expect(kmsMock.mintPasskeyMainKey).not.toHaveBeenCalled()
+        expect(provisionalMock.mark).toHaveBeenCalledExactlyOnceWith('w-1')
+        expect(provisionalMock.mark.mock.invocationCallOrder[0]).toBeLessThan(
+            kmsMock.persistHDMasterKey.mock.invocationCallOrder[0],
+        )
+        expect(kmsMock.mintPasskeyMainKey).toHaveBeenCalledExactlyOnceWith(
+            'w-1',
+        )
+        expect(accountsAtMint).toBe(1)
         expect(
             fakeAccountsChain().derivation.deriveAccount,
         ).toHaveBeenCalledWith(expect.anything(), 'w-1', 1, 0, {
@@ -415,6 +437,7 @@ describe('useHDImportSession', () => {
             accounts: [],
             failedChainIds: [],
             isOriginFallback: false,
+            reachedLimits: [],
         })
     })
 
@@ -459,18 +482,6 @@ describe('useHDImportSession', () => {
 
         const setUpChains = (active: Record<string, string[]> = {}) => {
             const families = registerChainFamilies(CHAIN_IDS)
-            for (const chainId of CHAIN_IDS) {
-                Object.assign(accountsChainAdapters.get(chainId), {
-                    localKeyKinds: [
-                        {
-                            seed: 'bip39',
-                            signingScheme:
-                                chainId === ALGORAND ? 'ed25519' : 'secp256k1',
-                            isHd: true,
-                        },
-                    ],
-                })
-            }
             deriveInMemoryOn(ALGORAND)
             for (const chainId of CHAIN_IDS) {
                 families.checkActivity
@@ -488,11 +499,12 @@ describe('useHDImportSession', () => {
             return families
         }
 
-        const prepare = async (result: HookResult) => {
+        const prepare = async (
+            result: HookResult,
+            mnemonicIndices = INDICES,
+        ) => {
             await act(async () => {
-                await result.current.prepareImport({
-                    mnemonicIndices: INDICES,
-                })
+                await result.current.prepareImport({ mnemonicIndices })
             })
         }
 
@@ -553,6 +565,40 @@ describe('useHDImportSession', () => {
             expect(
                 families.checkActivity.get(ALGORAND)!.mock.calls[0]![2],
             ).toBeDefined()
+        })
+
+        test('walks the chains whose wallets give out 12 words first, and the registry order for 24', async () => {
+            setUpChains()
+            const progressFor = async (mnemonicIndices: Uint16Array) => {
+                const { result } = renderHook(() => useHDImportSession(MAINNET))
+                await prepare(result, mnemonicIndices)
+                const onProgress = vi.fn()
+                await act(async () => {
+                    await result.current.discoverImportAccounts({
+                        walletKeyId: 'w-1',
+                        onProgress,
+                    })
+                })
+                return onProgress.mock.calls[0]![0].chainIds
+            }
+
+            expect(await progressFor(new Uint16Array(12))).toEqual([
+                ETHEREUM,
+                BASE,
+                ALGORAND,
+            ])
+            expect(await progressFor(INDICES)).toEqual(CHAIN_IDS)
+        })
+
+        test('a candidate found active only on the first-walked chain resolves to it as its own chain', async () => {
+            setUpChains({ [ETHEREUM]: [familyHdAddress('evm', 1, 0)] })
+            const { result } = renderHook(() => useHDImportSession(MAINNET))
+            await prepare(result, new Uint16Array(12))
+
+            const found = await discover(result)
+
+            expect(found).toHaveLength(1)
+            expect(accountChainIdOf(found[0]!, CHAIN_IDS)).toBe(ETHEREUM)
         })
 
         test('does not count an index the wallet already holds as found', async () => {
@@ -656,6 +702,39 @@ describe('useHDImportSession', () => {
             ])
         })
 
+        test('says a search stopped at its limits, and a further search continues from what it found', async () => {
+            setUpChains({
+                [ETHEREUM]: Array.from({ length: 30 }, (_, keyIndex) =>
+                    familyHdAddress('evm', 0, keyIndex),
+                ),
+            })
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+            const { result } = renderHook(() => useHDImportSession(MAINNET))
+            await prepare(result)
+            let first: Awaited<
+                ReturnType<typeof result.current.discoverImportAccounts>
+            > = { accounts: [], failedChainIds: [] }
+            await act(async () => {
+                first = await result.current.discoverImportAccounts({
+                    walletKeyId: 'w-1',
+                })
+            })
+            let further: typeof first = { accounts: [], failedChainIds: [] }
+            await act(async () => {
+                further = await result.current.discoverImportAccounts({
+                    walletKeyId: 'w-1',
+                    previous: first,
+                    extendLimits: ['key'],
+                })
+            })
+            warn.mockRestore()
+
+            expect(first.reachedLimits).toEqual(['key'])
+            expect(first.accounts).toHaveLength(20)
+            expect(further.reachedLimits).toEqual([])
+            expect(further.accounts).toHaveLength(30)
+        })
+
         test('records only the indexes whose candidate the wallet can still take', async () => {
             setUpChains({
                 [ALGORAND]: [familyHdAddress('algorand', 1, 0)],
@@ -740,6 +819,86 @@ describe('useHDImportSession', () => {
                 kmsMock.removeKeyAndChildren,
             ).toHaveBeenCalledExactlyOnceWith('w-1')
             expect(useHDImportSessionStore.getState().pending).toBeNull()
+        })
+
+        test('cancelImport preserves a seed a stored account already references', async () => {
+            setUpChains()
+            const { result } = renderHook(() => useHDImportSession(MAINNET))
+            await prepare(result)
+            await discover(result)
+            const account = discovered()
+            useAccountsStore.setState({
+                accounts: [
+                    {
+                        ...account,
+                        chains: {
+                            algorand: { address: 'ADDR-A', keyPairId: 'w-1' },
+                        },
+                    },
+                ],
+            })
+
+            await act(async () => result.current.cancelImport())
+
+            expect(kmsMock.removeKeyAndChildren).not.toHaveBeenCalled()
+            expect(provisionalMock.clear).toHaveBeenCalledExactlyOnceWith('w-1')
+        })
+
+        test('marks the seed provisional before saving it during the search, so a killed import is found on the next launch', async () => {
+            setUpChains()
+            const { result } = renderHook(() => useHDImportSession(MAINNET))
+            await prepare(result)
+
+            await discover(result)
+
+            expect(provisionalMock.mark).toHaveBeenCalledExactlyOnceWith('w-1')
+            expect(
+                provisionalMock.mark.mock.invocationCallOrder[0],
+            ).toBeLessThan(
+                kmsMock.persistHDMasterKey.mock.invocationCallOrder[0],
+            )
+            expect(provisionalMock.clear).not.toHaveBeenCalled()
+        })
+
+        test('unmarks the seed once a commit stores the accounts that use it', async () => {
+            setUpChains({ [BASE]: [familyHdAddress('evm', 2, 0)] })
+            const { result } = renderHook(() => useHDImportSession(MAINNET))
+            await prepare(result)
+            const found = await discover(result)
+            let accountsAtClear = -1
+            provisionalMock.clear.mockImplementationOnce(() => {
+                accountsAtClear = useAccountsStore.getState().accounts.length
+            })
+
+            await act(async () => {
+                await result.current.commitImport({
+                    walletKeyId: 'w-1',
+                    selectedAccounts: found,
+                })
+            })
+
+            expect(provisionalMock.clear).toHaveBeenCalledExactlyOnceWith('w-1')
+            expect(accountsAtClear).toBe(1)
+        })
+
+        test('unmarks the seed only once cancelImport has removed it', async () => {
+            setUpChains()
+            const { result } = renderHook(() => useHDImportSession(MAINNET))
+            await prepare(result)
+            await discover(result)
+            kmsMock.removeKeyAndChildren.mockRejectedValueOnce(
+                new Error('keystore busy'),
+            )
+
+            await act(async () => result.current.cancelImport())
+
+            expect(provisionalMock.clear).not.toHaveBeenCalled()
+
+            await prepare(result)
+            await discover(result)
+            await act(async () => result.current.cancelImport())
+
+            expect(provisionalMock.clear).toHaveBeenCalledExactlyOnceWith('w-1')
         })
 
         test('prepareImport removes the seed a previous persisted session left behind', async () => {
@@ -854,6 +1013,8 @@ describe('useHDImportSession', () => {
                     }),
                 ).rejects.toThrow('derive failed')
             })
+            expect(provisionalMock.clear).toHaveBeenCalledExactlyOnceWith('w-1')
+            expect(kmsMock.mintPasskeyMainKey).not.toHaveBeenCalled()
             kmsMock.persistHDMasterKey.mockClear()
             await act(async () => {
                 await result.current.commitImport({
@@ -863,6 +1024,34 @@ describe('useHDImportSession', () => {
             })
 
             expect(kmsMock.persistHDMasterKey).toHaveBeenCalledOnce()
+        })
+
+        test('keeps the provisional marker if a failed commit cannot roll back the seed', async () => {
+            const families = setUpChains()
+            const { result } = renderHook(() => useHDImportSession(MAINNET))
+            await prepare(result)
+            const found = await discover(result)
+            vi.mocked(
+                families.derivations.get(ALGORAND)!.deriveAccount,
+            ).mockRejectedValueOnce(new Error('derive failed'))
+            kmsMock.removeKeyAndChildren.mockRejectedValueOnce(
+                new Error('keystore busy'),
+            )
+
+            await act(async () => {
+                await expect(
+                    result.current.commitImport({
+                        walletKeyId: 'w-1',
+                        selectedAccounts: found,
+                    }),
+                ).rejects.toThrow('derive failed')
+            })
+
+            expect(provisionalMock.clear).not.toHaveBeenCalled()
+            expect(
+                useHDImportSessionStore.getState().pending?.isSeedPersisted,
+            ).toBe(true)
+            expect(kmsMock.mintPasskeyMainKey).not.toHaveBeenCalled()
         })
     })
 })

@@ -66,9 +66,6 @@ export const useStyles = makeStyles(theme => {
         chartToggleText: {
             color: theme.colors.textGray,
         },
-        primaryCurrency: {
-            color: theme.colors.textMain,
-        },
         partialNotice: {
             color: theme.colors.textGray,
             textAlign: 'center',

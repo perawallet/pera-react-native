@@ -20,7 +20,7 @@ import type {
     WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { SearchableList } from '@components/SearchableList'
 import { AssetRowSkeleton, groupedHoldingItemKey } from '@modules/assets'
@@ -30,7 +30,9 @@ import {
     type AssetGroupMemberIdentity,
 } from './ExpandableAssetGroup'
 import { SwipeableAssetItem } from './SwipeableAssetItem'
+import { TokenInboxRow } from '../TokenInboxRow'
 import { BackupReminderBanner } from '../BackupReminderBanner'
+import { CloudBackupStatus } from '../CloudBackupStatus'
 import { LegacyQuantumNotice } from '../LegacyQuantumNotice'
 import { NetworkFundingState } from './NetworkFundingState'
 import {
@@ -66,8 +68,7 @@ export const AccountAssetList = ({
         setSelectedChainId,
         toggleGroupExpanded,
         convertFiat,
-        isReadOnly,
-        canManageAssets,
+        canAddAsset,
         canOpenManage,
         listRef,
         headerState,
@@ -143,6 +144,7 @@ export const AccountAssetList = ({
                 account={account}
                 isLoading={isLoading}
             />
+            <CloudBackupStatus account={account} />
             <LegacyQuantumNotice account={account} />
             {headerState.isOpen && (
                 <>
@@ -167,7 +169,7 @@ export const AccountAssetList = ({
                                     style={styles.manageButton}
                                 />
                             )}
-                            {!isReadOnly && canManageAssets && (
+                            {canAddAsset && (
                                 <PWButton
                                     testID='add_asset_button'
                                     icon='plus'
@@ -212,12 +214,15 @@ export const AccountAssetList = ({
                 contentContainerStyle={styles.rootContainer}
                 ListHeaderComponent={listHeader}
                 ListFooterComponent={
-                    fundingChainId === null ? undefined : (
-                        <NetworkFundingState
-                            account={account}
-                            chainId={fundingChainId}
-                        />
-                    )
+                    <>
+                        <TokenInboxRow account={account} />
+                        {fundingChainId !== null && (
+                            <NetworkFundingState
+                                account={account}
+                                chainId={fundingChainId}
+                            />
+                        )}
+                    </>
                 }
                 searchPlaceholder={t(
                     'account_details.assets.search_placeholder',
@@ -226,7 +231,9 @@ export const AccountAssetList = ({
                 searchAccessory={chainFilter}
                 ListEmptyComponent={
                     hasNoHoldingSource ? null : (
-                        <EmptyView
+                        <EmptyState
+                            visual='assets'
+                            placement='tab'
                             title={getEmptyTitle()}
                             body={getEmptyBody()}
                         />

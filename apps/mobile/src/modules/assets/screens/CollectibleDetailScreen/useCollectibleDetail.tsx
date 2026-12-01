@@ -28,6 +28,7 @@ import {
     type CollectibleMedia,
 } from '@perawallet/wallet-core-assets'
 import {
+    canHideHolding,
     useSelectedAccount,
     useCanSignWith,
     useAccountAssetBalanceQuery,
@@ -41,10 +42,12 @@ import { useToast } from '@hooks/useToast'
 import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
 import { Decimal } from 'decimal.js'
-import type {
-    ChainId,
-    ChainScope,
+import {
+    i18nKey,
+    type ChainId,
+    type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
+import type { PWDropdownItem } from '@components/core'
 import { useCapability } from '@hooks/useCapability'
 import * as Clipboard from 'expo-clipboard'
 import { useModalState, type ModalState } from '@hooks/useModalState'
@@ -52,6 +55,7 @@ import { routeCapabilities } from '@routes/capabilities'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { openValidatedBrowserUrl } from '@modules/webview'
 import { OptOutConfirmationContent } from '@modules/accounts'
+import { useHoldingVisibility } from '@modules/assets/hooks/useHoldingVisibility'
 import {
     SendFundsContent,
     SEND_FUNDS_SHEET_ID,
@@ -93,6 +97,8 @@ type UseCollectibleDetailResult = {
     hasExplorerUrl: boolean
     hasProjectUrl: boolean
     scope: ChainScope
+    /** Hide or unhide, for a held NFT on a chain that receives unasked assets; empty otherwise, as opt-in chains opt out instead. */
+    headerMenuItems: PWDropdownItem[]
 }
 
 export const useCollectibleDetail = (
@@ -191,6 +197,39 @@ export const useCollectibleDetail = (
         undefined
     const hasSaveableMedia = saveableMediaUrl != null
 
+    const {
+        address: hideAddress,
+        isHidden,
+        toggleHidden: handleToggleHidden,
+    } = useHoldingVisibility({
+        account,
+        scope,
+        assetId,
+        assetName: collectible?.title ?? asset?.name ?? `#${assetId}`,
+        hiddenToastBody: i18nKey('nft_visibility.hidden_toast_body'),
+    })
+    const canHide =
+        canHideHolding(scope.chainId, assetId) &&
+        hideAddress !== undefined &&
+        isOptedIn
+    const headerMenuItems = useMemo<PWDropdownItem[]>(
+        () =>
+            canHide
+                ? [
+                      {
+                          label: t(
+                              isHidden
+                                  ? 'nft_visibility.unhide'
+                                  : 'nft_visibility.hide',
+                          ),
+                          icon: 'eye',
+                          onPress: handleToggleHidden,
+                      },
+                  ]
+                : [],
+        [canHide, isHidden, handleToggleHidden, t],
+    )
+
     const handleSendPressed = useCallback(() => {
         void requestBottomSheet({
             id: SEND_FUNDS_SHEET_ID,
@@ -210,7 +249,7 @@ export const useCollectibleDetail = (
         if (!account || !asset || !assetBalance) {
             return
         }
-        const result = await requestBottomSheet<'confirm'>({
+        const maxFee = await requestBottomSheet<bigint>({
             contents: (
                 <OptOutConfirmationContent
                     assetId={assetBalance.assetId}
@@ -224,13 +263,14 @@ export const useCollectibleDetail = (
                 autoCreateContainer: false,
             },
         })
-        if (result !== 'confirm') return
+        if (maxFee === undefined) return
 
         try {
             await optOut({
                 sender: accountAddress,
                 assetId: BigInt(assetId),
                 creator: asset.creator.address,
+                maxFee,
             })
             showToast({
                 title: t('asset_opt_out.success'),
@@ -261,6 +301,9 @@ export const useCollectibleDetail = (
         showError,
     ])
 
+    // An asset id can contain `/`, which would split the file path.
+    const fileStem = assetId.replaceAll('/', '_')
+
     const handleCopyImage = useCallback(async () => {
         const imageUrl = getImageUrl()
         if (!imageUrl) return
@@ -268,7 +311,7 @@ export const useCollectibleDetail = (
         try {
             const base64 = await getImageBase64(
                 imageUrl,
-                `collectible_${assetId}`,
+                `collectible_${fileStem}`,
             )
 
             await Clipboard.setImageAsync(base64)
@@ -281,7 +324,7 @@ export const useCollectibleDetail = (
         } catch {
             errorToast(t('asset_details.collectible.image_copy_failed'), '')
         }
-    }, [assetId, getImageUrl, showToast, errorToast, haptics, t])
+    }, [fileStem, getImageUrl, showToast, errorToast, haptics, t])
 
     const handleSaveImage = useCallback(async () => {
         if (!saveableMediaUrl) return
@@ -290,7 +333,7 @@ export const useCollectibleDetail = (
             const extension = saveableMedia?.extension ?? 'png'
             await saveImageToDevice(
                 saveableMediaUrl,
-                `collectible_${assetId}.${extension}`,
+                `collectible_${fileStem}.${extension}`,
             )
 
             haptics.success()
@@ -310,7 +353,7 @@ export const useCollectibleDetail = (
             errorToast(t('asset_details.collectible.media_save_failed'), '')
         }
     }, [
-        assetId,
+        fileStem,
         saveableMediaUrl,
         saveableMedia,
         showToast,
@@ -455,5 +498,6 @@ export const useCollectibleDetail = (
         hasExplorerUrl: !!explorerUrl,
         hasProjectUrl: !!projectUrl,
         scope,
+        headerMenuItems,
     }
 }

@@ -11,31 +11,20 @@
  */
 
 import { Decimal } from 'decimal.js'
-import type { Address } from 'viem'
-import type {
-    ChainContext,
-    ChainScope,
-} from '@perawallet/wallet-core-chain-contract'
-import { displayUnitsToBaseUnits } from '@perawallet/wallet-core-shared'
+import type { ChainContext } from '@perawallet/wallet-core-chain-contract'
 import type { SwapChainAdapter } from '@perawallet/wallet-core-swaps'
 import { evmAssetIdOfRouterId, toCaip19 } from '../blockchain/utils/caip19'
 import { createEvmClient } from '../blockchain/utils/createEvmClient'
 import type { EvmChain } from '../chains/types'
 import { executeEvmSwap } from './execute-evm-swap'
-import { evmSwapRouteContractsOf } from './route-contracts'
-import { estimateEvmSwapSourceCost } from './source-cost'
-
-// Of the native unit: held back from a percentage amount for a swap's gas.
-const MAX_AMOUNT_FEE_RESERVE = '0.005'
-
-export type EvmSwapAdapterOptions = {
-    routeContractsOf?: (scope: ChainScope) => readonly Address[]
-}
+import {
+    estimateEvmSwapFeeReserve,
+    estimateEvmSwapSourceCost,
+} from './source-cost'
 
 export const createEvmSwapAdapter = (
     ctx: ChainContext,
     chain: EvmChain,
-    { routeContractsOf = evmSwapRouteContractsOf }: EvmSwapAdapterOptions = {},
 ): SwapChainAdapter => ({
     chainId: chain.row.id,
     nativeAssetId: chain.nativeAsset.assetId,
@@ -44,39 +33,21 @@ export const createEvmSwapAdapter = (
     toRouterAssetId: (assetId, scope) => toCaip19(assetId, scope, chain),
     fromRouterAssetId: (routerAssetId, scope) =>
         evmAssetIdOfRouterId(routerAssetId, scope, chain),
-    maxAmountFeeReserve: displayUnitsToBaseUnits(
-        MAX_AMOUNT_FEE_RESERVE,
-        chain.row.nativeAsset.decimals,
-    ),
+    maxAmountFeeReserve: scope =>
+        estimateEvmSwapFeeReserve({
+            client: createEvmClient(scope, ctx, chain),
+            chain,
+            scope,
+        }),
     holdingReserve: () => new Decimal(0),
-    swapExplorerUrl: (scope, item) => {
-        const swapTransaction = item.transactions.find(
-            transaction =>
-                transaction.role === 'swap' &&
-                transaction.scope?.chainId === chain.row.id,
-        )
-        return swapTransaction
-            ? chain.descriptor.explorer.transactionUrl(
-                  scope.networkId,
-                  swapTransaction.txHash,
-              )
-            : undefined
-    },
     estimateSourceCost: ({ quote, scope }) =>
         estimateEvmSwapSourceCost({
             client: createEvmClient(scope, ctx, chain),
             chain,
             quote,
             scope,
-            routeContracts: routeContractsOf(scope),
         }),
     executeSwap: (input, context) =>
-        executeEvmSwap({
-            ctx,
-            chain,
-            routeContracts: routeContractsOf(context.scope),
-            input,
-            context,
-        }),
+        executeEvmSwap({ ctx, chain, input, context }),
     supportsCosignedSwaps: false,
 })

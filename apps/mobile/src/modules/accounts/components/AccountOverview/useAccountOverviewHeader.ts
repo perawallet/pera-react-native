@@ -26,6 +26,7 @@ import {
     type WalletAccount,
     useAccountScope,
 } from '@perawallet/wallet-core-accounts'
+import { useIsSyncCatchingUp } from '@perawallet/wallet-core-background'
 import {
     countsTowardFiatTotals,
     type ChainScope,
@@ -40,6 +41,7 @@ import { useCurrency } from '@perawallet/wallet-core-currencies'
 import { useSettings } from '@perawallet/wallet-core-settings'
 import { useChartInteraction } from '@hooks/useChartInteraction'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
+import { chartEndValueOf } from '@modules/accounts/utils/chartEndValue'
 import type {
     HistoryPeriod,
     Nullable,
@@ -61,6 +63,10 @@ export type UseAccountOverviewHeaderResult = {
      * or the preferred-currency rate is unknown — renders as a placeholder, not 0.
      */
     portfolioPreferredValue: Nullable<Decimal>
+    /** What the chart and its trend end on, stamped now: the total once it has settled, `null` before then or with no fiat total. */
+    chartEndValue: Nullable<Decimal>
+    /** The same total in USD (display units). */
+    portfolioUsdValue: Nullable<Decimal>
     /** False when every chain the account is on is a test network: there's no fiat total to show. */
     hasFiatTotal: boolean
     /** False while held assets are still enriching — the total is still settling. */
@@ -95,6 +101,14 @@ export const useAccountOverviewHeader = (
         [sources],
     )
     const failedFirstReadChainIds = useFailedFirstReadChainIds(countedSources)
+    const countedScopes = useMemo(
+        () => countedSources.map(source => source.scope),
+        [countedSources],
+    )
+    // After launch, a return to the app, a reconnect or a settled send, the
+    // affected chains are re-read a couple at a time, and the total is stale
+    // until each one lands.
+    const isCatchingUp = useIsSyncCatchingUp(countedScopes)
     const hasFiatTotal = countedSources.length > 0
     // An all-test-network account has no fiat total, but still charts its holdings.
     const chartSources = hasFiatTotal ? countedSources : sources
@@ -180,8 +194,14 @@ export const useAccountOverviewHeader = (
         chartSources,
         currencyScope,
         portfolioPreferredValue,
+        chartEndValue: chartEndValueOf({
+            total: portfolioPreferredValue,
+            hasFiatTotal,
+            isPending,
+        }),
+        portfolioUsdValue: portfolioFiatValue,
         hasFiatTotal,
-        isBalanceComplete: isComplete,
+        isBalanceComplete: isComplete && !isCatchingUp,
         isPending,
         period,
         trendPeriod,

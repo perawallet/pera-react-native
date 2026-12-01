@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { renderHook, act } from '@test-utils/render'
+import { renderHook, act, waitFor } from '@test-utils/render'
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { useSwapForm } from '../useSwapForm'
@@ -24,6 +24,8 @@ const mockSetAccountPair = vi.fn()
 const mockSetSelectedAccountId = vi.fn()
 let mockPairAccountId: string | null = null
 const mockSetToAsset = vi.fn()
+const mockFlipAcrossChains = vi.fn()
+const mockTakeFlippedPayAmount = vi.fn()
 const mockSetSlippage = vi.fn()
 const mockResetQuoteMutation = vi.fn()
 const mockCreateQuotes = vi.fn()
@@ -111,6 +113,8 @@ vi.mock('@perawallet/wallet-core-swaps', async () => ({
         setSourceAsset: mockSetSourceAsset,
         pairAccountId: mockPairAccountId,
         setAccountPair: mockSetAccountPair,
+        flipAcrossChains: mockFlipAcrossChains,
+        takeFlippedPayAmount: mockTakeFlippedPayAmount,
         setSlippage: mockSetSlippage,
         setIsLocalCurrencyInput: mockSetIsLocalCurrencyInput,
         resetAssetPair: mockResetAssetPair,
@@ -122,23 +126,33 @@ vi.mock('@perawallet/wallet-core-swaps', async () => ({
         reset: mockResetQuoteMutation,
     }),
     swapAdapterFor: () => ({
-        maxAmountFeeReserve: new Decimal(100_000),
         holdingReserve: () => new Decimal(100_000),
     }),
+    useSwapFeeReservesQuery: (scopes: unknown[]) => {
+        mockUseSwapFeeReservesQuery(scopes)
+        return { reserves: scopes.map(() => mockFeeReserve), isPending: false }
+    },
+    useSwapAccount: () => mockSwapAccount,
+    canSwapCrossChain: () => true,
+    swapPayoutAddressOn: (...args: unknown[]) => mockPayoutAddressOn(...args),
 }))
+const mockPayoutAddressOn = vi.fn()
+let mockAccounts: unknown[] = []
 
 const accountAt = (address: string, id = 'account-1') => ({
     id,
     chains: { algorand: { address } },
 })
-let mockSelectedAccount = accountAt('TESTADDRESS123')
+let mockSwapAccount = accountAt('TESTADDRESS123')
 let mockPayBalance: Nullable<Decimal> = new Decimal('5000000')
 let mockIsPayBalanceFetched = true
 let mockIsPayBalanceError = false
 let mockUnheldAssetId: Nullable<string> = null
 let mockSpendableMax: Nullable<Decimal> = new Decimal('5000000')
+let mockFeeReserve: Decimal | undefined = new Decimal(100_000)
 let mockIsSpendablePending = false
 const mockUseSpendableBalanceQuery = vi.fn()
+const mockUseSwapFeeReservesQuery = vi.fn()
 vi.mock('@perawallet/wallet-core-transactions', () => ({
     useSpendableBalanceQuery: (input: unknown) => {
         mockUseSpendableBalanceQuery(input)
@@ -150,9 +164,9 @@ vi.mock('@perawallet/wallet-core-transactions', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
+    useAllAccounts: () => mockAccounts,
     addressOn: (account: { chains: { algorand?: { address: string } } }) =>
         account.chains.algorand?.address,
-    useSelectedAccount: () => mockSelectedAccount,
     useSelectedAccountId: () => ({
         setSelectedAccountId: mockSetSelectedAccountId,
     }),
@@ -217,7 +231,8 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     useSelectedScope: () => ({ chainId: 'algorand', networkId: 'mainnet' }),
     useNetworkStore: { getState: () => ({ network: 'mainnet' }) },
-    chainDisplayNameOf: () => 'Algorand',
+    chainDisplayNameOf: (chainId: string) =>
+        chainId === 'ethereum' ? 'Ethereum' : 'Algorand',
 }))
 
 vi.mock('../../../utils/formatSwapLimit', () => ({
@@ -243,27 +258,18 @@ vi.mock('../../SwapAssetSelectionContent', () => ({
     SwapAssetSelectionContent: () => null,
 }))
 
-vi.mock('../../SwapReceivingAccountContent', () => ({
-    SwapReceivingAccountContent: () => null,
-}))
-
 const ETH_SCOPE = { chainId: 'ethereum', networkId: 'mainnet' } as const
-const ETH_ACCOUNT = { id: 'eth', chains: { ethereum: { address: '0xETH' } } }
 type MockReceiveTarget = {
     receiveScope: { chainId: string; networkId: string }
     isCrossChain: boolean
-    receivingAccount: unknown
     receivingAddress: Nullable<string>
-    receivingAccounts: unknown[]
-    selectReceivingAccount: () => void
+    shouldEnableReceiveChain: boolean
 }
 const sameScopeTarget = (): MockReceiveTarget => ({
     receiveScope: SCOPE,
     isCrossChain: false,
-    receivingAccount: mockSelectedAccount,
     receivingAddress: 'TESTADDRESS123',
-    receivingAccounts: [mockSelectedAccount],
-    selectReceivingAccount: vi.fn(),
+    shouldEnableReceiveChain: false,
 })
 let mockReceiveTarget: MockReceiveTarget
 vi.mock('../../../hooks/useSwapReceiveTarget', () => ({
@@ -321,9 +327,12 @@ describe('useSwapForm', () => {
         mockSlippage = null
         mockPairAccountId = null
         mockSourceChainIds = ['algorand']
-        mockSelectedAccount = accountAt('TESTADDRESS123')
+        mockSwapAccount = accountAt('TESTADDRESS123')
+        mockAccounts = []
+        mockPayoutAddressOn.mockReset()
         mockPayBalance = new Decimal('5000000')
         mockSpendableMax = new Decimal('5000000')
+        mockFeeReserve = new Decimal(100_000)
         mockIsSpendablePending = false
         mockUnheldAssetId = null
         mockIsPayBalanceFetched = true
@@ -331,6 +340,83 @@ describe('useSwapForm', () => {
         focusEffectCleanup = null
         mockIsFocused = false
         mockReceiveTarget = sameScopeTarget()
+        mockTakeFlippedPayAmount.mockReturnValue(null)
+    })
+
+    it.each([
+        ['tinyman', false],
+        ['vestige', true],
+    ])(
+        'shows provider choice based on distinct providers (second is %s)',
+        async (provider, canChoose) => {
+            const assetIn = { assetId: '0', unitName: 'ALGO', decimals: 6 }
+            const assetOut = {
+                assetId: '31566704',
+                unitName: 'USDC',
+                decimals: 6,
+            }
+            mockCreateQuotes.mockResolvedValue([
+                {
+                    provider: 'tinyman',
+                    amountOut: new Decimal('7000000'),
+                    assetIn,
+                    assetOut,
+                },
+                {
+                    provider,
+                    amountOut: new Decimal('6000000'),
+                    assetIn,
+                    assetOut,
+                },
+            ])
+            const { result } = renderHook(() => useSwapForm(SCOPE))
+
+            await act(async () => {
+                result.current.handlePayAmountChange(new Decimal(5))
+            })
+
+            expect(result.current.selectedQuote?.provider).toBe('tinyman')
+            expect(result.current.canChooseProvider).toBe(canChoose)
+        },
+    )
+
+    it("resolves a manually chosen provider to that provider's best offer", async () => {
+        const assetIn = { assetId: '0', unitName: 'ALGO', decimals: 6 }
+        const assetOut = { assetId: '31566704', unitName: 'USDC', decimals: 6 }
+        mockCreateQuotes.mockResolvedValue([
+            {
+                provider: 'tinyman',
+                amountOut: new Decimal('9000000'),
+                assetIn,
+                assetOut,
+            },
+            {
+                provider: 'vestige-v4',
+                amountOut: new Decimal('6000000'),
+                assetIn,
+                assetOut,
+            },
+            {
+                provider: 'vestige-v4',
+                amountOut: new Decimal('8000000'),
+                assetIn,
+                assetOut,
+            },
+        ])
+        const { result } = renderHook(() => useSwapForm(SCOPE))
+        await act(async () => {
+            result.current.handlePayAmountChange(new Decimal(5))
+        })
+        mockRequestBottomSheet.mockResolvedValueOnce('vestige-v4')
+
+        await act(async () => {
+            await result.current.handleOpenProvider()
+        })
+
+        expect(result.current.selectedQuote?.provider).toBe('vestige-v4')
+        expect(result.current.selectedQuote?.amountOut?.toString()).toBe(
+            '8000000',
+        )
     })
 
     describe('receiving on another chain', () => {
@@ -340,22 +426,91 @@ describe('useSwapForm', () => {
                 ...sameScopeTarget(),
                 receiveScope: ETH_SCOPE,
                 isCrossChain: true,
-                receivingAccount: ETH_ACCOUNT,
                 receivingAddress: '0xETH',
-                receivingAccounts: [ETH_ACCOUNT],
             }
         })
 
-        it('disables the direction swap, since the account can only pay on its own chain', () => {
+        it('notes the network the swap will enable on the account', () => {
+            mockReceiveTarget = {
+                ...mockReceiveTarget,
+                shouldEnableReceiveChain: true,
+            }
+
+            const { result } = renderHook(() => useSwapForm(SCOPE))
+
+            expect(result.current.enableNetworkNote).toBe(
+                'swap.form.enable_network_note',
+            )
+        })
+
+        it('disables the flip and says why when the account cannot pay on the receive chain', () => {
             const { result } = renderHook(() => useSwapForm(SCOPE))
 
             act(() => result.current.handleSwapDirection())
 
-            expect(result.current.isDirectionDisabled).toBe(true)
+            expect(result.current.flipUnavailableReason).toBe(
+                'swap.form.flip_unavailable_body',
+            )
             expect(result.current.isChainShown).toBe(true)
-            expect(result.current.isReceivingAccountShown).toBe(true)
+            expect(result.current.enableNetworkNote).toBeNull()
+            expect(mockInfoToast).toHaveBeenCalledWith(
+                'swap.form.flip_unavailable_title',
+                'swap.form.flip_unavailable_body',
+            )
             expect(mockSetFromAsset).not.toHaveBeenCalled()
+            expect(mockFlipAcrossChains).not.toHaveBeenCalled()
             expect(mockHaptics.light).not.toHaveBeenCalled()
+        })
+
+        it('carries the quoted receive amount onto the flipped chain', async () => {
+            mockSourceChainIds = ['algorand', 'ethereum']
+            mockFromAsset = '31566704'
+            mockToAsset = '0'
+            mockCreateQuotes.mockResolvedValue([
+                {
+                    provider: 'tinyman',
+                    amountOut: new Decimal('7000000'),
+                    assetIn: {
+                        assetId: '31566704',
+                        unitName: 'USDC',
+                        decimals: 6,
+                    },
+                    assetOut: { assetId: '0', unitName: 'ALGO', decimals: 6 },
+                },
+            ])
+            const { result } = renderHook(() => useSwapForm(SCOPE))
+
+            await act(async () => {
+                result.current.handlePayAmountChange(new Decimal(5))
+            })
+            act(() => result.current.handleSwapDirection())
+
+            expect(mockFlipAcrossChains).toHaveBeenCalledWith({
+                sourceChainId: 'ethereum',
+                fromAsset: '0',
+                toAsset: '31566704',
+                toAssetScope: SCOPE,
+                payAmount: new Decimal(7),
+            })
+        })
+
+        it('flips onto the receive chain when the account can pay there', () => {
+            mockSourceChainIds = ['algorand', 'ethereum']
+            const { result } = renderHook(() => useSwapForm(SCOPE))
+
+            expect(result.current.flipUnavailableReason).toBeNull()
+            act(() => result.current.handleSwapDirection())
+
+            expect(mockFlipAcrossChains).toHaveBeenCalledWith({
+                sourceChainId: 'ethereum',
+                fromAsset: '0',
+                toAsset: '0',
+                toAssetScope: SCOPE,
+                payAmount: null,
+            })
+            expect(mockHaptics.light).toHaveBeenCalledTimes(1)
+            expect(mockInfoToast).not.toHaveBeenCalled()
+            expect(mockSetFromAsset).not.toHaveBeenCalled()
         })
 
         it('hides the receive asset from the pay picker on its own chain only', async () => {
@@ -400,12 +555,37 @@ describe('useSwapForm', () => {
         })
     })
 
+    it('takes the pay amount a cross-chain flip carried to this chain and asset', () => {
+        mockTakeFlippedPayAmount.mockReturnValue(new Decimal(7))
+
+        const { result } = renderHook(() => useSwapForm(SCOPE))
+
+        expect(result.current.payAmount).toEqual(new Decimal(7))
+    })
+
+    it('requests a quote for the pay amount a cross-chain flip carried', async () => {
+        mockTakeFlippedPayAmount.mockReturnValue(new Decimal(7))
+
+        renderHook(() => useSwapForm(SCOPE))
+
+        await waitFor(() => expect(mockCreateQuotes).toHaveBeenCalled())
+        expect(mockCreateQuotes.mock.calls[0][0].sourceAmount).toEqual(
+            new Decimal('7000000'),
+        )
+    })
+
+    it('asks for the carried pay amount on its own chain and pay asset', () => {
+        renderHook(() => useSwapForm(SCOPE))
+
+        expect(mockTakeFlippedPayAmount).toHaveBeenCalledWith('algorand', '0')
+    })
+
     it('leaves the direction swap on for a pair on one chain', () => {
         const { result } = renderHook(() => useSwapForm(SCOPE))
 
-        expect(result.current.isDirectionDisabled).toBe(false)
+        expect(result.current.flipUnavailableReason).toBeNull()
         expect(result.current.isChainShown).toBe(false)
-        expect(result.current.isReceivingAccountShown).toBe(false)
+        expect(result.current.enableNetworkNote).toBeNull()
     })
 
     it('names the chains once the account can pay from more than one', () => {
@@ -414,7 +594,7 @@ describe('useSwapForm', () => {
         const { result } = renderHook(() => useSwapForm(SCOPE))
 
         expect(result.current.isChainShown).toBe(true)
-        expect(result.current.isReceivingAccountShown).toBe(false)
+        expect(result.current.enableNetworkNote).toBeNull()
     })
 
     it('moves the swap to the chain of a pay asset picked there', async () => {
@@ -501,6 +681,20 @@ describe('useSwapForm', () => {
         expect(mockHaptics.light).toHaveBeenCalledTimes(1)
     })
 
+    it('clears both amounts when a pair is flipped before any quote', () => {
+        const { result } = renderHook(() => useSwapForm(SCOPE))
+
+        act(() => {
+            result.current.handlePayAmountChange(new Decimal(10))
+        })
+        act(() => {
+            result.current.handleSwapDirection()
+        })
+
+        expect(result.current.payAmount).toBeNull()
+        expect(result.current.receiveAmount).toBeNull()
+    })
+
     it('handleSwapDirection swaps assets and amounts', () => {
         const { result } = renderHook(() => useSwapForm(SCOPE))
 
@@ -543,7 +737,7 @@ describe('useSwapForm', () => {
         expect(mockResetQuoteMutation).toHaveBeenCalled()
     })
 
-    it('pays from the account picked with the asset, switching to it with the pair pinned to it', async () => {
+    it('pays from the account picked with the asset, pinning the pair to it and leaving the selected account', async () => {
         mockRequestBottomSheet.mockResolvedValueOnce({
             assetId: '123',
             scope: SCOPE,
@@ -563,7 +757,7 @@ describe('useSwapForm', () => {
             toAsset: '31566704',
             toAssetScope: null,
         })
-        expect(mockSetSelectedAccountId).toHaveBeenCalledWith('account-2')
+        expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
         expect(mockSetFromAsset).not.toHaveBeenCalled()
     })
 
@@ -588,7 +782,64 @@ describe('useSwapForm', () => {
         })
     })
 
-    it('keeps the selected account when the asset was picked on it', async () => {
+    describe("another account's pick while receiving on another chain", () => {
+        const second = accountAt('SECOND', 'account-2')
+
+        beforeEach(() => {
+            mockAccounts = [mockSwapAccount, second]
+            mockReceiveTarget = {
+                ...sameScopeTarget(),
+                receiveScope: ETH_SCOPE,
+                isCrossChain: true,
+                receivingAddress: '0xETH',
+            }
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                assetId: '123',
+                scope: SCOPE,
+                side: 'pay',
+                accountId: second.id,
+            })
+        })
+
+        it('keeps the receive side when the picked account can be paid out there', async () => {
+            mockPayoutAddressOn.mockReturnValue('0xSECOND')
+            const { result } = renderHook(() => useSwapForm(SCOPE))
+
+            await act(async () => {
+                await result.current.handleOpenPayAssetSelection()
+            })
+
+            expect(mockPayoutAddressOn).toHaveBeenCalledWith(
+                second,
+                mockAccounts,
+                'ethereum',
+            )
+            expect(mockSetAccountPair).toHaveBeenCalledWith({
+                accountId: second.id,
+                chainId: SCOPE.chainId,
+                fromAsset: '123',
+                toAsset: '31566704',
+                toAssetScope: ETH_SCOPE,
+            })
+        })
+
+        it("drops the receive side when the picked account can't be paid out there", async () => {
+            mockPayoutAddressOn.mockReturnValue(undefined)
+            const { result } = renderHook(() => useSwapForm(SCOPE))
+
+            await act(async () => {
+                await result.current.handleOpenPayAssetSelection()
+            })
+
+            expect(mockSetAccountPair).toHaveBeenCalledWith({
+                accountId: second.id,
+                chainId: SCOPE.chainId,
+                fromAsset: '123',
+            })
+        })
+    })
+
+    it('keeps the swap account when the asset was picked on it', async () => {
         mockRequestBottomSheet.mockResolvedValueOnce({
             assetId: '123',
             scope: SCOPE,
@@ -602,7 +853,7 @@ describe('useSwapForm', () => {
         })
 
         expect(mockSetFromAsset).toHaveBeenCalledWith('123')
-        expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
+        expect(mockSetAccountPair).not.toHaveBeenCalled()
     })
 
     it('handleOpenPayAssetSelection no-ops when picker is dismissed', async () => {
@@ -928,6 +1179,28 @@ describe('useSwapForm', () => {
         expect(mockErrorToast).not.toHaveBeenCalled()
     })
 
+    it('holds the native MAX until its fee reserve is priced', () => {
+        mockFeeReserve = undefined
+
+        renderHook(() => useSwapForm(SCOPE))
+
+        expect(mockUseSpendableBalanceQuery).toHaveBeenLastCalledWith(undefined)
+    })
+
+    it("prices a token's MAX on its whole balance without reading the native fee reserve", () => {
+        mockFromAsset = '123'
+
+        renderHook(() => useSwapForm(SCOPE))
+
+        expect(mockUseSwapFeeReservesQuery).toHaveBeenLastCalledWith([])
+        expect(mockUseSpendableBalanceQuery).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                asset: { chainId: 'algorand', assetId: '123' },
+                fee: new Decimal(0),
+            }),
+        )
+    })
+
     it('reserves the first holding of a receive asset the account does not hold', () => {
         mockUnheldAssetId = '31566704'
 
@@ -1055,7 +1328,112 @@ describe('useSwapForm', () => {
         })
     })
 
-    it('clears the amounts and the asset pair when the selected account changes', async () => {
+    describe('a MAX fill once the user confirms', () => {
+        beforeEach(() => {
+            mockCreateQuotes.mockImplementation(
+                async (request: { sourceAmount: Decimal }) => [
+                    {
+                        provider: 'tinyman',
+                        amountOut: new Decimal('7000000'),
+                        assetIn: {
+                            assetId: '0',
+                            unitName: 'ALGO',
+                            decimals: 6,
+                        },
+                        assetOut: {
+                            assetId: '31566704',
+                            unitName: 'USDC',
+                            decimals: 6,
+                        },
+                        request: {
+                            sourceAsset: { chainId: 'algorand', assetId: '0' },
+                            sourceAmount: request.sourceAmount,
+                        },
+                        fees: [],
+                    },
+                ],
+            )
+        })
+
+        afterEach(() => {
+            mockCreateQuotes.mockResolvedValue([])
+        })
+
+        const fillMaxAndConfirm = async (
+            sheet: Promise<unknown>,
+        ): Promise<{
+            result: { current: ReturnType<typeof useSwapForm> }
+            rerender: () => void
+            confirming: Promise<void>
+        }> => {
+            mockRequestBottomSheet.mockReturnValueOnce(sheet)
+            const { result, rerender } = renderHook(() => useSwapForm(SCOPE))
+            await act(async () => {
+                result.current.handleMaxPress()
+            })
+            let confirming: Promise<void> = Promise.resolve()
+            await act(async () => {
+                // Typed void, but async: the sheet's promise is still open here.
+                confirming = Promise.resolve(result.current.handleOpenConfirm())
+            })
+            return { result, rerender, confirming }
+        }
+
+        it('keeps the amount while the swap it sends takes the spendable balance', async () => {
+            let closeSheet: (result: unknown) => void = () => {}
+            const { result, rerender, confirming } = await fillMaxAndConfirm(
+                new Promise(resolve => {
+                    closeSheet = resolve
+                }),
+            )
+
+            mockSpendableMax = new Decimal(0)
+            rerender()
+
+            expect(result.current.payAmount).toEqual(new Decimal(5))
+            expect(mockInfoToast).not.toHaveBeenCalled()
+
+            await act(async () => {
+                closeSheet({ kind: 'confirm', isPaidOutLater: false })
+                await confirming
+            })
+
+            expect(mockSuccessToast).toHaveBeenCalled()
+            expect(mockInfoToast).not.toHaveBeenCalled()
+        })
+
+        it('keeps the amount after a failed swap whose reserve is still in flight', async () => {
+            const { result, rerender, confirming } = await fillMaxAndConfirm(
+                Promise.resolve({ kind: 'error', message: 'reverted' }),
+            )
+            await act(async () => {
+                await confirming
+            })
+
+            mockSpendableMax = new Decimal(0)
+            rerender()
+
+            expect(result.current.payAmount).toEqual(new Decimal(5))
+            expect(mockInfoToast).not.toHaveBeenCalled()
+        })
+
+        it('follows the balance again once the confirmation closes unsent', async () => {
+            const { result, rerender, confirming } = await fillMaxAndConfirm(
+                Promise.resolve({ kind: 'cancelled' }),
+            )
+            await act(async () => {
+                await confirming
+            })
+
+            mockSpendableMax = new Decimal(0)
+            rerender()
+
+            expect(result.current.payAmount).toBeNull()
+            expect(mockInfoToast).toHaveBeenCalled()
+        })
+    })
+
+    it('clears the amounts and the asset pair when the swap account changes', async () => {
         const { result, rerender } = renderHook(() => useSwapForm(SCOPE))
 
         await act(async () => {
@@ -1063,7 +1441,7 @@ describe('useSwapForm', () => {
         })
         expect(result.current.payAmount).not.toBeNull()
 
-        mockSelectedAccount = accountAt('OTHERADDRESS456')
+        mockSwapAccount = accountAt('OTHERADDRESS456')
         rerender()
 
         expect(result.current.payAmount).toBeNull()
@@ -1078,7 +1456,7 @@ describe('useSwapForm', () => {
         })
 
         mockPairAccountId = 'account-2'
-        mockSelectedAccount = accountAt('OTHERADDRESS456', 'account-2')
+        mockSwapAccount = accountAt('OTHERADDRESS456', 'account-2')
         rerender()
 
         expect(result.current.payAmount).toBeNull()
@@ -1316,7 +1694,10 @@ describe('useSwapForm', () => {
             await act(async () => {
                 result.current.handlePayAmountChange(new Decimal(5))
             })
-            mockRequestBottomSheet.mockResolvedValueOnce({ kind: 'success' })
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                kind: 'confirm',
+                isPaidOutLater: true,
+            })
 
             await act(async () => {
                 await result.current.handleOpenConfirm()
@@ -1324,6 +1705,23 @@ describe('useSwapForm', () => {
 
             expect(mockSuccessToast).toHaveBeenCalledWith(
                 'swap.tracking.started',
+                'swap.tracking.in_progress',
+            )
+        })
+
+        it('says a same-chain deposit is on its way rather than complete', async () => {
+            const result = await selectAQuote()
+            mockRequestBottomSheet.mockResolvedValueOnce({
+                kind: 'confirm',
+                isPaidOutLater: true,
+            })
+
+            await act(async () => {
+                await result.current.handleOpenConfirm()
+            })
+
+            expect(mockSuccessToast).toHaveBeenCalledWith(
+                'swap.tracking.same_chain_started',
                 'swap.tracking.in_progress',
             )
         })
@@ -1363,7 +1761,7 @@ describe('useSwapForm', () => {
             )
         })
 
-        it('registers a cross-chain resume with where the output lands and who receives it', async () => {
+        it('registers a cross-chain resume with where the output lands and its address', async () => {
             mockReceiveTarget = {
                 ...sameScopeTarget(),
                 receiveScope: ETH_SCOPE,

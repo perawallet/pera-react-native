@@ -12,8 +12,7 @@
 
 import { Decimal } from 'decimal.js'
 import type { AssetWithAccountBalance } from '@perawallet/wallet-core-accounts'
-import { PWButton } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import { AccountAssetSelectionList } from '@modules/assets'
 import { useAssetSelectionScreen } from './useAssetSelectionScreen'
@@ -45,26 +44,26 @@ export const AssetSelectionScreen = () => {
             filterAsset={hasBalanceFilter}
             chainId={chainId}
             emptyView={
-                <EmptyView
+                <EmptyState
+                    visual='assets'
+                    placement='sheet'
                     title={t('send_funds.asset_selection.empty_title', {
                         network: networkName,
                     })}
                     body={t('send_funds.asset_selection.empty_body', {
                         network: networkName,
                     })}
-                    shouldTruncateBody={false}
-                    button={
-                        canReceive ? (
-                            <PWButton
-                                title={t(
-                                    'send_funds.asset_selection.empty_receive_action',
-                                )}
-                                icon='inflow'
-                                variant='primary'
-                                onPress={handleReceive}
-                                testID='send_empty_receive_button'
-                            />
-                        ) : undefined
+                    action={
+                        canReceive
+                            ? {
+                                  label: t(
+                                      'send_funds.asset_selection.empty_receive_action',
+                                  ),
+                                  icon: 'inflow',
+                                  onPress: handleReceive,
+                                  testID: 'send_empty_receive_button',
+                              }
+                            : undefined
                     }
                     testID='send_asset_empty_state'
                 />

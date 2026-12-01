@@ -21,7 +21,18 @@ export interface AddressCodecContractFixtures {
     equivalentSpellings?: readonly [string, string, ...string[]]
     /** Two different valid addresses whose `truncate` forms read alike. */
     lookAlikePair: readonly [string, string]
+    /**
+     * Two different valid addresses that share each shown end except its
+     * innermost character, so their `truncate` forms differ.
+     */
+    nearMissPair: readonly [string, string]
     invalid: readonly string[]
+    /** Invalid input at or near full length, such as an address a character short. */
+    malformed: readonly string[]
+    /** The start of an address, as typed while searching. */
+    partial: readonly string[]
+    /** Input a name or account search means, which must not read as an address. */
+    notAddressShaped: readonly string[]
     /** A payment URI of another scheme, which the codec must decline. */
     foreignUri: string
     paymentUriOpts: PaymentUriOpts
@@ -92,6 +103,21 @@ export const addressCodecContractTests = (
             expect(codec.resembles(b, a)).toBe(true)
         })
 
+        it('takes an address one character short of the shown ends for a look-alike', () => {
+            const codec = makeCodec()
+            const [a, b] = fixtures.nearMissPair
+
+            expect(codec.isValid(a)).toBe(true)
+            expect(codec.isValid(b)).toBe(true)
+            expect(codec.truncate(a)).not.toBe(codec.truncate(b))
+            const [head, tail] = codec.truncate(a).toLowerCase().split('...')
+            const other = b.toLowerCase()
+            expect(other.startsWith(head.slice(0, -1))).toBe(true)
+            expect(other.endsWith(tail.slice(1))).toBe(true)
+            expect(codec.resembles(a, b)).toBe(true)
+            expect(codec.resembles(b, a)).toBe(true)
+        })
+
         it('never takes an address, or another spelling of it, for a look-alike', () => {
             const codec = makeCodec()
             const spellings = fixtures.equivalentSpellings ?? [derive(codec)]
@@ -115,6 +141,32 @@ export const addressCodecContractTests = (
 
             for (const address of ['', ...fixtures.invalid]) {
                 expect(codec.isValid(address)).toBe(false)
+            }
+        })
+
+        it('reads a valid address and near-full-length malformed input as complete', () => {
+            const codec = makeCodec()
+
+            expect(codec.addressShape(derive(codec))).toBe('complete')
+            for (const input of fixtures.malformed) {
+                expect(codec.isValid(input)).toBe(false)
+                expect(codec.addressShape(input)).toBe('complete')
+            }
+        })
+
+        it('reads the start of an address as partial', () => {
+            const codec = makeCodec()
+
+            for (const input of fixtures.partial) {
+                expect(codec.addressShape(input)).toBe('partial')
+            }
+        })
+
+        it('does not read names or search terms as an address', () => {
+            const codec = makeCodec()
+
+            for (const input of ['', ...fixtures.notAddressShaped]) {
+                expect(codec.addressShape(input)).toBe('none')
             }
         })
 

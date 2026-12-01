@@ -12,7 +12,11 @@
 
 import { describe, expect, it } from 'vitest'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import { toDeviceRegistrationRequest } from '../serializers'
+import type { DeviceChainMuteChannel } from '../../registrations/chain-adapter'
+import {
+    toDeviceRegistrationRequest,
+    toV3DeviceRegistrationRequest,
+} from '../serializers'
 import type { DeviceRegistration } from '../../models'
 
 const FIRST_CHAIN = 'algorand' as ChainId
@@ -27,8 +31,16 @@ const chainOf = (chainId: ChainId): string | null =>
         chainId as string
     ] ?? null
 
+const MUTE_CHANNELS: Record<string, DeviceChainMuteChannel> = {
+    [FIRST_CHAIN]: 'accountItems',
+    [SECOND_CHAIN]: 'mutedChains',
+    [UNNAMED_CHAIN]: 'mutedChains',
+}
+
+const muteChannelOf = (chainId: ChainId) => MUTE_CHANNELS[chainId] ?? null
+
 const serialize = (registration: DeviceRegistration) =>
-    toDeviceRegistrationRequest(registration, chainOf)
+    toDeviceRegistrationRequest(registration, chainOf, muteChannelOf)
 
 // The chain names the kinds and ranks them; serialization only compares ranks.
 const SIGNING = {
@@ -48,6 +60,7 @@ const baseRegistration: DeviceRegistration = {
     locale: 'en-US',
     appVersion: '7.0.1',
     accounts: [],
+    mutedChainIds: [],
 }
 
 describe('toDeviceRegistrationRequest', () => {
@@ -76,6 +89,7 @@ describe('toDeviceRegistrationRequest', () => {
                     receive_notifications: true,
                 },
             ],
+            muted_chains: [],
         })
     })
 
@@ -134,6 +148,7 @@ describe('toDeviceRegistrationRequest', () => {
             'accounts',
             'app_version',
             'locale',
+            'muted_chains',
             'platform',
             'push_token',
         ])
@@ -327,5 +342,238 @@ describe('toDeviceRegistrationRequest', () => {
         expect(request.accounts.map(account => account.address)).toEqual([
             'ADDR_A',
         ])
+    })
+})
+
+describe('muted chains', () => {
+    const onBoth = [
+        { address: 'ADDR_A', ...SIGNING, receiveNotifications: true },
+        {
+            address: '0xabc',
+            ...SIGNING,
+            chainId: SECOND_CHAIN,
+            receiveNotifications: true,
+        },
+    ]
+
+    it('sends a muted chain with an account on it as its CAIP-2 id', () => {
+        const request = serialize({
+            ...baseRegistration,
+            accounts: onBoth,
+            mutedChainIds: [SECOND_CHAIN],
+        })
+
+        expect(request.muted_chains).toEqual([SECOND_CAIP2])
+    })
+
+    it('names the chain on the deployment the request goes to', () => {
+        const request = toDeviceRegistrationRequest(
+            {
+                ...baseRegistration,
+                accounts: onBoth,
+                mutedChainIds: [SECOND_CHAIN],
+            },
+            chainId => (chainId === SECOND_CHAIN ? 'eip155:11155111' : null),
+            muteChannelOf,
+        )
+
+        expect(request.muted_chains).toEqual(['eip155:11155111'])
+    })
+
+    it('leaves out a muted chain no account is on', () => {
+        const request = serialize({
+            ...baseRegistration,
+            accounts: [onBoth[0]],
+            mutedChainIds: [SECOND_CHAIN],
+        })
+
+        expect(request.muted_chains).toEqual([])
+    })
+
+    it('leaves out a muted chain the deployment cannot name', () => {
+        const request = serialize({
+            ...baseRegistration,
+            accounts: onBoth,
+            mutedChainIds: [UNNAMED_CHAIN],
+        })
+
+        expect(request.muted_chains).toEqual([])
+    })
+
+    it('collapses a chain muted twice', () => {
+        const request = serialize({
+            ...baseRegistration,
+            accounts: onBoth,
+            mutedChainIds: [SECOND_CHAIN, SECOND_CHAIN],
+        })
+
+        expect(request.muted_chains).toEqual([SECOND_CAIP2])
+    })
+
+    it('does not change what each account receives', () => {
+        const request = serialize({
+            ...baseRegistration,
+            accounts: onBoth,
+            mutedChainIds: [SECOND_CHAIN],
+        })
+
+        expect(
+            request.accounts.map(account => account.receive_notifications),
+        ).toEqual([true, true])
+    })
+
+    it('is absent from the v3 request', () => {
+        const request = toV3DeviceRegistrationRequest(
+            {
+                ...baseRegistration,
+                accounts: onBoth,
+                mutedChainIds: [FIRST_CHAIN],
+            },
+            () => true,
+            muteChannelOf,
+        )
+
+        expect('muted_chains' in request).toBe(false)
+    })
+
+    it('leaves out a muted chain whose mute channel is null', () => {
+        const request = toDeviceRegistrationRequest(
+            {
+                ...baseRegistration,
+                accounts: onBoth,
+                mutedChainIds: [SECOND_CHAIN],
+            },
+            chainOf,
+            () => null,
+        )
+
+        expect(request.muted_chains).toEqual([])
+        expect(
+            request.accounts.map(account => account.receive_notifications),
+        ).toEqual([true, true])
+    })
+
+    it('keeps a Base mute when an account is registered on Base', () => {
+        const baseChainOf = (chainId: ChainId) =>
+            chainId === 'base' ? 'eip155:8453' : chainOf(chainId)
+
+        const request = toDeviceRegistrationRequest(
+            {
+                ...baseRegistration,
+                accounts: [
+                    ...onBoth,
+                    {
+                        address: '0xabc',
+                        ...SIGNING,
+                        chainId: UNNAMED_CHAIN,
+                        receiveNotifications: true,
+                    },
+                ],
+                mutedChainIds: [UNNAMED_CHAIN],
+            },
+            baseChainOf,
+            muteChannelOf,
+        )
+
+        expect(request.muted_chains).toEqual(['eip155:8453'])
+        expect(
+            request.accounts.map(account => account.receive_notifications),
+        ).toEqual([true, true, true])
+    })
+
+    it('keeps a Base mute when Base is the only registered chain', () => {
+        const request = toDeviceRegistrationRequest(
+            {
+                ...baseRegistration,
+                accounts: [
+                    {
+                        address: '0xabc',
+                        ...SIGNING,
+                        chainId: UNNAMED_CHAIN,
+                        receiveNotifications: true,
+                    },
+                ],
+                mutedChainIds: [UNNAMED_CHAIN],
+            },
+            chainId => (chainId === UNNAMED_CHAIN ? 'eip155:8453' : null),
+            muteChannelOf,
+        )
+
+        expect(request.muted_chains).toEqual(['eip155:8453'])
+    })
+})
+
+describe('muting a chain through its account items', () => {
+    const onBoth = [
+        { address: 'ADDR_A', ...SIGNING, receiveNotifications: true },
+        {
+            address: '0xabc',
+            ...SIGNING,
+            chainId: SECOND_CHAIN,
+            receiveNotifications: true,
+        },
+    ]
+
+    it('switches off every item on the muted chain and leaves other chains alone', () => {
+        const request = serialize({
+            ...baseRegistration,
+            accounts: onBoth,
+            mutedChainIds: [FIRST_CHAIN],
+        })
+
+        expect(
+            request.accounts.map(account => account.receive_notifications),
+        ).toEqual([false, true])
+    })
+
+    it('never puts the chain in muted_chains', () => {
+        const request = serialize({
+            ...baseRegistration,
+            accounts: onBoth,
+            mutedChainIds: [FIRST_CHAIN],
+        })
+
+        expect(request.muted_chains).toEqual([])
+    })
+
+    it.each([
+        { accountOn: true, muted: false, expected: true },
+        { accountOn: true, muted: true, expected: false },
+        { accountOn: false, muted: false, expected: false },
+        { accountOn: false, muted: true, expected: false },
+    ])(
+        'sends $expected for an account that is on=$accountOn on a network muted=$muted',
+        ({ accountOn, muted, expected }) => {
+            const request = serialize({
+                ...baseRegistration,
+                accounts: [
+                    {
+                        address: 'ADDR_A',
+                        ...SIGNING,
+                        receiveNotifications: accountOn,
+                    },
+                ],
+                mutedChainIds: muted ? [FIRST_CHAIN] : [],
+            })
+
+            expect(request.accounts[0].receive_notifications).toBe(expected)
+        },
+    )
+
+    it('sends v3 items off for a muted chain and no muted_chains key', () => {
+        const request = toV3DeviceRegistrationRequest(
+            {
+                ...baseRegistration,
+                accounts: onBoth,
+                mutedChainIds: [FIRST_CHAIN],
+            },
+            chainId => chainId === FIRST_CHAIN,
+            muteChannelOf,
+        )
+
+        expect(request.accounts.map(a => a.receive_notifications)).toEqual([
+            false,
+        ])
+        expect('muted_chains' in request).toBe(false)
     })
 })

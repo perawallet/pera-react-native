@@ -71,11 +71,21 @@ export type EvmContractAction =
       }
     | {
           kind: 'supply' | 'withdraw' | 'borrow' | 'repay'
-          asset: Address
+          /** What leaves or enters the signer's account: native through Aave's gateway, which wraps and unwraps it. */
+          asset: EvmActionAsset
           /** Base units of `asset`; the largest uint256 when `isEntireBalance`. */
           amount: Decimal
           /** Set when the call asks for the whole balance or debt. */
           isEntireBalance: boolean
+      }
+    | {
+          kind: 'bridge'
+          /** What leaves the signer's account: native when the call pays in the chain's coin, which the pool wraps. */
+          asset: EvmActionAsset
+          /** Base units of `asset`. */
+          amount: Decimal
+          /** The EIP-155 id of the network where the signer's own address is paid: a mainnet in the chain table, never the source. Nothing here says what arrives: the dApp sets that. */
+          destinationChainId: number
       }
     | {
           kind: 'add-liquidity'
@@ -89,6 +99,11 @@ export type EvmContractAction =
           tokenId: string
           /** Set when the call also burns the position's NFT. */
           isClosing: boolean
+      }
+    | {
+          kind: 'collect-fees'
+          /** A decimal uint256. */
+          tokenId: string
       }
 
 /** The part of a known contract the review carries. */

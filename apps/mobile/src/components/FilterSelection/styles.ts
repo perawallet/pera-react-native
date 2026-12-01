@@ -24,6 +24,9 @@ export const useStyles = makeStyles(theme => ({
         paddingVertical: theme.spacing.xxs,
     },
     chip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.spacing.xs,
         paddingVertical: theme.spacing.xs,
         paddingHorizontal: theme.spacing.lg,
         borderRadius: theme.borderRadius.full,
@@ -33,9 +36,16 @@ export const useStyles = makeStyles(theme => ({
     activeChip: {
         backgroundColor: theme.colors.layerGrayLighter,
     },
+    emphasizedChip: {
+        borderColor: theme.colors.buttonPrimaryBg,
+        backgroundColor: theme.colors.buttonPrimaryBg,
+    },
     label: {
         ...getFontWeightVariant(theme, 'body', 500),
-        color: theme.colors.textGrayLighter,
+        color: theme.colors.textGray,
     },
     activeLabel: getFontWeightVariant(theme, 'body', 500),
+    emphasizedLabel: {
+        color: theme.colors.buttonPrimaryText,
+    },
 }))

@@ -16,11 +16,12 @@ import {
 } from '@react-navigation/native'
 
 import type { AssetRef } from '@perawallet/wallet-core-chain-contract'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { LoadingView } from '@components/LoadingView'
 import { TransactionErrorBoundary } from '@modules/transactions/components/TransactionErrorBoundary/TransactionErrorBoundary'
 import { useLanguage } from '@hooks/useLanguage'
 import { useIsDarkMode } from '@hooks/useIsDarkMode'
+import { useNavigationDocumentTitle } from '@hooks/useNavigationDocumentTitle'
 import { getNavigationTheme } from '@theme/theme'
 import { SendFundsRoutes } from '@modules/transactions/routes/send-funds'
 import { useSendFundsContent } from './useSendFundsContent'
@@ -40,13 +41,16 @@ export type SendFundsContentProps = {
 export const SendFundsContent = ({ asset }: SendFundsContentProps) => {
     const { t } = useLanguage()
     const isDarkMode = useIsDarkMode()
+    const documentTitle = useNavigationDocumentTitle()
     const { selectedAccount, isReady, navigationRef } =
         useSendFundsContent(asset)
 
     const renderContent = () => {
         if (!selectedAccount) {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='accounts'
+                    placement='sheet'
                     title={t('send_funds.bottom_sheet.no_account_title')}
                     body={t('send_funds.bottom_sheet.no_account_body')}
                 />
@@ -61,6 +65,7 @@ export const SendFundsContent = ({ asset }: SendFundsContentProps) => {
                         scene container and shows through the transparent
                         header as a grey band. */}
                     <NavigationContainer
+                        documentTitle={documentTitle}
                         ref={navigationRef}
                         theme={getNavigationTheme(
                             isDarkMode ? 'dark' : 'light',

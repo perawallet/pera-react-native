@@ -116,10 +116,9 @@ describe('fetchAndPersistAccount', () => {
             assetId: '0',
             scope: MAINNET_SCOPE,
         })
-        expect(
-            useHoldingsRefreshStore.getState().failed['algorand/mainnet']
-                ?.ADDR1,
-        ).toBe(true)
+        const refresh = useHoldingsRefreshStore.getState()
+        expect(refresh.failed['algorand/mainnet']?.ADDR1).toBe(true)
+        expect(refresh.collectiblesFailed['algorand/mainnet']?.ADDR1).toBe(true)
     })
 
     it('still rejects with the read error when the seed itself fails', async () => {
@@ -250,6 +249,206 @@ describe('fetchAndPersistAccount', () => {
             MAINNET_SCOPE,
             { priorChainState, addedTokenIds: [], isPersisted: true },
         )
+    })
+
+    it('tells the chain when the user asked for the read', async () => {
+        await fetchAndPersistAccount('ADDR1', MAINNET_SCOPE, {
+            isUserRefresh: true,
+        })
+
+        expect(fetchAccountState()).toHaveBeenCalledWith(
+            'ADDR1',
+            MAINNET_SCOPE,
+            expect.objectContaining({ isUserRefresh: true }),
+        )
+    })
+
+    describe('applying results that land together', () => {
+        const heldUpserts = () => {
+            const releases: (() => void)[] = []
+            mockUpsertAccountChainState.mockImplementation(
+                () =>
+                    new Promise<void>(resolve => {
+                        releases.push(resolve)
+                    }),
+            )
+            return releases
+        }
+        const appliedAddresses = () =>
+            mockUpsertAccountChainState.mock.calls.map(
+                ([{ accountAddress }]) => accountAddress as string,
+            )
+        const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+
+        it('starts every read at once but applies only two results at a time', async () => {
+            const releases = heldUpserts()
+            const addresses = ['A', 'B', 'C', 'D', 'E', 'F']
+
+            const all = addresses.map(address =>
+                fetchAndPersistAccount(address, MAINNET_SCOPE),
+            )
+            await settle()
+
+            expect(fetchAccountState()).toHaveBeenCalledTimes(6)
+            expect(appliedAddresses()).toEqual(['A', 'B'])
+
+            releases[0]!()
+            await settle()
+
+            expect(appliedAddresses()).toEqual(['A', 'B', 'C'])
+
+            mockUpsertAccountChainState.mockResolvedValue(undefined)
+            releases.forEach(release => release())
+            await Promise.all(all)
+            expect(appliedAddresses()).toEqual(addresses)
+        })
+
+        it('applies a pull to refresh ahead of the routine results already waiting', async () => {
+            const releases = heldUpserts()
+            const routine = ['A', 'B', 'C', 'D'].map(address =>
+                fetchAndPersistAccount(address, MAINNET_SCOPE),
+            )
+            await settle()
+            const pulled = fetchAndPersistAccount('E', MAINNET_SCOPE, {
+                isUserRefresh: true,
+            })
+            await settle()
+
+            releases[0]!()
+            await settle()
+
+            expect(appliedAddresses()).toEqual(['A', 'B', 'E'])
+
+            mockUpsertAccountChainState.mockResolvedValue(undefined)
+            releases.forEach(release => release())
+            await Promise.all([...routine, pulled])
+        })
+
+        it('moves the routine result a pull waits behind to the front of the queue', async () => {
+            const releases = heldUpserts()
+            const routine = ['A', 'B', 'C', 'D'].map(address =>
+                fetchAndPersistAccount(address, MAINNET_SCOPE),
+            )
+            await settle()
+            const pulled = fetchAndPersistAccount('D', MAINNET_SCOPE, {
+                isUserRefresh: true,
+            })
+
+            releases[0]!()
+            await settle()
+
+            expect(appliedAddresses()).toEqual(['A', 'B', 'D'])
+
+            mockUpsertAccountChainState.mockResolvedValue(undefined)
+            releases.forEach(release => release())
+            await Promise.all([...routine, pulled])
+        })
+
+        it('applies a read someone is waiting on ahead of the routine results already waiting', async () => {
+            const releases = heldUpserts()
+            const routine = ['A', 'B', 'C', 'D'].map(address =>
+                fetchAndPersistAccount(address, MAINNET_SCOPE),
+            )
+            await settle()
+            const onDemand = fetchAndPersistAccount('E', MAINNET_SCOPE, {
+                isPriority: true,
+            })
+            await settle()
+
+            releases[0]!()
+            await settle()
+
+            expect(appliedAddresses()).toEqual(['A', 'B', 'E'])
+            expect(fetchAccountState()).not.toHaveBeenLastCalledWith(
+                'E',
+                MAINNET_SCOPE,
+                expect.objectContaining({ isUserRefresh: true }),
+            )
+
+            mockUpsertAccountChainState.mockResolvedValue(undefined)
+            releases.forEach(release => release())
+            await Promise.all([...routine, onDemand])
+        })
+
+        it('moves a routine read forward when someone starts waiting on it', async () => {
+            const releases = heldUpserts()
+            const routine = ['A', 'B', 'C', 'D'].map(address =>
+                fetchAndPersistAccount(address, MAINNET_SCOPE),
+            )
+            await settle()
+            const joined = fetchAndPersistAccount('D', MAINNET_SCOPE, {
+                isPriority: true,
+            })
+
+            releases[0]!()
+            await settle()
+
+            expect(joined).toBe(routine[3])
+            expect(appliedAddresses()).toEqual(['A', 'B', 'D'])
+
+            mockUpsertAccountChainState.mockResolvedValue(undefined)
+            releases.forEach(release => release())
+            await Promise.all(routine)
+        })
+
+        it('frees its place when applying a result fails', async () => {
+            mockUpsertAccountChainState.mockRejectedValueOnce(
+                new Error('db locked'),
+            )
+
+            const results = await Promise.allSettled(
+                ['A', 'B', 'C'].map(address =>
+                    fetchAndPersistAccount(address, MAINNET_SCOPE),
+                ),
+            )
+
+            expect(results.map(result => result.status)).toEqual([
+                'rejected',
+                'fulfilled',
+                'fulfilled',
+            ])
+        })
+    })
+
+    it('queues one forced read after a routine read of the same account', async () => {
+        const routineRead = Promise.withResolvers<AccountStateSnapshot>()
+        const fetch = fetchAccountState().mockReturnValueOnce(
+            routineRead.promise,
+        )
+        const routine = fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+
+        const refresh = { isUserRefresh: true }
+        const forced = fetchAndPersistAccount('ADDR1', MAINNET_SCOPE, refresh)
+        expect(forced).not.toBe(routine)
+        expect(fetchAndPersistAccount('ADDR1', MAINNET_SCOPE, refresh)).toBe(
+            forced,
+        )
+        expect(fetch).toHaveBeenCalledTimes(1)
+
+        routineRead.resolve(snapshot({ observedRound: 1111 }))
+        await expect(routine).resolves.toMatchObject({ observedRound: 1111 })
+        await expect(forced).resolves.toMatchObject({ observedRound: 1234 })
+        expect(fetch).toHaveBeenCalledTimes(2)
+        expect(fetch).toHaveBeenLastCalledWith(
+            'ADDR1',
+            MAINNET_SCOPE,
+            expect.objectContaining(refresh),
+        )
+    })
+
+    it('runs a queued forced read even if the earlier routine read fails', async () => {
+        const fetch = fetchAccountState().mockRejectedValueOnce(
+            new Error('429'),
+        )
+        const routine = fetchAndPersistAccount('ADDR1', MAINNET_SCOPE)
+        const forced = fetchAndPersistAccount('ADDR1', MAINNET_SCOPE, {
+            isUserRefresh: true,
+        })
+
+        await expect(routine).rejects.toThrow('429')
+        await expect(forced).resolves.toMatchObject({ observedRound: 1234 })
+        expect(fetch).toHaveBeenCalledTimes(2)
     })
 
     it('propagates a failed chain read without persisting anything', async () => {

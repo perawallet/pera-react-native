@@ -204,6 +204,7 @@ const createFakeAddressCodec = (): AddressCodec => ({
     isValid: vi.fn((address: string) => BASE32_ADDRESS.test(address)),
     normalize: (address: string) => address,
     areEqual: (a: string, b: string) => a === b,
+    addressShape: () => 'none' as const,
     truncate: (address: string) =>
         address.length > 8
             ? `${address.slice(0, 3)}~${address.slice(-3)}`
@@ -291,6 +292,7 @@ const createFakeAccountsAdapter = (): AccountsChainAdapter => ({
     singleKeyAccounts: {
         create: vi.fn(),
         importMnemonic: vi.fn(),
+        isValidMnemonic: vi.fn(() => true),
         findAlternateImportKinds: vi.fn(async () => []),
     },
     resolveSigner: vi.fn((account, _accounts, _scope) =>

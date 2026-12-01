@@ -13,23 +13,17 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
-    sheetContent: {
+    body: {
         flexDirection: 'column',
         gap: theme.spacing.md,
-        // No bottom padding: PWScrollView adds its inset-aware paddingBottom
-        // only when this style sets none.
-        paddingHorizontal: theme.spacing.lg,
-        paddingTop: theme.spacing.lg,
+    },
+    footer: {
+        gap: theme.spacing.md,
     },
     fetchButton: {
         alignSelf: 'flex-start',
     },
     errorText: {
         color: theme.colors.error,
-    },
-    actionsRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: theme.spacing.sm,
     },
 }))

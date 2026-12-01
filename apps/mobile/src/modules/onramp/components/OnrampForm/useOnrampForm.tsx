@@ -39,6 +39,8 @@ type UseOnrampFormResult = {
     /** USD per unit of the receive asset, from the selected quote; null until one arrives. */
     destinationUsdPrice: Nullable<Decimal>
     quotes: RampQuote[]
+    /** True when the amount has at least one quote; the payment-method and provider rows open only then. */
+    hasOffers: boolean
     selectedQuote: Nullable<RampQuote>
     selectQuote: (quoteId: string) => void
     selectedPaymentMethodId: Nullable<string>
@@ -87,6 +89,7 @@ type UseOnrampFormResult = {
 export const useOnrampForm = (
     selectedPair: Nullable<RampPair>,
     onNavigateToHistory?: () => void,
+    isActive = true,
 ): UseOnrampFormResult => {
     const { scope } = useOnrampAccount()
     const { data: region } = useRampRegionQuery({ scope })
@@ -133,12 +136,14 @@ export const useOnrampForm = (
         selectPaymentMethod,
         isBestOffer,
         resolveQuoteLimit,
+        refreshQuotes,
     } = useOnrampQuotes({
         pair: selectedPair,
         sourceAmount,
         // Optional: a blank entry means no refund address, not an empty one.
         refundAddress: senderAddress.trim() || null,
         countryCode: region?.countryCode ?? null,
+        isActive,
     })
 
     const destinationAmount = selectedQuote?.destinationAmount ?? null
@@ -169,6 +174,7 @@ export const useOnrampForm = (
         sourceAmount,
         destinationAmount,
         isMeld,
+        refreshQuotes,
         onNavigateToHistory,
     })
 
@@ -210,6 +216,7 @@ export const useOnrampForm = (
         sourceUsdPrice,
         destinationUsdPrice,
         quotes,
+        hasOffers: quotes.length > 0,
         selectedQuote,
         selectQuote,
         selectedPaymentMethodId,

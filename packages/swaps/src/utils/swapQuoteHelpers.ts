@@ -10,18 +10,26 @@
  limitations under the License
  */
 
-import type { Decimal } from 'decimal.js'
+import { Decimal } from 'decimal.js'
 
+import {
+    toScopeKey,
+    type ChainScope,
+} from '@perawallet/wallet-core-chain-contract'
 import {
     baseUnitsToDisplayUnits,
     DEFAULT_PRECISION,
     formatNumber,
+    type Maybe,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import type { SwapQuote } from '../models'
 
 // Display precision for a rate whose out asset came back without decimals.
 const UNKNOWN_DECIMALS_RATE_PRECISION = 6
+
+const RATE_SIGNIFICANT_DIGITS = 6
 
 export const pickBestByAmountOut = (quotes: SwapQuote[]): Nullable<SwapQuote> =>
     quotes.reduce<Nullable<SwapQuote>>((prev, curr) => {
@@ -56,13 +64,52 @@ export const formatSwapRate = (quote: SwapQuote): string => {
     if (!rate) return '-'
     const outDecimals =
         quote.assetOut.decimals ?? UNKNOWN_DECIMALS_RATE_PRECISION
+    // Significant digits keep a tiny rate readable, but never round the integer part.
+    const decimals = Math.min(
+        Math.max(
+            rate.toSignificantDigits(RATE_SIGNIFICANT_DIGITS).decimalPlaces(),
+            DEFAULT_PRECISION,
+        ),
+        outDecimals,
+    )
     const { sign, integer, fraction } = formatNumber(
         rate,
-        outDecimals,
+        decimals,
         undefined,
         DEFAULT_PRECISION,
     )
     const inUnit = quote.assetIn.unitName ?? ''
     const outUnit = quote.assetOut.unitName ?? ''
     return `1 ${inUnit} ≈ ${sign}${integer}${fraction} ${outUnit}`
+}
+
+/** `quote` when it is for `assetId` on `scope` as its out asset; null otherwise. */
+export const quoteForAssetOut = (
+    quote: Maybe<SwapQuote>,
+    scope: ChainScope,
+    assetId: string,
+): Nullable<SwapQuote> => {
+    if (!quote) return null
+    // Built here rather than via scopeOfSwapAsset: router-ids loads the chain
+    // adapters, and this file stays importable on its own.
+    const { chainId, networkId, assetId: outAssetId } = quote.assetOut.ref
+    return outAssetId === assetId &&
+        toScopeKey({ chainId, networkId }) === toScopeKey(scope)
+        ? quote
+        : null
+}
+
+/** USD per display unit of the out asset, as the router valued `amountOut`. */
+export const quoteOutUsdPrice = (quote: SwapQuote): Optional<Decimal> => {
+    if (!quote.amountOutUsdValue) return undefined
+    const amountOut = baseUnitsToDisplayUnits(
+        quote.amountOut,
+        quote.assetOut.decimals ?? 0,
+    )
+    if (amountOut.isZero()) return undefined
+    try {
+        return new Decimal(quote.amountOutUsdValue).div(amountOut)
+    } catch {
+        return undefined
+    }
 }

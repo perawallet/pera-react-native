@@ -123,7 +123,49 @@ describe('useSwapProviderContent', () => {
         expect(result.current.rows).toEqual([])
     })
 
-    it("names the row by the router's provider id", () => {
+    it('keeps one row per alternative provider, using its best quote', () => {
+        const worseAutoQuote = makeQuote({
+            provider: BEST.provider,
+            amountOut: new Decimal('250'),
+        })
+        const bestTinymanQuote = makeQuote({
+            provider: 'tinyman-v2',
+            amountOut: new Decimal('200'),
+        })
+        const worseTinymanQuote = makeQuote({
+            provider: 'tinyman-v2',
+            amountOut: new Decimal('150'),
+        })
+        const { result } = renderContent([
+            worseAutoQuote,
+            worseTinymanQuote,
+            BEST,
+            bestTinymanQuote,
+        ])
+
+        expect(result.current.rows.map(row => row.quote)).toEqual([
+            bestTinymanQuote,
+        ])
+        expect(result.current.rows[0].displayName).toBe('Tinyman v2')
+    })
+
+    it("labels a row with the router's display name and icon", () => {
+        const quote = makeQuote({
+            provider: 'deflex',
+            providerDisplayName: 'Hay Router',
+            providerIconUrl: 'https://cdn.test/haystack.png',
+            amountOut: new Decimal('200'),
+        })
+
+        const { result } = renderContent([BEST, quote])
+
+        expect(result.current.rows[0]).toMatchObject({
+            displayName: 'Hay Router',
+            iconUrl: 'https://cdn.test/haystack.png',
+        })
+    })
+
+    it("keeps an unknown provider's router id as its label", () => {
         const quote = makeQuote({
             provider: 'mid',
             amountOut: new Decimal('200'),

@@ -11,11 +11,16 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+    act,
+    fireEvent,
+    renderHook,
+    screen,
+    waitFor,
+} from '@testing-library/react'
 import { Notifier } from 'react-native-notifier'
 import { File } from 'expo-file-system'
 import { server } from '@test-utils/msw-server'
-import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import {
     seedOf,
@@ -34,13 +39,13 @@ import {
     useCloudBackupRestoreDraftStore,
     useResolveHdSeedForBackup,
     useMnemonicBackupStore,
+    useIsAccountCoveredByCloudBackup,
     useRequiresMnemonicBackup,
     useResolveMnemonicForBackup,
     createBackupSyncStoreSources,
     initializeBackupSyncManager,
 } from '@perawallet/wallet-core-backup'
 import {
-    accountItemKey,
     accountRecordItemKey,
     buildRestoreHandlers,
     buildSyncHandlers,
@@ -58,18 +63,12 @@ import {
 } from '@perawallet/wallet-core-chain-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
-import { CloudBackupScreen } from '@modules/cloud-backup/screens/CloudBackupScreen'
-import {
-    CloudBackupRestorePassphraseScreen,
-    CloudBackupRestoreEncryptionKeyRoute,
-} from '@modules/cloud-backup/routes'
-import { CloudBackupOverviewScreen } from '@modules/cloud-backup/screens/CloudBackupOverviewScreen'
-// The stack's own registration, not the bare screen: the terminal exit lives
-// there, and a hand-rolled wrapper here would let it rot unnoticed.
-
 import {
     BACKUP_MNEMONIC,
     BACKUP_SALT,
+    confirmRestoreAccounts,
+    enterRestoreCredentials,
+    renderCloudBackupFlow,
     renderQueryHook,
     seedHDWalletAccounts,
 } from './__fixtures__/cloudBackup'
@@ -78,24 +77,6 @@ import {
     ALGO25_TEST_MNEMONIC,
 } from './__fixtures__/onboarding'
 import { addressOf } from './__fixtures__/accounts'
-
-const renderCloudBackupFlow = () =>
-    renderWithNavigation(CloudBackupScreen, 'CloudBackupHome', {
-        additionalScreens: [
-            {
-                name: 'CloudBackupRestorePassphrase',
-                component: CloudBackupRestorePassphraseScreen,
-            },
-            {
-                name: 'CloudBackupRestoreEncryptionKey',
-                component: CloudBackupRestoreEncryptionKeyRoute,
-            },
-            {
-                name: 'CloudBackupOverview',
-                component: CloudBackupOverviewScreen,
-            },
-        ],
-    })
 
 const typeBackupWords = (words: string[]) => {
     words.forEach((word, index) => {
@@ -107,20 +88,8 @@ const typeBackupWords = (words: string[]) => {
 }
 
 const runRestoreFlow = async () => {
-    fireEvent.click(screen.getByTestId('cloud_backup_restore_option'))
-    fireEvent.click(
-        await screen.findByTestId('cloud_backup_restore_sheet_manual'),
-    )
-
-    await waitFor(() => screen.getByTestId('cloud_backup_restore_word_input_0'))
-    typeBackupWords(BACKUP_MNEMONIC)
-    fireEvent.click(
-        screen.getByTestId('cloud_backup_restore_passphrase_continue'),
-    )
-
-    const keyInput = await screen.findByTestId('cloud_backup_restore_key_input')
-    fireEvent.change(keyInput, { target: { value: BACKUP_SALT } })
-    fireEvent.click(screen.getByTestId('cloud_backup_restore_key_button'))
+    await enterRestoreCredentials()
+    await confirmRestoreAccounts()
 }
 
 /** Matches the toast title, not just its presence: the partial-success toast
@@ -140,11 +109,18 @@ const expectRestoreLandedOnOverview = async () => {
 /** The pair a pushed Algo25 account leaves behind. */
 const algo25BackupItems = (hashAddress: ItemKeyHasher) => [
     {
-        key: accountItemKey(hashAddress(ALGO25_TEST_ADDRESS)),
+        key: accountRecordItemKey(hashAddress(ALGO25_TEST_ADDRESS)),
         plaintext: JSON.stringify({
-            type: 'algo25',
-            address: ALGO25_TEST_ADDRESS,
+            formatVersion: 2,
             customName: 'Restored',
+            updatedAt: 1,
+            chains: [
+                {
+                    chain: 'algorand',
+                    type: 'algo25',
+                    address: ALGO25_TEST_ADDRESS,
+                },
+            ],
         }),
     },
     {
@@ -157,16 +133,29 @@ const algo25BackupItems = (hashAddress: ItemKeyHasher) => [
     },
 ]
 
-// An account whose seed can't be resolved also reads as not requiring a
-// backup, so the mark on the seed is asserted too.
-const expectRestoredBackedUp = (account: WalletAccount): void => {
+// A restore never writes a manual-backup mark: the restored account reads as
+// backed up only while the restored Cloud Backup covers it.
+const expectRestoredCoveredByCloudBackup = (account: WalletAccount): void => {
     expect(useMnemonicBackupStore.getState().isBackedUp(seedOf(account))).toBe(
-        true,
+        false,
     )
-    const { result } = renderHook(() =>
-        useRequiresMnemonicBackup(account, ALGORAND_CHAIN_ID),
+    const { result: requires } = renderHook(() =>
+        useRequiresMnemonicBackup(account),
     )
-    expect(result.current).toBe(false)
+    expect(requires.current).toBe(true)
+    const { result: covered } = renderHook(() =>
+        useIsAccountCoveredByCloudBackup(account),
+    )
+    expect(covered.current).toBe(true)
+
+    const configured = useCloudBackupStore.getState()
+    act(() => {
+        useCloudBackupStore.getState().resetState()
+    })
+    expect(covered.current).toBe(false)
+    act(() => {
+        useCloudBackupStore.setState(configured)
+    })
 }
 
 describe('Flow: Cloud backup → Restore', () => {
@@ -222,13 +211,15 @@ describe('Flow: Cloud backup → Restore', () => {
         await waitFor(() => {
             expect(useCloudBackupStore.getState().isConfigured()).toBe(true)
         })
+        // Typed by the user, so both credentials count as held.
+        expect(useCloudBackupStore.getState().credentialsConfirmed).toBe(true)
 
         const restored = useAccountsStore
             .getState()
             .accounts.find(a => addressOf(a) === ALGO25_TEST_ADDRESS)
         expect(restored?.custody).toEqual({ kind: 'local', seed: null })
         expect(restored?.name).toBe('Restored')
-        expectRestoredBackedUp(restored!)
+        expectRestoredCoveredByCloudBackup(restored!)
 
         // The restore has to hand the sync engine the versions the server
         // holds. Tracking an item at 0 offers it as new, the server refuses
@@ -263,6 +254,7 @@ describe('Flow: Cloud backup → Restore', () => {
             backupId,
             salt: BACKUP_SALT,
             deviceId: 'test-device-id',
+            credentialsConfirmed: true,
         })
 
         const { handlers, getItem } = buildSyncHandlers({ backupId })
@@ -350,8 +342,8 @@ describe('Flow: Cloud backup → Restore', () => {
         })
         expect(restoredFirst?.name).toBe('HD First')
         expect(restoredSecond?.name).toBe('HD Second')
-        expectRestoredBackedUp(restoredFirst!)
-        expectRestoredBackedUp(restoredSecond!)
+        expectRestoredCoveredByCloudBackup(restoredFirst!)
+        expectRestoredCoveredByCloudBackup(restoredSecond!)
 
         expect(useBackupSyncStateStore.getState().syncState).not.toBeNull()
         await expectRestoreLandedOnOverview()
@@ -499,6 +491,7 @@ describe('Flow: Cloud backup → Restore', () => {
         )
         expect((keyInput as HTMLInputElement).value).toBe(BACKUP_SALT)
         fireEvent.click(screen.getByTestId('cloud_backup_restore_key_button'))
+        await confirmRestoreAccounts()
 
         await waitFor(
             () => {

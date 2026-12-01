@@ -17,8 +17,8 @@ import type {
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { PWText } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { PWButton, PWText } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { AccountAssetItemView, AssetSelectionList } from '@modules/assets'
 import { scopedAssetKey } from '@utils/scopedAssetKey'
@@ -60,6 +60,9 @@ export const SwapFromAssetSelectionList = ({
         handleSelectChain,
         searchPlaceholder,
         networkLabelOf,
+        holderLabelOf,
+        zeroBalanceToggleLabel,
+        toggleZeroBalances,
     } = useSwapFromAssetSelectionList(scope, excludeAsset)
 
     const renderItem = useCallback(
@@ -71,10 +74,22 @@ export const SwapFromAssetSelectionList = ({
                 scope={item.scope}
                 subtitle={
                     <PWText
-                        style={styles.networkLabel}
+                        style={styles.secondaryLabel}
                         numberOfLines={1}
                     >
                         {networkLabelOf(item.scope.chainId)}
+                    </PWText>
+                }
+                footer={
+                    <PWText
+                        style={styles.secondaryLabel}
+                        // Only an account name may be cut; a total wraps so its count stays readable.
+                        numberOfLines={
+                            item.holders.length === 1 ? 1 : undefined
+                        }
+                        testID='swap-from-holder-label'
+                    >
+                        {holderLabelOf(item)}
                     </PWText>
                 }
                 // A restricted holding can't be transferred: it stays listed so
@@ -89,21 +104,26 @@ export const SwapFromAssetSelectionList = ({
                 }
             />
         ),
-        [isChainShown, onAssetSelected, networkLabelOf, styles],
+        [isChainShown, onAssetSelected, networkLabelOf, holderLabelOf, styles],
     )
 
     const renderListEmpty = () => {
         if (debouncedSearchFilter) {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='search'
+                    placement='sheet'
                     title={emptyResultTitle}
                     body={emptyResultBody}
                 />
             )
         }
         if (isError) return undefined
-        return selectedChainId !== null ? (
-            <EmptyView
+        // Without chips (one network or none can pay), the list would otherwise be blank.
+        return selectedChainId !== null || chainOptions.length === 0 ? (
+            <EmptyState
+                visual='search'
+                placement='sheet'
                 title={emptyResultTitle}
                 body={emptyChainResultBody}
             />
@@ -122,6 +142,17 @@ export const SwapFromAssetSelectionList = ({
             skeletonCount={3}
             inBottomSheet
             ListEmptyComponent={renderListEmpty()}
+            ListFooterComponent={
+                zeroBalanceToggleLabel ? (
+                    <PWButton
+                        variant='link'
+                        title={zeroBalanceToggleLabel}
+                        onPress={toggleZeroBalances}
+                        style={styles.zeroBalanceToggle}
+                        testID='swap_from_zero_balance_toggle'
+                    />
+                ) : undefined
+            }
             searchAccessory={
                 chainOptions.length > 0 ? (
                     <FilterSelection<Nullable<ChainId>>

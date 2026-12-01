@@ -62,6 +62,21 @@ export const isDelegatedAccount = (
         .authority?.isDelegated(account, getSelectedScope(chainId)) ??
         false)
 
+/**
+ * The first of `chainIds` where the account's own local key signs for it:
+ * undefined for a watch, hardware or multisig account, or one delegated on
+ * every chain it holds a key on.
+ */
+export const ownKeyChainIdOf = (
+    account: WalletAccount,
+    chainIds: readonly ChainId[],
+): Optional<ChainId> =>
+    chainIds.find(
+        chainId =>
+            !!chainAccountOf(account, chainId)?.keyPairId &&
+            !isDelegatedAccount(account, chainId),
+    )
+
 export const isWatchAccount = (
     account: WalletAccount,
 ): account is WatchAccount => hasCustody(account, 'watch')
@@ -106,7 +121,17 @@ export const findAccountByAddressOn = (
         return held !== undefined && isSameAddress(chainId, held, address)
     })
 
-/** The chain `account` holds `address` on, compared through that chain's codec. */
+/** Every chain `account` holds `address` on, compared through that chain's codec. */
+export const chainIdsOfAddress = (
+    account: WalletAccount,
+    address: string,
+): ChainId[] =>
+    (Object.keys(account.chains) as ChainId[]).filter(chainId => {
+        const held = chainAccountOf(account, chainId)?.address
+        return held !== undefined && isSameAddress(chainId, held, address)
+    })
+
+/** The first chain `account` holds `address` on. Use `chainIdsOfAddress` when the address may sit on several. */
 export const chainIdOfAddress = (
     account: WalletAccount,
     address: string,

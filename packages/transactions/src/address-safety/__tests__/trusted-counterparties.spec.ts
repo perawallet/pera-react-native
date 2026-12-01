@@ -25,7 +25,11 @@ import {
     getAssetPricesByIds,
     getAssetsByIds,
 } from '@perawallet/wallet-core-assets'
-import { historyChainAdapters } from '../../history-adapter'
+import { RequestBudgetSpentError } from '@perawallet/wallet-core-shared'
+import {
+    historyChainAdapters,
+    type HistoryReadOptions,
+} from '../../history-adapter'
 import {
     fetchTrustedCounterparties,
     isTrustedTransfer,
@@ -62,6 +66,7 @@ const USD_PRICES: Record<string, string> = {
 }
 
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({
+    getChainCapabilities: () => ({}),
     getChainDescriptor: (chainId: string) => ({
         id: chainId,
         nativeAsset: { ref: { chainId, assetId: 'native' } },
@@ -130,6 +135,7 @@ const getTransactionHistory =
             address: string,
             scope: ChainScope,
             page?: PageRef,
+            options?: HistoryReadOptions,
         ) => Promise<Page<TransactionRecord>>
     >()
 
@@ -452,6 +458,46 @@ describe('fetchTrustedCounterparties', () => {
         )
     })
 
+    it('keeps paging past real inbound transfers, which an outsider can send at will', async () => {
+        const onPage = vi.fn()
+        getTransactionHistory.mockImplementation(async (_, __, page) =>
+            page
+                ? {
+                      items: [
+                          record({ direction: 'out', counterparty: 'PAYEE' }),
+                      ],
+                  }
+                : {
+                      items: Array.from(
+                          { length: MIN_TRUSTED_TRANSFERS },
+                          (_, n) =>
+                              record({
+                                  direction: 'in',
+                                  counterparty: `SENDER-${n}`,
+                              }),
+                      ),
+                      next: { cursor: '1' },
+                  },
+        )
+
+        expect(
+            await fetchTrustedCounterparties({
+                accountAddress: ME,
+                scope: SCOPE,
+                onPage,
+            }),
+        ).toContainEqual(paid('PAYEE'))
+        expect(onPage).toHaveBeenNthCalledWith(
+            1,
+            expect.arrayContaining([payer('SENDER-0')]),
+        )
+        expect(onPage).toHaveBeenNthCalledWith(
+            2,
+            expect.arrayContaining([paid('PAYEE')]),
+        )
+        expect(getTransactionHistory).toHaveBeenCalledTimes(2)
+    })
+
     it(`stops after ${MAX_COUNTERPARTY_HISTORY_PAGES} pages without enough trusted transfers`, async () => {
         getTransactionHistory.mockImplementation(async (_, __, page) => ({
             items: [
@@ -467,6 +513,53 @@ describe('fetchTrustedCounterparties', () => {
         expect(await trustedFor()).toEqual([])
         expect(getTransactionHistory).toHaveBeenCalledTimes(
             MAX_COUNTERPARTY_HISTORY_PAGES,
+        )
+    })
+
+    it('hands each page read the signal, so an abort cancels the page in flight', async () => {
+        historyOf([])
+        const controller = new AbortController()
+
+        await fetchTrustedCounterparties({
+            accountAddress: ME,
+            scope: SCOPE,
+            signal: controller.signal,
+        })
+
+        expect(getTransactionHistory.mock.calls[0]?.[3]?.signal).toBe(
+            controller.signal,
+        )
+    })
+
+    it('asks for every page as a supplementary read, which a rate-limited chain may cap', async () => {
+        historyOf([])
+
+        await trustedFor()
+
+        expect(getTransactionHistory.mock.calls[0]?.[3]?.isSupplementary).toBe(
+            true,
+        )
+    })
+
+    it('keeps the counterparties found so far when the history budget refuses a later page', async () => {
+        getTransactionHistory.mockImplementation(async (_, __, page) => {
+            if (page) throw new RequestBudgetSpentError('evm-history', 1000)
+            return {
+                items: [record({ direction: 'out', counterparty: 'PAYEE' })],
+                next: { cursor: '1' },
+            }
+        })
+
+        expect(await trustedFor()).toEqual([paid('PAYEE')])
+    })
+
+    it('rejects when the history budget refuses the first page, so the check reads as having no history', async () => {
+        getTransactionHistory.mockRejectedValue(
+            new RequestBudgetSpentError('evm-history', 1000),
+        )
+
+        await expect(trustedFor()).rejects.toBeInstanceOf(
+            RequestBudgetSpentError,
         )
     })
 

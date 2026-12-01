@@ -27,7 +27,9 @@ import {
     type AccountChangeSignal,
     type AccountsChainAdapter,
     type AccountStateSnapshot,
+    useHeldListedTokensStore,
     type UnrefreshedHoldings,
+    type UnrefreshedHoldingsPart,
 } from '@perawallet/wallet-core-accounts'
 import { upsertAssets } from '@perawallet/wallet-core-assets'
 import {
@@ -41,7 +43,11 @@ import {
 } from '@perawallet/wallet-core-shared'
 import type { EvmChainId } from '@perawallet/wallet-core-chain-contract'
 import type { EvmChain } from '../chains/types'
-import { ASSETS_SERVICE, NFTS_SERVICE } from '../assets/api/endpoints'
+import {
+    ASSETS_SERVICE,
+    NFTS_SERVICE,
+    type NftHoldingsListing,
+} from '../assets/api/endpoints'
 import {
     cachedWhitelist,
     listedTokenIds,
@@ -94,6 +100,8 @@ type PendingRead = {
     isPersisted: boolean
     /** The account has no stored chain state yet. */
     isFirstSync: boolean
+    /** The user asked for this read, so the backend's caches are skipped. */
+    isUserRefresh: boolean
     resolve: (snapshot: AccountStateSnapshot) => void
     reject: (error: unknown) => void
 }
@@ -112,6 +120,20 @@ type NftRead = Optional<PromiseSettledResult<NftHoldingsRead>>
 const backfillKey = (scope: ChainScope, address: string): string =>
     `${scope.chainId}/${scope.networkId}/${address.toLowerCase()}`
 
+// A genuine failure outranks a service the scope never had.
+const mergeMisses = (
+    missed: readonly UnrefreshedHoldingsPart[],
+): Optional<UnrefreshedHoldingsPart> => {
+    const cause =
+        missed.find(m => !isPeraServiceUnavailableError(m.error)) ?? missed[0]
+    return cause
+        ? {
+              includes: assetId => missed.some(m => m.includes(assetId)),
+              error: cause.error,
+          }
+        : undefined
+}
+
 const unrefreshedOf = (
     scope: ChainScope,
     services: ReadonlySet<string>,
@@ -119,20 +141,33 @@ const unrefreshedOf = (
     readTokenIds: ReadonlySet<string>,
     nfts: NftRead,
     storedReadError: Optional<unknown>,
-    unreadOffList: ReadonlyMap<string, unknown>,
+    tokenListError: Optional<unknown>,
+    unreadTokens: ReadonlyMap<string, unknown>,
+    unansweredTokens: ReadonlyMap<string, unknown>,
 ): Optional<UnrefreshedHoldings> => {
-    const missed: UnrefreshedHoldings[] = []
-    // A rejected read says nothing about the balance, so the row stays as it is.
-    if (unreadOffList.size > 0) {
-        missed.push({
+    const missedTokens: UnrefreshedHoldingsPart[] = []
+    const missedNfts: UnrefreshedHoldingsPart[] = []
+    const quietlyKept: UnrefreshedHoldingsPart[] = []
+    // A failed call says nothing about the balance, so the row stays as it is.
+    // The node answered and refused it, so the failure is that contract's and
+    // every read repeats it: it must not hold the account stale.
+    if (unreadTokens.size > 0) {
+        quietlyKept.push({
             includes: assetId =>
-                isAddress(assetId) && unreadOffList.has(getAddress(assetId)),
-            error: unreadOffList.values().next().value,
+                isAddress(assetId) && unreadTokens.has(getAddress(assetId)),
+            error: unreadTokens.values().next().value,
+        })
+    }
+    if (unansweredTokens.size > 0) {
+        missedTokens.push({
+            includes: assetId =>
+                isAddress(assetId) && unansweredTokens.has(getAddress(assetId)),
+            error: unansweredTokens.values().next().value,
         })
     }
     // Without the stored ids, a token held off the list was not read at all.
     if (storedReadError !== undefined) {
-        missed.push({
+        missedTokens.push({
             includes: assetId =>
                 assetId !== nativeAssetId &&
                 !isEvmNftAssetId(assetId) &&
@@ -142,36 +177,44 @@ const unrefreshedOf = (
             error: storedReadError,
         })
     }
-    if (!services.has(ASSETS_SERVICE)) {
-        missed.push({
+    if (tokenListError !== undefined) {
+        missedTokens.push({
             includes: assetId =>
                 assetId !== nativeAssetId &&
                 !isEvmNftAssetId(assetId) &&
                 !readTokenIds.has(
                     isAddress(assetId) ? getAddress(assetId) : assetId,
                 ),
-            error: new PeraServiceUnavailableError(scope, ASSETS_SERVICE),
+            error: tokenListError,
         })
     }
     if (!services.has(NFTS_SERVICE)) {
-        missed.push({
+        missedNfts.push({
             includes: isEvmNftAssetId,
             error: new PeraServiceUnavailableError(scope, NFTS_SERVICE),
         })
     } else if (nfts?.status === 'rejected') {
         // A failed NFT read keeps the stored NFTs rather than emptying the
         // gallery; ERC-20 rows still follow this read.
-        missed.push({ includes: isEvmNftAssetId, error: nfts.reason })
+        missedNfts.push({ includes: isEvmNftAssetId, error: nfts.reason })
+    } else if (nfts?.status === 'fulfilled' && nfts.value.listing.isTruncated) {
+        // Past the page cap every read stops at the same place, so the NFTs it
+        // didn't reach stay as stored without marking the gallery stale.
+        quietlyKept.push({
+            includes: isEvmNftAssetId,
+            error: new Error('NFT holdings ran past the page cap'),
+        })
     }
-    // A genuine failure outranks a service the scope never had.
-    const cause =
-        missed.find(m => !isPeraServiceUnavailableError(m.error)) ?? missed[0]
-    return cause
-        ? {
-              includes: assetId => missed.some(m => m.includes(assetId)),
-              error: cause.error,
-          }
-        : undefined
+    const fungibles = mergeMisses(missedTokens)
+    const collectibles = mergeMisses(missedNfts)
+    const all = mergeMisses([...missedTokens, ...missedNfts, ...quietlyKept])
+    return (
+        all && {
+            ...all,
+            ...(fungibles && { fungibles }),
+            ...(collectibles && { collectibles }),
+        }
+    )
 }
 
 type StoredTokenIds = { ids: string[]; error: Optional<unknown> }
@@ -263,7 +306,7 @@ const persistNftReads = async (
 
 type Detection = {
     now: () => number
-    /** When each account's received-token scan last started, by `backfillKey`. */
+    /** When each account's received-token scan last started or was refused by the budget, by `backfillKey`; the budget's line, not this, decides who goes first. */
     lastScanAt: Map<string, number>
     /** End of each account's latest finished scan, by `backfillKey`; a read persists it. */
     scannedBlocks: Map<string, number>
@@ -277,6 +320,14 @@ type Detection = {
     listedPassAt: Map<string, number>
     /** Accounts read with only their held tokens since their last whole-list pass. */
     owedListedPasses: Set<string>
+    /** Scopes whose last token-list request the backend refused, as `chainId/networkId`. */
+    listRefusedScopes: Set<string>
+    /** Each account's last NFT list, by `backfillKey`, answered again while its page one is unchanged. */
+    nftListings: Map<string, NftHoldingsListing>
+    /** When each account whose NFT read failed is read again, by `backfillKey`. */
+    nftRetryAt: Map<string, number>
+    /** Accounts' tokens whose balance call failed, as `backfillKey/token`, so each is logged once. */
+    reportedUnreadTokens: Set<string>
 }
 
 const isScanDue = (detection: Detection, key: string): boolean => {
@@ -307,6 +358,33 @@ const isListedPassDue = (detection: Detection, key: string): boolean => {
 // since; once its pass is due, the next change signal asks for one.
 const isListedPassOwed = (detection: Detection, key: string): boolean =>
     detection.owedListedPasses.has(key) && isListedPassDue(detection, key)
+
+// A failed NFT read keeps the stored list, and nothing on chain may come to
+// ask for another: a 429 waits out part of the backend's 10-minute window.
+const NFT_READ_RETRY_MS = 2 * 60_000
+
+const isNftRetryDue = (detection: Detection, key: string): boolean => {
+    const at = detection.nftRetryAt.get(key)
+    return at !== undefined && detection.now() >= at
+}
+
+const recordNftReads = (
+    detection: Detection,
+    keys: readonly string[],
+    reads: readonly NftRead[],
+): void =>
+    reads.forEach((read, index) => {
+        const key = keys[index]!
+        if (read?.status === 'fulfilled') {
+            detection.nftListings.set(key, read.value.listing)
+            detection.nftRetryAt.delete(key)
+        } else if (
+            read?.status === 'rejected' &&
+            !isPeraServiceUnavailableError(read.reason)
+        ) {
+            detection.nftRetryAt.set(key, detection.now() + NFT_READ_RETRY_MS)
+        }
+    })
 
 const latestOf = (a: Optional<number>, b: Optional<number>): Optional<number> =>
     a === undefined || b === undefined ? (a ?? b) : Math.max(a, b)
@@ -368,7 +446,7 @@ type WholeListRead = {
 }
 
 type OffListRead = {
-    balances: Map<string, Map<string, bigint>>
+    balances: Map<string, Omit<HolderBalances, 'wei'>>
     /** Tokens whose read rejected, by checksummed id, with why. */
     unread: Map<string, unknown>
 }
@@ -387,10 +465,13 @@ const readOffListBalances = async (
     const result: OffListRead = { balances: new Map(), unread: new Map() }
     if (tokenIds.length === 0) return result
     const take = (read: Map<string, HolderBalances>): void => {
-        for (const [holder, { tokens }] of read) {
-            const entry =
-                result.balances.get(holder) ?? new Map<string, bigint>()
-            tokens.forEach((balance, id) => entry.set(id, balance))
+        for (const [holder, { tokens, unread }] of read) {
+            const entry = result.balances.get(holder) ?? {
+                tokens: new Map<string, bigint>(),
+                unread: new Set<string>(),
+            }
+            tokens.forEach((balance, id) => entry.tokens.set(id, balance))
+            unread.forEach(id => entry.unread.add(id))
             result.balances.set(holder, entry)
         }
     }
@@ -417,7 +498,9 @@ const readOffListBalances = async (
  * One block and one balance pass for every read in the batch; a failed block,
  * whitelist or balance read rejects them all, since the syncer replaces
  * holdings and a native-only snapshot would drop every token. Only the nonce
- * reads fail per account.
+ * reads fail per account. A whitelist the backend refuses (no API key or
+ * integrity token) is read as no whitelist for that pass: the stored rows it
+ * would have refreshed are kept, and the next pass asks for the list again.
  */
 const readBatch = async (
     ctx: ChainContext,
@@ -434,21 +517,36 @@ const readBatch = async (
     // Reads without the token list skip what only it lists while the change
     // cursor moves on, so each account is backfilled, and its pass is due, once
     // the list is back.
-    if (!hasWhitelist) {
+    const owePassesOnListReturn = () =>
         reads.forEach(read => {
             const key = backfillKey(scope, read.address)
             backfillAccounts.add(key)
             detection.listedPassAt.delete(key)
         })
-    }
+    if (!hasWhitelist) owePassesOnListReturn()
     // Settled per address, so one account's NFT outage never fails another's
     // read, nor its own balances.
+    const nftKeys = reads.map(read => backfillKey(scope, read.address))
+    reads.forEach((read, index) => {
+        if (detection.sightings.takeSend(scope, read.address)) {
+            detection.nftListings.delete(nftKeys[index]!)
+        }
+    })
     const nftReads: Promise<NftRead[]> = services.has(NFTS_SERVICE)
         ? Promise.allSettled(
-              reads.map(({ address }) =>
-                  readNftHoldings(scope, chain, address),
+              reads.map((read, index) =>
+                  readNftHoldings(scope, chain, read.address, {
+                      forceRefresh: read.isUserRefresh,
+                      prior: detection.nftListings.get(nftKeys[index]!),
+                      now: detection.now,
+                  }),
               ),
-          ).then(settled => persistNftReads(scope, settled))
+          )
+              .then(settled => persistNftReads(scope, settled))
+              .then(settled => {
+                  recordNftReads(detection, nftKeys, settled)
+                  return settled
+              })
         : Promise.resolve(reads.map(() => undefined))
     // Cleared before the sightings are read, so a scan finishing mid-read
     // still asks for another one.
@@ -475,15 +573,39 @@ const readBatch = async (
             }
         })
     }
+    let listRefusal: unknown
     const [blockNumber, listedIds, stored] = await Promise.all([
         client.getBlockNumber(),
-        hasWhitelist ? listedTokenIds(scope) : Promise.resolve<string[]>([]),
+        hasWhitelist
+            ? listedTokenIds(scope).catch((error: unknown) => {
+                  if (!isRefusedCredential(error)) throw error
+                  listRefusal = error
+                  return []
+              })
+            : Promise.resolve<string[]>([]),
         storedTokenIdsOf(scope, reads, chain.nativeAsset.assetId),
     ])
+    const isListRead = hasWhitelist && listRefusal === undefined
+    const scopeKey = `${scope.chainId}/${scope.networkId}`
+    if (isListRead) {
+        detection.listRefusedScopes.delete(scopeKey)
+    } else if (hasWhitelist) {
+        detection.listRefusedScopes.add(scopeKey)
+        owePassesOnListReturn()
+    }
+    const tokenListError: unknown = !hasWhitelist
+        ? new PeraServiceUnavailableError(scope, ASSETS_SERVICE)
+        : listRefusal
     // Checksummed, so a token named twice is read once; an id that isn't an
     // address is skipped, not thrown.
+    // The native coin's mirror contract is the native balance again, never a token.
     const checksummed = (ids: readonly string[]): string[] => [
-        ...new Set(ids.filter(id => isAddress(id)).map(id => getAddress(id))),
+        ...new Set(
+            ids
+                .filter(id => isAddress(id))
+                .map(id => getAddress(id))
+                .filter(id => id !== chain.row.nativeTokenContract),
+        ),
     ]
     const listed = checksummed(listedIds)
     const listedSet = new Set(listed)
@@ -504,7 +626,7 @@ const readBatch = async (
     // every account read with it.
     const isPassDue = reads.map(
         (read, index) =>
-            hasWhitelist &&
+            isListRead &&
             (stored.error !== undefined ||
                 read.isFirstSync ||
                 isListedPassDue(detection, readKeys[index]!)),
@@ -611,10 +733,18 @@ const readBatch = async (
             ),
             nftReads,
         ])
-    const unreadKept = new Map<string, unknown>()
+    // A token whose lone retry the node refused (a revert, out of gas) is
+    // refused every read; one the node never answered may read next time.
+    const refusedKept = new Map<string, unknown>()
+    const unansweredKept = new Map<string, unknown>()
     offListRead.unread.forEach((error, id) => {
-        if (keptIds.has(id)) unreadKept.set(id, error)
-        else logger.debug('Sighted token unreadable; leaving it out', { id })
+        if (!keptIds.has(id)) {
+            logger.debug('Sighted token unreadable; leaving it out', { id })
+        } else if (isNodeReply(error)) {
+            refusedKept.set(id, error)
+        } else {
+            unansweredKept.set(id, error)
+        }
     })
     const isWholeList = (index: number): boolean =>
         isPassDue[index]! && wholeListRead.isWholeList
@@ -629,7 +759,7 @@ const readBatch = async (
         // Cleared by this account's own read with the list, whatever the other
         // accounts or batches of the scope do. One that fell back to its held
         // tokens owes the pass instead, asked for once it is due.
-        if (hasWhitelist) {
+        if (isListRead) {
             backfillAccounts.delete(key)
             if (isWholeList(index)) {
                 detection.owedListedPasses.delete(key)
@@ -642,9 +772,39 @@ const readBatch = async (
         const holder = (
             isPassDue[index] ? wholeListRead.balances : heldListedBalances
         ).get(getAddress(read.address))!
-        offListRead.balances
-            .get(getAddress(read.address))
-            ?.forEach((balance, id) => holder.tokens.set(id, balance))
+        // Recorded before the off-list merge, so an airdrop never counts. A
+        // preview of an address the wallet doesn't hold records nothing.
+        if (read.isPersisted) {
+            const heldListedIds = [...holder.tokens]
+                .filter(([, balance]) => balance > 0n)
+                .map(([id]) => id)
+            if (heldListedIds.length > 0) {
+                useHeldListedTokensStore.getState().addHeldListedTokens({
+                    address: read.address,
+                    scope,
+                    assetIds: heldListedIds,
+                })
+            }
+        }
+        const offList = offListRead.balances.get(getAddress(read.address))
+        offList?.tokens.forEach((balance, id) => holder.tokens.set(id, balance))
+        const unreadTokens = new Map(refusedKept)
+        for (const id of [...holder.unread, ...(offList?.unread ?? [])]) {
+            if (keptIds.has(id)) {
+                unreadTokens.set(id, new Error(`balanceOf unreadable: ${id}`))
+            }
+        }
+        unreadTokens.forEach((error, id) => {
+            const reportKey = `${key}/${id}`
+            if (detection.reportedUnreadTokens.has(reportKey)) return
+            detection.reportedUnreadTokens.add(reportKey)
+            logger.warn('Token balance unreadable; keeping its stored row', {
+                chainId: scope.chainId,
+                networkId: scope.networkId,
+                tokenId: id,
+                error,
+            })
+        })
         read.resolve(
             toSnapshot(
                 chain.nativeAsset.assetId,
@@ -662,7 +822,9 @@ const readBatch = async (
                     new Set(holder.tokens.keys()),
                     nfts[index],
                     stored.error,
-                    unreadKept,
+                    tokenListError,
+                    unreadTokens,
+                    unansweredKept,
                 ),
                 scanEnds[index],
             ),
@@ -718,6 +880,7 @@ const coalescedAccountReads = (
                 addedTokenIds: hint.addedTokenIds ?? [],
                 isPersisted: hint.isPersisted === true,
                 isFirstSync: hint.priorChainState === undefined,
+                isUserRefresh: hint.isUserRefresh === true,
                 tokenScanBlock:
                     hint.priorChainState?.family === 'evm'
                         ? hint.priorChainState.tokenScanBlock
@@ -782,6 +945,17 @@ const fetchChangeSignal = (
         ) {
             return { changed: true, cursor }
         }
+        if (
+            cursor !== null &&
+            ctx.getPeraBackend(scope).services.has(NFTS_SERVICE) &&
+            addresses.some(
+                address =>
+                    isNftRetryDue(detection, backfillKey(scope, address)) ||
+                    detection.sightings.hasSend(scope, address),
+            )
+        ) {
+            return { changed: true, cursor }
+        }
         // Plain JSON-RPC can't say which addresses a block touched, so the
         // head stands in for them, paced by readHeadSignal.
         if (refusedScopes.has(key)) {
@@ -792,9 +966,12 @@ const fetchChangeSignal = (
             return readHeadSignal(ctx, chain, scope, cursor)
         }
         // Reads made without the token list left holdings behind; with it
-        // back, report a change until one pass has caught them up.
+        // back, report a change until one pass has caught them up. While the
+        // backend refuses the list, the reads it would force are refused too,
+        // so the paced signal below decides and its reads retry the list.
         if (
             services.has(ASSETS_SERVICE) &&
+            !detection.listRefusedScopes.has(key) &&
             cursor !== null &&
             addresses.some(address => {
                 const accountKey = backfillKey(scope, address)
@@ -873,6 +1050,10 @@ export const createEthereumAccountStateOps = (
         budget: scanBudget,
         listedPassAt: new Map(),
         owedListedPasses: new Set(),
+        listRefusedScopes: new Set(),
+        nftListings: new Map(),
+        nftRetryAt: new Map(),
+        reportedUnreadTokens: new Set(),
     }
     return {
         chainId: chain.row.id,

@@ -27,7 +27,6 @@ export const useStyles = makeStyles(theme => {
         },
         contentContainer: {
             paddingTop: theme.spacing.lg,
-            paddingBottom: theme.spacing.xl,
             paddingHorizontal: theme.spacing.xl,
         },
         header: {
@@ -52,6 +51,11 @@ export const useStyles = makeStyles(theme => {
             marginTop: theme.spacing.xl,
             gap: theme.spacing.md,
             marginBottom: theme.spacing.xl,
+        },
+        noMarketData: {
+            color: theme.colors.textGray,
+            textAlign: 'center',
+            marginVertical: theme.spacing.xl,
         },
         tagText,
         loadingContainer: {

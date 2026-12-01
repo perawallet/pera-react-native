@@ -89,8 +89,10 @@ Remove Assets Offers Select All For A Removable Asset
     [Tags]    id:assets.remove.select-all    p0    needs-funded    excludefromci
     [Setup]    Use Funded Testnet Account
     [Teardown]    Leave Funded Testnet Account
+    # The funded account holds no testnet USDC, so an opt-in leaves exactly the zero-balance holding
+    # Remove Assets offers.
     ${held}=    Holds Testnet USDC
-    Skip If    not ${held}    No zero-balance opted-in asset to remove on the funded account.
+    IF    not ${held}    Opt In To Testnet USDC
     Open Remove Assets
     Wait Until Page Contains Element    ${REMOVE_SELECT_ALL}    timeout=10s
 
@@ -104,6 +106,19 @@ Collectible Detail Opens From The NFTs Tab
     Skip If    not ${owned}    The funded account holds no NFT.
     Tap    ${FIRST_COLLECTIBLE}
     Wait Until Page Contains Element    ${COLLECTIBLE_DETAIL_SCREEN}    timeout=20s
+
+Add Asset Search Offers A Chip Per Network The Account Is On
+    [Documentation]    Skips on a build without Ethereum. The chips follow the account's own networks,
+    ...                so the account is put on Ethereum first.
+    [Tags]    id:assets.add.network-chips    p2
+    Ensure Account On Ethereum
+    Go Home
+    Wait Until Settled    ${ADD_ASSET_BUTTON}
+    Tap    ${ADD_ASSET_BUTTON}
+    Wait Until Page Contains Element    ${ADD_ASSET_NETWORK_FILTER}    timeout=15s
+    FOR    ${chip}    IN    all    algorand    ethereum
+        Page Should Contain Element    ${ADD_ASSET_NETWORK_FILTER}_${chip}
+    END
 
 
 *** Keywords ***

@@ -218,6 +218,7 @@ const makeMeldQuote = (
     destinationAmount: new Decimal(500),
     sourceValueInUsd: new Decimal(100),
     destinationValueInUsd: new Decimal(80),
+    expiresAt: null,
     ...overrides,
 })
 
@@ -241,6 +242,7 @@ const xoOrder: RampOrder = {
     kind: 'xo',
     orderId: 'order-2',
     deposit: { address: 'PAY_IN', memo: null },
+    expiresAt: null,
 }
 
 const belowMinQuoteError = new RampAmountOutOfRangeError(
@@ -450,6 +452,80 @@ describe('useOnrampForm', () => {
         expect(ids).not.toContain('apple')
     })
 
+    it('reports offers only once quotes land, and none after the amount is cleared', async () => {
+        mockCreateQuote.mockResolvedValue([makeMeldQuote({ quoteId: 'q1' })])
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+
+        expect(result.current.hasOffers).toBe(false)
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+        expect(result.current.hasOffers).toBe(true)
+
+        act(() => {
+            result.current.setSourceAmountText('')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+        expect(result.current.hasOffers).toBe(false)
+    })
+
+    it('reports no offers when the router refuses the amount', async () => {
+        mockCreateQuote.mockRejectedValue(belowMinQuoteError)
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        expect(result.current.hasOffers).toBe(false)
+        expect(result.current.errorMessage).toBe('onramp.form.amount_below_min')
+    })
+
+    it('reports no offers when every quote uses a payment method this device excludes', async () => {
+        Platform.OS = 'android'
+        mockCreateQuote.mockResolvedValue([
+            makeMeldQuote({
+                quoteId: 'apple',
+                paymentMethod: {
+                    id: 'APPLE_PAY',
+                    logo: null,
+                    name: 'Apple Pay',
+                },
+            }),
+        ])
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        expect(result.current.hasOffers).toBe(false)
+        expect(result.current.errorMessage).toBe(
+            'onramp.form.no_payment_methods',
+        )
+    })
+
+    it('keeps offers while a re-quote for a new amount is in flight', async () => {
+        mockCreateQuote.mockResolvedValue([makeMeldQuote({ quoteId: 'q1' })])
+        const { result } = renderHook(() => useOnrampForm(meldPair))
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(500)
+        })
+
+        act(() => {
+            result.current.setSourceAmountText('200')
+        })
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(100)
+        })
+
+        expect(result.current.isQuoting).toBe(true)
+        expect(result.current.hasOffers).toBe(true)
+    })
+
     it('auto-selects the quote with the highest destination amount', async () => {
         const low = makeMeldQuote({
             quoteId: 'low',
@@ -476,6 +552,7 @@ describe('useOnrampForm', () => {
     it('allows manual quote override via selectQuote', async () => {
         const low = makeMeldQuote({
             quoteId: 'low',
+            provider: 'TRANSAK',
             destinationAmount: new Decimal(100),
         })
         const high = makeMeldQuote({
@@ -503,6 +580,7 @@ describe('useOnrampForm', () => {
     it('selectPaymentMethod selects the best quote for that payment method', async () => {
         const cardLow = makeMeldQuote({
             quoteId: 'card-low',
+            provider: 'TRANSAK',
             destinationAmount: new Decimal(400),
             paymentMethod: { id: 'CARD', logo: null, name: 'Card' },
         })

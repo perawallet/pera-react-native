@@ -31,7 +31,7 @@ export const InputScreen = () => {
         asset,
         accountAssetBalance,
         isBalanceReady,
-        isMaxReady,
+        isMaxDisabled,
         cryptoValue,
         isFeeReserveHintVisible,
         setMax,
@@ -156,6 +156,7 @@ export const InputScreen = () => {
                                         : t('send_funds.add_note.button')
                                 }
                                 variant='secondary'
+                                paddingStyle='dense'
                                 style={styles.secondaryButton}
                                 onPress={openNote}
                                 testID='send_input_note_button'
@@ -164,9 +165,10 @@ export const InputScreen = () => {
                         <PWButton
                             title={t('send_funds.input.max')}
                             variant='secondary'
+                            paddingStyle='dense'
                             style={styles.secondaryButton}
                             onPress={setMax}
-                            isDisabled={!isMaxReady}
+                            isDisabled={isMaxDisabled}
                             testID='send_input_max_button'
                         />
                     </PWView>

@@ -41,7 +41,8 @@ export const GOLDEN_UPDATE_REQUEST = `{
     "locale": "en-US",
     "app_version": "7.0.1",
     "currency": "USD",
-    "accounts": ${GOLDEN_REGISTRATION_ACCOUNTS}
+    "accounts": ${GOLDEN_REGISTRATION_ACCOUNTS},
+    "muted_chains": ["eip155:1"]
 }`
 
 export const GOLDEN_CREATE_REQUEST = `{
@@ -49,5 +50,19 @@ export const GOLDEN_CREATE_REQUEST = `{
     "platform": "android",
     "locale": "en-US",
     "app_version": "7.0.1",
-    "accounts": []
+    "accounts": [],
+    "muted_chains": []
+}`
+
+export const GOLDEN_ALGORAND_MUTED_REQUEST = `{
+    "id": "3502762836822418987",
+    "push_token": "fcm-token",
+    "platform": "ios",
+    "locale": "en-US",
+    "app_version": "7.0.1",
+    "accounts": [
+        { "address": "ALGOADDR", "chain": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k", "account_type": "hdWallet", "receive_notifications": false },
+        { "address": "0x52908400098527886e0f7030069857d2e4169ee7", "chain": "eip155:1", "account_type": "hdWallet", "receive_notifications": true }
+    ],
+    "muted_chains": []
 }`

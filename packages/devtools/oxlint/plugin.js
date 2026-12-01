@@ -25,6 +25,7 @@ import { hdDeriveClaimed } from './rules/hd-derive-claimed.js'
 import { noManualUnitConversion } from './rules/no-manual-unit-conversion.js'
 import { mutationScopeInVariables } from './rules/mutation-scope-in-variables.js'
 import { sensitiveInputProps } from './rules/sensitive-input-props.js'
+import { noInputLabelStyle } from './rules/no-input-label-style.js'
 import { monotonicLockoutClock } from './rules/monotonic-lockout-clock.js'
 import { noDisplayStringIdentity } from './rules/no-display-string-identity.js'
 import { fetchHasDeadline } from './rules/fetch-has-deadline.js'
@@ -41,6 +42,7 @@ import { webviewInjectionSerializer } from './rules/webview-injection-serializer
 import { typedDomainErrors } from './rules/typed-domain-errors.js'
 import { queryPendingGated } from './rules/query-pending-gated.js'
 import { componentLogicInHook } from './rules/component-logic-in-hook.js'
+import { noNativeModalPresentation } from './rules/no-native-modal-presentation.js'
 
 // A mobile-source rule needs its own override in apps/mobile/.oxlintrc.json:
 // oxlint resolves an inherited override's globs from the extending config's
@@ -63,6 +65,7 @@ export default {
         'no-manual-unit-conversion': noManualUnitConversion,
         'mutation-scope-in-variables': mutationScopeInVariables,
         'sensitive-input-props': sensitiveInputProps,
+        'no-input-label-style': noInputLabelStyle,
         'monotonic-lockout-clock': monotonicLockoutClock,
         'no-display-string-identity': noDisplayStringIdentity,
         'fetch-has-deadline': fetchHasDeadline,
@@ -79,5 +82,6 @@ export default {
         'typed-domain-errors': typedDomainErrors,
         'query-pending-gated': queryPendingGated,
         'component-logic-in-hook': componentLogicInHook,
+        'no-native-modal-presentation': noNativeModalPresentation,
     },
 }

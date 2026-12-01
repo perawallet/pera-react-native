@@ -36,12 +36,19 @@ export * from './import-session'
 
 export {
     rehydrateAccountsStore,
+    whenAccountsHydrationSettled,
     backfillAccountRecords,
     useAccountsStore,
     useAccountChainStateStore,
     useHoldingsRefreshStore,
     useHiddenTokensStore,
     hiddenAssetIdsOf,
+    useKeptTokensStore,
+    keptAssetIdsOf,
+    isUnapprovedHolding,
+    useHeldListedTokensStore,
+    assetIdsIn,
+    unionTokenSets,
     hydrateAccountChainStates,
     recordAuthority,
     getAllAccounts,
@@ -56,6 +63,15 @@ export {
     type AccountChainStateSlice,
     type HiddenTokens,
     type SetTokenHiddenParams,
+    type HideTokensParams,
+    type KeptTokens,
+    type SetTokenKeptParams,
+    type KeepTokensParams,
+    type HeldListedTokens,
+    type AddHeldListedTokensParams,
+    type HeldListedTokensState,
+    settleInboxTokens,
+    type InboxToken,
 } from './store'
 export {
     fetchAndPersistAccount,
@@ -64,6 +80,7 @@ export {
     syncAndEnrichNewAccount,
     type AccountSyncResult,
 } from './sync/account-syncer'
+export { getPasskeyAnchorSeedIds } from './import-session/provisionalImportSeeds'
 
 export {
     setPendingAccountRollback,

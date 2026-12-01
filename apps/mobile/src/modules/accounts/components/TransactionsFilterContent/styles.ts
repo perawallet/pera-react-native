@@ -48,6 +48,26 @@ export const useStyles = makeStyles((theme, { bottomInset }: StyleProps) => {
             textAlign: 'center',
             width: '100%',
         },
+        suspiciousSection: {
+            paddingHorizontal: theme.spacing.xl,
+            paddingBottom: theme.spacing.lg,
+        },
+        suspiciousDivider: {
+            marginHorizontal: theme.spacing.xl,
+        },
+        typeSection: {
+            paddingBottom: theme.spacing.md,
+            width: '100%',
+            minWidth: 0,
+        },
+        sectionLabel: {
+            color: theme.colors.textGray,
+            paddingHorizontal: theme.spacing.xl,
+            marginBottom: theme.spacing.sm,
+        },
+        typeChips: {
+            paddingHorizontal: theme.spacing.xl,
+        },
         listItem: {
             flexDirection: 'row',
             alignItems: 'center',
@@ -83,12 +103,12 @@ export const useStyles = makeStyles((theme, { bottomInset }: StyleProps) => {
             width: '100%',
             minWidth: 0,
             overflow: 'hidden',
+            gap: theme.spacing.xl,
         },
         dateInputsContainer: {
             flexDirection: 'row',
             justifyContent: 'space-between',
             marginTop: theme.spacing.md,
-            marginBottom: theme.spacing.xl,
             width: '100%',
             minWidth: 0,
             gap: theme.spacing.md,

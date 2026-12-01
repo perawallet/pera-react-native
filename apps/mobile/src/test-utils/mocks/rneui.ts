@@ -88,6 +88,11 @@ vi.mock('@rneui/themed', () => {
             xl: 24,
             full: 999,
         },
+        controlHeight: {
+            sm: 40,
+            md: 48,
+            lg: 52,
+        },
         borders: {
             none: 0,
             sm: 1,
@@ -197,11 +202,16 @@ vi.mock('@rneui/themed', () => {
             ),
         Text: (props: any) =>
             React.createElement(MockText, props, props.children),
-        Input: (props: any) =>
-            React.createElement(MockTextInput, {
-                ...props,
-                'data-testid': props.testID ?? 'RNEInput',
-            }),
+        Input: ({ label, ...props }: any) =>
+            React.createElement(
+                React.Fragment,
+                null,
+                label,
+                React.createElement(MockTextInput, {
+                    ...props,
+                    'data-testid': props.testID ?? 'RNEInput',
+                }),
+            ),
         Badge: ({ value, label, ...props }: any) =>
             React.createElement(
                 MockText,

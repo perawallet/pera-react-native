@@ -22,6 +22,7 @@ export {
 export { TransactionHistoryLoadState } from './components/TransactionHistoryLoadState'
 export { TransactionHistorySearchOlder } from './components/TransactionHistorySearchOlder'
 export { TransactionHistoryFeed } from './components/TransactionHistoryFeed'
+export { HistoryFailedNotice } from './components/HistoryFailedNotice'
 export { SendAccountSelectionContent } from './components/send-funds/SendAccountSelectionContent'
 export { SuspectedPoisoningNotice } from './components/address-safety/SuspectedPoisoningNotice'
 export {
@@ -52,6 +53,13 @@ export type {
     SendTrailingSectionProps,
 } from './types/send-confirmation-display'
 export { diffAddresses, type AddressSegment } from './utils/diffAddresses'
+export {
+    useWithoutSuspiciousRows,
+    type UseWithoutSuspiciousRowsParams,
+} from './hooks/history/useWithoutSuspiciousRows'
+export { assessHistoryEntry } from './utils/historySuspicion'
+export { leadingAssetsOf } from './utils/leadingAssets'
+export { visibleAssetIdsOf } from './utils/summaryAmounts'
 export {
     getTransactionRowKey,
     getTransactionRowType,

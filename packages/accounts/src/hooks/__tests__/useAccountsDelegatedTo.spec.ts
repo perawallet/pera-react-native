@@ -15,8 +15,9 @@ import { act, renderHook } from '@testing-library/react'
 import { authorityOf } from '../../credentials/accessors'
 import { describe, expect, it, beforeEach, vi } from 'vitest'
 import {
+    delegationAuthoritiesOf,
     useAccountsDelegatedTo,
-    useDelegationAuthorities,
+    useAuthorityAccountIds,
 } from '../useAccountsDelegatedTo'
 import { useAccountChainStateStore, useAccountsStore } from '../../store'
 import type { WalletAccount } from '../../models'
@@ -115,7 +116,58 @@ describe('useAccountsDelegatedTo', () => {
     })
 })
 
-describe('useDelegationAuthorities', () => {
+describe('useAuthorityAccountIds', () => {
+    beforeEach(() => {
+        useAccountsStore.getState().resetState()
+        useAccountChainStateStore.getState().resetState()
+        registerFakeAccountsChain()
+        vi.mocked(
+            fakeAccountsChain().adapter.authority!.accountsDelegatedTo,
+        ).mockImplementation((address, accounts) =>
+            accounts.filter(a => authorityOf(a, MAINNET_SCOPE) === address),
+        )
+    })
+
+    it('returns the candidates a held account delegates to, in input order', () => {
+        const authorities = [held('PQ'), held('B'), held('RS')]
+        setAccounts([held('A'), held('C'), ...authorities])
+        seedAuthority('A', 'PQ')
+        seedAuthority('C', 'RS')
+
+        const { result } = renderHook(() =>
+            useAuthorityAccountIds(authorities, 'algorand'),
+        )
+
+        expect(result.current).toEqual(['PQ', 'RS'])
+    })
+
+    it('picks up an authority recorded after mount', () => {
+        const authorities = [held('PQ')]
+        setAccounts([held('A'), ...authorities])
+        const { result } = renderHook(() =>
+            useAuthorityAccountIds(authorities, 'algorand'),
+        )
+        expect(result.current).toEqual([])
+
+        act(() => seedAuthority('A', 'PQ'))
+
+        expect(result.current).toEqual(['PQ'])
+    })
+
+    it('returns nothing on a chain with no accounts adapter', () => {
+        const authorities = [held('PQ')]
+        setAccounts([held('A'), ...authorities])
+        seedAuthority('A', 'PQ')
+
+        const { result } = renderHook(() =>
+            useAuthorityAccountIds(authorities, 'ethereum'),
+        )
+
+        expect(result.current).toEqual([])
+    })
+})
+
+describe('delegationAuthoritiesOf', () => {
     beforeEach(() => {
         useAccountsStore.getState().resetState()
         useAccountChainStateStore.getState().resetState()
@@ -128,40 +180,24 @@ describe('useDelegationAuthorities', () => {
     })
 
     it('keeps only the addresses some account delegates to', () => {
+        const accounts = [held('A'), held('PQ'), held('XY')]
         seedAuthority('A', 'PQ')
-        setAccounts([held('A'), held('PQ'), held('XY')])
-        const addresses = ['A', 'PQ', 'XY']
 
-        const { result } = renderHook(() =>
-            useDelegationAuthorities(addresses, 'algorand'),
+        const authorities = delegationAuthoritiesOf(
+            ['A', 'PQ', 'XY'],
+            accounts,
+            'algorand',
         )
 
-        expect([...result.current]).toEqual(['PQ'])
+        expect([...authorities]).toEqual(['PQ'])
     })
 
-    it('picks up an authority recorded after mount', () => {
-        setAccounts([held('A'), held('PQ')])
-        const addresses = ['A', 'PQ']
-        const { result } = renderHook(() =>
-            useDelegationAuthorities(addresses, 'algorand'),
-        )
-        expect(result.current.size).toBe(0)
-
-        act(() => seedAuthority('A', 'PQ'))
-
-        expect([...result.current]).toEqual(['PQ'])
-    })
-
-    it('is empty on a chain without an authority', () => {
-        registerFakeAccountsChain({ authority: undefined })
+    it('is empty on a chain with no accounts adapter', () => {
+        const accounts = [held('A'), held('PQ')]
         seedAuthority('A', 'PQ')
-        setAccounts([held('A'), held('PQ')])
-        const addresses = ['PQ']
 
-        const { result } = renderHook(() =>
-            useDelegationAuthorities(addresses, 'algorand'),
+        expect(delegationAuthoritiesOf(['PQ'], accounts, 'ethereum').size).toBe(
+            0,
         )
-
-        expect(result.current.size).toBe(0)
     })
 })

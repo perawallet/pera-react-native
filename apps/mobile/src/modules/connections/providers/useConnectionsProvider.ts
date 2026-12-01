@@ -20,7 +20,10 @@ import { signingAccountAddressesOn } from '@perawallet/wallet-core-accounts'
 import { config } from '@perawallet/wallet-core-config'
 import {
     createConnectionRegistry,
+    isConnectionRevokedForAccountRemoval,
     useConnectionSigningAdapter,
+    waitForAccountsHydration,
+    watchLockNotices,
     watchWalletNotices,
     type ConnectionRegistry,
 } from '@perawallet/wallet-core-connections'
@@ -29,7 +32,11 @@ import { createWalletConnectV1Handler } from '@perawallet/wallet-core-walletconn
 // lanekeep-ignore-next-line pera/no-wc-imports-in-connections-module reason: the composition root is the one place the app names a handler
 import { createWalletConnectV2Handler } from '@perawallet/wallet-core-walletconnect/v2'
 import { createEip1193ConnectionHandler } from '@perawallet/wallet-core-dapp'
-import { isAppLocked, whenAppUnlocked } from '@perawallet/wallet-core-security'
+import {
+    isAppLocked,
+    useSecurityStore,
+    whenAppUnlocked,
+} from '@perawallet/wallet-core-security'
 import { assessSiteSafety } from '@perawallet/wallet-core-site-safety'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { Nullable } from '@perawallet/wallet-core-shared'
@@ -43,6 +50,7 @@ import { useShowDappTransaction } from '../hooks'
 import { useConnectionsBoot } from './useConnectionsBoot'
 import { useConnectionErrorToasts } from './useConnectionErrorToasts'
 import { useNetworkSwitchPrompt } from './useNetworkSwitchPrompt'
+import { useWatchAssetPrompt } from './useWatchAssetPrompt'
 import { useProposalQueue } from './useProposalQueue'
 
 const getNetworkId = (chainId: ChainId) => getSelectedScope(chainId).networkId
@@ -72,6 +80,8 @@ export const useConnectionsProvider = (): ConnectionRegistry => {
         const v1Handler = createWalletConnectV1Handler({
             chainId: ALGORAND_CHAIN_ID,
             getNetworkId,
+            restoreWhen: waitForAccountsHydration,
+            shouldRevokeForAccountRemoval: isConnectionRevokedForAccountRemoval,
         })
         registry.register(v1Handler)
         v1HandlerRef.current = v1Handler
@@ -86,7 +96,12 @@ export const useConnectionsProvider = (): ConnectionRegistry => {
                 keyValueStorage: getProvider().keyValueStorage,
                 // Loading the v2 SDK holds the JS thread for seconds; at boot
                 // that delayed the PIN pad and the biometric prompt.
-                startWhen: whenAppUnlocked,
+                startWhen: async () => {
+                    await whenAppUnlocked()
+                    await waitForAccountsHydration()
+                },
+                shouldRevokeForAccountRemoval:
+                    isConnectionRevokedForAccountRemoval,
                 // The handler passes its codec's normalized form (EVM
                 // checksum case), which the store need not share.
                 canSignWith: (chainId, address) =>
@@ -107,6 +122,8 @@ export const useConnectionsProvider = (): ConnectionRegistry => {
                 getAccounts: signingAccountAddressesOn,
                 siteWarningOf: async origin =>
                     (await assessSiteSafety({ urls: [origin] })).kind,
+                isWalletLocked: isAppLocked,
+                shouldProposeEveryServedChain: true,
             }),
         )
         registryRef.current = registry
@@ -121,12 +138,23 @@ export const useConnectionsProvider = (): ConnectionRegistry => {
     }, [])
 
     const confirmNetworkSwitch = useNetworkSwitchPrompt()
+    const confirmWatchAsset = useWatchAssetPrompt()
     const showTransaction = useShowDappTransaction()
     useConnectionSigningAdapter(registry, ALGORAND_CHAIN_ID, {
         confirmNetworkSwitch,
+        confirmWatchAsset,
         showTransaction,
     })
     useEffect(() => watchWalletNotices(registry), [registry])
+    useEffect(
+        () =>
+            watchLockNotices(registry, isAppLocked(), listener =>
+                useSecurityStore.subscribe(state =>
+                    listener(state.isAppLockActive),
+                ),
+            ),
+        [registry],
+    )
     useConnectionsBoot(registry)
     const proposals = useProposalQueue(registry)
     useConnectionErrorToasts(registry, proposals)

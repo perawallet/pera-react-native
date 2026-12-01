@@ -16,6 +16,8 @@ import { useRoute } from '@react-navigation/native'
 import { mnemonicFromSeed } from 'algosdk'
 import {
     consumePendingImportMnemonic,
+    DuplicateAccountError,
+    setPendingImportMnemonic,
     useFindAlternateImportKinds,
     useImportAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -81,9 +83,11 @@ vi.mock('@hooks/useAppNavigation', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
+    DuplicateAccountError: class DuplicateAccountError extends Error {},
     useImportAccount: vi.fn(),
     useFindAlternateImportKinds: vi.fn(),
     consumePendingImportMnemonic: vi.fn(),
+    setPendingImportMnemonic: vi.fn(),
     localKeyKindOf: vi.fn((_chainId: string, seed: string) => ({
         seed,
         signingScheme: seed === 'quantum' ? 'falcon-1024' : 'ed25519',
@@ -100,7 +104,7 @@ vi.mock('@perawallet/wallet-core-backup', () => ({
 // modules that extend its AppError.
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    deferToNextCycle: (fn: () => void) => fn(),
+    deferToNextCycle: (fn?: () => unknown) => (fn ? fn() : Promise.resolve()),
     logger: {
         error: vi.fn(),
         info: vi.fn(),
@@ -165,15 +169,11 @@ vi.mock('@hooks/useLanguage', () => ({
     })),
 }))
 
-vi.mock('@modules/deeplink', async () => ({
-    DeeplinkType: (
-        await vi.importActual<
-            typeof import('@perawallet/wallet-core-deeplinks')
-        >('@perawallet/wallet-core-deeplinks')
-    ).DeeplinkType,
-    useDeepLink: vi.fn(() => ({
-        parseDeeplink: vi.fn(),
-    })),
+const mockReadScannedRecoveryPhrase = vi.fn()
+vi.mock('../../../hooks/useScannedRecoveryPhrase', () => ({
+    useScannedRecoveryPhrase: () => ({
+        readScannedRecoveryPhrase: mockReadScannedRecoveryPhrase,
+    }),
 }))
 
 const { mockRequestBottomSheet } = vi.hoisted(() => ({
@@ -434,17 +434,85 @@ describe('useImportAccountScreen', () => {
         },
     )
 
-    it('shows error toast when handleQRScannerSuccess is called with invalid QR content', () => {
-        const { result } = renderHook(() => useImportAccountScreen())
-
-        act(() => {
-            result.current.handleQRScannerSuccess('invalid-url')
+    describe('a scanned recovery phrase', () => {
+        const phrase = (count: number, seed: 'bip39' | null) => ({
+            seed,
+            wordCount: count,
+            mnemonic: new Array(count).fill('abandon').join(' '),
         })
 
-        expect(mockErrorToast).toHaveBeenCalledWith(
-            'onboarding.import_account.invalid_mnemonic_title',
-            'onboarding.import_account.invalid_mnemonic_body',
-        )
+        it('fills the entry in place when it has the entry length', async () => {
+            mockReadScannedRecoveryPhrase.mockReturnValue(phrase(24, 'bip39'))
+            mockRequestBottomSheet.mockResolvedValueOnce('scan')
+            const { result } = renderHook(() => useImportAccountScreen())
+            await act(async () => {
+                result.current.handleOpenSupportOptions()
+            })
+            expect(result.current.isQRScannerVisible).toBe(true)
+
+            act(() => {
+                result.current.handleQRScannerSuccess('scanned')
+            })
+
+            expect(mockReadScannedRecoveryPhrase).toHaveBeenCalledWith(
+                'scanned',
+            )
+            expect(result.current.words.every(w => w === 'abandon')).toBe(true)
+            expect(result.current.isQRScannerVisible).toBe(false)
+            expect(mockReplace).not.toHaveBeenCalled()
+            expect(setPendingImportMnemonic).not.toHaveBeenCalled()
+        })
+
+        it('keeps the entry when 25 words arrive on the quantum entry', () => {
+            vi.mocked(useRoute).mockReturnValue({
+                params: { accountType: 'quantum', wordCount: 25 },
+            } as never)
+            mockReadScannedRecoveryPhrase.mockReturnValue(phrase(25, null))
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            act(() => {
+                result.current.handleQRScannerSuccess('scanned')
+            })
+
+            expect(result.current.words).toHaveLength(25)
+            expect(result.current.words.every(w => w === 'abandon')).toBe(true)
+            expect(mockReplace).not.toHaveBeenCalled()
+        })
+
+        it("reopens the entry for the phrase's own kind through the pending store when the length differs", () => {
+            const scanned = phrase(12, 'bip39')
+            mockReadScannedRecoveryPhrase.mockReturnValue(scanned)
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            act(() => {
+                result.current.handleQRScannerSuccess('scanned')
+            })
+
+            expect(setPendingImportMnemonic).toHaveBeenCalledWith(
+                scanned.mnemonic,
+            )
+            expect(mockReplace).toHaveBeenCalledWith('ImportAccount', {
+                accountType: 'bip39',
+                wordCount: 12,
+            })
+            expect(mockReplace).not.toHaveBeenCalledWith(
+                'ImportAccount',
+                expect.objectContaining({ mnemonic: expect.anything() }),
+            )
+        })
+
+        it('changes nothing when the scan is refused', () => {
+            mockReadScannedRecoveryPhrase.mockReturnValue(undefined)
+            const { result } = renderHook(() => useImportAccountScreen())
+
+            act(() => {
+                result.current.handleQRScannerSuccess('scanned')
+            })
+
+            expect(result.current.words.every(w => w === '')).toBe(true)
+            expect(mockReplace).not.toHaveBeenCalled()
+            expect(setPendingImportMnemonic).not.toHaveBeenCalled()
+        })
     })
 
     describe('suggestions', () => {
@@ -828,11 +896,122 @@ describe('useImportAccountScreen', () => {
             })
 
             it('imports nothing when the user backs out', async () => {
+                mockFindAlternateImportKinds.mockImplementation(
+                    async (_type: unknown, indices: Uint16Array) => {
+                        indices.fill(7)
+                        return [{ seed: 'quantum', address: 'QUANTUMADDRESS' }]
+                    },
+                )
+
                 const result = await submit25Words()
 
                 expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
                 expect(mockImportAccount).not.toHaveBeenCalled()
+                const checkedIndices = mockFindAlternateImportKinds.mock
+                    .calls[0][1] as Uint16Array
+                expect(Array.from(checkedIndices).every(i => i === 0)).toBe(
+                    true,
+                )
+                expect(mockErrorToast).not.toHaveBeenCalled()
                 expect(result.current.processing).toBe(false)
+            })
+
+            const flush = async (settle: () => void) => {
+                await act(async () => {
+                    settle()
+                    await new Promise(resolve => setTimeout(resolve, 0))
+                })
+            }
+
+            it('keeps the importing overlay up while the words are checked', async () => {
+                mockFindAlternateImportKinds.mockReturnValue(
+                    new Promise(() => {}),
+                )
+
+                const result = await submit25Words()
+
+                expect(result.current.processing).toBe(true)
+                expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+            })
+
+            it('takes the importing overlay down while the sheet waits, and back up once the user picks the quantum account', async () => {
+                let settleSheet: (choice: string) => void = () => {}
+                let settleImport: (accounts: unknown[]) => void = () => {}
+                mockRequestBottomSheet.mockReturnValue(
+                    new Promise(resolve => {
+                        settleSheet = resolve
+                    }),
+                )
+                mockImportAccount.mockReturnValue(
+                    new Promise(resolve => {
+                        settleImport = resolve
+                    }),
+                )
+
+                const result = await submit25Words()
+
+                expect(result.current.processing).toBe(false)
+                expect(mockImportAccount).not.toHaveBeenCalled()
+
+                await flush(() => settleSheet('import-quantum'))
+
+                expect(result.current.processing).toBe(true)
+                expect(mockImportAccount).toHaveBeenCalledWith({
+                    mnemonicIndices: expect.any(Uint16Array),
+                    seed: 'quantum',
+                })
+
+                await flush(() => settleImport([QUANTUM_ACCOUNT]))
+
+                expect(result.current.processing).toBe(false)
+                expect(mockMarkBackupComplete).toHaveBeenCalledWith(
+                    QUANTUM_ACCOUNT,
+                )
+                expect(mockReplace).toHaveBeenCalledWith('SearchAccounts', {
+                    account: QUANTUM_ACCOUNT,
+                })
+            })
+
+            it('ends the overlay with the failure toast when the quantum import fails', async () => {
+                mockRequestBottomSheet.mockResolvedValue('import-quantum')
+                mockImportAccount.mockRejectedValue(new Error('keystore'))
+
+                const result = await submit25Words()
+
+                expect(mockErrorToast).toHaveBeenCalledWith(
+                    'onboarding.import_account.failed_title',
+                    'onboarding.import_account.failed_body',
+                )
+                expect(result.current.processing).toBe(false)
+                expect(mockReplace).not.toHaveBeenCalled()
+            })
+
+            it('shows the already-added toast when the quantum account is already in the wallet', async () => {
+                mockRequestBottomSheet.mockResolvedValue('import-quantum')
+                mockImportAccount.mockRejectedValue(
+                    new DuplicateAccountError('QUANTUMADDRESS'),
+                )
+
+                const result = await submit25Words()
+
+                expect(mockErrorToast).toHaveBeenCalledWith(
+                    'onboarding.import_account.duplicate_account_title',
+                    'onboarding.import_account.duplicate_account_body',
+                )
+                expect(result.current.processing).toBe(false)
+            })
+
+            it('ends the overlay with the failure toast when the sheet cannot open', async () => {
+                mockRequestBottomSheet.mockRejectedValue(new Error('no host'))
+
+                const result = await submit25Words()
+
+                expect(mockErrorToast).toHaveBeenCalledWith(
+                    'onboarding.import_account.failed_title',
+                    'onboarding.import_account.failed_body',
+                )
+                expect(result.current.processing).toBe(false)
+                expect(mockImportAccount).not.toHaveBeenCalled()
             })
 
             it('imports the standard account without checking where the platform has no quantum support', async () => {

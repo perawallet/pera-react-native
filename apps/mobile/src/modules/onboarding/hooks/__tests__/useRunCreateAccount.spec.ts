@@ -69,6 +69,48 @@ describe('useRunCreateAccount', () => {
         expect(result.current.isCreatingAccount).toBe(false)
     })
 
+    it('opens naming inside AddAccount with the return target when the caller sits outside it', async () => {
+        const returnTo = { name: 'RekeyToQuantum', params: { screen: 'X' } }
+        const { result } = renderHook(() => useRunCreateAccount())
+
+        await act(async () => {
+            result.current.runCreateAccount(
+                async () => ACCOUNT as never,
+                undefined,
+                { returnTo, chainId: 'algorand', shouldOpenAddAccount: true },
+            )
+        })
+
+        expect(mockPush).toHaveBeenCalledWith('AddAccount', {
+            screen: 'NameAccount',
+            params: { account: ACCOUNT, returnTo, chainId: 'algorand' },
+        })
+    })
+
+    it('runs one create when called twice before the first settles', async () => {
+        let resolveCreate: (account: unknown) => void = () => {}
+        const create = vi.fn(
+            () =>
+                new Promise(resolve => {
+                    resolveCreate = resolve
+                }) as never,
+        )
+        const { result } = renderHook(() => useRunCreateAccount())
+
+        act(() => {
+            result.current.runCreateAccount(create)
+            result.current.runCreateAccount(create)
+        })
+
+        expect(create).toHaveBeenCalledTimes(1)
+
+        await act(async () => {
+            resolveCreate(ACCOUNT)
+        })
+
+        expect(mockPush).toHaveBeenCalledTimes(1)
+    })
+
     it('pushes nothing when the create returns no account', async () => {
         const { result } = renderHook(() => useRunCreateAccount())
 

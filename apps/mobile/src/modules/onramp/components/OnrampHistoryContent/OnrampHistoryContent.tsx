@@ -11,6 +11,7 @@
  */
 
 import { PWFlatList, PWLoadingIndicator, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
 import { useLanguage } from '@hooks/useLanguage'
@@ -54,6 +55,7 @@ export const OnrampHistoryContent = ({
         isLoading,
         isFetchingNextPage,
         isError,
+        isAccountNotOnDevice,
         handleEndReached,
         renderItem,
         ItemSeparator,
@@ -83,6 +85,16 @@ export const OnrampHistoryContent = ({
     )
 
     const renderEmpty = () => {
+        if (isAccountNotOnDevice) {
+            return (
+                <EmptyState
+                    visual='purchases'
+                    placement='tab'
+                    title={t('onramp.history.not_on_device_title')}
+                    body={t('onramp.history.not_on_device_body')}
+                />
+            )
+        }
         if (isError) {
             return (
                 <EmptyView
@@ -102,8 +114,9 @@ export const OnrampHistoryContent = ({
             )
         }
         return (
-            <EmptyView
-                icon='info'
+            <EmptyState
+                visual='purchases'
+                placement='tab'
                 title={t('onramp.history.empty_title')}
                 body={t('onramp.history.empty_body')}
             />

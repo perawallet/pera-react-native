@@ -23,9 +23,10 @@ import {
 } from '@perawallet/wallet-core-signing'
 import { historyChainAdapters } from '../history-adapter'
 import {
+    getMinedTransactionHistory,
     getPendingTransactionRecords,
-    getTransactionHistoryWithPending,
     MAX_PENDING_HISTORY_ROWS,
+    mergePendingRecords,
 } from '../pending-history'
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
@@ -99,12 +100,8 @@ const minedRecord = (
 const ledger = (...attempts: SubmissionAttemptWithHistoryEntry[]) =>
     vi.mocked(getSubmissionAttemptsWithHistoryEntry).mockResolvedValue(attempts)
 
-const pendingRecords = (listedIds: string[] = []) =>
-    getPendingTransactionRecords({
-        address: ADDRESS,
-        scope: SCOPE,
-        listedIds: new Set(listedIds),
-    })
+const pendingRecords = () =>
+    getPendingTransactionRecords({ address: ADDRESS, scope: SCOPE })
 
 describe('getPendingTransactionRecords', () => {
     beforeEach(() => {
@@ -129,16 +126,12 @@ describe('getPendingTransactionRecords', () => {
         },
     )
 
-    it('reads a confirming attempt as pending with a confirming notice and no date', async () => {
+    it('reads a confirming attempt as pending', async () => {
         ledger(attempt({ status: 'confirming' }))
 
         const [record] = await pendingRecords()
 
         expect(record.status).toBe('pending')
-        expect(record.summary.notice).toEqual({
-            kind: 'warning',
-            title: { key: 'transactions.notice.confirming' },
-        })
     })
 
     it('dates a pending notice from when the attempt was recorded', async () => {
@@ -157,6 +150,22 @@ describe('getPendingTransactionRecords', () => {
 
         expect(record.status).toBe('confirmed')
         expect(record.summary.notice).toBeUndefined()
+    })
+
+    it('names the sender as the signer of a confirmed attempt, and of no other', async () => {
+        ledger(
+            attempt({ id: 'landed', txIds: ['0xa'], status: 'confirmed' }),
+            attempt({ id: 'waiting', txIds: ['0xb'], status: 'submitted' }),
+            attempt({ id: 'rejected', txIds: ['0xc'], status: 'failed' }),
+        )
+
+        const records = await pendingRecords()
+
+        expect(records.map(r => [r.id, r.initiator])).toEqual([
+            ['0xa', ADDRESS],
+            ['0xb', undefined],
+            ['0xc', undefined],
+        ])
     })
 
     it("builds the record from the attempt's id, scope, fee and entry", async () => {
@@ -200,16 +209,151 @@ describe('getPendingTransactionRecords', () => {
         expect(record.isFeeMaximum).toBeUndefined()
     })
 
-    it('leaves out an attempt once the chain lists its transaction', async () => {
-        ledger(attempt())
+    it('shows what a mined send was charged and its block once the receipt is read', async () => {
+        const { historyEntry } = attempt()
+        ledger(
+            attempt({
+                status: 'confirmed',
+                historyEntry: {
+                    ...historyEntry,
+                    chargedFee: new Decimal('126000000000'),
+                    blockNumber: 38_000_000,
+                },
+            }),
+        )
 
-        expect(await pendingRecords(['0xhash1'])).toEqual([])
+        const [record] = await pendingRecords()
+
+        expect(record.fee?.toString()).toBe('126000000000')
+        expect(record.isFeeMaximum).toBeUndefined()
+        expect(record.blockNumber).toBe(38_000_000)
     })
 
-    it('leaves out a group attempt when any of its transactions is listed', async () => {
-        ledger(attempt({ txIds: ['0xfirst', '0xsecond'] }))
+    it('drops the outcome of a send a reorg took back, showing its max fee again', async () => {
+        const { historyEntry } = attempt()
+        ledger(
+            attempt({
+                status: 'submitted',
+                historyEntry: {
+                    ...historyEntry,
+                    chargedFee: new Decimal('126000000000'),
+                    blockNumber: 38_000_000,
+                },
+            }),
+        )
 
-        expect(await pendingRecords(['0xsecond'])).toEqual([])
+        const [record] = await pendingRecords()
+
+        expect(record.fee?.toString()).toBe('420000000000000')
+        expect(record.isFeeMaximum).toBe(true)
+        expect(record.blockNumber).toBeUndefined()
+    })
+
+    it('names the sender of a reverted send that landed, so its fee reads as paid', async () => {
+        const { historyEntry } = attempt()
+        ledger(
+            attempt({
+                status: 'failed',
+                historyEntry: {
+                    ...historyEntry,
+                    chargedFee: new Decimal('126000000000'),
+                    blockNumber: 38_000_000,
+                },
+            }),
+        )
+
+        const [record] = await pendingRecords()
+
+        expect(record.status).toBe('failed')
+        expect(record.initiator).toBe(ADDRESS)
+        expect(record.fee?.toString()).toBe('126000000000')
+    })
+
+    describe("a dApp call's predicted balance changes", () => {
+        const PREDICTED = [
+            {
+                assetRef: { chainId: SCOPE.chainId, assetId: 'native' },
+                value: new Decimal('-1000000000000000000'),
+            },
+        ]
+        const predictedCall = (
+            status: SubmissionStatus,
+            overrides: Partial<
+                SubmissionAttemptWithHistoryEntry['historyEntry']
+            > = {},
+        ) => {
+            const { historyEntry } = attempt()
+            return attempt({
+                status,
+                historyEntry: {
+                    ...historyEntry,
+                    summary: { ...historyEntry.summary, kind: 'contract-call' },
+                    predictedBalanceChanges: PREDICTED,
+                    ...overrides,
+                },
+            })
+        }
+
+        it.each(['submitted', 'unknown', 'confirming'] as const)(
+            'shows them on a %s call',
+            async status => {
+                ledger(predictedCall(status))
+
+                const [record] = await pendingRecords()
+
+                expect(record.summary.balanceChanges).toBe(PREDICTED)
+            },
+        )
+
+        it.each(['failed', 'confirmed', 'replaced'] as const)(
+            'drops them once the call is %s, since they never moved or the chain has the real ones',
+            async status => {
+                ledger(
+                    predictedCall(status, {
+                        chargedFee: new Decimal('126000000000'),
+                    }),
+                )
+
+                const [record] = await pendingRecords()
+
+                expect(record.summary.balanceChanges).toBeUndefined()
+            },
+        )
+
+        it('keeps the balance changes the summary already names', async () => {
+            const named = [
+                {
+                    assetRef: { chainId: SCOPE.chainId, assetId: 'native' },
+                    value: new Decimal('-5'),
+                },
+            ]
+            const { historyEntry } = predictedCall('submitted')
+            ledger(
+                predictedCall('submitted', {
+                    summary: { ...historyEntry.summary, balanceChanges: named },
+                }),
+            )
+
+            const [record] = await pendingRecords()
+
+            expect(record.summary.balanceChanges).toBe(named)
+        })
+    })
+
+    it('names no sender for a failed send that never landed', async () => {
+        ledger(attempt({ status: 'failed' }))
+
+        const [record] = await pendingRecords()
+
+        expect(record.initiator).toBeUndefined()
+    })
+
+    it('names no block before the receipt is read', async () => {
+        ledger(attempt())
+
+        const [record] = await pendingRecords()
+
+        expect(record.blockNumber).toBeUndefined()
     })
 
     it('matches the sender through the chain codec, not by string equality', async () => {
@@ -314,7 +458,7 @@ describe('getPendingTransactionRecords', () => {
     })
 })
 
-describe('getTransactionHistoryWithPending', () => {
+describe('getMinedTransactionHistory', () => {
     const getTransactionHistory = vi.fn()
 
     beforeEach(() => {
@@ -326,88 +470,98 @@ describe('getTransactionHistoryWithPending', () => {
         })
     })
 
-    it("hands the chain the scope's capabilities with every page read", async () => {
-        getTransactionHistory.mockResolvedValue({ items: [] })
+    it("hands the chain the scope's capabilities and reads no ledger", async () => {
+        const page = { items: [minedRecord('0xolder')] }
+        getTransactionHistory.mockResolvedValue(page)
 
-        await getTransactionHistoryWithPending(ADDRESS, SCOPE, {
+        const read = await getMinedTransactionHistory(ADDRESS, SCOPE, {
             cursor: 'page-2',
         })
 
+        expect(read).toBe(page)
         expect(getTransactionHistory).toHaveBeenCalledWith(
             ADDRESS,
             SCOPE,
             { cursor: 'page-2' },
             { capabilities: CAPABILITIES },
         )
+        expect(getSubmissionAttemptsWithHistoryEntry).not.toHaveBeenCalled()
     })
 
-    it("puts the wallet's own broadcasts ahead of page one", async () => {
-        ledger(attempt())
-        getTransactionHistory.mockResolvedValue({
-            items: [minedRecord('0xmined')],
-            next: { cursor: 'page-2' },
+    it('hands the chain the asset the read is filtered to', async () => {
+        getTransactionHistory.mockResolvedValue({ items: [] })
+
+        await getMinedTransactionHistory(ADDRESS, SCOPE, undefined, {
+            assetId: '0xUSDC',
         })
 
-        const page = await getTransactionHistoryWithPending(ADDRESS, SCOPE)
-
-        expect(page.items.map(record => record.id)).toEqual([
-            '0xhash1',
-            '0xmined',
-        ])
-        expect(page.items[0].status).toBe('pending')
-        expect(page.minedItems.map(record => record.id)).toEqual(['0xmined'])
-        expect(page.next).toEqual({ cursor: 'page-2' })
+        expect(getTransactionHistory).toHaveBeenCalledWith(
+            ADDRESS,
+            SCOPE,
+            undefined,
+            { capabilities: CAPABILITIES, assetId: '0xUSDC' },
+        )
     })
 
-    it('merges a resolved attempt into page one by time, not ahead of it', async () => {
-        ledger(attempt({ status: 'replaced' }))
-        getTransactionHistory.mockResolvedValue({
-            items: [
+    it('hands the chain the cancellation signal alongside its capabilities', async () => {
+        const signal = new AbortController().signal
+        getTransactionHistory.mockResolvedValue({ items: [] })
+
+        await getMinedTransactionHistory(ADDRESS, SCOPE, undefined, { signal })
+
+        expect(getTransactionHistory).toHaveBeenCalledWith(
+            ADDRESS,
+            SCOPE,
+            undefined,
+            { capabilities: CAPABILITIES, signal },
+        )
+    })
+})
+
+describe('mergePendingRecords', () => {
+    const pending = (id: string, timestamp: number): TransactionRecord => ({
+        ...minedRecord(id, timestamp),
+        status: 'pending',
+    })
+
+    it('puts a send newer than every mined record ahead of them', () => {
+        const merged = mergePendingRecords(
+            [pending('0xsent', CREATED_AT)],
+            [minedRecord('0xmined')],
+        )
+
+        expect(merged.map(record => record.id)).toEqual(['0xsent', '0xmined'])
+    })
+
+    it('merges a send by time, not ahead of newer mined records', () => {
+        const merged = mergePendingRecords(
+            [pending('0xsent', CREATED_AT)],
+            [
                 minedRecord('0xnewer', CREATED_AT + 1_000),
                 minedRecord('0xolder', CREATED_AT - 1_000),
             ],
-        })
+        )
 
-        const page = await getTransactionHistoryWithPending(ADDRESS, SCOPE)
-
-        expect(page.items.map(record => record.id)).toEqual([
+        expect(merged.map(record => record.id)).toEqual([
             '0xnewer',
-            '0xhash1',
+            '0xsent',
             '0xolder',
         ])
     })
 
-    it('passes a later page straight through', async () => {
-        ledger(attempt())
-        const later = { items: [minedRecord('0xolder')] }
-        getTransactionHistory.mockResolvedValue(later)
+    it('leaves a send the chain lists to the mined record', () => {
+        const merged = mergePendingRecords(
+            [pending('0xhash1', CREATED_AT)],
+            [minedRecord('0xhash1')],
+        )
 
-        const page = await getTransactionHistoryWithPending(ADDRESS, SCOPE, {
-            cursor: 'page-2',
-        })
-
-        expect(page).toEqual({ ...later, minedItems: later.items })
-        expect(getSubmissionAttemptsWithHistoryEntry).not.toHaveBeenCalled()
+        expect(merged).toHaveLength(1)
+        expect(merged[0].status).toBe('confirmed')
     })
 
-    it('leaves exactly one record once the mined page lists the pending hash', async () => {
-        ledger(attempt())
-        getTransactionHistory.mockResolvedValue({
-            items: [minedRecord('0xhash1')],
-        })
+    it('lists the sends alone when the chain has nothing loaded', () => {
+        const merged = mergePendingRecords([pending('0xsent', CREATED_AT)], [])
 
-        const page = await getTransactionHistoryWithPending(ADDRESS, SCOPE)
-
-        expect(page.items).toHaveLength(1)
-        expect(page.items[0].status).toBe('confirmed')
-    })
-
-    it('rejects when the mined page does', async () => {
-        ledger(attempt())
-        getTransactionHistory.mockRejectedValue(new Error('offline'))
-
-        await expect(
-            getTransactionHistoryWithPending(ADDRESS, SCOPE),
-        ).rejects.toThrow('offline')
+        expect(merged.map(record => record.id)).toEqual(['0xsent'])
     })
 })

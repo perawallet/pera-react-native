@@ -10,7 +10,15 @@
  limitations under the License
  */
 
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import {
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi,
+    type Mock,
+} from 'vitest'
 import { MemoryKeyValueStorage } from '@perawallet/wallet-extension-platform/test-utils'
 import { memoryStore } from '@perawallet/wallet-core-connections/testing'
 import {
@@ -26,6 +34,7 @@ import type {
     Connection,
     ConnectionOrigin,
 } from '@perawallet/wallet-extension-connections'
+import { ONE_DAY } from '@perawallet/wallet-core-config'
 import { logger } from '@perawallet/wallet-core-shared'
 import type {
     WalletKitEvent,
@@ -39,8 +48,15 @@ import {
 } from '../connection'
 import { dappRequestAdapterFor } from '../../shared/chainSupport'
 import {
+    IDLE_END_TIMEOUT_MS,
+    IDLE_SESSION_TIMEOUT_MS,
+} from '../../shared/idleSession'
+import {
     WalletConnectError,
+    WalletConnectInvalidNetworkError,
     WalletConnectRequestExpiredError,
+    WalletConnectUnselectedNetworkError,
+    WalletConnectUnsupportedChainsError,
 } from '../../shared/errors'
 import { createWalletConnectV2Handler } from '../handler'
 import {
@@ -130,20 +146,27 @@ const makeHandler = (
         walletKit?: FakeWalletKit
         createWalletKit?: Mock<WalletKitFactory>
         startWhen?: () => Promise<void>
+        getNetworkId?: () => string
+        keyValueStorage?: MemoryKeyValueStorage
+        shouldRevokeForAccountRemoval?: (
+            connection: Pick<Connection, 'accounts' | 'createdAt'>,
+        ) => boolean
     } = {},
 ) => {
     const walletKit = overrides.walletKit ?? createFakeWalletKit()
     const createWalletKit =
         overrides.createWalletKit ??
         vi.fn<WalletKitFactory>(async () => walletKit)
-    const keyValueStorage = new MemoryKeyValueStorage()
+    const keyValueStorage =
+        overrides.keyValueStorage ?? new MemoryKeyValueStorage()
     const handler = createWalletConnectV2Handler({
-        getNetworkId: () => 'mainnet',
+        getNetworkId: overrides.getNetworkId ?? (() => 'mainnet'),
         isDappConnectEnabled: () => true,
         projectId: overrides.projectId ?? PROJECT_ID,
         keyValueStorage,
         createWalletKit,
         startWhen: overrides.startWhen,
+        shouldRevokeForAccountRemoval: overrides.shouldRevokeForAccountRemoval,
     })
     return { handler, walletKit, createWalletKit, keyValueStorage }
 }
@@ -156,7 +179,7 @@ const storedV2Record = (overrides: Partial<Connection> = {}): Connection => ({
     accounts: [ADDRESS],
     status: 'active',
     createdAt: 1_700_000_000_000,
-    lastActiveAt: 1_700_000_500_000,
+    lastActiveAt: Date.now(),
     metadata: {
         topic: TOPIC,
         chains: [MAINNET_CHAIN_ID],
@@ -279,6 +302,203 @@ describe('deferred start', () => {
         await flush()
 
         expect((await store.list()).map(({ id }) => id)).toEqual([OTHER_TOPIC])
+    })
+
+    it('ends an idle session only after the gate opens', async () => {
+        const { startWhen, open } = gate()
+        const walletKit = createFakeWalletKit({ [TOPIC]: makeSession() })
+        const { handler, createWalletKit } = makeHandler({
+            walletKit,
+            startWhen,
+        })
+        const store = memoryStore([
+            storedV2Record({
+                lastActiveAt: Date.now() - IDLE_SESSION_TIMEOUT_MS - 1,
+            }),
+        ])
+        const registry = createConnectionRegistry({ store })
+        registry.register(handler)
+
+        await registry.initialize()
+
+        expect(createWalletKit).not.toHaveBeenCalled()
+        expect((await store.list()).map(({ id }) => id)).toEqual([TOPIC])
+
+        open()
+        await flush()
+
+        expect(await store.list()).toEqual([])
+        expect(walletKit.disconnectSession).toHaveBeenCalledWith({
+            topic: TOPIC,
+            reason: expect.objectContaining({ code: 6000 }),
+        })
+    })
+
+    it('retries a pending revocation after unlock even with no stored sessions', async () => {
+        const walletKit = createFakeWalletKit({ [TOPIC]: makeSession() })
+        walletKit.disconnectSession.mockRejectedValueOnce(new Error('offline'))
+        const keyValueStorage = new MemoryKeyValueStorage()
+        const store = memoryStore([storedV2Record()])
+        const first = makeHandler({ walletKit, keyValueStorage })
+        await first.handler.initialize(makeContext(store))
+        await first.handler.disconnect(TOPIC)
+        await first.handler.teardown()
+
+        const { startWhen, open } = gate()
+        const { handler, createWalletKit } = makeHandler({
+            walletKit,
+            keyValueStorage,
+            startWhen,
+        })
+        await handler.initialize(makeContext(store))
+        expect(createWalletKit).not.toHaveBeenCalled()
+        expect(await store.list()).toEqual([])
+
+        open()
+        await flush()
+
+        expect(createWalletKit).toHaveBeenCalledOnce()
+        expect(walletKit.disconnectSession).toHaveBeenCalledTimes(2)
+        expect(walletKit.getActiveSessions()).not.toHaveProperty(TOPIC)
+        expect(await store.list()).toEqual([])
+        expect(
+            keyValueStorage.getItem('wallet-connect-v2:revoked-topics'),
+        ).toBeNull()
+        await handler.teardown()
+    })
+
+    it.each([true, false])(
+        'does not restore a session for a removed account (locally cached: %s)',
+        async isLocallyCached => {
+            const kept = makeSession({
+                topic: OTHER_TOPIC,
+                namespaces: {
+                    algorand: {
+                        accounts: [`${MAINNET_CHAIN_ID}:${OTHER_ADDRESS}`],
+                        methods: ['algo_signTxn'],
+                        events: [],
+                    },
+                },
+            })
+            const walletKit = createFakeWalletKit({
+                [TOPIC]: makeSession(),
+                [OTHER_TOPIC]: kept,
+            })
+            walletKit.disconnectSession.mockRejectedValue(new Error('offline'))
+            const { startWhen, open } = gate()
+            const { handler, createWalletKit } = makeHandler({
+                walletKit,
+                startWhen,
+                shouldRevokeForAccountRemoval: ({ accounts }) =>
+                    accounts.includes(ADDRESS),
+            })
+            const keptRecord = storedV2Record({
+                id: OTHER_TOPIC,
+                accounts: [OTHER_ADDRESS],
+            })
+            const store = memoryStore(
+                isLocallyCached ? [storedV2Record(), keptRecord] : [keptRecord],
+            )
+            const registry = createConnectionRegistry({ store })
+            registry.register(handler)
+
+            await registry.initialize()
+
+            expect(createWalletKit).not.toHaveBeenCalled()
+            expect((await store.list()).map(({ id }) => id)).toEqual([
+                OTHER_TOPIC,
+            ])
+
+            open()
+            await flush()
+
+            expect(walletKit.disconnectSession).toHaveBeenCalledWith(
+                expect.objectContaining({ topic: TOPIC }),
+            )
+            expect((await store.list()).map(({ id }) => id)).toEqual([
+                OTHER_TOPIC,
+            ])
+
+            expect((await handler.restore()).map(({ id }) => id)).toEqual([
+                OTHER_TOPIC,
+            ])
+            await registry.teardown()
+        },
+    )
+
+    it.each([true, false])(
+        'revokes old sessions after re-adding the account (locally cached: %s)',
+        async isLocallyCached => {
+            const walletKit = createFakeWalletKit({
+                [TOPIC]: makeSession(),
+                [OTHER_TOPIC]: makeSession({ topic: OTHER_TOPIC }),
+            })
+            const { startWhen, open } = gate()
+            const { handler, createWalletKit } = makeHandler({
+                walletKit,
+                startWhen,
+                shouldRevokeForAccountRemoval: ({ createdAt }) =>
+                    createdAt <= 10,
+            })
+            const old = storedV2Record({ createdAt: 1 })
+            const fresh = storedV2Record({ id: OTHER_TOPIC, createdAt: 11 })
+            const store = memoryStore(isLocallyCached ? [old, fresh] : [fresh])
+            const registry = createConnectionRegistry({ store })
+            registry.register(handler)
+
+            await registry.initialize()
+            expect((await store.list()).map(({ id }) => id)).toEqual([
+                OTHER_TOPIC,
+            ])
+            expect(createWalletKit).not.toHaveBeenCalled()
+
+            open()
+            await flush()
+
+            expect(walletKit.disconnectSession).toHaveBeenCalledWith(
+                expect.objectContaining({ topic: TOPIC }),
+            )
+            expect((await store.list()).map(({ id }) => id)).toEqual([
+                OTHER_TOPIC,
+            ])
+            await registry.teardown()
+        },
+    )
+
+    it('honors disconnects completed while the boot retry is pending', async () => {
+        const walletKit = createFakeWalletKit({
+            [TOPIC]: makeSession(),
+            [OTHER_TOPIC]: makeSession({ topic: OTHER_TOPIC }),
+        })
+        const keyValueStorage = new MemoryKeyValueStorage()
+        const store = memoryStore([
+            storedV2Record(),
+            storedV2Record({ id: OTHER_TOPIC }),
+        ])
+        const first = makeHandler({ walletKit, keyValueStorage })
+        await first.handler.initialize(makeContext(store))
+        walletKit.disconnectSession.mockRejectedValueOnce(new Error('offline'))
+        await first.handler.disconnect(TOPIC)
+        await first.handler.teardown()
+
+        const retry = gate()
+        walletKit.disconnectSession.mockImplementationOnce(retry.startWhen)
+        walletKit.disconnectSession.mockRejectedValueOnce(new Error('offline'))
+        const { handler } = makeHandler({
+            walletKit,
+            keyValueStorage,
+            startWhen: async () => undefined,
+        })
+        await handler.initialize(makeContext(store))
+        await flush()
+        expect(walletKit.disconnectSession).toHaveBeenCalledTimes(2)
+
+        await handler.disconnect(OTHER_TOPIC)
+        retry.open()
+        await flush()
+
+        expect(await store.list()).toEqual([])
+        await handler.teardown()
     })
 
     it('loads nothing at boot without v2 sessions, and starts on the first pairing', async () => {
@@ -410,6 +630,71 @@ describe('restore', () => {
         })
         expect(record.createdAt).toBe(stored.createdAt)
         expect(record.lastActiveAt).toBe(stored.lastActiveAt)
+    })
+
+    it('ends a session idle past the timeout and leaves it out of the restore', async () => {
+        const walletKit = createFakeWalletKit({
+            [TOPIC]: makeSession(),
+            [OTHER_TOPIC]: makeSession({ topic: OTHER_TOPIC }),
+        })
+        const { handler } = makeHandler({ walletKit })
+        const idle = storedV2Record({
+            lastActiveAt: Date.now() - IDLE_SESSION_TIMEOUT_MS - 1,
+        })
+        const recent = storedV2Record({
+            id: OTHER_TOPIC,
+            lastActiveAt: Date.now() - 10 * ONE_DAY,
+            metadata: { ...idle.metadata, topic: OTHER_TOPIC },
+        })
+        await handler.initialize(makeContext(memoryStore([idle, recent])))
+
+        const restored = await handler.restore()
+        await flush()
+
+        expect(restored.map(({ id }) => id)).toEqual([OTHER_TOPIC])
+        expect(walletKit.disconnectSession).toHaveBeenCalledTimes(1)
+        expect(walletKit.disconnectSession).toHaveBeenCalledWith({
+            topic: TOPIC,
+            reason: expect.objectContaining({ code: 6000 }),
+        })
+    })
+
+    it('keeps an idle session the relay refused, with its stored dates, so the next launch retries', async () => {
+        const walletKit = createFakeWalletKit({ [TOPIC]: makeSession() })
+        walletKit.disconnectSession.mockRejectedValue(new Error('relay down'))
+        const { handler } = makeHandler({ walletKit })
+        const idle = storedV2Record({
+            lastActiveAt: Date.now() - IDLE_SESSION_TIMEOUT_MS - 1,
+        })
+        await handler.initialize(makeContext(memoryStore([idle])))
+
+        const restored = await handler.restore()
+
+        expect(restored).toHaveLength(1)
+        expect(restored[0]).toMatchObject({
+            id: TOPIC,
+            createdAt: idle.createdAt,
+            lastActiveAt: idle.lastActiveAt,
+        })
+    })
+
+    it('stops waiting on a relay that never answers and keeps the session', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        onTestFinished(() => {
+            vi.useRealTimers()
+        })
+        const walletKit = createFakeWalletKit({ [TOPIC]: makeSession() })
+        walletKit.disconnectSession.mockReturnValue(new Promise(() => {}))
+        const { handler } = makeHandler({ walletKit })
+        const idle = storedV2Record({
+            lastActiveAt: Date.now() - IDLE_SESSION_TIMEOUT_MS - 1,
+        })
+        await handler.initialize(makeContext(memoryStore([idle])))
+
+        const restoring = handler.restore()
+        await vi.advanceTimersByTimeAsync(IDLE_END_TIMEOUT_MS)
+
+        expect((await restoring).map(({ id }) => id)).toEqual([TOPIC])
     })
 
     it('strips the CAIP-10 prefix off every approved account', async () => {
@@ -701,12 +986,19 @@ const makeDivergentSession = (): WalletKitSession =>
  * these assertions have to see it before validation.
  */
 const openSession = async (
-    options: { walletKit?: FakeWalletKit; seed?: Connection[] } = {},
+    options: {
+        walletKit?: FakeWalletKit
+        seed?: Connection[]
+        shouldRevokeForAccountRemoval?: (connection: Connection) => boolean
+    } = {},
 ) => {
     const walletKit =
         options.walletKit ??
         createFakeWalletKit({ [TOPIC]: makeDivergentSession() })
-    const { handler } = makeHandler({ walletKit })
+    const { handler } = makeHandler({
+        walletKit,
+        shouldRevokeForAccountRemoval: options.shouldRevokeForAccountRemoval,
+    })
     const store = memoryStore(options.seed ?? [storedV2Record()])
     const context = makeContext(store)
     await handler.initialize(context)
@@ -806,6 +1098,25 @@ describe('session requests', () => {
         )
     })
 
+    it('refuses a request on a live session holding a removed account as disconnected', async () => {
+        const { request, walletKit, context } = await openSession({
+            shouldRevokeForAccountRemoval: ({ accounts }) =>
+                accounts.includes(ADDRESS),
+        })
+
+        await request()
+
+        expect(context.onMessage).not.toHaveBeenCalled()
+        expect(walletKit.respondSessionRequest).toHaveBeenCalledWith({
+            topic: TOPIC,
+            response: {
+                id: REQUEST_ID,
+                jsonrpc: '2.0',
+                error: expect.objectContaining({ code: 6000 }),
+            },
+        })
+    })
+
     it('refuses a request on a chain that is not the active network', async () => {
         // The session is approved for every chain the dApp asked for; the
         // active network is what decides which one may sign.
@@ -851,7 +1162,9 @@ describe('session requests', () => {
     it('stamps the stored record with the request time', async () => {
         // The settings list sorts on `lastActiveAt`, so without this it stays
         // in approval order for the life of the session.
-        const stored = storedV2Record()
+        const stored = storedV2Record({
+            lastActiveAt: Date.now() - ONE_DAY,
+        })
         const { request, store } = await openSession({ seed: [stored] })
 
         await request()
@@ -896,7 +1209,10 @@ describe('session requests', () => {
             response: {
                 id: REQUEST_ID,
                 jsonrpc: '2.0',
-                error: { code: -32_000, message: 'user declined' },
+                error: {
+                    code: -32_000,
+                    message: 'An error occurred during signing',
+                },
             },
         })
     })
@@ -1058,7 +1374,115 @@ describe('disconnecting', () => {
         expect(await store.list()).toEqual([])
     })
 
-    it('sweeps its own kind and leaves another kind alone', async () => {
+    it('keeps a session the relay would not end out of a later restore, and ends it then', async () => {
+        const walletKit = createFakeWalletKit({
+            [TOPIC]: makeSession(),
+            [OTHER_TOPIC]: makeSession({ topic: OTHER_TOPIC }),
+        })
+        walletKit.disconnectSession.mockRejectedValueOnce(
+            new Error('relay down'),
+        )
+        const keyValueStorage = new MemoryKeyValueStorage()
+        const first = makeHandler({ walletKit, keyValueStorage })
+        await first.handler.initialize(
+            makeContext(
+                memoryStore([
+                    storedV2Record(),
+                    storedV2Record({ id: OTHER_TOPIC }),
+                ]),
+            ),
+        )
+        await first.handler.disconnect(TOPIC)
+        await first.handler.teardown()
+
+        const { handler } = makeHandler({ walletKit, keyValueStorage })
+        await handler.initialize(makeContext())
+        const restored = await handler.restore()
+
+        expect(restored.map(({ id }) => id)).toEqual([OTHER_TOPIC])
+        expect(walletKit.getActiveSessions()).not.toHaveProperty(TOPIC)
+    })
+
+    it('remembers the revocation before the end reaches the relay', async () => {
+        const walletKit = createFakeWalletKit({ [TOPIC]: makeSession() })
+        walletKit.disconnectSession.mockImplementation(
+            () => new Promise(() => {}),
+        )
+        const keyValueStorage = new MemoryKeyValueStorage()
+        const first = makeHandler({ walletKit, keyValueStorage })
+        await first.handler.initialize(
+            makeContext(memoryStore([storedV2Record()])),
+        )
+        void first.handler.disconnect(TOPIC)
+        await flush()
+
+        const { handler } = makeHandler({ walletKit, keyValueStorage })
+        await handler.initialize(makeContext())
+
+        expect(await handler.restore()).toEqual([])
+    })
+
+    it('refuses a request on a session whose disconnect was killed while the relay waited', async () => {
+        const walletKit = createFakeWalletKit({ [TOPIC]: makeSession() })
+        walletKit.disconnectSession.mockImplementation(
+            () => new Promise(() => {}),
+        )
+        const keyValueStorage = new MemoryKeyValueStorage()
+        const store = memoryStore([storedV2Record()])
+        const first = makeHandler({ walletKit, keyValueStorage })
+        await first.handler.initialize(makeContext(store))
+        void first.handler.disconnect(TOPIC)
+        await flush()
+
+        let open: () => void = () => undefined
+        const unlocked = new Promise<void>(resolve => {
+            open = resolve
+        })
+        const { handler } = makeHandler({
+            walletKit,
+            keyValueStorage,
+            startWhen: () => unlocked,
+        })
+        const context = makeContext(store)
+        await handler.initialize(context)
+        expect(await handler.restore()).toEqual([])
+
+        open()
+        await flush()
+        walletKit.emit('session_request', makeRequest())
+        await flush()
+
+        expect(context.onMessage).not.toHaveBeenCalled()
+        expect(walletKit.respondSessionRequest).toHaveBeenCalledWith({
+            topic: TOPIC,
+            response: {
+                id: REQUEST_ID,
+                jsonrpc: '2.0',
+                error: expect.objectContaining({ code: 6000 }),
+            },
+        })
+        await handler.teardown()
+    })
+
+    it('keeps a revoked session out of every restore until the relay takes the end', async () => {
+        const walletKit = createFakeWalletKit({ [TOPIC]: makeSession() })
+        walletKit.disconnectSession.mockRejectedValue(new Error('relay down'))
+        const keyValueStorage = new MemoryKeyValueStorage()
+        const first = makeHandler({ walletKit, keyValueStorage })
+        await first.handler.initialize(
+            makeContext(memoryStore([storedV2Record()])),
+        )
+        await first.handler.disconnect(TOPIC)
+        await first.handler.teardown()
+
+        const { handler } = makeHandler({ walletKit, keyValueStorage })
+        await handler.initialize(makeContext())
+
+        expect(await handler.restore()).toEqual([])
+        expect(await handler.restore()).toEqual([])
+    })
+
+    it('keeps disconnect-all revocations across a restart and leaves other kinds alone', async () => {
         const v1Record: Connection = {
             ...storedV2Record({ id: 'v1-connection' }),
             kind: 'walletconnect-v1',
@@ -1071,20 +1495,28 @@ describe('disconnecting', () => {
         walletKit.disconnectSession.mockRejectedValueOnce(
             new Error('relay down'),
         )
-        const { handler, store } = await openSession({
-            walletKit,
-            seed: [
-                storedV2Record(),
-                storedV2Record({ id: OTHER_TOPIC }),
-                v1Record,
-            ],
-        })
+        const keyValueStorage = new MemoryKeyValueStorage()
+        const { handler } = makeHandler({ walletKit, keyValueStorage })
+        const store = memoryStore([
+            storedV2Record(),
+            storedV2Record({ id: OTHER_TOPIC }),
+            v1Record,
+        ])
+        await handler.initialize(makeContext(store))
 
         await handler.disconnectAll()
 
         expect((await store.list()).map(({ id }) => id)).toEqual([
             'v1-connection',
         ])
+        await handler.teardown()
+
+        const restarted = makeHandler({ walletKit, keyValueStorage })
+        await restarted.handler.initialize(makeContext(store))
+        expect(await restarted.handler.restore()).toEqual([])
+        expect(walletKit.getActiveSessions()).toEqual({})
+        expect(await store.list()).toEqual([v1Record])
+        await restarted.handler.teardown()
     })
 
     it('removes the record when the peer hangs up', async () => {
@@ -1224,6 +1656,8 @@ type OpenProposalOptions = {
     seed?: Connection[]
     origin?: ConnectionOrigin
     proposal?: WalletKitSessionProposal
+    getNetworkId?: () => string
+    keyValueStorage?: MemoryKeyValueStorage
 }
 
 /**
@@ -1233,7 +1667,11 @@ type OpenProposalOptions = {
  */
 const openPairing = async (options: OpenProposalOptions = {}) => {
     const walletKit = options.walletKit ?? createFakeWalletKit()
-    const { handler } = makeHandler({ walletKit })
+    const { handler } = makeHandler({
+        walletKit,
+        getNetworkId: options.getNetworkId,
+        keyValueStorage: options.keyValueStorage,
+    })
     const store = memoryStore(options.seed ?? [])
     const registry = createConnectionRegistry({ store })
     registry.register(handler)
@@ -1359,7 +1797,7 @@ describe('session proposals', () => {
         await registry.teardown()
     })
 
-    it('maps the optional namespaces back to networks alongside the required ones', async () => {
+    it('maps the optional namespaces back to networks, keeping only the selected one', async () => {
         const { requireProposal, registry } = await openProposal({
             proposal: makeProposal({
                 optionalNamespaces: {
@@ -1374,7 +1812,7 @@ describe('session proposals', () => {
 
         const proposal = requireProposal()
 
-        expect(proposal.requested.networks).toEqual(['mainnet', 'testnet'])
+        expect(proposal.requested.networks).toEqual(['mainnet'])
         // `eth_sign` is not a method this wallet implements.
         expect(proposal.requested.methods).toEqual([
             'algo_signTxn',
@@ -1402,6 +1840,95 @@ describe('session proposals', () => {
             reason: expect.objectContaining({ code: expect.any(Number) }),
         })
         expect(errors.at(-1)?.scope).toEqual({ pairingId: PAIRING_TOPIC })
+        await registry.teardown()
+    })
+
+    it('rejects a proposal requiring a network that is not the selected one, and never surfaces it', async () => {
+        const { proposals, walletKit, errors, registry } = await openProposal({
+            proposal: makeProposal({
+                requiredNamespaces: {
+                    algorand: {
+                        chains: [TESTNET_CHAIN_ID],
+                        methods: ['algo_signTxn'],
+                        events: [],
+                    },
+                },
+            }),
+        })
+
+        expect(proposals).toEqual([])
+        expect(walletKit.rejectSession).toHaveBeenCalledWith({
+            id: PROPOSAL_ID,
+            reason: expect.objectContaining({ code: expect.any(Number) }),
+        })
+        expect(errors.at(-1)?.error).toBeInstanceOf(
+            WalletConnectUnselectedNetworkError,
+        )
+        await registry.teardown()
+    })
+
+    it('does not suggest a mode switch when the required networks span both modes', async () => {
+        const { proposals, walletKit, errors, registry } = await openProposal({
+            proposal: makeProposal({
+                requiredNamespaces: {
+                    algorand: {
+                        chains: [MAINNET_CHAIN_ID, TESTNET_CHAIN_ID],
+                        methods: ['algo_signTxn'],
+                        events: [],
+                    },
+                },
+            }),
+        })
+
+        expect(proposals).toEqual([])
+        expect(walletKit.rejectSession).toHaveBeenCalledTimes(1)
+        expect(errors.at(-1)?.error).toBeInstanceOf(
+            WalletConnectUnsupportedChainsError,
+        )
+        await registry.teardown()
+    })
+
+    it('tells the user to switch modes when an optional-only proposal names only the network Pera is not on', async () => {
+        const { proposals, walletKit, errors, registry } = await openProposal({
+            getNetworkId: () => 'testnet',
+            proposal: makeProposal({
+                requiredNamespaces: {},
+                optionalNamespaces: {
+                    algorand: {
+                        chains: [MAINNET_CHAIN_ID],
+                        methods: ['algo_signTxn'],
+                        events: [],
+                    },
+                },
+            }),
+        })
+
+        expect(proposals).toEqual([])
+        expect(walletKit.rejectSession).toHaveBeenCalledTimes(1)
+        expect(errors.at(-1)?.error).toBeInstanceOf(
+            WalletConnectUnselectedNetworkError,
+        )
+        await registry.teardown()
+    })
+
+    it('keeps the unsupported-network refusal for a proposal naming only chains Pera never serves', async () => {
+        const { proposals, errors, registry } = await openProposal({
+            proposal: makeProposal({
+                requiredNamespaces: {},
+                optionalNamespaces: {
+                    algorand: {
+                        chains: ['algorand:not-a-real-genesis-hash'],
+                        methods: ['algo_signTxn'],
+                        events: [],
+                    },
+                },
+            }),
+        })
+
+        expect(proposals).toEqual([])
+        expect(errors.at(-1)?.error).toBeInstanceOf(
+            WalletConnectUnsupportedChainsError,
+        )
         await registry.teardown()
     })
 
@@ -1620,10 +2147,11 @@ describe('approving a proposal', () => {
         await registry.teardown()
     })
 
-    it('approves every selected address on every approved chain', async () => {
+    it('approves every selected address on the selected network only', async () => {
         const { walletKit, requireProposal, registry } = await openProposal({
             proposal: makeProposal({
-                requiredNamespaces: {
+                requiredNamespaces: {},
+                optionalNamespaces: {
                     algorand: {
                         chains: [MAINNET_CHAIN_ID, TESTNET_CHAIN_ID],
                         methods: ['algo_signTxn', 'algo_signData'],
@@ -1639,18 +2167,42 @@ describe('approving a proposal', () => {
             id: PROPOSAL_ID,
             namespaces: {
                 algorand: {
-                    chains: [MAINNET_CHAIN_ID, TESTNET_CHAIN_ID],
+                    chains: [MAINNET_CHAIN_ID],
                     methods: ['algo_signTxn', 'algo_signData'],
                     events: [],
                     accounts: [
                         `${MAINNET_CHAIN_ID}:${ADDRESS}`,
                         `${MAINNET_CHAIN_ID}:${OTHER_ADDRESS}`,
-                        `${TESTNET_CHAIN_ID}:${ADDRESS}`,
-                        `${TESTNET_CHAIN_ID}:${OTHER_ADDRESS}`,
                     ],
                 },
             },
         })
+        await registry.teardown()
+    })
+
+    it('refuses to grant a network the sheet never showed when the selection moves while it is open', async () => {
+        let networkId = 'mainnet'
+        const { walletKit, requireProposal, registry } = await openProposal({
+            getNetworkId: () => networkId,
+            proposal: makeProposal({
+                requiredNamespaces: {},
+                optionalNamespaces: {
+                    algorand: {
+                        chains: [MAINNET_CHAIN_ID, TESTNET_CHAIN_ID],
+                        methods: ['algo_signTxn'],
+                        events: [],
+                    },
+                },
+            }),
+        })
+        expect(requireProposal().requested.networks).toEqual(['mainnet'])
+
+        networkId = 'testnet'
+
+        await expect(requireProposal().approve([ADDRESS])).rejects.toThrow(
+            WalletConnectInvalidNetworkError,
+        )
+        expect(walletKit.approveSession).not.toHaveBeenCalled()
         await registry.teardown()
     })
 
@@ -1731,6 +2283,27 @@ describe('approving a proposal', () => {
         await registry.teardown()
     })
 
+    it('does not restore a session whose approval could not be recorded or ended', async () => {
+        const keyValueStorage = new MemoryKeyValueStorage()
+        const { requireProposal, store, registry, walletKit } =
+            await openProposal({ keyValueStorage })
+        vi.spyOn(store, 'upsert').mockRejectedValueOnce(
+            new Error('write failed'),
+        )
+        walletKit.disconnectSession.mockRejectedValueOnce(new Error('offline'))
+
+        await expect(requireProposal().approve([ADDRESS])).rejects.toThrow(
+            'write failed',
+        )
+        await registry.teardown()
+
+        const { handler } = makeHandler({ walletKit, keyValueStorage })
+        await handler.initialize(makeContext(store))
+        expect(await handler.restore()).toEqual([])
+        expect(walletKit.getActiveSessions()).not.toHaveProperty(TOPIC)
+        await handler.teardown()
+    })
+
     it('refuses an approval with no accounts without consuming the proposal', async () => {
         const { requireProposal, walletKit, registry } = await openProposal()
         const proposal = requireProposal()
@@ -1744,27 +2317,81 @@ describe('approving a proposal', () => {
         await registry.teardown()
     })
 
-    it('clears the pairing origin once a session is approved', async () => {
+    it('keeps the pairing origin for a later proposal on an approved pairing', async () => {
         const walletKit = createFakeWalletKit()
+        const origin: ConnectionOrigin = {
+            ...ORIGIN,
+            requesterOrigin: 'https://dapp.example',
+        }
         const { propose, requireProposal, registry } = await openProposal({
             walletKit,
-            origin: ORIGIN,
+            origin,
         })
         const first = await requireProposal().approve([ADDRESS])
-        expect(first.origin).toEqual(ORIGIN)
+        expect(first.origin).toEqual(origin)
 
-        // A second session on the same pairing has no origin of its own, and
-        // no stored record to carry one off either.
         walletKit.approveSession.mockImplementationOnce(
             async ({ namespaces }) =>
                 makeSession({ topic: OTHER_TOPIC, namespaces }),
         )
         await propose(makeNextProposal())
+        expect(requireProposal().requesterOrigin).toBe('https://dapp.example')
         const second = await requireProposal().approve([ADDRESS])
 
         expect(second.id).toBe(OTHER_TOPIC)
-        expect(second.origin).toBeUndefined()
+        expect(second.origin).toEqual(origin)
         await registry.teardown()
+    })
+
+    it('recovers the pairing origin from its live session after a restart', async () => {
+        const origin: ConnectionOrigin = {
+            ...ORIGIN,
+            requesterOrigin: 'https://dapp.example',
+        }
+        const { walletKit, requireProposal, registry, store } =
+            await openProposal({ origin })
+        await requireProposal().approve([ADDRESS])
+        await registry.teardown()
+
+        const { handler } = makeHandler({ walletKit })
+        const context = makeContext(store)
+        await handler.initialize(context)
+        walletKit.emit('session_proposal', makeNextProposal())
+        await flush()
+
+        expect(walletKit.rejectSession).not.toHaveBeenCalled()
+        expect(context.onProposal).toHaveBeenCalledWith(
+            expect.objectContaining({
+                proposalId: String(NEXT_PROPOSAL_ID),
+                requesterOrigin: 'https://dapp.example',
+            }),
+        )
+        await handler.teardown()
+    })
+
+    it('refuses, reports and releases a restored pairing whose origin is gone', async () => {
+        const { handler, walletKit } = makeHandler({
+            walletKit: createFakeWalletKit({ [TOPIC]: makeSession() }),
+        })
+        const context = makeContext()
+        await handler.initialize(context)
+
+        walletKit.emit('session_proposal', makeProposal())
+        await flush()
+
+        expect(context.onProposal).not.toHaveBeenCalled()
+        expect(walletKit.rejectSession).toHaveBeenCalledWith({
+            id: PROPOSAL_ID,
+            reason: expect.objectContaining({ code: expect.any(Number) }),
+        })
+        expect(walletKit.pairingDisconnect).toHaveBeenCalledWith({
+            topic: PAIRING_TOPIC,
+        })
+        expect(context.onError).toHaveBeenCalledWith(
+            expect.any(WalletConnectError),
+            { pairingId: PAIRING_TOPIC },
+        )
+        await handler.teardown()
     })
 
     it('clears the pairing origin when the proposal expires', async () => {

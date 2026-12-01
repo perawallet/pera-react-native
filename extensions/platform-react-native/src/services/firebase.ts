@@ -73,6 +73,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 
 const ANDROID_CHANNEL_ID = 'default'
+const EVENT_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,39}$/
 
 /**
  * `getRemoteConfig()` is typed as the Firebase-JS `RemoteConfig`, which exposes
@@ -90,6 +91,16 @@ type AwaitableRemoteConfig = RemoteConfig & {
 // FCM/APNs registration is a known indefinite-hang surface offline. Bound the
 // token fetch so cold-start degrades to a no-token result instead of stalling.
 const FCM_TOKEN_FETCH_TIMEOUT_MS = 5000
+
+// Startup waits this long for a fresh fetch once an earlier launch has
+// activated values, instead of the full bound only a first launch needs. The
+// fetch keeps running and activates when it lands.
+const REMOTE_CONFIG_REFRESH_WAIT_MS = 1000
+
+type RemoteConfigFetch = {
+    fetched: Promise<void>
+    hasEarlierFetch: boolean
+}
 
 // RNFB messaging owns remote pushes: it fires onMessage, onNotificationOpenedApp
 // and getInitialNotification for them. expo-notifications also sees them on
@@ -140,7 +151,8 @@ export class RNFirebaseService
         PushNotificationService
 {
     remoteConfig: Nullable<RemoteConfig> = null
-    private remoteConfigInitInFlight: Nullable<Promise<void>> = null
+    private remoteConfigInitInFlight: Nullable<Promise<RemoteConfigFetch>> =
+        null
     messaging: Nullable<Messaging> = null
     analytics: Nullable<Analytics> = null
     private isAnalyticsCollectionEnabled = false
@@ -201,20 +213,39 @@ export class RNFirebaseService
     /**
      * Single-flight: a second concurrent fetch makes Firebase cancel the one
      * already in flight (the same NSURLErrorCancelled that broke this before),
-     * so overlapping callers share one initialization. Cleared on settle, so a
-     * later call still refetches.
+     * so overlapping callers share one initialization. Cleared once the fetch
+     * settles, so a later call still refetches.
+     *
+     * Once an earlier launch has activated values, resolves after at most
+     * `REMOTE_CONFIG_REFRESH_WAIT_MS` even if the fetch has not landed: reads
+     * then serve the previous launch's values, and the fetch activates late.
      */
     async initializeRemoteConfig(): Promise<void> {
-        this.remoteConfigInitInFlight ??= this.fetchRemoteConfig().finally(
-            () => {
+        this.remoteConfigInitInFlight ??= this.startRemoteConfigFetch().catch(
+            (error: unknown) => {
                 this.remoteConfigInitInFlight = null
+                throw error
             },
         )
 
-        return this.remoteConfigInitInFlight
+        const { fetched, hasEarlierFetch } = await this.remoteConfigInitInFlight
+        if (!hasEarlierFetch) {
+            return fetched
+        }
+        await withTimeout(
+            fetched,
+            REMOTE_CONFIG_REFRESH_WAIT_MS,
+            'remote config refresh',
+        ).catch(() => {
+            this.logEvent('remote_config_refresh_capped')
+            logger.info(
+                'Remote Config refresh still running; serving the previous launch values this session',
+                { source: 'FirebaseService.initializeRemoteConfig' },
+            )
+        })
     }
 
-    private async fetchRemoteConfig(): Promise<void> {
+    private async startRemoteConfigFetch(): Promise<RemoteConfigFetch> {
         const remoteConfig = getRemoteConfig() as AwaitableRemoteConfig
         this.remoteConfig = remoteConfig
 
@@ -235,17 +266,34 @@ export class RNFirebaseService
         })
         await remoteConfig.setDefaults(remoteConfigDefaultsRegistry.all())
 
-        try {
-            await fetchAndActivate(remoteConfig)
-        } catch (error) {
-            // Best-effort — cached/default values still serve. Logged because a
-            // silent catch here is what hid the failure above: every remote
-            // value quietly degraded to its default with no signal at all.
-            logger.warn(
-                'Remote Config fetch failed; serving cached or default values',
-                { source: 'FirebaseService.initializeRemoteConfig', error },
+        // RNFB's fetchTimeMillis is a JS cache seeded at -1 and only refreshed by
+        // the constants native returns, so read it after the awaited setters and
+        // before the fetch updates it. Native reports -1 (Android) / 0 (iOS) when
+        // nothing was fetched.
+        const hasEarlierFetch = remoteConfig.fetchTimeMillis > 0
+
+        const fetched = fetchAndActivate(remoteConfig)
+            .then(
+                () => {},
+                (error: unknown) => {
+                    // Best-effort — cached/default values still serve. Logged
+                    // because a silent catch here is what hid the failure
+                    // above: every remote value quietly degraded to its default
+                    // with no signal at all.
+                    logger.warn(
+                        'Remote Config fetch failed; serving cached or default values',
+                        {
+                            source: 'FirebaseService.initializeRemoteConfig',
+                            error,
+                        },
+                    )
+                },
             )
-        }
+            .finally(() => {
+                this.remoteConfigInitInFlight = null
+            })
+
+        return { fetched, hasEarlierFetch }
     }
 
     getStringValue(key: string, fallback?: string): string {
@@ -496,10 +544,22 @@ export class RNFirebaseService
     }
 
     logEvent(key: string, payload?: Record<string, unknown>): void {
-        if (this.analytics && this.isAnalyticsCollectionEnabled) {
-            // Fire-and-forget: analytics delivery must never surface to or
-            // block the caller.
-            void logEventGA<string>(this.analytics, key, payload)
+        if (!this.analytics || !this.isAnalyticsCollectionEnabled) return
+        if (!EVENT_NAME_PATTERN.test(key)) {
+            logger.warn('[analytics] Invalid Firebase event name')
+            return
+        }
+
+        const reportFailure = (error: unknown) => {
+            logger.warn('[analytics] Firebase event delivery failed', { error })
+        }
+        try {
+            // The SDK types this as void, but its native call can return a promise.
+            void Promise.resolve(
+                logEventGA<string>(this.analytics, key, payload),
+            ).catch(reportFailure)
+        } catch (error) {
+            reportFailure(error)
         }
     }
 

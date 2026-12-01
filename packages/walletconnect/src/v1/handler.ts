@@ -15,7 +15,11 @@ import type {
     ChainScope,
     NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
-import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    withTimeout,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import type { ConnectionId } from '@perawallet/wallet-extension-connections'
 import { createHandlerKit } from '@perawallet/wallet-core-connections/handlerKit'
 import { getProvider } from '@perawallet/wallet-extension-provider'
@@ -24,16 +28,19 @@ import {
     createWalletConnectConnector,
 } from '../connection'
 import { isV1ChainIdAcceptable } from '../shared/chainSupport'
+import { IDLE_END_TIMEOUT_MS, isIdleSession } from '../shared/idleSession'
 import { redactWalletConnectUri, walletConnectLogContext } from '../shared/uri'
 import { WalletConnectError } from '../shared/errors'
 import { createV1ConnectorBinding } from './binding'
 import {
     bridgeUrlFromV1Uri,
+    grantedMethodsOf,
     isSecureBridgeUrl,
     isV1PairingUri,
     isWalletConnectV1Connection,
     WALLET_CONNECT_V1_KIND,
     type WalletConnectV1Handler,
+    type WalletConnectV1Connection,
 } from './connection'
 import {
     createStorageAnsweredRequests,
@@ -60,13 +67,22 @@ export type CreateWalletConnectV1HandlerOptions = {
     sessionKeys?: WalletConnectV1SessionKeyStore
     /** Defaults to the provider's key-value storage. */
     answeredRequests?: WalletConnectV1AnsweredRequests
+    restoreWhen?: () => Promise<void>
+    shouldRevokeForAccountRemoval?: (
+        connection: WalletConnectV1Connection,
+    ) => boolean
 }
 
 // v1 is one bridge WebSocket per session, so this handler owns N connectors rather than one relay.
 export const createWalletConnectV1Handler = (
     options: CreateWalletConnectV1HandlerOptions,
 ): WalletConnectV1Handler => {
-    const { chainId, getNetworkId } = options
+    const {
+        chainId,
+        getNetworkId,
+        restoreWhen,
+        shouldRevokeForAccountRemoval,
+    } = options
     const getScope = (): ChainScope => ({
         chainId,
         networkId: getNetworkId(chainId),
@@ -93,13 +109,18 @@ export const createWalletConnectV1Handler = (
     const connectors = createConnectorRegistry({
         bindHandlers: connector => bindHandlers(connector),
     })
-    const delivery = createWalletConnectV1Delivery(connectors, answeredRequests)
+    const delivery = createWalletConnectV1Delivery(
+        connectors,
+        answeredRequests,
+        chainId,
+    )
 
     const requests = createV1RequestHandlers({
         kit,
         connectors,
         getScope,
         answeredRequests,
+        shouldRevokeForAccountRemoval,
     })
     const proposals = createV1ProposalHandlers({
         kit,
@@ -118,7 +139,7 @@ export const createWalletConnectV1Handler = (
         handleSignData: requests.handleSignData,
         handleGetEmptySignatures: requests.handleGetEmptySignatures,
     })
-    const { restore } = createV1SessionRestorer({
+    const { restore: restoreSessions } = createV1SessionRestorer({
         kit,
         connectors,
         sessionKeys,
@@ -141,6 +162,49 @@ export const createWalletConnectV1Handler = (
         }
         await forgetSession(id)
         await store().remove(id)
+    }
+
+    // v1 sessions never expire and each holds a bridge socket, so an abandoned
+    // one, or one granted an account since removed, is ended here. Revived first, because only a live connector can tell
+    // the dApp; that opens its socket, so a request the bridge queued can replay
+    // and briefly prompt for a session about to end. The client's `killSession`
+    // only encrypts and queues the frame today; the bound keeps a client that
+    // waits for an ack from hanging the boot, at the cost of a lingering key.
+    const restore = async () => {
+        await restoreWhen?.()
+        const sessions = await restoreSessions()
+        const now = Date.now()
+        // An ungranted session has no re-consent path in v1, so it is ended
+        // and the dApp offers its connect button again.
+        const ending = sessions.filter(
+            session =>
+                isIdleSession(session, now) ||
+                grantedMethodsOf(session).length === 0 ||
+                shouldRevokeForAccountRemoval?.(session),
+        )
+        await withTimeout(
+            Promise.allSettled(
+                ending.map(({ id }) => {
+                    logger.warn(
+                        '[WC v1] ending an idle, ungranted or revoked session',
+                        {
+                            connectionId: id,
+                        },
+                    )
+                    return disconnect(id)
+                }),
+            ),
+            IDLE_END_TIMEOUT_MS,
+            'ending idle, ungranted or revoked WalletConnect v1 sessions',
+        ).catch((error: unknown) => {
+            logger.warn(
+                '[WC v1] idle, ungranted or revoked sessions are still ending',
+                {
+                    error,
+                },
+            )
+        })
+        return sessions.filter(session => !ending.includes(session))
     }
 
     return {
@@ -224,7 +288,7 @@ export const createWalletConnectV1Handler = (
 
         methodsFor: connection =>
             isWalletConnectV1Connection(connection)
-                ? (connection.metadata.permissions ?? [])
+                ? [...grantedMethodsOf(connection)]
                 : [],
     }
 }

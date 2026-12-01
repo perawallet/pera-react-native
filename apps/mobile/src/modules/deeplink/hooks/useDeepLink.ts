@@ -51,9 +51,15 @@ import {
     useSelectedAccountId,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import { useSwapChainResolver } from '@perawallet/wallet-core-swaps'
-import { useBottomSheetStore } from '@modules/bottom-sheet'
+import type { AssetRef, ChainId } from '@perawallet/wallet-core-chain-contract'
+import {
+    useSwapChainResolver,
+    useSwapsStore,
+} from '@perawallet/wallet-core-swaps'
+import {
+    isRegisteredBottomSheetOpen,
+    useBottomSheetStore,
+} from '@modules/bottom-sheet'
 import { BIDALI_SHEET_OPTIONS } from '@modules/gift-card'
 import { usePendingSignaturesSheet } from '@modules/multisig'
 import { useSendAccountResolver } from '@modules/transactions'
@@ -72,7 +78,7 @@ import { useIsGiftCardsEnabled } from '@hooks/useIsGiftCardsEnabled'
 import { useIsCloudBackupAvailable } from '@hooks/useIsCloudBackupAvailable'
 import { useCapabilityCheck } from '@hooks/useCapability'
 import { useCapableChainId } from '@hooks/useCapableChainIds'
-import { navigateHome, navigateToScreen } from '../navigateToScreen'
+import { navigateHome, navigateToScreen, pushScreen } from '../navigateToScreen'
 import { useScannerRequestStore } from '@hooks/useScannerRequest'
 import { useAccountDrawerRequestStore } from '@hooks/useAccountDrawerRequest'
 import { useAccountTabRequestStore } from '@hooks/useAccountTabRequest'
@@ -156,6 +162,7 @@ export const useDeepLink = (): UseDeepLinkResult => {
     const swapChainOf = useSwapChainResolver()
     const queryClient = useQueryClient()
     const nftScope = useSelectedScope(useCapableChainId('nft'))
+    const setSwapAccountId = useSwapsStore(state => state.setAccountId)
     // Fund's provider redirects back with the address it delivered to, on
     // whichever chain the purchase was for.
     const selectAccountByAnyChainAddress = (address: string) => {
@@ -307,6 +314,9 @@ export const useDeepLink = (): UseDeepLinkResult => {
             parsedType: string,
         ) => {
             const open = (account: WalletAccount) => {
+                // Checked again: the picker and enableChain settle later, and
+                // a Send the user opened meanwhile must keep its sender.
+                if (isRegisteredBottomSheetOpen('send-funds')) return
                 setSelectedAccountId(account.id)
                 openSendFunds({ ...prefill, chainId })
             }
@@ -329,6 +339,9 @@ export const useDeepLink = (): UseDeepLinkResult => {
             prefill: SendFundsDeeplinkPrefill,
             parsedType: string,
         ): boolean => {
+            // An open Send reads the selected account live, so a link must not
+            // pick or switch a sender under it.
+            if (isRegisteredBottomSheetOpen('send-funds')) return true
             const resolution = resolveSender(chainId)
             if (resolution.kind === 'none') {
                 showError({
@@ -378,6 +391,26 @@ export const useDeepLink = (): UseDeepLinkResult => {
                 CHAIN_SELECTION_SHEET_OPTIONS,
             )
             if (chainId) await openAddressActions(chainId, address)
+        }
+
+        const openAssetDetail = (
+            chainId: ChainId,
+            address: string,
+            assetRef: Optional<AssetRef>,
+        ) => {
+            selectAccountByAddress(chainId, address)
+            navigateToScreen(replaceCurrentScreen, 'TabBar', {
+                screen: 'Home',
+                params: {
+                    screen: 'AssetDetails',
+                    params: {
+                        assetId:
+                            assetRef?.assetId ??
+                            nativeAssetFor(chainId).assetId,
+                        chainId,
+                    },
+                },
+            })
         }
 
         try {
@@ -611,20 +644,51 @@ export const useDeepLink = (): UseDeepLinkResult => {
 
                 case DeeplinkType.ASSET_DETAIL:
                 case DeeplinkType.ASSET_TRANSACTIONS: {
+                    openAssetDetail(
+                        parsedData.target.chainId,
+                        parsedData.address,
+                        parsedData.assetRef,
+                    )
+                    break
+                }
+
+                case DeeplinkType.TRANSACTION_DETAIL: {
                     const { chainId } = parsedData.target
-                    selectAccountByAddress(chainId, parsedData.address)
-                    navigateToScreen(replaceCurrentScreen, 'TabBar', {
-                        screen: 'Home',
-                        params: {
-                            screen: 'AssetDetails',
-                            params: {
-                                assetId:
-                                    parsedData.assetRef?.assetId ??
-                                    nativeAssetFor(chainId).assetId,
-                                chainId,
-                            },
-                        },
-                    })
+                    const account = findLinkedAccount(
+                        chainId,
+                        parsedData.address,
+                    )
+                    // The stored address, not the link's: History reads from it.
+                    const accountAddress = account
+                        ? chainAccountOf(account, chainId)?.address
+                        : undefined
+                    if (
+                        !account ||
+                        !accountAddress ||
+                        !isAllowed({
+                            chain: { chainId, capability: 'history' },
+                        })
+                    ) {
+                        openAssetDetail(
+                            chainId,
+                            parsedData.address,
+                            parsedData.assetRef,
+                        )
+                        break
+                    }
+                    setSelectedAccountId(account.id)
+                    const params = {
+                        scope: getSelectedScope(chainId),
+                        transactionId: parsedData.transactionId,
+                        accountAddress,
+                    }
+                    // `navigate` would reuse an open TransactionDetails and swap its params,
+                    // which breaks the screen when the other chain's detail hook differs.
+                    if (replaceCurrentScreen) {
+                        navigateToScreen(true, 'TransactionDetails', params)
+                    } else {
+                        pushScreen('TransactionDetails', params)
+                    }
                     break
                 }
 
@@ -700,16 +764,15 @@ export const useDeepLink = (): UseDeepLinkResult => {
                 }
 
                 case DeeplinkType.ASSET_INBOX: {
+                    const account = findLinkedAccount(
+                        parsedData.target.chainId,
+                        parsedData.address,
+                    )
+                    // The inbox lists one of the wallet's own accounts.
+                    if (!account) break
                     navigateToScreen(false, 'Messages', {
                         screen: 'AssetTransferRequests',
-                        params: {
-                            item: {
-                                address: parsedData.address,
-                                inboxAddress: parsedData.address,
-                                requestCount: 1,
-                            },
-                            scope: getSelectedScope(parsedData.target.chainId),
-                        },
+                        params: { accountId: account.id },
                     })
                     break
                 }
@@ -769,6 +832,7 @@ export const useDeepLink = (): UseDeepLinkResult => {
                         return
                     }
                     setSelectedAccountId(target.id)
+                    setSwapAccountId(target.id)
                     navigateToScreen(replaceCurrentScreen, 'TabBar', {
                         screen: 'Swap',
                         params: {
@@ -831,7 +895,12 @@ export const useDeepLink = (): UseDeepLinkResult => {
                 }
 
                 case DeeplinkType.SIGN_REQUEST: {
-                    showSignRequest(parsedData.signRequestId)
+                    if (!showSignRequest(parsedData.signRequestId)) {
+                        infoToast(
+                            t('multisig.pending_signatures.request_open_title'),
+                            t('multisig.pending_signatures.request_open_body'),
+                        )
+                    }
                     break
                 }
 

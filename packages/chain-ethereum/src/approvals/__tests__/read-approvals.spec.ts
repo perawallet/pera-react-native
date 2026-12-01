@@ -38,6 +38,7 @@ import {
 import {
     evmAllowanceCandidate,
     evmOperatorCandidate,
+    evmPermit2Candidate,
     peraEvmApprovalHandlers,
 } from '../api/msw-handlers'
 import type { ApprovalCandidateResponse } from '../api/schema'
@@ -58,6 +59,9 @@ const ROUTER = getAddress('0xE592427A0AEce92De3Edee1F18E0157C05861564')
 const PERMIT2 = getAddress('0x000000000022D473030F116dDEE9F6B43aC78BA3')
 const APES = getAddress('0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d')
 const SEAPORT = getAddress('0x1E0049783F008A0085193E00003D00cd54003c71')
+const UNIVERSAL_ROUTER = getAddress(
+    '0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af',
+)
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
@@ -71,6 +75,9 @@ const allowance = (token: string, spender: string) =>
 
 const operator = (collection: string, op: string) =>
     evmOperatorCandidate({ collection, operator: op })
+
+const permit2 = (token: string, spender: string) =>
+    evmPermit2Candidate({ token, spender })
 
 const useBackend = ({
     pages,
@@ -109,6 +116,7 @@ describe('readEvmApprovals', () => {
                     ],
                 },
                 operators: { [APES]: [{ owner: OWNER, operator: SEAPORT }] },
+                names: { [APES]: 'Bored Ape Yacht Club' },
             },
         })
 
@@ -203,6 +211,71 @@ describe('readEvmApprovals', () => {
             kind: 'allowance',
             assetRef: { assetId: DAI },
         })
+    })
+
+    it('lists a Permit2 allowance as held through Permit2, and drops one that has expired or was spent', async () => {
+        const now = Math.floor(Date.now() / 1000)
+        useBackend({
+            pages: [
+                [
+                    permit2(USDC, UNIVERSAL_ROUTER),
+                    permit2(DAI, UNIVERSAL_ROUTER),
+                    permit2(DAI, ROUTER),
+                ],
+            ],
+            chain: {
+                permit2: [
+                    {
+                        owner: OWNER,
+                        token: USDC,
+                        spender: UNIVERSAL_ROUTER,
+                        amount: maxUint160,
+                        expiration: now + 3600,
+                    },
+                    {
+                        owner: OWNER,
+                        token: DAI,
+                        spender: UNIVERSAL_ROUTER,
+                        amount: 5n,
+                        expiration: now - 1,
+                    },
+                    {
+                        owner: OWNER,
+                        token: DAI,
+                        spender: ROUTER,
+                        amount: 0n,
+                        expiration: now + 3600,
+                    },
+                ],
+            },
+        })
+
+        await expect(read()).resolves.toEqual([
+            {
+                kind: 'allowance',
+                assetRef: { chainId: 'ethereum', assetId: USDC },
+                spender: UNIVERSAL_ROUTER,
+                knownSpender: {
+                    name: 'Uniswap Universal Router',
+                    projectDomain: 'uniswap.org',
+                },
+                via: { contract: PERMIT2, name: 'Permit2' },
+            },
+        ])
+    })
+
+    it('leaves a collection unnamed when its contract has no readable name', async () => {
+        useBackend({
+            pages: [[operator(APES, SEAPORT)]],
+            chain: {
+                operators: { [APES]: [{ owner: OWNER, operator: SEAPORT }] },
+            },
+        })
+
+        const [approval] = await read()
+
+        expect(approval).toMatchObject({ kind: 'collection', collection: APES })
+        expect(approval).not.toHaveProperty('collectionName')
     })
 
     it('drops a pair whose contract reverts', async () => {

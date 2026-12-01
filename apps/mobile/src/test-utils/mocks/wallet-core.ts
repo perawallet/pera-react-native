@@ -117,9 +117,14 @@ vi.mock('@perawallet/wallet-core-walletconnect', async () => {
 
 vi.mock('@perawallet/wallet-core-swaps', async () => {
     // Pure quote helpers stay real, by path: the barrel pulls in stores.
-    const { formatSwapRate, swapRate } = await vi.importActual<
-        typeof import('@packages/swaps/src/utils/swapQuoteHelpers')
-    >('@packages/swaps/src/utils/swapQuoteHelpers')
+    const { formatSwapRate, swapRate, quoteForAssetOut, quoteOutUsdPrice } =
+        await vi.importActual<
+            typeof import('@packages/swaps/src/utils/swapQuoteHelpers')
+        >('@packages/swaps/src/utils/swapQuoteHelpers')
+    const { peraAssetFromSwapAsset, swapAssetTierOf, withSwapAssetLogo } =
+        await vi.importActual<
+            typeof import('@packages/swaps/src/utils/swapAssetMetadata')
+        >('@packages/swaps/src/utils/swapAssetMetadata')
     const {
         swapFeeOf,
         swapNetworkFeeUsd,
@@ -131,24 +136,45 @@ vi.mock('@perawallet/wallet-core-swaps', async () => {
     const { isSwapOrderSettled } = await vi.importActual<
         typeof import('@packages/swaps/src/utils/swapOrderSettlement')
     >('@packages/swaps/src/utils/swapOrderSettlement')
-    const { swapQuoteFailureOf } = await vi.importActual<
+    const { swapQuoteFailureOf, isSwapQuoteGoneError } = await vi.importActual<
         typeof import('@packages/swaps/src/utils/routerErrors')
     >('@packages/swaps/src/utils/routerErrors')
     const { resolveRouterErrorBody } = await vi.importActual<
         typeof import('@packages/swaps/src/api/router-error')
     >('@packages/swaps/src/api/router-error')
+    const { canSwapCrossChain, swapPayoutAddressOn } = await vi.importActual<
+        typeof import('@packages/swaps/src/utils/crossChainEligibility')
+    >('@packages/swaps/src/utils/crossChainEligibility')
+    // Chain adapters subclass it at load, so it must exist before any spec runs.
+    const { SwapDestinationChainError, SwapQuoteMismatchError } =
+        await vi.importActual<typeof import('@packages/swaps/src/errors')>(
+            '@packages/swaps/src/errors',
+        )
+    const swapsState = { accountId: null, setAccountId: vi.fn() }
     return {
         useSwaps: vi.fn(),
+        useSwapAccount: vi.fn(() => null),
+        useSwapAccountFollowsSelection: vi.fn(),
         isSwappableAsset: vi.fn(() => true),
         swapQuoteFailureOf,
+        isSwapQuoteGoneError,
         resolveRouterErrorBody,
+        SwapDestinationChainError,
+        SwapQuoteMismatchError,
         formatSwapRate,
         swapRate,
+        quoteForAssetOut,
+        quoteOutUsdPrice,
+        peraAssetFromSwapAsset,
+        swapAssetTierOf,
+        withSwapAssetLogo,
         swapFeeOf,
         swapNetworkFeeUsd,
         swapNetworkFeeSharePercent,
         HIGH_NETWORK_FEE_SHARE_PERCENT,
         isSwapOrderSettled,
+        canSwapCrossChain,
+        swapPayoutAddressOn: vi.fn(swapPayoutAddressOn),
         scopeOfSwapAsset: ({
             chainId,
             networkId,
@@ -187,9 +213,14 @@ vi.mock('@perawallet/wallet-core-swaps', async () => {
         ),
         // Specs that load the real chain packages register their adapters here.
         swapChainAdapters: { register: vi.fn(), has: vi.fn(() => false) },
-        useSwapsStore: vi.fn(),
-        useSwapTrackedOrders: vi.fn(() => []),
-        useSwapTrackingStore: vi.fn(),
+        useSwapsStore: vi.fn(
+            (selector?: (state: typeof swapsState) => unknown) =>
+                selector ? selector(swapsState) : swapsState,
+        ),
+        useSwapTrackingStore: vi.fn(
+            (selector?: (state: { orders: object }) => unknown) =>
+                selector ? selector({ orders: {} }) : { orders: {} },
+        ),
         useSwapOrderTracker: vi.fn(),
     }
 })
@@ -241,6 +272,7 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
     withSecret: vi.fn(async () => null),
     hasSecret: vi.fn(() => false),
     removeSecret: vi.fn(async () => {}),
+    generatePasskeyMainKey: vi.fn(),
     uniformIntBelow: (max: number) =>
         max <= 0 ? 0 : Math.floor(Math.random() * max),
     pickDistinctIndexes: (count: number, poolSize: number) => {
@@ -397,6 +429,12 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     useAssetPriceHistoryQuery: vi.fn(() => ({ data: [], isPending: false })),
     // The real hook resolves to a Map keyed by asset id, not an array.
     useAssetsQuery: vi.fn(() => ({ data: new Map(), isPending: false })),
+    useStoredAssetsAcrossScopesQuery: vi.fn(() => ({
+        assets: new Map(),
+        unstoredVerdicts: new Map(),
+        readIds: new Map(),
+    })),
+    isSpamAssetText: vi.fn(() => false),
     useAssetPricesQuery: vi.fn(() => ({
         data: new Map(),
         isPending: false,
@@ -422,6 +460,7 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
     })),
     useAssetSearchAcrossScopesQuery: vi.fn(() => ({
         results: [],
+        resultPages: [],
         isLoading: false,
         isError: false,
         error: null,
@@ -460,10 +499,12 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
             showOptedIn: false,
             showWatchAccounts: false,
             showSuspicious: false,
+            showHidden: false,
             setCollectibleSortMode: vi.fn(),
             setShowOptedIn: vi.fn(),
             setShowWatchAccounts: vi.fn(),
             setShowSuspicious: vi.fn(),
+            setShowHidden: vi.fn(),
             resetState: vi.fn(),
         }),
     ),
@@ -541,6 +582,129 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         replaceHiddenTokens: hiddenTokens => set({ hiddenTokens }),
         resetState: () => set({ hiddenTokens: {} }),
     }))
+    const keptAssetIdsOf = hiddenAssetIdsOf
+    const assetIdsIn = hiddenAssetIdsOf
+    const useHeldListedTokensStore = create<{
+        heldListedTokens: Record<string, Record<string, string[]>>
+        addHeldListedTokens: (params: {
+            address: string
+            scope: ChainScope
+            assetIds: readonly string[]
+        }) => void
+        resetState: () => void
+    }>(set => ({
+        heldListedTokens: {},
+        addHeldListedTokens: ({ address, scope, assetIds }) =>
+            set(state => {
+                const key = hiddenScopeKey(scope)
+                const held = state.heldListedTokens[key]?.[address] ?? []
+                const next = [...new Set([...held, ...assetIds])].sort()
+                if (next.length === held.length) return state
+                return {
+                    heldListedTokens: {
+                        ...state.heldListedTokens,
+                        [key]: {
+                            ...state.heldListedTokens[key],
+                            [address]: next,
+                        },
+                    },
+                }
+            }),
+        resetState: () => set({ heldListedTokens: {} }),
+    }))
+    const useKeptTokensStore = create<{
+        keptTokens: Record<string, Record<string, string[]>>
+        setTokenKept: (params: {
+            address: string
+            scope: ChainScope
+            assetId: string
+            isKept: boolean
+        }) => void
+        keepTokens: (params: {
+            address: string
+            scope: ChainScope
+            assetIds: readonly string[]
+        }) => void
+        replaceKeptTokens: (
+            keptTokens: Record<string, Record<string, string[]>>,
+        ) => void
+        mergeKeptTokens: (
+            keptTokens: Record<string, Record<string, string[]>>,
+        ) => void
+        resetState: () => void
+    }>(set => {
+        const update = (
+            address: string,
+            scope: ChainScope,
+            assetIds: readonly string[],
+            isKept: boolean,
+        ) =>
+            set(state => {
+                const key = hiddenScopeKey(scope)
+                const held = state.keptTokens[key]?.[address] ?? []
+                const next = isKept
+                    ? [...new Set([...held, ...assetIds])].sort()
+                    : held.filter(id => !assetIds.includes(id))
+                return {
+                    keptTokens: {
+                        ...state.keptTokens,
+                        [key]: { ...state.keptTokens[key], [address]: next },
+                    },
+                }
+            })
+        return {
+            keptTokens: {},
+            setTokenKept: ({ address, scope, assetId, isKept }) =>
+                update(address, scope, [assetId], isKept),
+            keepTokens: ({ address, scope, assetIds }) =>
+                update(address, scope, assetIds, true),
+            replaceKeptTokens: keptTokens => set({ keptTokens }),
+            mergeKeptTokens: incoming =>
+                set(state => {
+                    const keptTokens = { ...state.keptTokens }
+                    for (const [key, byAddress] of Object.entries(incoming)) {
+                        for (const [address, ids] of Object.entries(
+                            byAddress,
+                        )) {
+                            const held = keptTokens[key]?.[address] ?? []
+                            keptTokens[key] = {
+                                ...keptTokens[key],
+                                [address]: [
+                                    ...new Set([...held, ...ids]),
+                                ].sort(),
+                            }
+                        }
+                    }
+                    return { keptTokens }
+                }),
+            resetState: () => set({ keptTokens: {} }),
+        }
+    })
+    const isUnapprovedHolding = (
+        holding: {
+            address: string
+            scope: ChainScope
+            assetId: string
+            asset?: {
+                peraMetadata?: { verificationTier?: string; type?: string }
+            } | null
+        },
+        keptTokens: Record<string, Record<string, string[]>>,
+    ) => {
+        if (!canHideHolding(holding.scope.chainId, holding.assetId))
+            return false
+        if (
+            keptAssetIdsOf(keptTokens, holding.address, holding.scope).includes(
+                holding.assetId,
+            )
+        ) {
+            return false
+        }
+        const metadata = holding.asset?.peraMetadata
+        return metadata?.type === 'collectible'
+            ? metadata.verificationTier === 'suspicious'
+            : metadata?.verificationTier !== 'verified'
+    }
     // Pure re-implementations of the accessors: an account is its custody and
     // its per-chain entries.
     const entriesOf = (account: any): any[] =>
@@ -567,10 +731,31 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
     // Registry order, like the real resolver, so a record holding several chains
     // resolves the same way in specs as in the app.
     const REGISTRY_ORDER = ['algorand', 'ethereum']
-    const accountChainIdOf = (account: any): string =>
-        REGISTRY_ORDER.find(chainId => account?.chains?.[chainId]) ??
-        Object.keys(account?.chains ?? {})[0] ??
-        'algorand'
+    const accountChainIdOf = (account: any): string => {
+        const firstHeld = REGISTRY_ORDER.find(
+            chainId => account?.chains?.[chainId],
+        )
+        if (firstHeld === undefined) {
+            return Object.keys(account?.chains ?? {})[0] ?? 'algorand'
+        }
+        if (account.chains[firstHeld].enabledBy !== 'created') return firstHeld
+        return (
+            REGISTRY_ORDER.find(
+                chainId => account.chains[chainId]?.enabledBy === 'discovery',
+            ) ?? firstHeld
+        )
+    }
+    const secondaryChainIdsOf = (account: any): string[] => {
+        const held = REGISTRY_ORDER.filter(
+            chainId => account?.chains?.[chainId],
+        )
+        const own = accountChainIdOf(account)
+        if (held.length === 0 || held[0] === own) return []
+        const ownAddress = account.chains[own]?.address
+        return held.filter(
+            chainId => account.chains[chainId]?.address !== ownAddress,
+        )
+    }
     // One object per chain, so hooks that depend on the scope keep its identity.
     const scopes = new Map<string, { chainId: string; networkId: string }>()
     const scopeOf = (chainId: string) => {
@@ -598,8 +783,14 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         receivesUnaskedAssets,
         hiddenAssetIdsOf,
         useHiddenTokensStore,
+        keptAssetIdsOf,
+        assetIdsIn,
+        useHeldListedTokensStore,
+        useKeptTokensStore,
+        isUnapprovedHolding,
         useHiddenTokensInvalidation: vi.fn(),
         accountChainIdOf: vi.fn(accountChainIdOf),
+        secondaryChainIdsOf: vi.fn(secondaryChainIdsOf),
         useAccountHoldingSources: vi.fn(holdingSourcesOf),
         useUnreadHoldingChainIds: vi.fn(() => NO_UNREAD_CHAIN_IDS),
         useFailedFirstReadChainIds: vi.fn(() => NO_UNREAD_CHAIN_IDS),
@@ -636,6 +827,18 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             (account: any, kind: string) => kindOf(account) === kind,
         ),
         chainAccountOf: vi.fn(chainAccountOf),
+        // Only the enabled chains: a spec that needs a not-enabled option mocks it.
+        accountChainOptions: vi.fn(
+            (account: any, isOn: (chainId: string) => boolean) =>
+                REGISTRY_ORDER.filter(
+                    chainId =>
+                        chainAccountOf(account, chainId) && isOn(chainId),
+                ).map(chainId => ({
+                    chainId,
+                    isEnabled: true,
+                    address: chainAccountOf(account, chainId).address,
+                })),
+        ),
         addressOn: vi.fn(
             (account: any, scope: { chainId: string }) =>
                 chainAccountOf(account, scope.chainId)?.address,
@@ -679,6 +882,12 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         seedOf: vi.fn(() => undefined),
         // Chain modules register into it at bootstrap; nothing here reads it back.
         accountsChainAdapters: {
+            register: vi.fn(),
+            get: vi.fn(),
+            has: vi.fn(() => false),
+            reset: vi.fn(),
+        },
+        accountPresentationChainAdapters: {
             register: vi.fn(),
             get: vi.fn(),
             has: vi.fn(() => false),
@@ -857,6 +1066,12 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
                     chainAccountOf(account, chainId)?.address === address,
             ),
         ),
+        chainIdsOfAddress: vi.fn((account: any, address: string) =>
+            Object.keys(account?.chains ?? {}).filter(
+                chainId =>
+                    chainAccountOf(account, chainId)?.address === address,
+            ),
+        ),
         importableCandidate: vi.fn((accounts: any[] = [], account: any) =>
             accounts.some(held =>
                 Object.entries(account?.chains ?? {}).some(
@@ -873,16 +1088,28 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         useAccountValueTotalsQuery: vi.fn(() => ({
             accountValueTotals: new Map(),
         })),
-        useAccountsStore: vi.fn((selector: (s: any) => any) =>
-            selector({
-                accounts: [],
-                addAccount: vi.fn(),
-                removeAccount: vi.fn(),
-                resetState: vi.fn(),
-            }),
+        useAccountsStore: Object.assign(
+            vi.fn((selector: (s: any) => any) =>
+                selector({
+                    accounts: [],
+                    addAccount: vi.fn(),
+                    removeAccount: vi.fn(),
+                    resetState: vi.fn(),
+                }),
+            ),
+            {
+                subscribe: () => vi.fn(),
+                persist: {
+                    onFinishHydration: () => vi.fn(),
+                    hasHydrated: vi.fn(() => true),
+                },
+            },
         ),
+        getPasskeyAnchorSeedIds: vi.fn(() => new Set()),
         useWalletHoldingSources: vi.fn(() => []),
+        useTokenInboxQuery: vi.fn(() => ({ holdings: [], isPending: false })),
         rehydrateAccountsStore: vi.fn(async () => {}),
+        whenAccountsHydrationSettled: vi.fn(async () => {}),
         // Subclassed at module load by chain packages' own account errors.
         AccountError: class AccountError extends Error {},
         AuthorityTargetCategories: {
@@ -1011,11 +1238,17 @@ vi.mock('@perawallet/wallet-core-currencies', async () => {
             isRateUnavailable: false,
             refetchRate: vi.fn(),
         })),
+        useHistoricUsdToPreferred: vi.fn(() => ({
+            usdToPreferredAt: (usd: InstanceType<typeof Decimal>) => usd,
+            isPending: false,
+        })),
         usePreferredCurrencyPriceQuery: vi.fn(() => ({
             data: { usdPrice: new Decimal(1) },
             isPending: false,
         })),
         imitatedCurrencyOf: vi.fn(() => null),
+        imitatedNativeTickerOf: vi.fn(() => null),
+        imitatedTickerOf: vi.fn(() => null),
     }
 })
 

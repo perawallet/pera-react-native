@@ -41,6 +41,10 @@ describe('createEvmDeviceAdapter', () => {
         expect(createEvmDeviceAdapter(BASE).chainId).toBe('base')
     })
 
+    it('mutes through muted_chains', () => {
+        expect(createEvmDeviceAdapter(ETHEREUM).muteChannel).toBe('mutedChains')
+    })
+
     it.each([
         [
             'an HD account',

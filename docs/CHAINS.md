@@ -19,7 +19,7 @@ Each chain ships a `ChainModule` (`packages/chain-contract/src/models/module.ts`
 | `supportedCapabilities`  | Every capability the chain has code for; no override can switch on any other                |
 | `capabilityRestrictions` | The developer modes a capability is off in                                                  |
 | `register(ctx)`          | Adds the chain's adapter to every feature registry it implements                            |
-| `remoteConfigDefaults`   | Chain-specific remote-config keys; the names are a wire contract and never change           |
+| `remoteConfigDefaults`   | Chain remote-config keys and no-fetch defaults; names are a wire contract, never change     |
 | `pinnedHosts`            | Hosts to certificate-pin once their remote flag is `true`                                   |
 
 `register` receives a `ChainContext`: the current scope, the chain's endpoints, its Pera backend and
@@ -74,14 +74,16 @@ independent booleans: `send`, `receive`, `history`, `dappConnect`, `nft` and the
 another. Each one resolves per chain in `resolveCapabilityWithSource`
 (`packages/chain-contract/src/capabilities/resolve.ts`), first match wins:
 
-1. **Kill switch.** `chain_<id>_overrides` with `enabled: false` turns every capability off, before
-   any layer is read (`capabilities()` in `chain-registry.ts`).
-2. **Developer.** The Feature Flags screen. Skipped wherever `areConfigOverridesIgnored()` is true.
-3. **Chain mode.** Off when the chain's network is in a developer mode its module's
+1. **Developer.** The Feature Flags screen. Skipped wherever `areConfigOverridesIgnored()` is true.
+2. **Chain mode.** Off when the chain's network is in a developer mode its module's
    `capabilityRestrictions` lists. It sits above remote because remote values are mostly `true` and
    would turn the feature back on in developer mode.
-4. **Remote.** The `capabilities` object in `chain_<id>_overrides`.
-5. **Build.** `capabilityDefaults`, replaced by `CHAIN_<ID>_CAPABILITIES` when that is set.
+3. **Remote.** The `capabilities` object in `chain_<id>_overrides`.
+4. **Build.** `capabilityDefaults`, replaced by `CHAIN_<ID>_CAPABILITIES` when that is set.
+
+The kill switch (`enabled: false` in the same key) is not a layer: every capability keeps resolving
+as above. What it does switch off is in
+[Architecture: Networks without a Pera backend](ARCHITECTURE.md#networks-without-a-pera-backend).
 
 A layer whose value isn't a boolean falls through rather than being coerced. No layer switches on a
 capability outside the module's `supportedCapabilities`: the developer and remote layers drop that
@@ -195,8 +197,8 @@ Most EVM wiring reads `evm-networks.json` and the chain table, so the list is sh
       and `src/__tests__/evm-chains.ts` where they enumerate rows, and add the id to `evmChainIds` in
       `packages/chain-ethereum/vitest.setup.ts`, or the package's specs throw for it.
 - [ ] `packages/chain-ethereum/src/signing/known-contracts.ts`: the mainnet's routers, Permit2, wrapped
-      native token, Aave V3 pool and Uniswap position managers under its EIP-155 id. `known-contracts.spec.ts`
-      requires the full set for every mainnet.
+      native token, Aave V3 pool, Uniswap position managers and Across SpokePool under its EIP-155 id.
+      `known-contracts.spec.ts` requires the full set for every mainnet.
 - [ ] A fee strategy the existing kinds don't cover: `EvmFeeStrategy` in `src/chains/types.ts`,
       `src/transfer/fees.ts` and `src/transfer/submission.ts`, and [EVM fees](EVM_FEES.md).
 - [ ] `lanekeep/rules/no-chain-identity-in-shared-packages.ts`: add the id to its copy of `CHAIN_IDS`;
@@ -220,8 +222,9 @@ Most EVM wiring reads `evm-networks.json` and the chain table, so the list is sh
       takes the shared predeploy fixture, `conformance-evm/src/vectors/opStackPredeploys.ts` (captured by
       `tools/dev/capture-op-predeploys.sh`), through `isOpStackEvmnetChain`.
 - [ ] Your `.env`: the id in `CHAINS` and an RPC URL per network, or `generate-config.sh` fails.
-- [ ] Outside the repo: the Pera backend must accept the chain id for device registration and serve
-      the services listed; the `chain_<id>_overrides` and `enable_ssl_pinning_<id>_rpc` remote keys
+- [ ] Outside the repo: the Pera backend must accept the chain id for device registration, in
+      `muted_chains` too (an EVM chain inherits `muteChannel: 'mutedChains'`, and an id the backend doesn't take
+      422s the whole registration), and serve the services listed; the `chain_<id>_overrides` and `enable_ssl_pinning_<id>_rpc` remote keys
       need no code.
 
 No change: composition roots, chain-name translations (names come from the row's `displayName`),

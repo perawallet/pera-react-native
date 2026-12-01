@@ -116,6 +116,7 @@ export const TransactionConfirmationScreen = () => {
                             body={feeShortfall.body}
                             icon='error-circle'
                             iconVariant='error'
+                            style={styles.footerNotice}
                             testID='send_fee_shortfall'
                         />
                     )}
@@ -125,6 +126,7 @@ export const TransactionConfirmationScreen = () => {
                             body={feeError.body}
                             icon='error-circle'
                             iconVariant='error'
+                            style={styles.footerNotice}
                             testID='send_fee_error'
                         />
                     )}
@@ -134,6 +136,7 @@ export const TransactionConfirmationScreen = () => {
                             title={t('common.retry.label')}
                             onPress={retryFee}
                             isLoading={feeError.isRetrying}
+                            style={styles.footerNotice}
                             testID='send_fee_retry_button'
                         />
                     )}
@@ -170,8 +173,10 @@ export const TransactionConfirmationScreen = () => {
                                 chainId={scope.chainId}
                                 variant='h3'
                                 asset={asset}
+                                density='exact'
                                 showSymbol
                                 ignorePrivacyMode
+                                truncate={false}
                                 value={amount ?? new Decimal(0)}
                                 testID='send_confirm_amount'
                             />
@@ -201,6 +206,7 @@ export const TransactionConfirmationScreen = () => {
                             chainId={scope.chainId}
                             showChevron={false}
                             showChainBadge
+                            hideBackupBadge
                         />
                     </KeyValueRow>
                 )}
@@ -219,7 +225,8 @@ export const TransactionConfirmationScreen = () => {
                                 scope={scope}
                                 forceShowIcon
                                 showChainBadge
-                                unnamedAddressFormat='full'
+                                hideBackupBadge
+                                addressFormat='full'
                                 showCopy={false}
                             />
                         </PWTouchableOpacity>
@@ -248,12 +255,10 @@ export const TransactionConfirmationScreen = () => {
                         isQuantumFee ? <QuantumFeeExplainer /> : undefined
                     }
                 />
-                {total && (
-                    <SendTotalRow
-                        total={total}
-                        chainId={scope.chainId}
-                    />
-                )}
+                <SendTotalRow
+                    total={total}
+                    chainId={scope.chainId}
+                />
                 <PWDivider />
                 {currentBalance && (
                     <KeyValueRow

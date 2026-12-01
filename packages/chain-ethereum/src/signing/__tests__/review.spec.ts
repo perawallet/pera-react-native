@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 import {
     encodeFunctionData,
+    zeroAddress,
     erc1155Abi,
     erc20Abi,
     erc721Abi,
@@ -31,7 +32,11 @@ import {
     type TransactionSummary,
     type UnsignedTransaction,
 } from '@perawallet/wallet-core-chain-contract'
-import { getAssetById, type PeraAsset } from '@perawallet/wallet-core-assets'
+import {
+    getAssetById,
+    getAssetsByIds,
+    type PeraAsset,
+} from '@perawallet/wallet-core-assets'
 import { evmCapabilityDefaults } from '../../capability-defaults'
 import { ETHEREUM } from '../../__tests__/evm-chains'
 import {
@@ -40,6 +45,8 @@ import {
     type CallRecogniser,
 } from '../review'
 import { readEthereumNative } from '../transaction-view'
+import { PERMIT2_FUNCTIONS } from '../contract-actions'
+import { PERMIT2_ADDRESS } from '../known-contracts'
 import { spendApprovalSummary, swapSummary } from '../../transfer/summary'
 import {
     ATTACKER,
@@ -56,6 +63,7 @@ vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
         typeof import('@perawallet/wallet-core-assets')
     >()),
     getAssetById: vi.fn(async () => null),
+    getAssetsByIds: vi.fn(async () => []),
 }))
 
 const ethereumReviewerAdapter = createEthereumReviewer({ chain: ETHEREUM })
@@ -66,6 +74,7 @@ const TOKEN: Address = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const SPENDER: Address = '0x000000000022D473030F116dDEE9F6B43aC78BA3'
 const RECIPIENT = getAddress(TRANSFER.to as Address)
 const STRANGER: Address = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC'
+const ROUTER: Address = '0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af'
 const TOKEN_UNITS = 5_000_000n
 
 // Decoding off, as remote config can still set it: what every review must hold to without it.
@@ -1002,6 +1011,33 @@ describe("a dApp's standard token calls", () => {
         })
     })
 
+    it("reads a zero Permit2 approve as the token's own zero approve, and leaves a non-zero one a plain call", async () => {
+        const permit2Approve = (
+            amount: bigint,
+        ): TransactionSerializableEIP1559 => ({
+            ...APPROVE,
+            to: PERMIT2_ADDRESS,
+            data: encodeFunctionData({
+                abi: PERMIT2_FUNCTIONS,
+                functionName: 'approve',
+                args: [TOKEN, ROUTER, amount, 0],
+            }),
+        })
+
+        const { view, summary } = await reviewOne(unsigned(permit2Approve(0n)))
+        expect(view.call).toEqual({
+            kind: 'approve',
+            contract: TOKEN,
+            spender: ROUTER,
+            value: new Decimal(0),
+        })
+        expect(summary.title.key).toBe('transactions.list_item.revoke_approval')
+
+        expect(
+            ethereumViewOf(unsigned(permit2Approve(5n)), ETHEREUM),
+        ).not.toHaveProperty('call')
+    })
+
     it('name a well-known spender on the view, on mainnet only', () => {
         const toPermit2: TransactionSerializableEIP1559 = {
             ...APPROVE,
@@ -1076,6 +1112,153 @@ describe("a dApp's standard token calls", () => {
         ).toEqual({
             name: 'Uniswap Universal Router',
             projectDomain: 'uniswap.org',
+        })
+    })
+
+    describe('with the shipped EVM capability defaults', () => {
+        const SHIPPED: ReviewContext = {
+            ...CONTEXT,
+            capabilities: evmCapabilityDefaults,
+        }
+
+        it('reviews approve(spender, MaxUint256) as an unlimited approval with its warning', async () => {
+            const { reviewed, summary } = await reviewOne(
+                unsigned(APPROVE),
+                SHIPPED,
+            )
+
+            expect(summary).toMatchObject({
+                kind: 'approval',
+                title: { key: 'transactions.list_item.approval' },
+                counterparty: SPENDER,
+            })
+            expect(reviewed.warnings).toEqual([
+                expect.objectContaining({
+                    type: 'token-approval',
+                    severity: 'danger',
+                    message: expect.stringContaining('all of this token'),
+                }),
+            ])
+        })
+
+        describe('an approve whose token the asset store holds as an NFT', () => {
+            const APE: Address = '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D'
+            const approveNft = (spender: Address, tokenId: bigint) =>
+                unsigned({
+                    ...APPROVE,
+                    to: APE,
+                    data: encodeFunctionData({
+                        abi: erc20Abi,
+                        functionName: 'approve',
+                        args: [spender, tokenId],
+                    }),
+                })
+            const storeHolds = (...assetIds: string[]) =>
+                vi
+                    .mocked(getAssetsByIds)
+                    .mockResolvedValueOnce(
+                        assetIds.map(assetId => ({ assetId }) as PeraAsset),
+                    )
+
+            it('reviews a grant of token #0 as an approval of that item with its warning, never as a revocation', async () => {
+                storeHolds(`${APE}/0`)
+
+                const { reviewed, summary, view } = await reviewOne(
+                    approveNft(SPENDER, 0n),
+                    SHIPPED,
+                )
+
+                expect(summary.title.key).toBe(
+                    'transactions.list_item.approval',
+                )
+                expect(view.nftApproval).toBe(`${APE}/0`)
+                expect(reviewed.warnings).toEqual([
+                    expect.objectContaining({
+                        type: 'token-approval',
+                        severity: 'warning',
+                        message: expect.stringContaining('this item'),
+                    }),
+                ])
+            })
+
+            it('never calls a token id above 2^160, such as an ENS name, unlimited', async () => {
+                const ensId = 2n ** 255n + 7n
+                storeHolds(`${APE}/${ensId}`)
+
+                const { reviewed } = await reviewOne(
+                    approveNft(SPENDER, ensId),
+                    SHIPPED,
+                )
+
+                expect(reviewed.warnings).toEqual([
+                    expect.objectContaining({ severity: 'warning' }),
+                ])
+                expect(reviewed.warnings[0]?.message).not.toContain(
+                    'all of this token',
+                )
+            })
+
+            it('reviews an approve to the zero address as a revocation without a warning', async () => {
+                storeHolds(`${APE}/7`)
+
+                const { reviewed, summary } = await reviewOne(
+                    approveNft(zeroAddress, 7n),
+                    SHIPPED,
+                )
+
+                expect(summary.title.key).toBe(
+                    'transactions.list_item.revoke_approval',
+                )
+                expect(reviewed.warnings).toEqual([])
+            })
+
+            it('keeps the ERC-20 reading when the store also holds the token as fungible', async () => {
+                storeHolds(APE, `${APE}/0`)
+
+                const { summary, view } = await reviewOne(
+                    approveNft(SPENDER, 0n),
+                    SHIPPED,
+                )
+
+                expect(view.nftApproval).toBeUndefined()
+                expect(summary.title.key).toBe(
+                    'transactions.list_item.revoke_approval',
+                )
+            })
+        })
+
+        it('reviews setApprovalForAll(operator, true) as collection-wide access with its warning', async () => {
+            const { reviewed, summary } = await reviewOne(
+                unsigned(SET_APPROVAL_FOR_ALL),
+                SHIPPED,
+            )
+
+            expect(summary).toMatchObject({
+                kind: 'approval',
+                title: { key: 'transactions.list_item.approval' },
+                counterparty: SPENDER,
+            })
+            expect(reviewed.warnings).toEqual([
+                expect.objectContaining({
+                    type: 'token-approval',
+                    severity: 'danger',
+                    message: expect.stringContaining('in this collection'),
+                }),
+            ])
+        })
+
+        it('reviews setApprovalForAll(operator, false) as a revocation without a warning', async () => {
+            const { reviewed, summary } = await reviewOne(
+                unsigned(SET_APPROVAL_FOR_ALL_REVOKE),
+                SHIPPED,
+            )
+
+            expect(summary).toMatchObject({
+                kind: 'approval',
+                title: { key: 'transactions.list_item.revoke_approval' },
+                counterparty: SPENDER,
+            })
+            expect(reviewed.warnings).toEqual([])
         })
     })
 
@@ -1211,11 +1394,11 @@ describe("a dApp's standard token calls", () => {
     ])(
         'reviews %s the same with contractDecoding on',
         async (_, transaction) => {
-            const shipped = await reviewOne(unsigned(transaction), CONTEXT)
+            const undecoded = await reviewOne(unsigned(transaction), CONTEXT)
             const decoding = await reviewOne(unsigned(transaction), DECODING)
 
-            expect(shipped.summary).toEqual(decoding.summary)
-            expect(shipped.reviewed.warnings).toEqual(
+            expect(undecoded.summary).toEqual(decoding.summary)
+            expect(undecoded.reviewed.warnings).toEqual(
                 decoding.reviewed.warnings,
             )
         },

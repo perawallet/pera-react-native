@@ -31,6 +31,7 @@ import {
     allCapabilities,
     fixtureEthereumDescriptor,
 } from '@test-utils/chain-fixtures'
+import { pressIcon } from '@test-utils/pressIcon'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { registerChainAdapters } from '../bootstrap/chain-adapters'
 import { SettingsDeveloperNodeSettingsScreen } from '@modules/settings/screens/developer/SettingsDeveloperNodeSettingsScreen/SettingsDeveloperNodeSettingsScreen'
@@ -178,5 +179,37 @@ describe('Flow: Settings → Developer Mode', () => {
         expect(
             screen.queryByTestId('node_settings_algorand_custom_row'),
         ).toBeFalsy()
+    })
+
+    it('Given the Custom network sheet is open, when the user taps its header close, then it closes and Algorand stays on TestNet', async () => {
+        renderScreen()
+
+        await waitFor(() => {
+            expect(screen.getByTestId('node_settings_screen')).toBeTruthy()
+        })
+        toggleDeveloperMode()
+        await waitFor(() => {
+            expect(
+                screen.getByTestId('node_settings_algorand_custom_radio'),
+            ).toBeTruthy()
+        })
+
+        fireEvent.click(
+            screen.getByTestId('node_settings_algorand_custom_radio'),
+        )
+
+        await waitFor(() => {
+            expect(
+                screen.getByTestId('custom_network_sheet_header-title'),
+            ).toBeTruthy()
+        })
+        pressIcon('custom_network_sheet_header-close')
+
+        await waitFor(() => {
+            expect(
+                screen.queryByTestId('custom_network_sheet_header-title'),
+            ).toBeNull()
+        })
+        expect(resolvedNetwork('algorand')).toBe('testnet')
     })
 })

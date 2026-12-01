@@ -15,7 +15,14 @@ export {
     useShouldPlayConfetti,
     useIsOnboarding,
 } from './useOnboardingStore'
+export { useCreateQuantumAccount } from './useCreateQuantumAccount'
+export type {
+    UseCreateQuantumAccountParams,
+    UseCreateQuantumAccountResult,
+} from './useCreateQuantumAccount'
 export { useExitAccountFlow } from './useExitAccountFlow'
+export { useOpenAddAccountFlow } from './useOpenAddAccountFlow'
+export type { UseOpenAddAccountFlowResult } from './useOpenAddAccountFlow'
 export { usePrivateKeyImportChainId } from './usePrivateKeyImportChainId'
 export { useWatchableChainIds } from './useWatchableChainIds'
 export { useAsbImportFlowStore } from './asbImportFlowStore'

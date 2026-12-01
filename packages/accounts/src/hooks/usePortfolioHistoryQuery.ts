@@ -11,13 +11,14 @@
  */
 
 import { useCallback, useMemo, useRef } from 'react'
+import type { Decimal } from 'decimal.js'
 import { hashKey, useQueries, type UseQueryResult } from '@tanstack/react-query'
 import type {
     ChainId,
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import { useChainCapabilityCheck } from '@perawallet/wallet-core-chain-shared'
-import { useCurrency } from '@perawallet/wallet-core-currencies'
+import { useHistoricUsdToPreferred } from '@perawallet/wallet-core-currencies'
 import {
     isChainRefusedError,
     isIntegrityRequiredError,
@@ -30,7 +31,7 @@ import {
     fetchPortfolioHistory,
     type PortfolioHistoryPoint,
 } from '../chain-adapter'
-import { sumPortfolioHistories } from '../portfolio-history'
+import { sumPortfolioHistories, withCurrentValue } from '../portfolio-history'
 import { getAccountBalancesHistoryQueryKey } from './querykeys'
 
 export type UsePortfolioHistoryQueryResult = {
@@ -44,11 +45,17 @@ export type UsePortfolioHistoryQueryResult = {
     error: Nullable<Error>
     /** True when a source's chain has no portfolio history and no other chain has points to plot beside it. */
     isUnavailableOnNetwork: boolean
-    /** Chains whose history failed or isn't served while another chain's loaded: `data` plots the rest without them. */
+    /** Chains whose network serves no history while another chain's loaded: `data` plots the rest without them. */
     excludedChainIds: ChainId[]
-    /** `excludedChainIds` isn't empty: `data` falls short of the total of every source. */
+    /** Chains whose history failed to load while another chain's loaded: `data` plots the rest without them until `refetchFailed` brings them back. */
+    failedChainIds: ChainId[]
+    /** A chain in `failedChainIds` is being read again; `isRetrying` doesn't cover it, since the chart leaves it out. */
+    isRetryingFailed: boolean
+    /** A chain is excluded or failed: `data` falls short of the total of every source. */
     isPartial: boolean
     refetch: () => void
+    /** Asks again for the chains in `failedChainIds` only. */
+    refetchFailed: () => void
 }
 
 const EMPTY_CHAIN_IDS: ChainId[] = []
@@ -73,14 +80,18 @@ const groupByScope = (sources: AccountHoldingSource[]): ScopeGroup[] => {
     return [...groups.values()]
 }
 
-/** The summed fiat history of every source, one request per scope. */
+/**
+ * The summed fiat history of every source, one request per scope.
+ * `currentValue` is the total shown beside the chart, in the preferred
+ * currency: the series ends on it, stamped now.
+ */
 export const usePortfolioHistoryQuery = (
     sources: AccountHoldingSource[],
     period: HistoryPeriod,
     currencyScope: ChainScope,
     enabled = true,
+    currentValue: Nullable<Decimal> = null,
 ): UsePortfolioHistoryQueryResult => {
-    const { usdToPreferred } = useCurrency(currencyScope)
     const check = useChainCapabilityCheck()
     const groups = useMemo(() => groupByScope(sources), [sources])
     const offFlags = groups.map(
@@ -92,6 +103,12 @@ export const usePortfolioHistoryQuery = (
     const offKey = offFlags.join()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- offKey re-runs the memo: check is a new function every render
     const isOff = useMemo(() => offFlags, [offKey])
+    const { usdToPreferredAt, isPending: isRatesPending } =
+        useHistoricUsdToPreferred(
+            currencyScope,
+            period,
+            enabled && isOff.some(off => !off),
+        )
 
     const queryKeys = useMemo(
         () =>
@@ -148,15 +165,23 @@ export const usePortfolioHistoryQuery = (
                 isPartial && isLeftOut[index] ? [] : [index],
             )
             const counted = countedIndexes.map(index => results[index]!)
-            const excludedChainIds = isPartial
-                ? [
-                      ...new Set(
-                          groups
-                              .filter((_, index) => isLeftOut[index])
-                              .map(({ scope }) => scope.chainId),
-                      ),
-                  ]
-                : EMPTY_CHAIN_IDS
+            const chainIdsWhere = (flags: boolean[]): ChainId[] =>
+                isPartial
+                    ? [
+                          ...new Set(
+                              groups
+                                  .filter((_, index) => flags[index])
+                                  .map(({ scope }) => scope.chainId),
+                          ),
+                      ]
+                    : EMPTY_CHAIN_IDS
+            // Which chain fails a read changes from one period to the next,
+            // so a failure is named apart from a network that serves no history.
+            const isFailedOnly = failed.map(
+                (isFailed, index) => isFailed && !isUnserved[index],
+            )
+            const failedChainIds = chainIdsWhere(isFailedOnly)
+            const excludedChainIds = chainIdsWhere(isUnserved)
             return {
                 hasSourceMissing: countedIndexes.some(
                     index => isUnserved[index],
@@ -169,11 +194,15 @@ export const usePortfolioHistoryQuery = (
                     : sumPortfolioHistories(
                           counted.map(result => result.data ?? []),
                       )
-                ).map(({ timestamp, usdValue }) => ({
-                    datetime: new Date(timestamp),
-                    preferredValue: usdToPreferred(usdValue),
-                })),
+                ).map(({ timestamp, usdValue }) => {
+                    const datetime = new Date(timestamp)
+                    return {
+                        datetime,
+                        preferredValue: usdToPreferredAt(usdValue, datetime),
+                    }
+                }),
                 excludedChainIds,
+                failedChainIds,
                 // A chain that holds its error is being asked again, not
                 // loading for the first time.
                 isPending: countedIndexes.some(
@@ -182,6 +211,9 @@ export const usePortfolioHistoryQuery = (
                 isError: countedIndexes.some(index => holdsError[index]),
                 isRetrying: countedIndexes.some(
                     index => holdsError[index] && results[index]?.isFetching,
+                ),
+                isRetryingFailed: results.some(
+                    (result, index) => isFailedOnly[index] && result.isFetching,
                 ),
                 isPaused: counted.some(result => result.isPaused),
                 error:
@@ -195,9 +227,14 @@ export const usePortfolioHistoryQuery = (
                         if (!isOff[index]) void result.refetch()
                     })
                 },
+                refetchFailed: () => {
+                    results.forEach((result, index) => {
+                        if (isFailedOnly[index]) void result.refetch()
+                    })
+                },
             }
         },
-        [usdToPreferred, groups, queryHashes, isOff],
+        [usdToPreferredAt, groups, queryHashes, isOff],
     )
 
     const combined = useQueries({
@@ -223,22 +260,45 @@ export const usePortfolioHistoryQuery = (
     const excludedChainIds = isUnavailableOnNetwork
         ? EMPTY_CHAIN_IDS
         : combined.excludedChainIds
+    const failedChainIds = isUnavailableOnNetwork
+        ? EMPTY_CHAIN_IDS
+        : combined.failedChainIds
+    const isPartial = excludedChainIds.length > 0 || failedChainIds.length > 0
+
+    // The total counts a chain the chart leaves out, so ending a partial line
+    // on it would draw a jump that never happened.
+    const data = useMemo(
+        () =>
+            isUnavailableOnNetwork
+                ? []
+                : withCurrentValue(
+                      combined.data,
+                      isPartial ? null : currentValue,
+                      new Date(),
+                  ),
+        [isUnavailableOnNetwork, combined.data, isPartial, currentValue],
+    )
 
     return {
         // A disabled query keeps its cached (and persisted) points; the chart
         // draws data ahead of the unavailable state, so a kill switch must drop them.
-        data: isUnavailableOnNetwork ? [] : combined.data,
+        data,
+        // TanStack reports a disabled query with no data as pending; it's idle, not loading.
         isPending:
-            isUnavailableOnNetwork || groups.length === 0
+            !enabled || isUnavailableOnNetwork || groups.length === 0
                 ? false
-                : combined.isPending,
+                : combined.isPending || isRatesPending,
         isError: combined.isError,
         isRetrying: combined.isRetrying,
         isPaused: combined.isPaused,
         error: combined.error,
         isUnavailableOnNetwork,
         excludedChainIds,
-        isPartial: excludedChainIds.length > 0,
+        failedChainIds,
+        isRetryingFailed:
+            failedChainIds.length > 0 && combined.isRetryingFailed,
+        isPartial,
         refetch: combined.refetchServed,
+        refetchFailed: combined.refetchFailed,
     }
 }

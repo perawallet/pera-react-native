@@ -46,6 +46,8 @@ export const AccountHistory = ({ scrollEnabled }: AccountHistoryProps) => {
         handleSelectChain,
         historyFeeds,
         failedNetworkNames,
+        unavailableNetworkNames,
+        emptyTitle,
         emptyBody,
         isOfflineEmpty,
         isRefreshing,
@@ -54,6 +56,7 @@ export const AccountHistory = ({ scrollEnabled }: AccountHistoryProps) => {
         handleExportCsv,
         isExportingCsv,
         isCsvExportVisible,
+        csvExportTitle,
         renderItem,
         renderFooter,
         handleFilterPress,
@@ -65,13 +68,16 @@ export const AccountHistory = ({ scrollEnabled }: AccountHistoryProps) => {
             chainFilterOptions={chainFilterOptions}
             onSelectChain={handleSelectChain}
             failedNetworkNames={failedNetworkNames}
+            unavailableNetworkNames={unavailableNetworkNames}
             onRetryFailed={handleRetry}
             isCsvExportVisible={isCsvExportVisible}
+            csvExportTitle={csvExportTitle}
             isExportingCsv={isExportingCsv}
             onOpenFilter={handleFilterPress}
             onExportCsv={handleExportCsv}
         />
     )
+    const header = titleBar
 
     // Loading (nothing cached yet) and empty history render as plain views
     // rather than the list's ListEmptyComponent: an empty list inside the
@@ -92,7 +98,7 @@ export const AccountHistory = ({ scrollEnabled }: AccountHistoryProps) => {
             <PWView style={styles.container}>
                 {feeds}
                 <PWView style={styles.stateContainer}>
-                    {titleBar}
+                    {header}
                     {isInitialLoad ? (
                         <HistorySkeleton />
                     ) : (
@@ -106,6 +112,7 @@ export const AccountHistory = ({ scrollEnabled }: AccountHistoryProps) => {
                             isSearchPaused={isSearchPaused}
                             onSearchOlder={handleSearchOlder}
                             isOfflineEmpty={isOfflineEmpty}
+                            emptyTitle={emptyTitle}
                             emptyBody={emptyBody}
                             style={styles.emptyView}
                         />
@@ -134,7 +141,7 @@ export const AccountHistory = ({ scrollEnabled }: AccountHistoryProps) => {
                 // rather than at rows.
                 onEndReachedThreshold={1.5}
                 keyboardDismissMode='on-drag'
-                ListHeaderComponent={titleBar}
+                ListHeaderComponent={header}
                 ListFooterComponent={renderFooter}
                 refreshControl={
                     <PWRefreshControl

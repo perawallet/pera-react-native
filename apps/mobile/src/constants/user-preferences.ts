@@ -19,6 +19,9 @@ export const UserPreferences = {
     assetFreezeSupportEnabled: 'asset-freeze-support-enabled',
     shakeToLockEnabled: 'shake-to-lock-enabled',
     hapticFeedbackEnabled: 'haptic-feedback-enabled',
+    secondaryCryptoEnabled: 'secondary-crypto-enabled',
+    secondaryCryptoSymbol: 'secondary-crypto-symbol',
+    secondaryCryptoShownFirst: 'secondary-crypto-shown-first',
 
     transactionRequestFaqShown: 'transaction-request-faq-shown',
     stakingDisclaimerAccepted: 'staking-disclaimer-accepted',

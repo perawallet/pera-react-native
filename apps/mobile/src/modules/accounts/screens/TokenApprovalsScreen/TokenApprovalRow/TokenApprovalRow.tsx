@@ -76,6 +76,15 @@ export const TokenApprovalRow = ({
     const footer = (
         <>
             {amountLine}
+            {isAllowance && approval.via && (
+                <PWText
+                    variant='caption'
+                    style={styles.spender}
+                    testID={`token_approval_via_${item.id}`}
+                >
+                    {t('token_approvals.via', { contract: approval.via.name })}
+                </PWText>
+            )}
             {isUnavailable && (
                 <PWText
                     variant='caption'

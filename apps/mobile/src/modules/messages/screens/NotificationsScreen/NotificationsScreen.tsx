@@ -13,7 +13,7 @@
 import { useCallback } from 'react'
 import type { PeraNotification } from '@perawallet/wallet-core-messages'
 
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
 import { LoadingView } from '@components/LoadingView'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
@@ -118,10 +118,10 @@ export const NotificationsScreen = () => {
                         isError={isError}
                         onRetry={refetch}
                     >
-                        <EmptyView
+                        <EmptyState
+                            visual='notifications'
+                            placement='screen'
                             isLoading={isPending}
-                            style={styles.emptyView}
-                            icon='bell'
                             title={emptyCopy.title}
                             body={emptyCopy.body}
                         />

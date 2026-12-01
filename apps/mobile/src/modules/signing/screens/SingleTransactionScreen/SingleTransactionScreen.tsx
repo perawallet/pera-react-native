@@ -20,12 +20,15 @@ import {
 } from '@perawallet/wallet-core-signing'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { SigningActionButtons } from '@modules/signing/components/SigningActionButtons'
+import { useSignRequestScope } from '@modules/signing/hooks/useSignRequestScope'
+import { requesterSourceOf } from '@modules/signing/utils/requesterSource'
 
 export const SingleTransactionScreen = () => {
     const { t } = useLanguage()
     const pipeline = useSigningPipeline()
     const request = pipeline.currentRequest as Optional<TransactionSignRequest>
     const { allTransactions } = pipeline
+    const scope = useSignRequestScope(request)
 
     const native = allTransactions.at(0)
 
@@ -51,7 +54,8 @@ export const SingleTransactionScreen = () => {
     return (
         <TransactionReviewBody
             transaction={native}
-            source={request.sourceMetadata}
+            scope={scope}
+            source={requesterSourceOf(request)}
             verifiedOrigin={request.verifiedOrigin}
             actions={<SigningActionButtons />}
         />

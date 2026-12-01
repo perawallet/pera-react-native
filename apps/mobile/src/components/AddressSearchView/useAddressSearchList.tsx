@@ -14,14 +14,18 @@ import { useCallback, useMemo, type ReactElement } from 'react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { PWView } from '@components/core'
 import { ChainBadge } from '@components/ChainBadge'
-import { EmptyView } from '@components/EmptyView'
+import { ChainNotice } from '@components/ChainNotice'
+import { EmptyState } from '@components/EmptyState'
 import type { SearchableListSearchProps } from '@components/SearchableList'
 import { useLanguage } from '@hooks/useLanguage'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { AddressSearchInput } from './AddressSearchInput'
 import { AddressSearchRow } from './AddressSearchRow'
 import { useStyles } from './styles'
-import type { AddressSearchItem } from './useAddressSearchView'
+import type {
+    AddressSearchItem,
+    AddressSearchNotice,
+} from './useAddressSearchView'
 
 export type UseAddressSearchListProps = {
     scope: ChainScope
@@ -29,8 +33,11 @@ export type UseAddressSearchListProps = {
     setValue: (value: string) => void
     chainBadgeName: Optional<string>
     showAccountBalance: boolean
+    hideBackupBadge?: boolean
     showAddIcon: boolean
-    wrongNetworkMessage: Optional<{ title: string; body: string }>
+    emptyStateMessage: Optional<{ title: string; body: string }>
+    searchNotice: Optional<AddressSearchNotice>
+    inBottomSheet?: boolean
 }
 
 export type UseAddressSearchListResult = {
@@ -39,6 +46,7 @@ export type UseAddressSearchListResult = {
     renderSeparator: () => ReactElement
     keyExtractor: (item: AddressSearchItem) => string
     emptyComponent: () => ReactElement
+    searchAccessory: Optional<ReactElement>
 }
 
 export const useAddressSearchList = ({
@@ -47,8 +55,11 @@ export const useAddressSearchList = ({
     setValue,
     chainBadgeName,
     showAccountBalance,
+    hideBackupBadge,
     showAddIcon,
-    wrongNetworkMessage,
+    emptyStateMessage,
+    searchNotice,
+    inBottomSheet,
 }: UseAddressSearchListProps): UseAddressSearchListResult => {
     const styles = useStyles()
     const { t } = useLanguage()
@@ -68,6 +79,7 @@ export const useAddressSearchList = ({
                 setValue={setValue}
                 chainBadge={chainBadge}
                 showAccountBalance={showAccountBalance}
+                hideBackupBadge={hideBackupBadge}
                 showAddIcon={showAddIcon}
             />
         ),
@@ -77,6 +89,7 @@ export const useAddressSearchList = ({
             setValue,
             chainBadge,
             showAccountBalance,
+            hideBackupBadge,
             showAddIcon,
         ],
     )
@@ -102,19 +115,34 @@ export const useAddressSearchList = ({
 
     const emptyComponent = useCallback(
         () =>
-            wrongNetworkMessage ? (
-                <EmptyView
-                    title={wrongNetworkMessage.title}
-                    body={wrongNetworkMessage.body}
-                    shouldTruncateBody={false}
+            emptyStateMessage ? (
+                <EmptyState
+                    visual='search'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
+                    title={emptyStateMessage.title}
+                    body={emptyStateMessage.body}
                 />
             ) : (
-                <EmptyView
+                <EmptyState
+                    visual='search'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={t('address_entry.no_accounts_found')}
                     body={t('address_entry.no_accounts_body')}
                 />
             ),
-        [t, wrongNetworkMessage],
+        [t, emptyStateMessage, inBottomSheet],
+    )
+
+    const searchAccessory = useMemo(
+        () =>
+            searchNotice ? (
+                <ChainNotice
+                    kind='warning'
+                    titleKey={searchNotice.titleKey}
+                    params={searchNotice.params}
+                />
+            ) : undefined,
+        [searchNotice],
     )
 
     return {
@@ -123,5 +151,6 @@ export const useAddressSearchList = ({
         renderSeparator,
         keyExtractor,
         emptyComponent,
+        searchAccessory,
     }
 }

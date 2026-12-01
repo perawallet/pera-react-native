@@ -17,14 +17,10 @@ import {
     useRoute,
 } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import {
-    findAccountByAnyChainAddress,
-    useAccountsStore,
-} from '@perawallet/wallet-core-accounts'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
-import { useRequirePinVerification } from '@modules/security'
-import { useMnemonicForAddress } from '../../hooks'
+import { usePinGatedScreen } from '@modules/security'
+import { useMnemonicForAddress, usePassphraseAccount } from '../../hooks'
 import type { BackupStackParamList } from '../../routes/types'
 
 export type UseBackupReminderMnemonicScreenResult = {
@@ -47,14 +43,8 @@ export const useBackupReminderMnemonicScreen =
         const route =
             useRoute<RouteProp<BackupStackParamList, 'BackupMnemonic'>>()
         const address = route.params?.address
-        const account = useAccountsStore(state =>
-            address
-                ? (findAccountByAnyChainAddress(state.accounts, address) ??
-                  null)
-                : null,
-        )
-        const { requirePinVerification } = useRequirePinVerification()
-        const [isPinGateResolved, setIsPinGateResolved] = useState(false)
+        const accountId = route.params?.accountId
+        const account = usePassphraseAccount(address ?? '', accountId)
         const { executeWithMnemonic } = useMnemonicForAddress(address, account)
         // The buffer is held in a ref as well as state because the unmount wipe
         // has to happen outside React's update queue: a `setState` updater is
@@ -68,22 +58,8 @@ export const useBackupReminderMnemonicScreen =
 
         // Defense-in-depth: if any caller reaches this screen without going
         // through BackupReminderWriteDownScreen (e.g. future deep link, new
-        // navigation entry), re-check the PIN (the vault password on web)
-        // before exposing the mnemonic.
-        useEffect(() => {
-            let cancelled = false
-            void requirePinVerification().then(isVerified => {
-                if (cancelled) return
-                if (isVerified) {
-                    setIsPinGateResolved(true)
-                } else {
-                    navigation.goBack()
-                }
-            })
-            return () => {
-                cancelled = true
-            }
-        }, [requirePinVerification, navigation])
+        // navigation entry), re-check the PIN before exposing the mnemonic.
+        const isPinGateResolved = usePinGatedScreen()
 
         // Zero the retained index buffer before dropping it so the phrase
         // doesn't linger in memory waiting on GC. State and ref share one
@@ -150,8 +126,8 @@ export const useBackupReminderMnemonicScreen =
             // Zero the buffer before leaving so the phrase doesn't linger in
             // memory behind the verification screen; returning re-fetches it.
             clearIndices()
-            navigation.navigate('BackupVerification', { address })
-        }, [address, navigation, clearIndices])
+            navigation.navigate('BackupVerification', { address, accountId })
+        }, [address, accountId, navigation, clearIndices])
 
         return {
             // The component resolves each word from the index buffer at render

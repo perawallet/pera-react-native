@@ -58,6 +58,7 @@ export const useConnectionsProvider = (): ConnectionRegistryClient => {
                     getNetworkId,
                     isDappConnectEnabled: () => false,
                     getAccounts: () => [],
+                    isWalletLocked: () => true,
                 }),
             ],
         })
@@ -65,7 +66,7 @@ export const useConnectionsProvider = (): ConnectionRegistryClient => {
     const registry = registryRef.current
 
     useEffect(() => {
-        setActiveConnectionRegistry(registry)
+        setActiveConnectionRegistry(registry, getProvider().connections.store)
         return () => setActiveConnectionRegistry(null)
     }, [registry])
 

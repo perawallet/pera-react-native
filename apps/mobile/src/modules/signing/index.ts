@@ -47,7 +47,11 @@ export {
     ReviewTarget,
     type ReviewTargetStatus,
 } from './components/ReviewTarget'
-export { WalletChangesCard } from './components/WalletChangesCard'
+export {
+    WalletChangesCard,
+    RECEIVE_UNKNOWN,
+    type EmptyReceiveSide,
+} from './components/WalletChangesCard'
 export { PreviewUnavailableCard } from './components/PreviewUnavailableCard'
 export { CautionCard } from './components/CautionCard'
 export { ReviewDetailRow } from './components/ReviewDetailRow'
@@ -65,7 +69,6 @@ export type { TransactionDetailLayoutProps } from './transactions/TransactionDet
 export { TransactionDetailCard } from './transactions/TransactionDetailCard'
 export { TransactionDetailAddress } from './transactions/TransactionDetailAddress'
 export { TransactionDetailHero } from './transactions/TransactionDetailLayout/TransactionDetailHero'
-export { TransactionStatusBadge } from './transactions/TransactionStatusBadge'
 export type {
     DetailBodyProps,
     RecordDetailBodyProps,

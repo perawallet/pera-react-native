@@ -10,6 +10,8 @@
  limitations under the License
  */
 
+import { useEffect } from 'react'
+import { useNavigation } from '@react-navigation/native'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { SCREEN_ANIMATION_CONFIG } from '@constants/ui'
 import { NavigationHeader } from '@components/NavigationHeader'
@@ -24,6 +26,7 @@ import { screenListeners } from '@routes/listeners'
 import { useCapabilityCheck } from '@hooks/useCapability'
 import { fullScreenLayout } from '@layouts/index'
 
+import { useAccountFlowReturnStore } from '../hooks/useAccountFlowReturnStore'
 import type { AddAccountStackParamList } from './types'
 import {
     renderImportFlowScreens,
@@ -47,6 +50,17 @@ const AddAccountStack = createAppStackNavigator<AddAccountStackParamList>()
 
 export const AddAccountStackNavigator = () => {
     const isAllowed = useCapabilityCheck()
+    const navigation = useNavigation()
+
+    // beforeRemove, not an unmount cleanup: it fires only when the visit ends,
+    // never on a remount that would drop the target mid-flow.
+    useEffect(
+        () =>
+            navigation.addListener('beforeRemove', () =>
+                useAccountFlowReturnStore.getState().clearReturnTo(),
+            ),
+        [navigation],
+    )
     return (
         <AddAccountStack.Navigator
             initialRouteName='AddAccountHome'

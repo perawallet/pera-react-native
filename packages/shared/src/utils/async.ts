@@ -138,32 +138,51 @@ export const mapWithConcurrency = async <T, R>(
     return results
 }
 
-export type ConcurrencyLimit = <T>(task: () => Promise<T>) => Promise<T>
+export type ConcurrencyLimit = <T>(
+    task: () => Promise<T>,
+    /**
+     * A function is read each time a slot frees rather than when the task
+     * queues, so a waiting task can be moved ahead after it joined the queue.
+     */
+    options?: { isPriority?: boolean | (() => boolean) },
+) => Promise<T>
 
 /**
  * A gate that runs at most `limit` tasks at once across every caller sharing
- * it, queuing the rest in call order: for a backend several independent
- * batches hit together, where a per-batch `mapWithConcurrency` would still
- * burst. `limit` is floored at 1.
+ * it, queuing the rest in call order, with an `isPriority` task ahead of every
+ * other waiter: for a backend several independent batches hit together, where
+ * a per-batch `mapWithConcurrency` would still burst. `limit` is floored at 1.
  */
 export const createConcurrencyLimit = (limit: number): ConcurrencyLimit => {
     const max = Math.max(1, limit)
     let running = 0
-    const queue: (() => void)[] = []
+    const waiting: { resolve: () => void; isPriority: () => boolean }[] = []
 
-    return async task => {
+    return async (task, options) => {
         // A finished task hands its slot straight to the next in the queue,
         // so a caller arriving in between can't take it and overshoot `max`.
         if (running >= max) {
-            await new Promise<void>(resolve => queue.push(resolve))
+            const isPriority = options?.isPriority
+            await new Promise<void>(resolve =>
+                waiting.push({
+                    resolve,
+                    isPriority:
+                        typeof isPriority === 'function'
+                            ? isPriority
+                            : () => isPriority === true,
+                }),
+            )
         } else {
             running++
         }
         try {
             return await task()
         } finally {
-            const next = queue.shift()
-            if (next) next()
+            const priorityIndex = waiting.findIndex(waiter =>
+                waiter.isPriority(),
+            )
+            const [next] = waiting.splice(Math.max(priorityIndex, 0), 1)
+            if (next) next.resolve()
             else running--
         }
     }

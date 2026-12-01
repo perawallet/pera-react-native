@@ -13,6 +13,7 @@
 // @vitest-environment jsdom
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
+import { Decimal } from 'decimal.js'
 
 // Stores register once, at import, and vitest clears mock calls before every
 // test, so registrations are kept here rather than on a vi.fn().
@@ -62,6 +63,7 @@ describe('swaps/store', () => {
             sourceChainId: 'ethereum',
             fromAsset: 'native',
             toAsset: '0xusdc',
+            accountId: 'account-2',
             pairAccountId: 'account-2',
         })
     })
@@ -96,7 +98,6 @@ describe('swaps/store', () => {
         const store = useSwapsStore.getState()
         store.setFromAsset('1234')
         store.setToAsset('5678')
-        store.setReceivingAccountId('account-1')
 
         store.setSourceChainId('ethereum')
 
@@ -105,7 +106,6 @@ describe('swaps/store', () => {
             fromAsset: null,
             toAsset: null,
             toAssetScope: null,
-            receivingAccountId: null,
         })
     })
 
@@ -113,7 +113,6 @@ describe('swaps/store', () => {
         const store = useSwapsStore.getState()
         store.setSlippage('0.5')
         store.setToAsset('5678')
-        store.setReceivingAccountId('account-1')
 
         store.setSourceAsset('ethereum', 'native')
 
@@ -122,10 +121,168 @@ describe('swaps/store', () => {
             fromAsset: 'native',
             toAsset: null,
             toAssetScope: null,
-            receivingAccountId: null,
             slippage: '0.5',
         })
         useSwapsStore.getState().setSlippage(null)
+    })
+
+    describe('flipAcrossChains', () => {
+        const ALGO_SCOPE = {
+            chainId: 'algorand',
+            networkId: 'mainnet',
+        } as const
+
+        test('moves the swap to the receive chain with the pair reversed', () => {
+            useSwapsStore.getState().flipAcrossChains({
+                sourceChainId: 'ethereum',
+                fromAsset: 'native',
+                toAsset: '0',
+                toAssetScope: ALGO_SCOPE,
+                payAmount: new Decimal('7'),
+            })
+
+            expect(useSwapsStore.getState()).toMatchObject({
+                sourceChainId: 'ethereum',
+                fromAsset: 'native',
+                toAsset: '0',
+                toAssetScope: ALGO_SCOPE,
+                flippedPayAmount: {
+                    chainId: 'ethereum',
+                    assetId: 'native',
+                    amount: new Decimal('7'),
+                },
+            })
+        })
+
+        test('carries nothing without a pay amount', () => {
+            useSwapsStore.getState().flipAcrossChains({
+                sourceChainId: 'ethereum',
+                fromAsset: 'native',
+                toAsset: '0',
+                toAssetScope: ALGO_SCOPE,
+                payAmount: null,
+            })
+
+            expect(useSwapsStore.getState().flippedPayAmount).toBeNull()
+        })
+
+        test('hands the carried amount over once', () => {
+            useSwapsStore.getState().flipAcrossChains({
+                sourceChainId: 'ethereum',
+                fromAsset: 'native',
+                toAsset: '0',
+                toAssetScope: ALGO_SCOPE,
+                payAmount: new Decimal('7'),
+            })
+
+            expect(
+                useSwapsStore
+                    .getState()
+                    .takeFlippedPayAmount('ethereum', 'native'),
+            ).toEqual(new Decimal('7'))
+            expect(
+                useSwapsStore
+                    .getState()
+                    .takeFlippedPayAmount('ethereum', 'native'),
+            ).toBeNull()
+        })
+
+        test.each([
+            ['another chain', 'base', 'native'],
+            ['another asset', 'ethereum', '0xusdc'],
+        ] as const)(
+            'keeps the carried amount when a form on %s asks for it',
+            (_, chainId, assetId) => {
+                useSwapsStore.getState().flipAcrossChains({
+                    sourceChainId: 'ethereum',
+                    fromAsset: 'native',
+                    toAsset: '0',
+                    toAssetScope: ALGO_SCOPE,
+                    payAmount: new Decimal('7'),
+                })
+
+                expect(
+                    useSwapsStore
+                        .getState()
+                        .takeFlippedPayAmount(chainId, assetId),
+                ).toBeNull()
+                expect(
+                    useSwapsStore.getState().flippedPayAmount?.amount,
+                ).toEqual(new Decimal('7'))
+            },
+        )
+
+        test('picking a source chain or asset forgets an untaken amount', () => {
+            const flip = () =>
+                useSwapsStore.getState().flipAcrossChains({
+                    sourceChainId: 'ethereum',
+                    fromAsset: 'native',
+                    toAsset: '0',
+                    toAssetScope: ALGO_SCOPE,
+                    payAmount: new Decimal('7'),
+                })
+
+            flip()
+            useSwapsStore.getState().setSourceChainId('algorand')
+            expect(useSwapsStore.getState().flippedPayAmount).toBeNull()
+
+            flip()
+            useSwapsStore.getState().setSourceAsset('algorand', '0')
+            expect(useSwapsStore.getState().flippedPayAmount).toBeNull()
+        })
+
+        test('resetState forgets an untaken amount', () => {
+            useSwapsStore.getState().flipAcrossChains({
+                sourceChainId: 'ethereum',
+                fromAsset: 'native',
+                toAsset: '0',
+                toAssetScope: ALGO_SCOPE,
+                payAmount: new Decimal('7'),
+            })
+
+            useSwapsStore.getState().resetState()
+
+            expect(useSwapsStore.getState().flippedPayAmount).toBeNull()
+        })
+    })
+
+    test('resetAssetPair restores the default pair and keeps the account', () => {
+        useSwapsStore.getState().setAccountPair({
+            accountId: 'account-2',
+            chainId: 'ethereum',
+            fromAsset: 'native',
+            toAsset: '0xusdc',
+        })
+
+        useSwapsStore.getState().resetAssetPair()
+
+        expect(useSwapsStore.getState()).toMatchObject({
+            sourceChainId: null,
+            fromAsset: null,
+            toAsset: null,
+            pairAccountId: null,
+            accountId: 'account-2',
+        })
+    })
+
+    test('resetState forgets the account', () => {
+        useSwapsStore.getState().setAccountId('account-2')
+
+        useSwapsStore.getState().resetState()
+
+        expect(useSwapsStore.getState().accountId).toBeNull()
+    })
+
+    test('setAccountId leaves the pair alone', () => {
+        useSwapsStore.getState().setSourceAsset('ethereum', 'native')
+
+        useSwapsStore.getState().setAccountId('account-2')
+
+        expect(useSwapsStore.getState()).toMatchObject({
+            accountId: 'account-2',
+            sourceChainId: 'ethereum',
+            fromAsset: 'native',
+        })
     })
 
     test('resetState forgets the chosen source chain', () => {
@@ -283,18 +440,16 @@ describe('swaps/store', () => {
         expect(useSwapsStore.getState().toAssetScope).toBeNull()
     })
 
-    test('resetState clears the receive scope and receiving account', () => {
+    test('resetState clears the receive scope', () => {
         useSwapsStore.getState().setToAsset('native', {
             chainId: 'ethereum',
             networkId: 'mainnet',
         })
-        useSwapsStore.getState().setReceivingAccountId('account-2')
 
         useSwapsStore.getState().resetState()
 
         expect(useSwapsStore.getState()).toMatchObject({
             toAssetScope: null,
-            receivingAccountId: null,
         })
     })
 })

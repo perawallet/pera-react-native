@@ -20,7 +20,8 @@ import { useChainLabel, useChainNetworkLabel } from '../useChainLabel'
 
 vi.mock('@hooks/useLanguage', () => ({
     useLanguage: () => ({
-        t: (key: string, params: { chain: string }) => `${key}:${params.chain}`,
+        t: (key: string, params?: { chain: string }) =>
+            params ? `${key}:${params.chain}` : key,
     }),
 }))
 
@@ -53,6 +54,34 @@ describe('useChainLabel', () => {
         expect(result.current.label).toBe(
             'account_details.assets.chain_network:polygon',
         )
+    })
+
+    it('shows the label it is handed instead of the network text', () => {
+        const { result } = renderHook(() =>
+            useChainLabel('ethereum', { label: 'Ethereum' }),
+        )
+
+        expect(result.current.label).toBe('Ethereum')
+    })
+
+    it('gives the TestNet badge text for a test network', () => {
+        const { result } = renderHook(() =>
+            useChainLabel('ethereum', { isTestnet: true }),
+        )
+
+        expect(result.current.testnetBadgeLabel).toBe(
+            'common.network_label.testnet',
+        )
+    })
+
+    it('gives no badge text unless the network is a test network', () => {
+        const unset = renderHook(() => useChainLabel('ethereum')).result.current
+        const off = renderHook(() =>
+            useChainLabel('ethereum', { isTestnet: false }),
+        ).result.current
+
+        expect(unset.testnetBadgeLabel).toBeUndefined()
+        expect(off.testnetBadgeLabel).toBeUndefined()
     })
 
     it('names any chain it is handed, for one label per list row', () => {

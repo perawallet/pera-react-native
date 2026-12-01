@@ -24,6 +24,7 @@ import type { DeviceAccountRegistration } from '../../models'
 // isn't the current one (see the JSDoc on that function in useDevice.ts).
 const mockedRegisterDeviceMutation = vi.fn()
 const mockedRegisterDeviceEndpoint = vi.fn()
+const mockedIsChainServed = vi.fn((_chainId: string) => true)
 
 vi.mock('../useRegisterDeviceMutation', () => ({
     useRegisterDeviceMutation: () => ({
@@ -31,9 +32,22 @@ vi.mock('../useRegisterDeviceMutation', () => ({
     }),
 }))
 
+const mockedIsRegistrationV4 = vi.fn(() => true)
+
 vi.mock('../endpoints', () => ({
     registerDevice: (...args: unknown[]) =>
         mockedRegisterDeviceEndpoint(...args),
+    // The v3 API carries only Algorand here.
+    isOnV3DevicesApi: (chainId: string) => chainId === 'algorand',
+}))
+
+vi.mock('../registrationApi', () => ({
+    isDeviceRegistrationV4Enabled: () => mockedIsRegistrationV4(),
+}))
+
+vi.mock('../../registrations/registrationChain', () => ({
+    registrationChainOf: (_chains: unknown, chainId: string) =>
+        mockedIsChainServed(chainId) ? `test:${chainId}` : null,
 }))
 
 //'s orphaning telemetry: replacing a migrated device id loses its
@@ -140,6 +154,8 @@ describe('services/device/hooks', () => {
         vi.clearAllMocks()
         mockedRegisterDeviceMutation.mockResolvedValue({ id: 'new-device-id' })
         mockedRegisterDeviceEndpoint.mockResolvedValue({ id: 'cleared' })
+        mockedIsChainServed.mockImplementation(() => true)
+        mockedIsRegistrationV4.mockReturnValue(true)
     })
 
     test('useFcmToken exposes fcmToken and setter', async () => {
@@ -196,6 +212,7 @@ describe('services/device/hooks', () => {
                 locale: 'en',
                 appVersion: '7.0.1',
                 currency: 'USD',
+                mutedChainIds: [],
             },
         })
         // This is the no-id create path's own `createdNew: true` return —
@@ -203,6 +220,53 @@ describe('services/device/hooks', () => {
         // below. Tasks 8/12 branch on this flag.
         expect(outcome).toEqual({ createdNew: true })
     }, 20_000)
+
+    test('sends the muted chains the store holds when the queued task runs', async () => {
+        vi.resetModules()
+
+        const { useDeviceStore } = await import('../../store')
+        const useDevice = await importUseDevice()
+        useDeviceStore.getState().resetState()
+        await seedDeviceId('live', 'DEV-1')
+
+        let settleFirst: (value: unknown) => void = () => undefined
+        mockedRegisterDeviceMutation.mockImplementationOnce(
+            () =>
+                new Promise(resolve => {
+                    settleFirst = resolve
+                }),
+        )
+
+        const { result } = renderHook(() => useDevice(), {
+            wrapper: createWrapper(),
+        })
+
+        let first: Promise<unknown> = Promise.resolve()
+        let second: Promise<unknown> = Promise.resolve()
+        act(() => {
+            first = result.current.registerDevice(accounts)
+            second = result.current.registerDevice(accounts)
+        })
+        useDeviceStore.getState().setChainMuted('ethereum', true)
+        await act(async () => {
+            settleFirst({ id: 'DEV-1' })
+            await Promise.all([first, second])
+        })
+
+        expect(mockedRegisterDeviceMutation).toHaveBeenCalledTimes(2)
+        expect(mockedRegisterDeviceMutation).toHaveBeenNthCalledWith(
+            1,
+            expect.objectContaining({
+                data: expect.objectContaining({ mutedChainIds: [] }),
+            }),
+        )
+        expect(mockedRegisterDeviceMutation).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+                data: expect.objectContaining({ mutedChainIds: ['ethereum'] }),
+            }),
+        )
+    })
 
     test('registers the fallback fiat when the user prefers ALGO', async () => {
         vi.resetModules()
@@ -650,6 +714,7 @@ describe('services/device/hooks', () => {
                 locale: 'en',
                 appVersion: '7.0.1',
                 currency: 'USD',
+                mutedChainIds: [],
                 id: 'DEV-1',
             },
         }
@@ -721,6 +786,7 @@ describe('services/device/hooks', () => {
                 locale: 'en',
                 appVersion: '7.0.1',
                 currency: 'USD',
+                mutedChainIds: [],
             },
         }
         expect(mockedRegisterDeviceMutation).toHaveBeenNthCalledWith(
@@ -810,6 +876,55 @@ describe('services/device/hooks', () => {
             expect(useDeviceStore.getState().deviceIDs.size).toBe(1)
         },
     )
+
+    test('leaves a chain the deployment does not serve out of the first request', async () => {
+        vi.resetModules()
+
+        const { useDeviceStore } = await import('../../store')
+        const useDevice = await importUseDevice()
+
+        useDeviceStore.getState().resetState()
+        await seedDeviceId('live', 'DEV-1')
+        mockedIsChainServed.mockImplementation(
+            chainId => chainId !== 'ethereum',
+        )
+
+        const { result } = renderHook(() => useDevice(), {
+            wrapper: createWrapper(),
+        })
+
+        await act(async () => {
+            await result.current.registerDevice(multiChainAccounts)
+        })
+
+        expect(mockedRegisterDeviceMutation).toHaveBeenCalledTimes(1)
+        expect(chainsSent(0)).toEqual(['algorand'])
+    })
+
+    test('sends an update with no accounts, once, when the deployment serves none of their chains', async () => {
+        vi.resetModules()
+
+        const { useDeviceStore } = await import('../../store')
+        const useDevice = await importUseDevice()
+
+        useDeviceStore.getState().resetState()
+        await seedDeviceId('live', 'DEV-1')
+        mockedIsChainServed.mockImplementation(() => false)
+
+        const { result } = renderHook(() => useDevice(), {
+            wrapper: createWrapper(),
+        })
+
+        await act(async () => {
+            await result.current.registerDevice(multiChainAccounts)
+        })
+
+        expect(mockedRegisterDeviceMutation).toHaveBeenCalledTimes(1)
+        expect(mockedRegisterDeviceMutation.mock.calls[0][0]).toMatchObject({
+            deployment: 'live',
+            data: { id: 'DEV-1', accounts: [] },
+        })
+    })
 
     test('leaves a refused chain out of later registrations on that deployment', async () => {
         vi.resetModules()
@@ -955,6 +1070,156 @@ describe('services/device/hooks', () => {
         expect(deviceIdForDeployment(useDeviceStore.getState(), 'live')).toBe(
             'new-device-id',
         )
+    })
+
+    describe('registeredAccounts', () => {
+        const registered = async (deployment: WalletMode = 'live') => {
+            const { useDeviceStore } = await import('../../store')
+            return useDeviceStore.getState().registeredAccounts[deployment]
+        }
+
+        test('an update records the accounts it carried', async () => {
+            vi.resetModules()
+            const { useDeviceStore } = await import('../../store')
+            const useDevice = await importUseDevice()
+            useDeviceStore.getState().resetState()
+            await seedDeviceId('live', 'DEV-1')
+            const { result } = renderHook(() => useDevice(), {
+                wrapper: createWrapper(),
+            })
+
+            await act(async () => {
+                await result.current.registerDevice(multiChainAccounts)
+            })
+
+            expect(await registered()).toEqual(multiChainAccounts)
+        })
+
+        test('a create records the accounts it carried', async () => {
+            vi.resetModules()
+            const { useDeviceStore } = await import('../../store')
+            const useDevice = await importUseDevice()
+            useDeviceStore.getState().resetState()
+            const { result } = renderHook(() => useDevice(), {
+                wrapper: createWrapper(),
+            })
+
+            await act(async () => {
+                await result.current.registerDevice(multiChainAccounts)
+            })
+
+            expect(await registered()).toEqual(multiChainAccounts)
+        })
+
+        test('records the narrowed list after a chain refusal', async () => {
+            vi.resetModules()
+            const { useDeviceStore } = await import('../../store')
+            const useDevice = await importUseDevice()
+            useDeviceStore.getState().resetState()
+            await seedDeviceId('live', 'DEV-1')
+            mockedRegisterDeviceMutation.mockRejectedValueOnce(
+                new PeraNetworkError('client', {
+                    status: 422,
+                    backendCode: 'unknown_chain',
+                }),
+            )
+            const { result } = renderHook(() => useDevice(), {
+                wrapper: createWrapper(),
+            })
+
+            await act(async () => {
+                await result.current.registerDevice(multiChainAccounts)
+            })
+
+            expect(await registered()).toEqual(accounts)
+        })
+
+        test('records nothing for a chain the deployment does not serve', async () => {
+            vi.resetModules()
+            const { useDeviceStore } = await import('../../store')
+            const useDevice = await importUseDevice()
+            useDeviceStore.getState().resetState()
+            await seedDeviceId('live', 'DEV-1')
+            mockedIsChainServed.mockImplementation(
+                chainId => chainId !== 'ethereum',
+            )
+            const { result } = renderHook(() => useDevice(), {
+                wrapper: createWrapper(),
+            })
+
+            await act(async () => {
+                await result.current.registerDevice(multiChainAccounts)
+            })
+
+            expect(await registered()).toEqual(accounts)
+        })
+
+        test('a create refused on its only chain records an empty list', async () => {
+            vi.resetModules()
+            const { useDeviceStore } = await import('../../store')
+            const useDevice = await importUseDevice()
+            useDeviceStore.getState().resetState()
+            mockedRegisterDeviceMutation.mockRejectedValueOnce(
+                new PeraNetworkError('client', {
+                    status: 422,
+                    backendCode: 'chain_not_enabled',
+                }),
+            )
+            const { result } = renderHook(() => useDevice(), {
+                wrapper: createWrapper(),
+            })
+
+            await expect(
+                act(async () => {
+                    await result.current.registerDevice([multiChainAccounts[1]])
+                }),
+            ).rejects.toMatchObject({ status: 422 })
+
+            expect(await registered()).toEqual([])
+        })
+
+        test('the v3 API leaves out the chains it does not carry', async () => {
+            vi.resetModules()
+            mockedIsRegistrationV4.mockReturnValue(false)
+            const { useDeviceStore } = await import('../../store')
+            const useDevice = await importUseDevice()
+            useDeviceStore.getState().resetState()
+            await seedDeviceId('live', 'DEV-1')
+            const { result } = renderHook(() => useDevice(), {
+                wrapper: createWrapper(),
+            })
+
+            await act(async () => {
+                await result.current.registerDevice(multiChainAccounts)
+            })
+
+            expect(await registered()).toEqual(accounts)
+        })
+
+        test('a failed registration keeps the previous value', async () => {
+            vi.resetModules()
+            const { useDeviceStore } = await import('../../store')
+            const useDevice = await importUseDevice()
+            useDeviceStore.getState().resetState()
+            await seedDeviceId('live', 'DEV-1')
+            const { result } = renderHook(() => useDevice(), {
+                wrapper: createWrapper(),
+            })
+            await act(async () => {
+                await result.current.registerDevice(accounts)
+            })
+            mockedRegisterDeviceMutation.mockRejectedValueOnce(
+                new PeraNetworkError('client', { status: 422 }),
+            )
+
+            await expect(
+                act(async () => {
+                    await result.current.registerDevice(multiChainAccounts)
+                }),
+            ).rejects.toThrow()
+
+            expect(await registered()).toEqual(accounts)
+        })
     })
 
     test('sends the chain again after a create that went through with no accounts', async () => {
@@ -1500,6 +1765,7 @@ describe('services/device/hooks', () => {
             locale: 'en',
             appVersion: '7.0.1',
             currency: 'USD',
+            mutedChainIds: [],
             accounts: [],
         })
     })

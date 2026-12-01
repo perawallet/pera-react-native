@@ -17,6 +17,7 @@ import { Decimal } from 'decimal.js'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import { evmChainOf } from '@packages/chain-ethereum/src/chains/table'
 import {
+    ethereumCollectibleDetailsDisplay,
     resolveEthereumAssetAbout,
     resolveEthereumAssetSupply,
 } from '../chain-ui'
@@ -106,12 +107,8 @@ describe('resolveEthereumAssetAbout', () => {
 })
 
 describe('resolveEthereumAssetSupply', () => {
-    it('calls the native coin circulating supply and has no figure for it', () => {
-        expect(resolveEthereumAssetSupply(paramsFor('native'))).toEqual({
-            labelKey: 'asset_details.markets.circulating_supply',
-            infoBodyKey: 'asset_details.markets.circulating_supply_info_body',
-            amount: null,
-        })
+    it('leaves the supply row out for the native coin', () => {
+        expect(resolveEthereumAssetSupply(paramsFor('native'))).toBeNull()
     })
 
     it('shows a token its total supply under the token copy', () => {
@@ -119,14 +116,47 @@ describe('resolveEthereumAssetSupply', () => {
             paramsFor(USDC, new Decimal('61234567890000000')),
         )
 
-        expect(display.labelKey).toBe('asset_details.markets.total_supply')
-        expect(display.infoBodyKey).toBe(
+        expect(display?.labelKey).toBe('asset_details.markets.total_supply')
+        expect(display?.infoBodyKey).toBe(
             'asset_details.markets.token_total_supply_info_body',
         )
-        expect(display.amount?.toFixed()).toBe('61234567890000000')
+        expect(display?.amount?.toFixed()).toBe('61234567890000000')
     })
 
     it('has no figure for a token whose supply is unknown', () => {
-        expect(resolveEthereumAssetSupply(paramsFor(USDC)).amount).toBeNull()
+        expect(resolveEthereumAssetSupply(paramsFor(USDC))?.amount).toBeNull()
+    })
+})
+
+describe('ethereumCollectibleDetailsDisplay', () => {
+    const CONTRACT = '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D'
+
+    it('shows the token id alone and does not link the identity row', () => {
+        expect(
+            ethereumCollectibleDetailsDisplay.identityOf?.(`${CONTRACT}/1234`),
+        ).toBe('1234')
+        expect(ethereumCollectibleDetailsDisplay.isIdentityLinked).toBe(false)
+    })
+
+    it('falls back to the asset id when it is not a contract and token id', () => {
+        expect(ethereumCollectibleDetailsDisplay.identityOf?.('native')).toBe(
+            'native',
+        )
+    })
+
+    it('names both NFT standards', () => {
+        expect(ethereumCollectibleDetailsDisplay.standardLabels).toEqual({
+            erc721: 'ERC-721',
+            erc1155: 'ERC-1155',
+        })
+    })
+
+    it("links the NFT's Etherscan page by contract and token id", () => {
+        expect(
+            ethereum.descriptor.explorer.collectibleUrl(
+                'mainnet',
+                `${CONTRACT}/1234`,
+            ),
+        ).toBe(`https://etherscan.io/nft/${CONTRACT}/1234`)
     })
 })

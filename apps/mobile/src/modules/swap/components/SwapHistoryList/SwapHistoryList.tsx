@@ -11,10 +11,17 @@
  */
 
 import { useCallback } from 'react'
-import { PWFlatList, PWLoadingIndicator, PWView } from '@components/core'
+import {
+    PWButton,
+    PWFlatList,
+    PWLoadingIndicator,
+    PWView,
+} from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
+import { FilterSelection } from '@components/FilterSelection'
 import { SwapHistoryListItem } from './SwapHistoryListItem'
 import {
     useSwapHistoryList,
@@ -23,15 +30,11 @@ import {
 import { useStyles } from './styles'
 
 export type SwapHistoryListProps = {
-    scope: ChainScope
-    address: string
     onClose: () => void
     inBottomSheet?: boolean
 }
 
 export const SwapHistoryList = ({
-    scope,
-    address,
     onClose,
     inBottomSheet = false,
 }: SwapHistoryListProps) => {
@@ -42,12 +45,17 @@ export const SwapHistoryList = ({
         swaps,
         isLoading,
         isFetchingNextPage,
+        accountOptions,
+        selectedAccountId,
+        handleSelectAccount,
         keyExtractor,
         handleItemPress,
         handleEndReached,
+        shouldShowNotOnDeviceState,
         shouldShowErrorState,
         shouldShowEmptyState,
-    } = useSwapHistoryList({ scope, address, onClose })
+        shouldShowLoadMore,
+    } = useSwapHistoryList({ onClose })
 
     const renderItem = useCallback(
         ({ item }: { item: ListedSwapHistoryItem }) => (
@@ -64,23 +72,57 @@ export const SwapHistoryList = ({
         [styles.itemSeparator],
     )
 
+    const accountFilter =
+        accountOptions.length > 0 ? (
+            <PWView style={styles.filterBar}>
+                <FilterSelection<Nullable<string>>
+                    options={accountOptions}
+                    selectedValue={selectedAccountId}
+                    onSelect={handleSelectAccount}
+                    contentContainerStyle={styles.filterContent}
+                    testID='swap_history_account_filter'
+                />
+            </PWView>
+        ) : null
+
+    if (shouldShowNotOnDeviceState) {
+        return (
+            <PWView style={styles.container}>
+                {accountFilter}
+                <EmptyState
+                    visual='swaps'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
+                    title={t('swap.history.list.not_on_device.title')}
+                    body={t('swap.history.list.not_on_device.body')}
+                />
+            </PWView>
+        )
+    }
+
     if (shouldShowErrorState) {
         return (
-            <EmptyView
-                icon='info'
-                title={t('swap.history.list.error.title')}
-                body={t('swap.history.list.error.body')}
-            />
+            <PWView style={styles.container}>
+                {accountFilter}
+                <EmptyView
+                    icon='info'
+                    title={t('swap.history.list.error.title')}
+                    body={t('swap.history.list.error.body')}
+                />
+            </PWView>
         )
     }
 
     if (shouldShowEmptyState) {
         return (
-            <EmptyView
-                icon='swap'
-                title={t('swap.history.list.empty.title')}
-                body={t('swap.history.list.empty.body')}
-            />
+            <PWView style={styles.container}>
+                {accountFilter}
+                <EmptyState
+                    visual='swaps'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
+                    title={t('swap.history.list.empty.title')}
+                    body={t('swap.history.list.empty.body')}
+                />
+            </PWView>
         )
     }
 
@@ -89,8 +131,10 @@ export const SwapHistoryList = ({
             style={styles.container}
             testID='swap-history-list'
         >
+            {accountFilter}
             <PWFlatList
                 pauseSyncOnInteraction
+                style={styles.list}
                 data={swaps}
                 renderItem={renderItem}
                 keyExtractor={keyExtractor}
@@ -100,11 +144,23 @@ export const SwapHistoryList = ({
                 onEndReachedThreshold={0.3}
                 inBottomSheet={inBottomSheet}
                 ListEmptyComponent={
-                    <EmptyView
-                        isLoading={isLoading}
-                        loadingStyle={styles.listContent}
-                        body=''
-                    />
+                    shouldShowLoadMore ? (
+                        <PWView style={styles.loadMore}>
+                            <PWButton
+                                variant='linkPositive'
+                                paddingStyle='none'
+                                title={t('swap.history.list.load_more')}
+                                onPress={handleEndReached}
+                                testID='swap_history_load_more'
+                            />
+                        </PWView>
+                    ) : (
+                        <EmptyView
+                            isLoading={isLoading || isFetchingNextPage}
+                            loadingStyle={styles.listContent}
+                            body=''
+                        />
+                    )
                 }
                 ListFooterComponent={
                     isFetchingNextPage ? (

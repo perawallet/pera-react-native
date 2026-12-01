@@ -36,10 +36,13 @@
     "discover": {
         "home": {
             "title": "Discover",
-            "top_dapps": "dApps populaires",
+            "explore_dapps": "Explorer les dApps",
+            "see_chain_dapps": "Voir les dApps sur {{chain}}",
+            "see_chain_dapps_count": "Voir les dApps sur {{chain}} ({{count}})",
             "news": "Actualités",
             "dapps_error": "Échec du chargement des dApps en vedette",
-            "dapps_empty": "Aucune dApp sur {{chain}} pour le moment"
+            "dapps_empty_open_url": "Aucune dApp répertoriée sur {{chain}} pour le moment. Ouvrez n’importe quelle dApp en saisissant son URL ci-dessus.",
+            "dapps_empty_title": "Aucune dApp répertoriée pour l’instant"
         },
         "dapp_row": {
             "favorite": "Ajouter aux favoris",
@@ -50,13 +53,18 @@
             "recent_title": "Recherches récentes",
             "clear_all": "Tout effacer",
             "no_recent": "Aucune recherche récente",
+            "no_recent_body": "Les sites et dApps que vous recherchez apparaîtront ici.",
             "filter_all": "Tout",
             "filter_markets": "Marchés",
             "filter_dapps": "dApps",
             "search_web": "Rechercher sur le web",
             "no_results": "Aucun résultat",
+            "no_results_body": "Essayez un autre nom ou une autre URL.",
             "assets_unavailable": "La recherche d’actifs est indisponible pour le moment",
-            "dapps_unavailable": "La recherche de dApps est indisponible pour le moment"
+            "dapps_unavailable": "La recherche de dApps est indisponible pour le moment",
+            "unverified": "Non vérifié",
+            "suspicious": "Suspect",
+            "show_unverified": "Afficher les résultats non vérifiés"
         },
         "news": {
             "title": "Actualités",
@@ -77,35 +85,32 @@
             "website": "Site web",
             "open": "Ouvrir"
         },
-        "folders": {
-            "name_sheet": {
-                "title_new": "Nouveau dossier",
-                "title_rename": "Renommer le dossier",
-                "placeholder": "Nom du dossier",
-                "create": "Créer",
-                "save": "Enregistrer"
-            },
-            "empty": "Aucune dApp dans ce dossier pour le moment"
-        },
         "favorites": {
             "title": "Favoris",
-            "new_folder": "Nouveau dossier",
-            "all_favorites": "Tous les favoris",
-            "dapp_count": "{{count}} dApps",
-            "dapp_count_one": "{{count}} dApp",
             "see_all": "Tout voir",
             "empty_title": "Aucun favori pour le moment",
             "empty_body": "Commencez à explorer les dApps",
-            "all_folders_title": "Tous les dossiers",
+            "suggestions": {
+                "body": "Ajoutez les dApps que vous utilisez le plus. En voici quelques-unes pour commencer.",
+                "add": "Ajouter"
+            },
             "added_toast": {
-                "title": "Ajouté aux favoris",
-                "body": "Touchez pour l’ajouter à un dossier"
+                "title": "Ajouté aux favoris"
+            },
+            "search_placeholder": "Rechercher dans les favoris",
+            "filter": {
+                "all_categories": "Toutes les catégories",
+                "categories_title": "Catégories",
+                "all": "Toutes",
+                "sort_title": "Trier par",
+                "sort_recent": "Ajoutées récemment",
+                "sort_visits": "Les plus visitées"
+            },
+            "rearrange": {
+                "title": "Réorganiser",
+                "open_label": "Réorganiser les favoris",
+                "remove_label": "Retirer {{name}} des favoris"
             }
-        },
-        "add_to_folder": {
-            "title": "Ajouter à un dossier",
-            "new_folder": "Nouveau dossier",
-            "done": "Terminé"
         }
     },
     "account_menu": {
@@ -147,6 +152,7 @@
         }
     },
     "app": {
+        "updating_data": "Mise à jour de vos données. Cela peut prendre une minute, veuillez garder l’application ouverte.",
         "initialization_failed": {
             "title": "Échec du lancement de l’app",
             "body": "Une erreur s’est produite lors de l’initialisation de l’app. Essayez de la redémarrer. Si le problème persiste, contactez l’assistance.\n\nVos fonds sont en sécurité sur la blockchain.",
@@ -173,7 +179,7 @@
         "display_opted_in_nfts": "Afficher les NFT ajoutés",
         "display_opted_in_nfts_description": "Vous pouvez afficher ou masquer les NFT ajoutés mais non détenus",
         "show_suspicious": "Afficher les actifs suspects",
-        "show_suspicious_description": "Affiche les tokens que Pera a signalés comme du spam ou une arnaque probable. Ils ne sont jamais comptés dans votre solde"
+        "show_suspicious_description": "Affiche aussi les tokens en attente dans votre boîte de réception et ceux que Pera a signalés comme du spam ou une arnaque probable. Ils ne sont jamais comptés dans votre solde"
     },
     "add_asset": {
         "title": "Ajouter un actif",
@@ -181,6 +187,7 @@
         "search_placeholder_evm": "Rechercher par nom, symbole ou adresse du contrat",
         "search_placeholder_all": "Rechercher par nom, symbole, ID d’actif ou adresse",
         "no_results": "Aucun actif trouvé",
+        "no_results_body": "Vérifiez le nom ou l’ID de l’actif, puis réessayez.",
         "partial_results": "Certains réseaux n’ont pas pu être consultés, des résultats peuvent donc manquer.",
         "not_listed": {
             "title": "Pas encore disponible",
@@ -195,7 +202,8 @@
         },
         "select_account": {
             "title": "Sélectionner un compte",
-            "empty": "Aucun compte disponible pour l’ajout"
+            "empty": "Aucun compte disponible pour l’ajout",
+            "empty_title": "Aucun compte disponible"
         },
         "confirmation": {
             "title": "Ajout de l’actif",
@@ -263,15 +271,27 @@
     "token_approvals": {
         "title": "Autorisations des jetons",
         "unlimited": "Illimité",
+        "via": "Via {{contract}}",
         "all_items": "Tous les éléments de {{collection}}",
         "revoke": "Révoquer",
         "revoke_unavailable": "Les informations du jeton n'ont pas pu être chargées ; la révocation est impossible ici.",
         "empty_title": "Aucune autorisation ouverte",
         "empty_body": "Aucune autorisation ouverte de jeton ou de collection n'a été trouvée pour ce compte.",
+        "preparing_title": "Préparation des autorisations",
+        "preparing_body": "Pera consulte l'historique de ce compte pour la première fois. Cela peut prendre jusqu'à une minute.",
         "error_title": "Impossible de charger les autorisations",
-        "error_body": "Vérifiez votre connexion et réessayez.",
+        "error_body": "Un problème est survenu lors du chargement. Réessayez dans un instant.",
+        "offline_body": "Vérifiez votre connexion et réessayez.",
+        "unavailable_title": "Les autorisations ne sont pas encore disponibles sur ce réseau",
+        "unavailable_body": "Pera ne peut pas encore consulter les autorisations de jetons de ce compte sur ce réseau.",
         "revoke_error_title": "Révocation non confirmée",
         "revoke_error_body": "Vérifiez dans la liste l'état de l'autorisation avant de réessayer."
+    },
+    "nft_visibility": {
+        "hidden_badge": "Masqué",
+        "hide": "Masquer le NFT",
+        "unhide": "Afficher le NFT",
+        "hidden_toast_body": "Il n’apparaîtra plus dans vos NFT. Pour le revoir, activez Afficher les NFT masqués dans Gérer > Filtrer."
     },
     "token_visibility": {
         "hide": "Masquer le jeton",
@@ -282,7 +302,8 @@
         "hidden_toast_body": "Il n’apparaîtra plus dans vos actifs et ne comptera plus dans votre solde. Affichez-le de nouveau depuis Gérer les actifs > Masquer des jetons.",
         "hidden_swipe_toast_body": "Touchez pour annuler. Il n’apparaîtra plus dans vos actifs et ne comptera plus dans votre solde.",
         "shown_toast_title": "{{assetName}} affiché",
-        "filtered_note": "Pera a signalé ce jeton comme suspect, il reste donc hors de vos actifs. Affichez-le avec « Afficher les actifs suspects » dans les filtres d’actifs."
+        "filtered_note": "Ce token est en attente dans votre boîte de réception. Acceptez-le là-bas pour qu’il apparaisse dans vos actifs.",
+        "inbox_row_title": "Tokens dans votre boîte de réception ({{total}})"
     },
     "deeplink": {
         "error": {
@@ -337,9 +358,18 @@
         "my_accounts": "Comptes",
         "no_accounts_found": "Aucun compte trouvé",
         "no_accounts_body": "Aucun compte correspondant",
+        "invalid_address": {
+            "title": "Adresse invalide",
+            "body": "Ce n'est pas une adresse {{network}} valide. Vérifiez-la et réessayez."
+        },
+        "name_not_found": {
+            "title": "Nom introuvable",
+            "body": "{{name}} n'existe pas ou n'a pas d'adresse {{network}}."
+        },
         "search_placeholder": "Adresse du compte, nom NFD ou nom court",
         "search_placeholder_evm": "Adresse 0x, nom ENS ou nom du compte",
         "search_placeholder_neutral": "Adresse ou nom du compte",
+        "search_placeholder_recipient": "Adresse, nom ou contact",
         "nfd_results": "NFDomains",
         "ens_results": "ENS",
         "name_resolving": "Résolution du nom...",
@@ -368,11 +398,68 @@
             "empty_title": "Aucune demande de transfert d’actifs en attente",
             "empty_body": "Lorsque vous recevrez une demande de transfert d’actif, vous pourrez la consulter ici. Appuyez pour en savoir plus sur cette fonctionnalité.",
             "info_title": "Demandes de transfert d’actifs",
-            "info_body": "Cette fonctionnalité est une boîte de réception pour votre compte. D’autres personnes peuvent vous envoyer des actifs et des NFT, même si vous ne les avez pas explicitement ajoutés. Depuis cet écran, vous pouvez choisir d’accepter ou de refuser les demandes de transfert d’actifs."
+            "info_body": "Voici la boîte de réception de votre compte. Les actifs qui lui sont envoyés sur Algorand avant l’opt-in y attendent d’être réclamés ou refusés, tout comme les tokens sur des réseaux comme Ethereum que Pera n’a pas vérifiés. Un token accepté apparaît dans vos actifs ; un token refusé est masqué.",
+            "reject_all": "Tout refuser",
+            "reject_all_title": "Refuser tous les tokens ?",
+            "reject_all_body_one": "{{count}} token sera masqué de vos actifs et de votre historique, et ne reviendra pas dans votre boîte de réception.",
+            "reject_all_body_other": "{{count}} tokens seront masqués de vos actifs et de votre historique, et ne reviendront pas dans votre boîte de réception.",
+            "reject_all_skips_claims": "Les demandes qui nécessitent une transaction restent dans votre boîte de réception. Pour en réclamer ou en refuser plusieurs à la fois, maintenez-en une appuyée pour la sélectionner.",
+            "rejected_all_toast_one": "{{count}} token refusé",
+            "rejected_all_toast_other": "{{count}} tokens refusés",
+            "select_all": "Tout sélectionner",
+            "deselect_all": "Tout désélectionner",
+            "selected_count_one": "{{count}} sélectionnée",
+            "selected_count_other": "{{count}} sélectionnées",
+            "claim_selected_one": "Réclamer ({{count}})",
+            "claim_selected_other": "Réclamer ({{count}})",
+            "reject_selected_one": "Refuser ({{count}})",
+            "reject_selected_other": "Refuser ({{count}})",
+            "bulk_claim_title_one": "Réclamer {{count}} demande ?",
+            "bulk_claim_title_other": "Réclamer {{count}} demandes ?",
+            "bulk_reject_title_one": "Refuser {{count}} demande ?",
+            "bulk_reject_title_other": "Refuser {{count}} demandes ?",
+            "bulk_transactions_note_one": "{{count}} demande nécessite une transaction, qui paie des frais de réseau.",
+            "bulk_transactions_note_other": "{{count}} demandes nécessitent chacune une transaction, et chacune paie des frais de réseau.",
+            "bulk_reject_irreversible": "Les actifs refusés sont définitivement retirés de la circulation et ne sont pas rendus à leurs expéditeurs.",
+            "bulk_tokens_note_one": "{{count}} token sera ajouté à vos actifs immédiatement.",
+            "bulk_tokens_note_other": "{{count}} tokens seront ajoutés à vos actifs immédiatement.",
+            "bulk_skipped_note_one": "{{count}} demande sera ignorée : ce compte n’a pas assez de {{symbol}} pour elle.",
+            "bulk_skipped_note_other": "{{count}} demandes seront ignorées : ce compte n’a pas assez de {{symbol}} pour elles.",
+            "accepted_tokens_toast_one": "{{count}} token ajouté à vos actifs",
+            "accepted_tokens_toast_other": "{{count}} tokens ajoutés à vos actifs",
+            "bulk_claimed_toast_one": "{{count}} actif réclamé",
+            "bulk_claimed_toast_other": "{{count}} actifs réclamés",
+            "bulk_rejected_toast_one": "{{count}} demande refusée",
+            "bulk_rejected_toast_other": "{{count}} demandes refusées",
+            "bulk_min_balance_note": "Chaque réclamation augmente le minimum de {{symbol}} que ce compte doit conserver, donc les suivantes peuvent échouer s’il n’en a pas assez."
         },
         "claim": {
             "reject": "Refuser",
-            "native_gain": "Vous recevrez {{amount}} afin de compenser les frais d’opt-in."
+            "native_gain": "Vous recevrez {{amount}} afin de compenser les frais d’opt-in.",
+            "token_accepted_toast": "{{assetName}} ajouté à vos actifs",
+            "token_rejected_toast": "{{assetName}} refusé"
+        },
+        "token_request": {
+            "screen_title": "Token entrant",
+            "accept": "Accepter",
+            "reject": "Refuser",
+            "network": "Réseau",
+            "question": "Ajouter ce token à vos actifs ?",
+            "explanation": "Il est arrivé sur ce compte sans que vous l’ayez demandé. Acceptez-le pour qu’il apparaisse dans vos actifs et compte dans votre solde. Refusez-le pour le masquer ; il ne reviendra pas dans votre boîte de réception. Rien n’est envoyé au réseau dans un cas comme dans l’autre."
+        },
+        "bulk": {
+            "claiming_title": "Réclamation {{current}} sur {{total}}",
+            "rejecting_title": "Refus {{current}} sur {{total}}",
+            "subtitle": "Gardez Pera ouverte jusqu’à l’envoi de toutes les demandes.",
+            "status_waiting": "En attente",
+            "status_sending": "Envoi",
+            "status_claimed": "Réclamé",
+            "status_rejected": "Refusé",
+            "status_failed": "Échec",
+            "status_cancelled": "Annulé",
+            "failed_title_one": "{{count}} demande n’a pas pu aboutir",
+            "failed_title_other": "{{count}} demandes n’ont pas pu aboutir",
+            "failed_subtitle": "Elles restent dans votre boîte de réception, vous pouvez donc réessayer."
         }
     },
     "asset": {
@@ -380,7 +467,8 @@
         "imitated_currency": {
             "marker": "Imite {{code}}",
             "title": "Cet actif n’est pas {{code}}",
-            "body": "Son nom d’unité est {{code}}, mais il s’agit d’un actif distinct que n’importe qui a pu créer. Le recevoir ne vous donne aucun {{code}}."
+            "body": "Son nom d’unité est {{code}}, mais il s’agit d’un actif distinct que n’importe qui a pu créer. Le recevoir ne vous donne aucun {{code}}.",
+            "unit_label": "Actif inconnu"
         }
     },
     "asset_details": {
@@ -407,6 +495,7 @@
         "markets": {
             "something_went_wrong_title": "Une erreur est survenue",
             "something_went_wrong_body": "Nous n’avons pas pu charger les détails de cet actif. Vérifiez votre connexion et réessayez.",
+            "no_market_data": "Aucune donnée de marché disponible pour cet actif",
             "title": "Marchés",
             "stats": "Statistiques",
             "price": "Prix",
@@ -423,8 +512,6 @@
             "social_media": "Réseaux sociaux",
             "chart_empty_body": "Un graphique apparaîtra ici dès que vous aurez un historique de solde",
             "total_supply_info_body": "L’offre totale d’un actif est définie lors de sa création et correspond au nombre total d’unités créées.",
-            "circulating_supply": "Offre en circulation",
-            "circulating_supply_info_body": "L’offre en circulation est le nombre de pièces actuellement en circulation. La monnaie native d’un réseau n’a pas de total fixe : ce chiffre évolue à mesure que des pièces sont émises ou brûlées.",
             "token_total_supply_info_body": "L’offre totale est le nombre de jetons émis par le contrat, moins ceux qui ont été brûlés. Elle change lorsque l’émetteur crée ou brûle des jetons."
         },
         "action_buttons": {
@@ -436,12 +523,17 @@
         },
         "transaction_list": {
             "title": "Transactions",
-            "empty_body": "Aucune transaction trouvée",
-            "empty_on_network_body": "Aucune transaction pour le moment sur {{network}}",
+            "empty_body": "Les transactions que vous envoyez et recevez apparaîtront ici.",
+            "empty_title": "Aucune transaction pour l’instant",
+            "empty_filtered_body": "Aucune transaction ne correspond à ce filtre",
+            "empty_filtered_title": "Aucune transaction correspondante",
+            "empty_on_network_body": "Les transactions sur {{network}} apparaîtront ici.",
             "network_failed": "Impossible de charger les transactions sur {{networks}}",
+            "network_unavailable": "L’historique complet n’est pas disponible sur {{networks}}",
             "offline_empty_title": "Vous êtes hors ligne",
             "offline_empty_body": "Aucune transaction n’est encore enregistrée sur cet appareil. Elles apparaîtront dès que vous serez de retour en ligne.",
             "search_paused_body": "Aucune transaction trouvée dans l’historique récent.",
+            "search_paused_title": "Rien dans l’historique récent",
             "search_older": "Rechercher les plus anciennes",
             "filter": "Filtrer",
             "csv": "CSV"
@@ -453,6 +545,7 @@
             "asset_id": "ID de l’actif",
             "token_id": "ID du token",
             "contract": "Contrat",
+            "standard": "Standard",
             "total_supply": "Offre totale",
             "show_on": "Afficher sur",
             "explorer": "Pera Explorer",
@@ -476,7 +569,7 @@
         },
         "token_warning": {
             "suspicious_title": "Jeton suspect",
-            "body": "Pera a signalé ce jeton comme suspect. Vous ne l’avez pas demandé et il pourrait s’agir d’une arnaque. N’interagissez pas avec les sites web ou les liens qui s’y rapportent."
+            "body": "Pera a signalé ce jeton comme suspect. Vous ne l’avez pas demandé et il pourrait s’agir d’une arnaque. Soyez prudent avec ce jeton et avec les sites web ou les liens qui s’y rapportent."
         },
         "copy_full_amount_hint": "Appuyez longuement pour copier le montant complet",
         "toggle_amount_hint": "Appuyez pour basculer entre la valeur et le montant de l’actif"
@@ -514,14 +607,21 @@
             "empty_title": "NFT",
             "empty_body": "Bienvenue dans votre galerie NFT ! Vous n’avez pas encore de NFT. Tous les NFT disponibles dans votre wallet apparaîtront ici.",
             "empty_body_multichain": "Bienvenue dans votre galerie NFT !\nVous n’avez pas encore de NFT. Les NFT que vous recevez sur des réseaux comme Ethereum apparaissent ici automatiquement. Les NFT Algorand nécessitent d’abord un opt-in.",
+            "empty_body_unsupported": "Les NFT sur {{chains}} ne sont pas encore affichés dans Pera.",
             "empty_optin": "Opt-in à un NFT",
             "empty_optin_algorand": "Opt-in à un NFT Algorand",
             "nomatch_title": "Aucun NFT correspondant",
             "nomatch_body": "Aucun NFT ne correspond à votre recherche",
             "network_empty_title": "Aucun NFT",
             "network_empty_body": "Vous n’avez aucun NFT sur {{chain}}.",
+            "refresh_error_title": "Impossible de mettre à jour les NFT sur {{chains}}",
+            "refresh_error_body": "Tirez vers le bas pour réessayer.",
+            "load_error_title": "Impossible de charger les NFT",
+            "load_error_body": "Impossible de charger vos NFT sur {{chains}}.",
             "suspicious_hidden_title": "NFT suspects masqués",
             "suspicious_hidden_body": "Pera a signalé ces NFT comme du spam ou une arnaque probable. Pour les voir, activez Afficher les NFT suspects dans Gérer > Filtrer.",
+            "user_hidden_title": "NFT masqués",
+            "user_hidden_body": "Vous avez masqué ces NFT. Pour les voir, activez Afficher les NFT masqués dans Gérer > Filtrer.",
             "count": "{{count}} NFT",
             "count_one": "{{count}} NFT",
             "manage": "Gérer",
@@ -535,6 +635,8 @@
             "filter_watch_accounts_description": "Cela affichera les NFT de vos comptes de suivi en plus de ceux de vos propres comptes",
             "filter_suspicious": "Afficher les NFT suspects",
             "filter_suspicious_description": "Cela affichera les NFT que Pera a signalés comme du spam ou une arnaque probable",
+            "filter_hidden": "Afficher les NFT masqués",
+            "filter_hidden_description": "Cela affichera les NFT que vous avez masqués, pour que vous puissiez les afficher de nouveau",
             "sort_title_asc": "Nom (A-Z)",
             "sort_title_desc": "Nom (Z-A)",
             "sort_newest_first": "Du plus récent au plus ancien",
@@ -602,6 +704,10 @@
         "backup_warning_title": "Avez-vous sauvegardé votre compte ?",
         "backup_warning_message": "Si vous ne disposez pas d’une copie de la passphrase de récupération de ce compte et que celui-ci n’est ni sauvegardé avec un appareil Ledger ni géré par un compte Auth, l’accès à ce compte et à ses fonds sera définitivement perdu.",
         "backup_warning_message_with_cloud_backup": "Si vous ne disposez pas d’une copie de la passphrase de récupération de ce compte et que celui-ci n’est ni enregistré dans la sauvegarde cloud, ni sauvegardé avec un appareil Ledger, ni géré par un compte Auth, l’accès à ce compte et à ses fonds sera définitivement perdu.",
+        "backup_warning_passphrase_message": "Si vous ne disposez pas d’une copie de la passphrase de récupération de ce compte, l’accès à ce compte et à ses fonds sera définitivement perdu.",
+        "backup_warning_passphrase_message_with_cloud_backup": "Si vous ne disposez pas d’une copie de la passphrase de récupération de ce compte et que celui-ci n’est pas enregistré dans la sauvegarde cloud, l’accès à ce compte et à ses fonds sera définitivement perdu.",
+        "backup_warning_private_key_message": "Si vous ne disposez pas d’une copie de la clé privée de ce compte, l’accès à ce compte et à ses fonds sera définitivement perdu.",
+        "backup_warning_private_key_message_with_cloud_backup": "Si vous ne disposez pas d’une copie de la clé privée de ce compte et que celui-ci n’est pas enregistré dans la sauvegarde cloud, l’accès à ce compte et à ses fonds sera définitivement perdu.",
         "backup_warning_continue": "Oui, continuer",
         "backup_warning_cancel": "Non, conserver le compte",
         "remove_rekey_error_title": "Suppression impossible",
@@ -613,6 +719,8 @@
         "enable_network_success": "Réseau {{network}} activé",
         "see_all_networks": "Voir tous les réseaux",
         "view_passphrase": "Voir la passphrase",
+        "write_down_passphrase": "Notez aussi votre passphrase",
+        "write_down_passphrase_subtitle": "Recommandé, pas obligatoire",
         "network_options": "Plus d’options"
     },
     "account_info": {
@@ -631,6 +739,7 @@
         "name_taken": "Vous avez déjà un compte portant ce nom. Choisissez un autre nom pour pouvoir les distinguer.",
         "type_universal_wallet": "Universal Wallet",
         "type_algo25": "Compte Algo25",
+        "type_private_key": "Compte à clé privée",
         "type_watch": "Compte de suivi",
         "type_ledger": "Compte Ledger",
         "ledger_usb_device": "Ledger (USB)",
@@ -670,6 +779,9 @@
         "multisig_no_auth_description": "Il s’agit d’un compte partagé, mais aucun de ses comptes signataires ne figure dans votre wallet. Vous ne pouvez pas signer de transactions pour ce compte. Pour signer, ajoutez l’un de ses comptes signataires à votre wallet.",
         "quantum_title": "Compte quantique",
         "quantum_description": "Un compte standard protégé par une cryptographie post-quantique, conçu pour garder vos actifs en sécurité même face aux futurs ordinateurs quantiques.",
+        "private_key_title": "Compte à clé privée",
+        "private_key_description": "Votre compte a été ajouté à votre wallet avec sa clé privée. Il n’a pas de passphrase de récupération : conservez donc une copie de la clé privée dans un endroit sûr.",
+        "unknown_description": "Pera ne peut pas déterminer le type de ce compte.",
         "learn_more": "En savoir plus"
     },
     "min_balance_info": {
@@ -715,18 +827,30 @@
     "backup": {
         "banner": {
             "text": "Vous devez sauvegarder la passphrase de récupération",
-            "cta": "Sauvegarder maintenant"
+            "cta": "Sauvegarder maintenant",
+            "text_with_cloud_backup": "Vous devez sauvegarder ce compte",
+            "cta_passphrase": "Sauvegarder la passphrase de récupération",
+            "cta_turn_on_cloud_backup": "Activer la sauvegarde cloud",
+            "cta_fix_cloud_backup": "Corriger la sauvegarde cloud",
+            "cta_confirm_cloud_backup": "Confirmer la sauvegarde cloud"
+        },
+        "status": {
+            "cloud_backup": "Sauvegardé · Sauvegarde cloud"
         },
         "info": {
             "title": "Créer une sauvegarde de la passphrase de récupération de votre compte",
             "body": "Créer une sauvegarde de la passphrase de récupération vous permettra de récupérer votre compte. Sans la passphrase de récupération, si vous perdez votre appareil, supprimez le compte ou désinstallez l’application, vous risquez de perdre définitivement l’accès à votre compte Algorand !",
-            "body_all_networks": "Votre passphrase de récupération est le seul moyen de récupérer votre compte sur tous les réseaux : {{networks}}. Si vous perdez votre appareil, supprimez le compte ou désinstallez l’application sans sauvegarde, vous perdrez définitivement l’accès à vos fonds.",
+            "body_all_networks": "Une sauvegarde de la passphrase de récupération vous permet de récupérer votre compte sur tous les réseaux : {{networks}}. Si vous perdez votre appareil, supprimez le compte ou désinstallez l’application sans sauvegarde, vous perdrez définitivement l’accès à vos fonds.",
+            "body_with_cloud_backup": "Une sauvegarde de la passphrase de récupération vous permet de récupérer votre compte Algorand. La sauvegarde cloud peut aussi le restaurer. Sans l’une ou l’autre, si vous perdez votre appareil, supprimez le compte ou désinstallez l’application, vous risquez de perdre définitivement l’accès à votre compte.",
+            "body_all_networks_with_cloud_backup": "Une sauvegarde de la passphrase de récupération vous permet de récupérer votre compte sur tous les réseaux : {{networks}}. La sauvegarde cloud peut aussi le restaurer. Sans l’une ou l’autre, si vous perdez votre appareil, supprimez le compte ou désinstallez l’application, vous perdrez définitivement l’accès à vos fonds.",
             "cta": "J’ai compris"
         },
         "write_down": {
             "title": "Préparez-vous à noter votre passphrase de récupération",
-            "body": "La seule façon de récupérer un compte Algorand est d’utiliser cette passphrase de récupération.",
-            "body_all_networks": "Cette passphrase de récupération est le seul moyen de récupérer votre compte et toutes ses adresses sur tous les réseaux.",
+            "body": "Cette passphrase de récupération permet de récupérer votre compte Algorand.",
+            "body_all_networks": "Cette passphrase de récupération permet de récupérer votre compte et toutes ses adresses sur tous les réseaux.",
+            "body_with_cloud_backup": "Cette passphrase de récupération permet de récupérer votre compte Algorand. La sauvegarde cloud est l’autre moyen de le restaurer.",
+            "body_all_networks_with_cloud_backup": "Cette passphrase de récupération permet de récupérer votre compte et toutes ses adresses sur tous les réseaux. La sauvegarde cloud est l’autre moyen de le restaurer.",
             "warning": "Ne partagez cette passphrase de récupération avec personne : elle donne un accès total à votre compte.",
             "warning_all_networks": "Ne partagez cette passphrase de récupération avec personne. Toute personne qui la possède contrôle vos fonds sur tous les réseaux.",
             "cta": "Tout est prêt, commencer"
@@ -809,7 +933,7 @@
     },
     "cloud_backup": {
         "encryption_key_label": "Clé de chiffrement",
-        "deleted_remotely": "La sauvegarde cloud a été supprimée sur un autre appareil",
+        "deleted_remotely": "La sauvegarde cloud a été désactivée sur un autre appareil. Ces comptes ne sont plus sauvegardés.",
         "main": {
             "title": "Sauvegarde cloud",
             "subtitle": "Choisissez une option pour continuer",
@@ -834,6 +958,17 @@
             "description": "Choisissez les bons mots pour confirmer que vous avez conservé votre clé de 12 mots en lieu sûr.",
             "proceed": "Continuer",
             "error_message": "Sélection incorrecte. Veuillez réessayer."
+        },
+        "confirm_credentials": {
+            "warning": "Confirmez que vous avez enregistré votre clé de sauvegarde",
+            "title": "Confirmer la clé de sauvegarde",
+            "description": "Choisissez les bons mots de votre clé de 12 mots et saisissez votre clé de chiffrement pour confirmer que vous les avez conservées.",
+            "confirm": "Confirmer",
+            "error_words": "Certains des mots sélectionnés sont incorrects. Veuillez réessayer.",
+            "error_key": "Cette clé de chiffrement ne correspond pas à votre sauvegarde.",
+            "hint_words": "Sélectionnez un mot pour chaque numéro pour continuer.",
+            "hint_key": "Saisissez votre clé de chiffrement pour continuer.",
+            "success": "Clé de sauvegarde confirmée"
         },
         "store_encryption_key": {
             "title": "Conservez votre clé de chiffrement",
@@ -1051,6 +1186,12 @@
             "confirm_button": "Supprimer la sauvegarde",
             "confirm_checkbox_label": "Je comprends que ma sauvegarde sera définitivement supprimée du serveur et que cette action est irréversible."
         },
+        "turn_off_at_risk": {
+            "summary_one": "Ce compte, qui détient <0/>, ne sera plus sauvegardé.",
+            "summary_other": "Ces {{count}} comptes, qui détiennent <0/> au total, ne seront plus sauvegardés.",
+            "back_up_first": "Sauvegarder d’abord les passphrases",
+            "turn_off_anyway": "Désactiver quand même"
+        },
         "restore": {
             "sheet_title": "Restaurer/récupérer une sauvegarde",
             "sheet_description": "Restaurez votre sauvegarde en scannant un QR code ou en saisissant vos identifiants manuellement.",
@@ -1095,6 +1236,19 @@
             "update_to_restore": "Mettez à jour Pera pour restaurer {{count}} comptes supplémentaires.",
             "update_to_restore_one": "Mettez à jour Pera pour restaurer {{count}} compte supplémentaire."
         },
+        "restore_accounts": {
+            "title": "Choisissez les comptes à restaurer",
+            "description": "Cette sauvegarde contient {{count}} comptes. Choisissez ceux à ajouter à cet appareil.",
+            "description_one": "Cette sauvegarde contient {{count}} compte. Choisissez si vous souhaitez l’ajouter à cet appareil.",
+            "description_empty": "Cette sauvegarde ne contient aucun compte. Ses contacts et ses paramètres seront ajoutés à cet appareil.",
+            "all_accounts": "Tous les comptes",
+            "selected_accounts": "Comptes sélectionnés",
+            "left_out_hint": "Les comptes non sélectionnés restent dans la sauvegarde. Vous pourrez les ajouter à cet appareil plus tard depuis Sauvegarde cloud.",
+            "device_notice_title": "Les comptes de cet appareil seront sauvegardés",
+            "device_notice_body": "Les {{count}} comptes de cet appareil seront ajoutés à cette sauvegarde. Toute personne disposant de sa phrase de sauvegarde et de sa clé de chiffrement pourra y accéder, y compris à leurs passphrases de récupération et clés privées.",
+            "device_notice_body_one": "Le compte de cet appareil sera ajouté à cette sauvegarde. Toute personne disposant de sa phrase de sauvegarde et de sa clé de chiffrement pourra y accéder, y compris à sa passphrase de récupération ou à sa clé privée.",
+            "restore": "Restaurer"
+        },
         "restore_scan": {
             "title": "Scanner le QR code",
             "instructions": "Ouvrez Sauvegarde cloud sur votre autre appareil, choisissez « Synchroniser avec d’autres appareils », puis scannez le code affiché.",
@@ -1120,6 +1274,7 @@
         }
     },
     "common": {
+        "app_name": "Pera Wallet",
         "networks_list": "{{first}} et {{last}}",
         "offline_mode": "Mode hors ligne",
         "offline_mode_description": "Les soldes peuvent ne pas être à jour et certaines actions sont indisponibles jusqu’à votre reconnexion.",
@@ -1175,6 +1330,10 @@
             "title": "Copié dans le presse-papiers",
             "body": ""
         },
+        "address_copied": {
+            "algorand": "Adresse Algorand copiée",
+            "evm": "Adresse EVM copiée"
+        },
         "email_failed": {
             "title": "Impossible d’ouvrir l’app e-mail",
             "body": "Aucune app e-mail n’est configurée sur cet appareil. Vous pouvez écrire directement à {{email}}."
@@ -1198,9 +1357,12 @@
         },
         "wealth_chart": {
             "empty_body": "Un graphique apparaîtra ici dès que vous aurez un historique de solde",
+            "empty_title": "Pas encore d’historique",
             "asset_empty_body": "Un graphique apparaîtra ici dès que vous aurez un historique de solde pour cet actif sur ce compte",
             "excludes_networks": "Ce graphique n'inclut pas encore les actifs {{networks}}",
-            "currency_unavailable_body": "Ce graphique n'est pas disponible en {{currency}} pour le moment"
+            "failed_networks": "Impossible de charger l'historique {{networks}}, ce graphique ne l'inclut donc pas",
+            "currency_unavailable_body": "Ce graphique n'est pas disponible en {{currency}} pour le moment",
+            "balance_change_label": "Variation du solde"
         },
         "webview": {
             "failed_title": "Échec du chargement de la page",
@@ -1225,6 +1387,9 @@
             "million": "{{amount}} M",
             "billion": "{{amount}} Md",
             "trillion": "{{amount}} Bn"
+        },
+        "add_account": {
+            "label": "Ajouter un compte"
         }
     },
     "contacts": {
@@ -1232,6 +1397,7 @@
             "name_label": "Nom",
             "address_label": "Adresse",
             "add_photo": "Ajouter une photo",
+            "change_photo": "Modifier la photo",
             "add_contact": "Ajouter un contact",
             "done": "Terminé",
             "delete_this": "Supprimer ce contact",
@@ -1432,6 +1598,10 @@
             "server_error": {
                 "title": "Erreur du serveur",
                 "body": "Le serveur a rencontré un problème lors du traitement de votre demande. Veuillez réessayer."
+            },
+            "rate_limited": {
+                "title": "Réseau saturé",
+                "body": "Le réseau reçoit trop de requêtes en ce moment. Veuillez patienter un instant, puis réessayer."
             }
         },
         "transaction": {
@@ -1464,6 +1634,10 @@
             "asset_frozen": {
                 "title": "Actif gelé",
                 "body": "L’actif {{assetId}} est gelé, ce transfert ne peut donc pas aboutir. Le gestionnaire de gel de l’actif doit d’abord le dégeler."
+            },
+            "fee_above_shown": {
+                "title": "Frais de réseau modifiés",
+                "body": "Le réseau demande maintenant des frais plus élevés que ceux affichés, donc rien n’a été signé. Réessayez pour voir les frais actuels."
             }
         },
         "kms": {
@@ -1497,7 +1671,8 @@
             "request_expired_body": "Cette demande de signature a expiré avant d’être traitée. Demandez à l’application de la renvoyer.",
             "unsupported_method_body": "{{dappName}} a demandé {{method}}, que Pera ne prend pas en charge. La demande a été refusée.",
             "unsupported_network_body": "{{dappName}} a voulu utiliser le réseau dont l’ID de chaîne est {{chainId}}, que Pera ne prend pas en charge. La demande a été refusée.",
-            "unsupported_chains_body": "Cette application a voulu utiliser un réseau que Pera ne prend pas en charge. La connexion a été refusée."
+            "unsupported_chains_body": "Cette application a voulu utiliser un réseau que Pera ne prend pas en charge. La connexion a été refusée.",
+            "unselected_network_body": "Cette application ne propose que des réseaux sur lesquels Pera n’est pas actuellement. La connexion a été refusée. Activez ou désactivez le mode développeur pour correspondre à l’application, puis réessayez."
         },
         "signing": {
             "title": "Une erreur est survenue lors du traitement de la demande de signature",
@@ -1559,7 +1734,8 @@
             "refunds": "Remboursements",
             "transactions_title": "Transactions",
             "show_all": "Tout afficher",
-            "transactions_empty": "Vous n’avez pas encore de transactions.",
+            "transactions_empty": "Les achats effectués avec votre carte apparaîtront ici.",
+            "transactions_empty_title": "Aucune transaction pour l’instant",
             "transaction_fallback": "Transaction",
             "reveal_card_details": "Afficher les détails",
             "hide_card_details": "Masquer les détails",
@@ -2179,7 +2355,7 @@
         },
         "inbox": {
             "empty_title": "Aucun message en attente",
-            "empty_body": "La boîte de réception contient les actifs Algorand qui vous ont été envoyés avant que vous n’ayez effectué l’opt-in, ainsi que les invitations à des comptes partagés et les demandes de signature. Les tokens sur les autres réseaux arrivent directement dans votre solde.",
+            "empty_body": "La boîte de réception contient les actifs en attente de votre acceptation : les actifs Algorand qui vous ont été envoyés avant que vous n’ayez effectué l’opt-in, et les tokens sur des réseaux comme Ethereum que Pera n’a pas vérifiés. Les invitations à des comptes partagés et les demandes de signature arrivent aussi ici.",
             "asa_requests_one": "1 actif entrant",
             "asa_requests_other": "{{count}} actifs entrants",
             "multisig_sign": {
@@ -2197,8 +2373,7 @@
                 "algorand_title": "Algorand",
                 "algorand_body": "Un compte Algorand doit effectuer un opt-in pour un actif avant de pouvoir le détenir. Les actifs qui vous sont envoyés avant votre opt-in attendent ici, dans la boîte de réception, jusqu’à ce que vous les réclamiez ou les refusiez. Les invitations à des comptes partagés et les demandes de signature arrivent également ici.",
                 "other_networks_title": "Autres réseaux",
-                "other_networks_body": "Les réseaux comme Ethereum et Base n’ont pas d’opt-in. Les tokens qui vous y sont envoyés arrivent directement dans votre solde et n’apparaissent jamais dans la boîte de réception.",
-                "find_tokens_body": "Pour les voir, ouvrez le compte et consultez ses actifs sur ce réseau.",
+                "other_networks_body": "Les réseaux comme Ethereum et Base n’ont pas d’opt-in : n’importe qui peut vous envoyer un token. Les tokens que Pera n’a pas vérifiés attendent ici que vous les acceptiez ou les refusiez. Un token accepté apparaît dans vos actifs ; un token refusé est masqué.",
                 "learn_more": "En savoir plus"
             }
         },
@@ -2217,11 +2392,13 @@
             "processing_subtitle": "Votre transaction est en cours de traitement par le réseau Algorand",
             "success_title": "Opération terminée",
             "success_subtitle": "Votre transaction a bien été reçue par le réseau Algorand",
-            "sender_count_more": "+{{count}} de plus",
             "insufficient_native_title": "{{symbol}} insuffisant",
             "insufficient_native_claim": "Vous n’avez pas assez de {{symbol}} pour réclamer cet actif. Ajoutez des fonds pour couvrir le solde minimum requis.",
             "insufficient_native_reject": "Vous n’avez pas assez de {{symbol}} pour refuser cet actif. Ajoutez des fonds pour couvrir les frais de transaction.",
-            "insufficient_native_cta": "Ajouter des fonds"
+            "insufficient_native_cta": "Ajouter des fonds",
+            "from_sender": "De {{sender}}",
+            "from_senders_one": "De {{sender}} et {{count}} autre",
+            "from_senders_other": "De {{sender}} et {{count}} autres"
         }
     },
     "multisig": {
@@ -2344,6 +2521,8 @@
             "load_error": "Impossible de charger cette transaction. Elle a peut-être expiré ou été supprimée.",
             "cosign_rejected_title": "Impossible de signer cette transaction",
             "cosign_rejected_body": "Cette demande contient une transaction que le compte partagé n’autorise pas. Si l’expéditeur est un compte ayant fait l’objet d’un rekey vers le compte partagé, ajoutez-le à votre wallet et réessayez.",
+            "request_open_title": "Ferme d’abord la demande ouverte",
+            "request_open_body": "Termine ou ferme la demande de signature, puis rouvre le lien.",
             "retry": "Réessayer",
             "canceled": "Transaction annulée.",
             "declined": "Transaction refusée.",
@@ -2485,6 +2664,9 @@
             "cancelled_none_body": "Rien de nouveau n’a été trouvé avant l’arrêt du scan.",
             "retry_networks": "Vérifier à nouveau : {{networks}}",
             "scan_again": "Relancer le scan",
+            "limit_reached_title": "Il peut y avoir d'autres comptes",
+            "limit_reached_body": "Le scan s'arrête après un nombre fixe d'adresses. Si vous en avez utilisé davantage sur ce portefeuille, poursuivez le scan pour les trouver.",
+            "scan_further": "Poursuivre le scan",
             "done": "Terminé",
             "incomplete_title": "Scan incomplet",
             "updated_title_one": "Nouveaux réseaux trouvés sur {{count}} compte",
@@ -2534,11 +2716,15 @@
             "import_button": "Importer les comptes",
             "go_to_wallet": "Aller au wallet",
             "total_value": "<0/> au total",
+            "also_gives_address": "Cette passphrase vous donne aussi une adresse {{network}}",
             "all_imported_title": "Déjà dans votre wallet",
             "all_imported_body": "Tous les comptes de ce wallet figurent déjà dans Pera. Si l’un d’eux est ajouté comme compte de suivi, supprimez-le d’abord, puis importez-le à nouveau pour l’ajouter avec un accès complet.",
             "unchecked_networks_title": "Impossible de vérifier : {{networks}}",
             "unchecked_networks_body": "Les comptes des autres réseaux sont listés. Vous pourrez relancer le scan plus tard pour trouver de nouveaux comptes.",
-            "retry_networks": "Vérifier à nouveau : {{networks}}"
+            "retry_networks": "Vérifier à nouveau : {{networks}}",
+            "limit_reached_title": "Il peut y avoir d'autres comptes",
+            "limit_reached_body": "La recherche s'arrête après un nombre fixe d'adresses. Si vous en avez utilisé davantage sur ce portefeuille, poursuivez le scan pour les trouver.",
+            "scan_further": "Poursuivre le scan"
         },
         "import_rekeyed_addresses": {
             "title_one": "{{count}} compte rekeyé trouvé",
@@ -2566,9 +2752,11 @@
             "import_account_option_title": "Importer un compte",
             "import_account_option_description": "Importez un compte existant ou connectez votre Ledger",
             "qr_scan_invalid_title": "QR code invalide",
-            "qr_scan_invalid_body": "Ce QR code ne contient pas de lien de récupération de compte valide",
+            "qr_scan_invalid_body": "Scannez une passphrase de récupération ou un QR code de récupération Pera",
             "qr_scan_invalid_mnemonic_title": "Passphrase invalide",
             "qr_scan_invalid_mnemonic_body": "Le QR code scanné contient une passphrase dont le nombre de mots est inattendu",
+            "qr_scan_unknown_word_body": "Le QR code scanné contient un mot qui ne figure pas dans la liste de mots de la passphrase de récupération",
+            "qr_scan_invalid_checksum_body": "Les mots du QR code scanné ne forment pas une passphrase de récupération valide",
             "watch_address_option_title": "Suivre une adresse",
             "watch_address_option_description": "Suivez l’activité d’une adresse Algorand en indiquant son adresse",
             "watch_address_option_description_generic": "Suivez l’activité d’un compte en indiquant son adresse",
@@ -2731,6 +2919,14 @@
                 "fetch_failed_title": "Impossible de charger la sauvegarde",
                 "decrypt_failed_title": "Impossible de déverrouiller la sauvegarde"
             },
+            "review": {
+                "title": "Vérifiez les comptes",
+                "body_one": "Ce code importe {{count}} compte. Vérifiez qu’il vous appartient avant de l’importer.",
+                "body_other": "Ce code importe {{count}} comptes. Vérifiez qu’ils vous appartiennent avant de les importer.",
+                "body": "Ce code importe {{count}} comptes. Vérifiez qu’ils vous appartiennent avant de les importer.",
+                "confirm": "Importer les comptes",
+                "interrupted": "L’importation a été interrompue. Scannez à nouveau le code QR pour continuer."
+            },
             "result": {
                 "success_title": "Comptes importés",
                 "success_body_one": "{{count}} compte a été ajouté à votre wallet.",
@@ -2844,7 +3040,8 @@
             "select": {
                 "title": "Sélectionner un compte",
                 "subtitle": "Choisissez le compte vers lequel effectuer le rekey. Le compte que vous sélectionnez ici sera responsable de la signature de toutes les transactions du compte source.",
-                "empty": "Aucun compte trouvé"
+                "empty": "Ajoutez d’abord un compte standard, puis revenez pour effectuer le rekey vers celui-ci.",
+                "empty_title": "Aucun compte disponible"
             },
             "confirm": {
                 "title": "Confirmer le rekey",
@@ -2882,7 +3079,9 @@
             "select": {
                 "title": "Sélectionner un compte quantique",
                 "subtitle": "Choisissez le compte quantique vers lequel effectuer le rekey. Le compte que vous sélectionnez ici sera responsable de la signature de toutes les transactions du compte source.",
-                "empty": "Aucun compte quantique trouvé. Créez ou importez d’abord un compte quantique."
+                "empty": "Aucun compte quantique trouvé. Créez ou importez d’abord un compte quantique.",
+                "empty_title": "Aucun compte quantique pour l’instant",
+                "empty_action": "Créer un compte quantique"
             },
             "confirm": {
                 "title": "Confirmer le rekey",
@@ -2919,7 +3118,9 @@
             "select": {
                 "title": "Sélectionner un compte partagé",
                 "subtitle": "Choisissez le compte partagé vers lequel effectuer le rekey. Le compte que vous sélectionnez ici sera responsable de la signature de toutes les transactions du compte source.",
-                "empty": "Aucun compte partagé trouvé. Créez d’abord un compte partagé."
+                "empty": "Aucun compte partagé trouvé. Créez d’abord un compte partagé.",
+                "empty_title": "Aucun compte partagé pour l’instant",
+                "empty_action": "Créer un compte partagé"
             },
             "confirm": {
                 "title": "Confirmer le rekey",
@@ -2957,7 +3158,9 @@
             "select": {
                 "title": "Sélectionner un compte Ledger",
                 "subtitle": "Choisissez le compte Ledger vers lequel effectuer le rekey. Le compte que vous sélectionnez ici sera responsable de la signature de toutes les transactions du compte source.",
-                "empty": "Aucun compte Ledger trouvé. Importez d’abord un compte Ledger."
+                "empty": "Aucun compte Ledger trouvé. Importez d’abord un compte Ledger.",
+                "empty_title": "Aucun compte Ledger pour l’instant",
+                "empty_action": "Importer un compte Ledger"
             },
             "confirm": {
                 "title": "Confirmer le rekey",
@@ -3108,6 +3311,7 @@
             "verify_title": "Saisissez votre code PIN",
             "unlock_title": "Saisissez votre code PIN",
             "change_old_title": "Saisissez votre ancien\ncode PIN à 6 chiffres",
+            "matches_duress_pin": "Votre nouveau code PIN doit être différent de votre code PIN de contrainte.",
             "logging_in": "Connexion en cours"
         },
         "lockout": {
@@ -3232,6 +3436,7 @@
             "max_fee": "Frais maximum",
             "max_fee_for_preset": "Frais maximum ({{preset}})",
             "max_fee_info": "Le maximum que vous paierez si les frais du réseau augmentent. Vous payez généralement moins.",
+            "max_fee_info_l1": "Le maximum que vous paierez si les frais du réseau augmentent, y compris les frais de données L1 pour enregistrer votre transaction sur Ethereum. Vous payez généralement moins.",
             "wait_seconds": "~{{seconds}} s",
             "wait_minutes": "~{{minutes}} min",
             "show_options": "Affiche les options de frais"
@@ -3255,7 +3460,8 @@
             },
             "fee_shortfall": {
                 "title": "Pas assez de {{symbol}} pour les frais",
-                "body": "Cet envoi peut coûter jusqu’à {{fee}} de frais. Réduisez le montant ou choisissez des frais plus lents."
+                "body": "Cet envoi peut coûter jusqu’à {{fee}} de frais. Réduisez le montant ou choisissez des frais plus lents.",
+                "body_non_native": "Cet envoi peut coûter jusqu’à {{fee}} de frais sur {{network}}. Ajoutez des {{symbol}} ou choisissez des frais plus lents."
             },
             "fee_unavailable": {
                 "title": "Impossible d’estimer les frais",
@@ -3331,11 +3537,18 @@
     "settings": {
         "currency": {
             "title": "Devise principale",
-            "description": "Votre devise principale est <0>{{preferredCurrency}}</0> et votre devise secondaire est <0>{{fallbackCurrency}}</0>.",
+            "main_description": "Pera affiche vos soldes, totaux et valeurs d’actifs en <0>{{preferredCurrency}}</0>.",
             "search_placeholder": "Rechercher",
+            "no_results_title": "Aucune devise correspondante",
+            "no_results_body": "Essayez un autre nom ou code de devise.",
             "offline_rate": {
                 "title": "Taux indisponible hors ligne",
                 "body": "Les montants en {{currency}} ne peuvent pas être affichés tant que vous n’êtes pas de retour en ligne. Votre sélection a été enregistrée."
+            },
+            "secondary_crypto": {
+                "title": "Afficher aussi les totaux en crypto",
+                "picker": "Cryptomonnaie",
+                "description": "Ajoute une valeur approximative en crypto sous les totaux de votre portfolio et de vos comptes. Touchez-la pour choisir laquelle s’affiche en grand."
             }
         },
         "main": {
@@ -3424,7 +3637,6 @@
                 "genesis_required": "Récupérez ou saisissez le hash genesis",
                 "genesis_id_required": "Récupérez ou saisissez l’ID genesis",
                 "save": "Enregistrer et basculer",
-                "cancel": "Annuler",
                 "reset": "Rétablir les valeurs par défaut",
                 "override_endpoint": "Remplacer le RPC",
                 "endpoint_overridden": "{{host}} (remplacé)",
@@ -3509,12 +3721,14 @@
         "notifications": {
             "push_notifications": "Notifications push",
             "account_notifications": "Afficher les notifications pour",
+            "network_notifications": "Afficher les notifications sur",
             "push_service_unavailable": "Ce navigateur ne reçoit pas les notifications push. Dans Brave, activez « Utiliser les services Google pour les messages push » dans les paramètres de confidentialité, puis rouvrez Pera.",
             "no_accounts": "Aucun compte trouvé.",
             "no_accounts_body": "Aucun compte trouvé. Ajoutez un compte pour gérer les préférences de notification."
         },
         "passkeys": {
             "empty_title": "Aucun passkey pour l’instant",
+            "empty_body": "Les passkeys que vous enregistrez avec Pera Wallet apparaîtront ici.",
             "disabled_body_ios": "Enregistrez vos passkeys pour n’importe quel site directement dans votre Pera Wallet et utilisez-les pour vous connecter avec TouchID ou FaceID.",
             "disabled_body_android": "Enregistrez vos passkeys pour n’importe quel site directement dans votre Pera Wallet et utilisez-les pour vous connecter avec votre empreinte digitale ou la reconnaissance faciale.",
             "disabled_info_header": "Activer les passkeys",
@@ -3585,6 +3799,31 @@
             "typed_data_warning_title": "Cette signature peut déplacer vos tokens",
             "typed_data_warning_body": "Signer des données structurées peut autoriser une application à dépenser ou échanger vos tokens sans vous redemander votre accord. N’approuvez que si vous faites confiance à cette application."
         },
+        "sign_in": {
+            "title": "Se connecter à {{domain}}",
+            "domain": "Domaine",
+            "address": "Adresse",
+            "uri": "URI",
+            "chain_id": "ID de chaîne",
+            "nonce": "Nonce",
+            "issued_at": "Émis",
+            "expires_at": "Expire",
+            "advanced": "Avancé",
+            "site_mismatch_title": "Cette connexion concerne un autre site",
+            "site_mismatch_body": "Le message vous connecte à {{domain}}, mais la demande provient de {{site}}. N’approuvez que si vous faites confiance aux deux.",
+            "other_address_note": "Le message indique {{address}}, et non le compte qui signe.",
+            "other_chain_note": "Le message indique {{chain}}, et non le réseau de cette demande. La connexion n’envoie aucune transaction.",
+            "other_chain_id_note": "Le message indique l’ID de chaîne {{chainId}}, et non le réseau de cette demande. La connexion n’envoie aucune transaction.",
+            "statement_label": "Message de {{domain}}",
+            "not_before": "Valide à partir du",
+            "request_id": "ID de la demande",
+            "resource": "Ressource",
+            "grants_title": "Cette connexion accorde aussi des autorisations",
+            "grants_body": "En signant, vous permettez à {{domain}} d’agir pour vous avec les autorisations ci-dessous. N’approuvez que si vous faites confiance à ce site.",
+            "grants_unreadable_body": "Cette connexion accorde à {{domain}} des autorisations que Pera ne peut pas lire. N’approuvez que si vous faites confiance à ce site.",
+            "malformed_title": "Ce message de connexion contient un contenu inattendu",
+            "malformed_body": "Certaines parties de ce message ne suivent pas le format de connexion, donc {{domain}} pourrait le lire autrement qu'affiché ici. Vérifiez le message complet dans Avancé et n'approuvez que si vous faites confiance au site."
+        },
         "spend_approval": {
             "spend_warning": "Cette signature permet à une autre adresse de déplacer des tokens depuis votre compte sans vous redemander votre accord.",
             "spend_warning_transaction": "Cette transaction permet à une autre adresse de déplacer des tokens depuis votre compte sans vous redemander votre accord.",
@@ -3596,7 +3835,11 @@
             "no_deadline_warning": "Cette autorisation n’expire jamais.",
             "spender_label": "Adresse autorisée",
             "unlimited": "Illimité",
-            "deadline_label": "Date limite",
+            "expiry_label": "L’autorisation expire",
+            "signature_deadline_label": "Signature valable jusqu’au",
+            "signature_long_deadline_warning": "Cette signature reste valable plus d’un an et peut donc être utilisée longtemps après que vous l’avez signée.",
+            "expired_title": "Cette demande a expiré",
+            "expired_body": "Son délai de signature est dépassé, elle serait donc refusée. Annulez et recommencez dans l’application.",
             "never": "Jamais",
             "known_title": "À propos de cette autorisation",
             "known_description": "{{name}} est un contrat connu",
@@ -3735,11 +3978,19 @@
             "changes_title": "Modifications estimées de votre portefeuille",
             "fee_max": "Jusqu’à <0/> · payés en {{symbol}}",
             "network_fee": "Frais de réseau",
+            "not_detected": "Non détecté",
+            "not_detected_receive_body": "Pera ne voit que ce réseau. Tout ce qui est envoyé vers un autre réseau n’apparaîtra pas ici.",
             "nothing": "Rien",
             "nothing_back_body": "Des actifs quittent votre portefeuille et rien ne revient. Ne continuez que si vous vous y attendiez.",
             "nothing_back_title": "Vous ne recevez rien en retour",
+            "nothing_detected_body": "Des actifs quittent votre portefeuille et Pera ne voit rien revenir sur ce réseau. Ne continuez que si vous vous y attendiez, par exemple en déplaçant des fonds vers un autre réseau.",
+            "nothing_detected_title": "Aucun retour détecté",
+            "on_network": "Sur {{network}}",
+            "other_network_receive_body": "Cela va vers votre propre adresse sur ce réseau. Pera ne voit pas ce réseau, donc le montant n’est pas affiché.",
             "permission_collection": "Tous vos NFT {{collection}}",
             "permission_collection_note": "Il pourra déplacer chaque NFT de cette collection que vous détenez, maintenant et plus tard, jusqu’à ce que vous retiriez cette autorisation.",
+            "permission_increase": "{{spender}} pourra dépenser ce montant en plus",
+            "permission_increase_note": "Ce montant s’ajoute à ce que {{spender}} peut déjà dépenser, sa limite totale peut donc être plus élevée.",
             "permission_no_change": "Aucun jeton ne quitte votre portefeuille avec cette transaction.",
             "permission_revoke": "{{spender}} ne pourra plus dépenser",
             "permission_spender": "{{spender}} pourra dépenser",
@@ -3757,6 +4008,8 @@
             "title_clawback": "Récupération",
             "title_contract_interaction": "Interaction avec un contrat",
             "token_contract": "Contrat du jeton {{symbol}}",
+            "unknown": "Inconnu",
+            "unknown_receive_body": "Pera ne peut pas savoir ce que vous recevez de cette app",
             "unverified": "Non vérifié",
             "you_receive": "Vous recevez",
             "you_send": "Vous envoyez",
@@ -3816,18 +4069,22 @@
             "note": "Note de la transaction",
             "view_raw_transaction": "Voir le JSON",
             "network": "Réseau",
+            "receive_network": "Réseau de réception",
+            "send_network": "Réseau d'envoi",
             "block": "Bloc",
             "view_in_explorer": "Voir dans {{explorer}}",
+            "view_swap_payout_in": "Voir le versement dans {{explorer}}",
+            "swap_payout_on": "Versement sur {{chain}}",
             "view_asset_url": "Voir l’URL de l’actif",
             "view_note": "Voir la note",
             "view_metadata": "Voir les métadonnées",
             "completed": "Terminée",
             "failed": "Échouée",
             "pending": "En attente",
-            "raw_transaction": "Transaction brute"
+            "raw_transaction": "Transaction brute",
+            "via_project": "via {{name}}"
         },
         "notice": {
-            "confirming": "Confirmation en cours",
             "pending": "En attente depuis {{since}}",
             "failed": "Échouée",
             "replaced": "Remplacée par une autre transaction",
@@ -3844,6 +4101,7 @@
             "withdraw": "Retrait",
             "borrow": "Emprunt",
             "repay": "Remboursement",
+            "bridge": "Bridge",
             "opt_in": "Opt-in",
             "opt_out": "Opt-out",
             "asset_config": "Configuration d’actif",
@@ -3851,9 +4109,14 @@
             "app_call": "Appel d’application",
             "contract_call": "Appel de contrat",
             "approve_asset": "Autorisation {{asset}}",
+            "approve_all": "Autorisation de toute la collection {{collection}}",
+            "approval_for": "Autorisé : {{spender}}",
+            "unlimited_approval_for": "Illimité · Autorisé : {{spender}}",
             "swap_pair": "Swap {{from}} → {{to}}",
+            "swap_assets": "{{from}} → {{to}}",
             "add_liquidity": "Ajout de liquidité",
             "remove_liquidity": "Retrait de liquidité",
+            "collect_fees": "Collecte des frais",
             "contract_interaction": "Interaction avec un contrat",
             "approval": "Autorisation",
             "revoke_approval": "Révoquer l'autorisation",
@@ -3866,15 +4129,29 @@
             "nft_subtitle": "{{collection}} #{{tokenId}}",
             "nft_batch_subtitle": "{{collection}} · {{count}} éléments",
             "inner_transaction_count": "{{innerCount}} transactions internes",
-            "cancel_transaction": "Annulation"
+            "cancel_transaction": "Annulation",
+            "send_by_approval": "Envoi (autorisé)",
+            "spoofed_send": "Faux envoi",
+            "contract_call_named": "Contrat : {{method}}"
         },
         "record_detail": {
             "read_failed": "Impossible de lire depuis le réseau les détails de l’appel de cette transaction.",
+            "not_found": {
+                "title": "Transaction introuvable",
+                "body": "Pera n’a pas trouvé cette transaction dans l’historique du compte. Une nouvelle transaction peut mettre une minute à apparaître ; veuillez réessayer dans un instant."
+            },
             "inferred_notice": "Nom déduit des variations de solde. Pera n’a pas pu lire l’appel lui-même.",
             "transaction_id": "ID de transaction",
             "quantity": "Quantité",
             "nft_collection": "{{collection}} · {{standard}}",
-            "nft_fallback": "{{collection}} · ID du token {{tokenId}}"
+            "nft_fallback": "{{collection}} · ID du token {{tokenId}}",
+            "contract": "Contrat",
+            "approval_granted_unlimited": "Autorisation illimitée accordée à {{spender}}",
+            "approval_granted": "Autorisation accordée à {{spender}}",
+            "collection_approval_granted": "Accès à toute la collection accordé à {{spender}}",
+            "manage_approvals": "Gérer les autorisations des jetons",
+            "you_sent": "Vous avez envoyé",
+            "you_received": "Vous avez reçu"
         },
         "contract_call": {
             "warning": "Pera ne peut pas déterminer ce que fait cet appel de contrat.",
@@ -4012,10 +4289,19 @@
             "title": "Filtre",
             "all_time": "Toute la période",
             "today": "Aujourd’hui",
+            "show_suspicious": "Afficher les transactions suspectes",
+            "show_suspicious_description": "Inclut les envois usurpés, les tokens d’imitation et de spam, les suspicions d’empoisonnement d’adresse et les transferts de tokens en attente dans votre boîte de réception.",
             "yesterday": "Hier",
             "last_week": "Semaine dernière",
             "last_month": "Mois dernier",
-            "custom_range": "Période personnalisée"
+            "custom_range": "Période personnalisée",
+            "type": "Type",
+            "type_all": "Toutes",
+            "type_swaps": "Échanges",
+            "type_approvals": "Approbations",
+            "type_defi": "DeFi",
+            "type_transfers": "Envois et réceptions",
+            "type_other": "Autres"
         },
         "replacement": {
             "title": "Transaction en attente",
@@ -4027,15 +4313,20 @@
             "blocked_body": "Une transaction antérieure de ce compte n’a jamais atteint le réseau, donc celle-ci ne peut pas être confirmée tant que rien ne prend sa place. Débloquer envoie à sa place un transfert vide vers vous-même, qui coûte des frais de réseau.",
             "unblock": "Débloquer"
         },
+        "suspected_fake_transfer": {
+            "title": "Faux transfert présumé",
+            "body": "Votre compte n'a pas signé ce transfert, et il n'a rien déplacé. N'importe qui peut faire passer un transfert de 0 jeton pour un envoi depuis votre compte, sans aucune autorisation. Les escrocs le font pour que leur adresse apparaisse dans votre historique et soit copiée plus tard. Ne copiez aucune adresse depuis ce transfert."
+        },
         "suspected_poisoning": {
-            "marker": "Empoisonnement d’adresse suspecté",
             "title": "Empoisonnement d’adresse suspecté",
-            "body": "Ce transfert n’a rien transféré de valeur et provient d’une adresse conçue pour ressembler à une adresse que vous connaissez. Les escrocs envoient ce type de transfert pour que leur adresse apparaisse dans votre historique et soit copiée plus tard. Ne la copiez pas et n’y envoyez rien.",
+            "body": "Ce transfert n’a rien transféré de valeur et provient d’une adresse conçue pour ressembler à une adresse que vous connaissez. Les escrocs envoient ce type de transfert pour que leur adresse apparaisse dans votre historique et soit copiée plus tard.",
+            "do_not_reuse": "Ne copiez pas cette adresse et n’y envoyez rien.",
             "sender_label": "Cette adresse",
             "reuse_title": "Cette adresse imite une adresse que vous connaissez",
             "reuse_body": "Elle commence et se termine comme une adresse que vous connaissez, mais ce n’est pas la même. Comparez les adresses complètes avant de l’utiliser.",
             "reuse_confirm": "Continuer quand même",
-            "reuse_cancel": "Annuler"
+            "reuse_cancel": "Annuler",
+            "dismiss": "J’ai compris"
         }
     },
     "tabbar": {
@@ -4059,6 +4350,7 @@
             "origin_verified": "Vérifié par WalletConnect",
             "accounts_title": "SÉLECTIONNER LES COMPTES",
             "no_accounts": "Aucun de vos comptes ne peut se connecter sur ce réseau.",
+            "no_accounts_title": "Aucun compte à connecter",
             "success_sheet_title": "Connexion établie avec {{name}}",
             "success_sheet_body": "Veuillez retourner dans {{name}} pour continuer et terminer votre opération. Vous trouverez toutes les sessions connectées dans la page de paramètres dédiée.",
             "success_sheet_return_to_dapp": "Retourner dans {{name}}",
@@ -4083,15 +4375,34 @@
             "view_accounts": "Voir votre adresse et vos soldes",
             "approve_transactions": "Vous demander d’approuver des transactions",
             "sign_messages": "Vous demander de signer des messages",
-            "switch_networks": "Demander à changer de réseau"
+            "switch_networks": "Demander à changer de réseau",
+            "add_tokens": "Demander d’ajouter des tokens à votre compte"
         },
         "connection": {
             "approve_delivery_failed": "Impossible de joindre la dApp pour confirmer la connexion. Vérifiez votre connexion Internet et réessayez."
         },
         "switch_network": {
             "title": "Autoriser l’accès au réseau ?",
-            "body": "{{name}} souhaite utiliser vos comptes {{chain}} sur {{network}}.",
+            "body": "{{name}} souhaite utiliser vos comptes sur {{chain}}.",
+            "body_with_network": "{{name}} souhaite utiliser vos comptes sur {{chain}} {{network}}.",
             "confirm": "Autoriser"
+        },
+        "watch_asset": {
+            "title": "Ajouter le token ?",
+            "body": "{{name}} souhaite ajouter ce token à votre compte.",
+            "unreadable": "Pera n’a pas pu lire de token à cette adresse sur {{chain}}.",
+            "confirm": "Ajouter le token",
+            "token": "Token",
+            "verification": "Vérification",
+            "contract": "Contrat",
+            "decimals": "Décimales",
+            "network": "Réseau",
+            "account": "Compte",
+            "tier": {
+                "verified": "Vérifié",
+                "unverified": "Non vérifié",
+                "suspicious": "Suspect"
+            }
         },
         "settings": {
             "empty_title": "Aucune session WalletConnect",
@@ -4157,7 +4468,7 @@
     "swap": {
         "introduction": {
             "title": "Le swap dans Pera",
-            "description": "Pera Wallet offre un moyen simple et rapide d’échanger des actifs. Grâce à P.E.R.A., les demandes de swap sont routées intelligemment entre plusieurs plateformes d’échange décentralisées basées sur Algorand afin d’obtenir le meilleur prix disponible.",
+            "description": "Pera Wallet offre un moyen simple et rapide d’échanger des actifs. Grâce à P.E.R.A., les demandes de swap sont routées intelligemment entre plusieurs prestataires d’échange afin d’obtenir le meilleur prix disponible.",
             "powered_by": "Propulsé par <0>P.E.R.A.</0>",
             "start_swapping": "Commencer à échanger",
             "terms_agreement": "En continuant, vous acceptez les <0>conditions d’utilisation</0> de notre partenaire de swap"
@@ -4176,7 +4487,11 @@
             "to": "Vers",
             "balance_label": "Solde : <0/>",
             "max": "MAX",
-            "select_asset": "Choisir"
+            "select_asset": "Choisir",
+            "flip": "Inverser payer et recevoir",
+            "flip_unavailable_title": "Impossible d’inverser ce swap",
+            "flip_unavailable_body": "Ce compte ne peut pas payer depuis le réseau {{network}}.",
+            "enable_network_note": "Ce swap activera le réseau {{network}} sur votre compte."
         },
         "asset_selection": {
             "swap_from_title": "Échanger depuis",
@@ -4187,6 +4502,8 @@
             "no_results_title": "Aucun actif correspondant",
             "no_results_body": "Aucun actif ne correspond à votre recherche",
             "no_chain_results_body": "Aucun actif disponible sur ce réseau",
+            "total_across_accounts": "Total sur {{accounts}} comptes",
+            "show_zero_balance": "Afficher les actifs sans solde",
             "cross_network_empty_title": "Échange de {{asset}} vers {{network}} impossible",
             "cross_network_empty_body": "{{asset}} sur {{payNetwork}} ne peut pas encore être échangé contre des actifs sur {{network}}. Pour en obtenir, payez avec un actif sur {{network}}.",
             "cross_network_empty_body_other_account": "{{asset}} sur {{payNetwork}} ne peut pas encore être échangé contre des actifs sur {{network}}. Pour en obtenir, passez à un compte sur {{network}} et payez avec l’un de ses actifs.",
@@ -4217,8 +4534,7 @@
             "provider_fee": "Frais du fournisseur",
             "route": "Itinéraire",
             "cross_chain_note": "Vos {{asset}} arriveront sur {{network}} une fois le swap terminé par le fournisseur. Vous pouvez le suivre sur l’écran Swap.",
-            "spend_approval_note": "Vous signerez d’abord une autorisation pour le montant de ce swap, puis le swap.",
-            "insufficient_network_fee": "Pas assez de {{symbol}} pour payer les frais de réseau.",
+            "insufficient_network_fee": "Vous n’avez peut-être pas assez de {{symbol}} pour les frais de réseau. Pera vérifie les frais exacts avant toute signature.",
             "provider": "Fournisseur",
             "minimum_received": "Minimum reçu",
             "confirm_swap": "Confirmer le swap",
@@ -4228,6 +4544,7 @@
             "quote_error": "Impossible d’obtenir des cotations. Veuillez réessayer.",
             "amount_too_low": "Montant trop faible pour un swap sur {{network}}. Le minimum est de {{amount}} {{unit}}.",
             "amount_too_low_fiat": "Montant trop faible pour un swap sur {{network}}. Le minimum est de {{amount}} {{unit}} (~{{fiat}}).",
+            "amount_too_low_above_balance": "Votre solde disponible est inférieur au minimum de {{amount}} {{unit}} pour un swap sur {{network}}.",
             "use_minimum": "Utiliser le minimum",
             "amount_too_low_unknown": "Montant trop faible pour un swap sur {{network}}. Essayez un montant plus élevé ou un réseau aux frais plus bas.",
             "amount_too_high": "Montant trop élevé pour un swap. Le maximum est de {{amount}} {{unit}}.",
@@ -4241,9 +4558,21 @@
         },
         "execution": {
             "error_title": "Échec du swap",
-            "error_body": "Une erreur est survenue pendant le swap. Veuillez réessayer.",
+            "failed_title": {
+                "prepare": "Impossible de démarrer le swap",
+                "approval": "Échec de l’approbation",
+                "swap": "Échec du swap"
+            },
             "provider_failed_body": "Ce fournisseur n’a pas pu effectuer le swap. Veuillez essayer un autre fournisseur.",
-            "insufficient_native_title": "{{symbol}} insuffisant",
+            "provider_failed_single_body": "Le fournisseur n’a pas pu effectuer le swap. Veuillez réessayer plus tard ou essayer un autre montant.",
+            "provider_unavailable_body": "Le fournisseur est indisponible pour le moment. Veuillez réessayer dans un instant.",
+            "quote_mismatch_body": "Les transactions du fournisseur ne correspondaient pas à cette cotation, rien n’a donc été signé. Veuillez réessayer ou choisir un autre fournisseur.",
+            "quote_mismatch_single_body": "Les transactions du fournisseur ne correspondaient pas à cette cotation, rien n’a donc été signé. Veuillez réessayer plus tard.",
+            "unsupported_order_body": "Pera ne peut pas finaliser l’ordre de ce fournisseur, rien n’a donc été signé. Choisissez un autre fournisseur.",
+            "unsupported_order_single_body": "Pera ne peut pas finaliser l’ordre de ce fournisseur, rien n’a donc été signé. Veuillez réessayer plus tard.",
+            "signing_failed_body": "La transaction n’a pas pu être signée, elle n’a donc pas été envoyée. Veuillez réessayer.",
+            "enable_network_failed_body": "Impossible d’activer le réseau {{network}} sur votre compte : le swap n’a pas été lancé.",
+            "order_insufficient_balance_body": "Votre solde ne couvre pas ce montant et les frais de réseau. Essayez un montant plus faible ou ajoutez des fonds pour les frais.",
             "insufficient_native_body": "Ce compte a besoin d’au moins {{amount}} {{symbol}} supplémentaires pour couvrir ce swap, ses frais et le solde minimum. Ajoutez des fonds en {{symbol}}, puis réessayez.",
             "success_title": "Swap effectué",
             "success_body": "Swap de {{fromAsset}} vers {{toAsset}} effectué avec succès",
@@ -4280,11 +4609,23 @@
             },
             "list": {
                 "item": {
-                    "description": "<0/> échangés contre <1/>"
+                    "description": "<0/> échangés contre <1/>",
+                    "description_unsettled": "Swap de <0/> contre <1/>",
+                    "status": {
+                        "in_progress": "En cours",
+                        "failed": "Échoué",
+                        "refunded": "Remboursé"
+                    }
                 },
+                "account_filter_all": "Tous les comptes",
+                "load_more": "Charger plus",
                 "empty": {
                     "title": "Aucun swap pour le moment",
                     "body": "Votre historique de swaps apparaîtra ici."
+                },
+                "not_on_device": {
+                    "title": "Historique pas encore disponible",
+                    "body": "Ce compte n’est pas encore configuré sur cet appareil, son historique de swaps ne peut donc pas être chargé. Veuillez réessayer plus tard."
                 },
                 "error": {
                     "title": "Une erreur est survenue",
@@ -4294,17 +4635,13 @@
         },
         "tracking": {
             "started": "Swap inter-chaînes envoyé",
+            "same_chain_started": "Swap envoyé",
             "in_progress": "En cours. Vos fonds sont en route.",
             "completed": "Terminé. Vos fonds en {{toAsset}} sont arrivés.",
             "failed": "Le swap n’a pas pu aboutir. Si vos fonds ont été envoyés, le fournisseur les restituera sur votre compte.",
             "refunded": "Le swap a été remboursé. Vos fonds en {{fromAsset}} sont de retour sur votre compte.",
             "expired": "Le swap a expiré avant de commencer. Si vos fonds ont quitté votre compte, le statut peut encore changer pendant 7 jours maximum.",
-            "cancelled": "Le swap a été annulé avant de commencer. Si vos fonds ont quitté votre compte, le statut peut encore changer pendant 7 jours maximum.",
-            "dismiss": "Masquer"
-        },
-        "receiving_account": {
-            "title": "Compte de réception",
-            "label": "Recevoir sur"
+            "cancelled": "Le swap a été annulé avant de commencer. Si vos fonds ont quitté votre compte, le statut peut encore changer pendant 7 jours maximum."
         },
         "source_account": {
             "title": "Sélectionner un compte",
@@ -4354,12 +4691,15 @@
             "no_payment_methods": "Aucun moyen de paiement disponible pour votre appareil.",
             "amount_below_min": "Le montant doit être supérieur à {{min}}",
             "amount_below_min_unknown": "Le montant est inférieur au minimum du fournisseur",
-            "amount_above_max": "Le montant doit être inférieur à {{max}}"
+            "amount_above_max": "Le montant doit être inférieur à {{max}}",
+            "quote_refreshed_title": "Cotation actualisée",
+            "quote_refreshed_body": "Cette cotation avait expiré, nous avons donc récupéré un nouveau prix. Vérifiez-le et appuyez à nouveau sur Continuer."
         },
         "pair_selection": {
             "title_to": "Vers",
             "search": "Rechercher",
-            "empty": "Aucun token disponible"
+            "empty": "Aucun token disponible",
+            "empty_body": "Essayez un autre réseau ou revenez plus tard."
         },
         "source_selection": {
             "title": "De",
@@ -4372,7 +4712,8 @@
             "crypto_section": "Crypto",
             "see_all_fiat": "Voir toutes les devises fiat",
             "network_suffix": "{{symbol}} · {{network}}",
-            "empty": "Aucun actif disponible"
+            "empty": "Aucun actif disponible",
+            "empty_body": "Essayez un autre réseau ou revenez plus tard."
         },
         "provider": {
             "title": "Sélectionner un fournisseur",
@@ -4381,6 +4722,10 @@
         "payment_method": {
             "title": "Moyen de paiement",
             "apply": "Appliquer"
+        },
+        "no_offers": {
+            "title": "Aucune offre pour ce montant",
+            "body": "Saisissez un autre montant pour voir les moyens de paiement et les fournisseurs."
         },
         "sender_address": {
             "title": "Adresse de l’expéditeur",
@@ -4410,6 +4755,7 @@
             "destination_amount": "Montant de destination",
             "network": "Réseau",
             "created_at": "Créée le",
+            "pay_by": "Payer avant le",
             "exchange_rate": "Taux de change effectif",
             "to_address": "Adresse de destination"
         },
@@ -4434,6 +4780,8 @@
             "for": "pour",
             "empty_title": "Aucune transaction pour le moment",
             "empty_body": "Vos transactions d’achat apparaîtront ici.",
+            "not_on_device_title": "Historique pas encore disponible",
+            "not_on_device_body": "Ce compte n’est pas encore configuré sur cet appareil, son historique d’achats ne peut donc pas être chargé. Veuillez réessayer plus tard.",
             "error_title": "Une erreur est survenue",
             "error_body": "Nous n’avons pas pu charger votre historique d’achats. Veuillez réessayer."
         }
@@ -5042,6 +5390,7 @@
     },
     "migration": {
         "splash": {
+            "running_message": "Transfert de vos comptes vers la nouvelle Pera Wallet. Cela peut prendre une minute, veuillez garder l’application ouverte.",
             "failure_message_one": "Échec de la migration de {{count}} compte",
             "failure_message_other": "Échec de la migration de {{count}} comptes",
             "continue": "Continuer",
@@ -5129,6 +5478,7 @@
             "receive": "Vous recevez",
             "receive_at_least": "Vous recevez au minimum",
             "entire_balance": "Solde total",
+            "destination": "Arrive sur",
             "fee": "Frais",
             "fee_share": "{{percent}} du résultat de l’échange",
             "fee_recipient": "Versés à",
@@ -5142,6 +5492,8 @@
             "gwei": "Gwei",
             "nonce": "Nonce",
             "gas_limit": "Limite de gas",
+            "gas_used": "Gaz utilisé",
+            "gas_price": "Prix du gaz",
             "max_fee_per_gas": "Frais max. par gas",
             "max_priority_fee_per_gas": "Frais de priorité max. par gas"
         },
@@ -5151,7 +5503,9 @@
         "review_warnings": {
             "high_fee_title": "Frais de réseau anormalement élevés",
             "high_fee_body": "{{domain}} a fixé les frais de cette transaction à plus du double de ce que Pera utiliserait avec son réglage Rapide. Vous paierez au maximum <0/> (frais maximum), généralement moins.",
-            "high_fee_body_no_source": "L’application à l’origine de cette demande a fixé ses frais à plus du double de ce que Pera utiliserait avec son réglage Rapide. Vous paierez au maximum <0/> (frais maximum), généralement moins."
+            "high_fee_body_no_source": "L’application à l’origine de cette demande a fixé ses frais à plus du double de ce que Pera utiliserait avec son réglage Rapide. Vous paierez au maximum <0/> (frais maximum), généralement moins.",
+            "bridge_payout_title": "Pera ne peut pas vérifier ce qui arrive",
+            "bridge_payout_body": "L’application fixe le jeton et le montant que vous recevez sur l’autre réseau, et Pera ne peut pas voir ce réseau pour les vérifier. Ne continuez que si vous faites confiance à cette application."
         },
         "simulation": {}
     }

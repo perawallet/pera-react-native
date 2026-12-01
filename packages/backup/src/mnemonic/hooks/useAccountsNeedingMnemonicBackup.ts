@@ -11,33 +11,35 @@
  */
 
 import { useMemo } from 'react'
-import { type QueryClient, useQueries } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import {
-    getChainCapabilities,
-    useChainCapability,
-} from '@perawallet/wallet-core-chain-shared'
+import { useAnyEnabledChainHasCapability } from '@perawallet/wallet-core-chain-shared'
 import {
     accountChainEntries,
     accountFundedNetworksQueryOptions,
     chainAccountOf,
     delegationAuthoritiesOf,
     otherRegisteredChainIds,
-    useOtherRegisteredChainIds,
-    useDelegationAuthorities,
+    useAuthorityAccountIds,
+    useFundedAccountIdsQuery,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
     getKeystoreStore,
     getProvider,
 } from '@perawallet/wallet-extension-provider'
+import {
+    isAccountCoveredByCloudBackup,
+    useCloudBackupCoverCheck,
+} from '../../cloud/hooks/useIsAccountCoveredByCloudBackup'
 import { useMnemonicBackupStore } from '../store'
 import {
-    requiresMnemonicBackup,
+    requiresMnemonicBackupOf,
     resolveBackedUpSeeds,
-    useBackedUpSeedIds,
-} from './useRequiresMnemonicBackup'
-import { isMnemonicBackupPromptDue } from './useShouldPromptMnemonicBackup'
+    useRequiresMnemonicBackupCheck,
+} from './useRequiresMnemonicBackupCheck'
+
+const NO_ACCOUNTS: WalletAccount[] = []
 
 export type UseAccountsNeedingMnemonicBackupResult = {
     /** In the order of `accounts`. */
@@ -46,82 +48,44 @@ export type UseAccountsNeedingMnemonicBackupResult = {
     isPending: boolean
 }
 
-/** `useShouldPromptMnemonicBackup` over a list, for surfaces that count. */
+// `useShouldPromptMnemonicBackup` over a list, for surfaces that count, so a
+// count never disagrees with the banner. A failed balance lookup counts as
+// unfunded, as it does there.
 export const useAccountsNeedingMnemonicBackup = (
-    accounts: readonly WalletAccount[],
+    accounts: WalletAccount[],
     scope: ChainScope,
 ): UseAccountsNeedingMnemonicBackupResult => {
-    const { keys, backedUpSeedIds } = useBackedUpSeedIds()
-    const canBackUpMnemonic = useChainCapability(
+    const canBackUpMnemonic = useAnyEnabledChainHasCapability('mnemonicBackup')
+    const requiresBackup = useRequiresMnemonicBackupCheck()
+    const isCoveredByCloudBackup = useCloudBackupCoverCheck()
+
+    const candidates = useMemo(
+        () =>
+            canBackUpMnemonic
+                ? accounts.filter(
+                      account =>
+                          requiresBackup(account) &&
+                          !isCoveredByCloudBackup(account),
+                  )
+                : NO_ACCOUNTS,
+        [canBackUpMnemonic, accounts, requiresBackup, isCoveredByCloudBackup],
+    )
+    const { fundedAccountIds, isPending } = useFundedAccountIdsQuery(
+        candidates,
+        scope,
+    )
+    const authorityAccountIds = useAuthorityAccountIds(
+        candidates,
         scope.chainId,
-        'mnemonicBackup',
     )
-    const addresses = useMemo(
-        () =>
-            accounts.map(
-                account =>
-                    chainAccountOf(account, scope.chainId)?.address ?? '',
-            ),
-        [accounts, scope.chainId],
-    )
-    const authorities = useDelegationAuthorities(addresses, scope.chainId)
-    const otherChainIds = useOtherRegisteredChainIds(scope.chainId)
-    // Every account's chain addresses in one batch; owners maps each lookup back
-    // to its account so funding on any chain counts, as on the single-account hook.
-    const { entries, owners } = useMemo(() => {
-        const perAccount = accounts.map(account =>
-            accountChainEntries(account, scope.chainId, otherChainIds),
-        )
+
+    return useMemo(() => {
+        const due = new Set([...fundedAccountIds, ...authorityAccountIds])
         return {
-            entries: perAccount.flat(),
-            owners: perAccount.flatMap((list, index) => list.map(() => index)),
+            accounts: candidates.filter(({ id }) => due.has(id)),
+            isPending,
         }
-    }, [accounts, scope.chainId, otherChainIds])
-    const funding = useQueries({
-        queries: entries.map(entry =>
-            accountFundedNetworksQueryOptions(entry, scope),
-        ),
-    })
-
-    const isPending = funding.some(query => query.isPending)
-    const fundedFlags = accounts.map((_, index) =>
-        funding.some(
-            (query, lookup) =>
-                owners[lookup] === index && (query.data?.length ?? 0) > 0,
-        ),
-    )
-    const fundedKey = fundedFlags.join()
-
-    const needing = useMemo(
-        () =>
-            accounts.filter((account, index) =>
-                isMnemonicBackupPromptDue({
-                    canBackUpMnemonic,
-                    requiresBackup: requiresMnemonicBackup(
-                        account,
-                        scope.chainId,
-                        keys,
-                        backedUpSeedIds,
-                    ),
-                    isFunded: fundedFlags[index] ?? false,
-                    isDelegatedTo: authorities.has(addresses[index] ?? ''),
-                }),
-            ),
-        // fundedKey stands in for fundedFlags, a new array every render.
-        // oxlint-disable-next-line react-hooks/exhaustive-deps -- see above
-        [
-            accounts,
-            addresses,
-            authorities,
-            backedUpSeedIds,
-            canBackUpMnemonic,
-            fundedKey,
-            keys,
-            scope.chainId,
-        ],
-    )
-
-    return { accounts: needing, isPending }
+    }, [candidates, fundedAccountIds, authorityAccountIds, isPending])
 }
 
 /**
@@ -134,9 +98,10 @@ export const findAccountsNeedingMnemonicBackup = async (
     accounts: WalletAccount[],
     scope: ChainScope,
 ): Promise<WalletAccount[]> => {
-    const canBackUpMnemonic =
-        getProvider().chains.has(scope.chainId) &&
-        getChainCapabilities(scope.chainId).mnemonicBackup
+    const { chains } = getProvider()
+    const canBackUpMnemonic = chains
+        .list()
+        .some(({ id }) => chains.capabilities(id).mnemonicBackup)
     if (!canBackUpMnemonic) return []
 
     const keys = getKeystoreStore().state.keys
@@ -144,7 +109,12 @@ export const findAccountsNeedingMnemonicBackup = async (
         keys,
         useMnemonicBackupStore.getState().backedUpKeyIds,
     )
-    const addresses = accounts.map(
+    const candidates = accounts.filter(
+        account =>
+            requiresMnemonicBackupOf(account, keys, backedUpSeedIds) &&
+            !isAccountCoveredByCloudBackup(account),
+    )
+    const addresses = candidates.map(
         account => chainAccountOf(account, scope.chainId)?.address ?? '',
     )
     const authorities = delegationAuthoritiesOf(
@@ -155,7 +125,7 @@ export const findAccountsNeedingMnemonicBackup = async (
     const otherChainIds = otherRegisteredChainIds(scope.chainId)
 
     const fundedFlags = await Promise.all(
-        accounts.map(async account => {
+        candidates.map(async account => {
             const lookups = await Promise.allSettled(
                 accountChainEntries(account, scope.chainId, otherChainIds).map(
                     entry =>
@@ -171,17 +141,9 @@ export const findAccountsNeedingMnemonicBackup = async (
         }),
     )
 
-    return accounts.filter((account, index) =>
-        isMnemonicBackupPromptDue({
-            canBackUpMnemonic,
-            requiresBackup: requiresMnemonicBackup(
-                account,
-                scope.chainId,
-                keys,
-                backedUpSeedIds,
-            ),
-            isFunded: fundedFlags[index] ?? false,
-            isDelegatedTo: authorities.has(addresses[index] ?? ''),
-        }),
+    return candidates.filter(
+        (_, index) =>
+            (fundedFlags[index] ?? false) ||
+            authorities.has(addresses[index] ?? ''),
     )
 }

@@ -18,6 +18,7 @@ import {
     PWSkeleton,
     PWView,
 } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
 import { NewsCard } from '../../components/NewsCard'
@@ -61,29 +62,30 @@ export const DiscoverNewsScreen = () => {
                 </PWView>
             )
         }
-        return (
-            <EmptyView
-                body={t(
-                    screen.isError
-                        ? 'discover.news.list_failure'
-                        : 'discover.search.no_results',
-                )}
-                style={styles.empty}
-                testID={
-                    screen.isError
-                        ? 'discover_news_error'
-                        : 'discover_news_empty'
-                }
-                button={
-                    screen.isError ? (
+        if (screen.isError) {
+            return (
+                <EmptyView
+                    body={t('discover.news.list_failure')}
+                    style={styles.empty}
+                    testID='discover_news_error'
+                    button={
                         <PWButton
                             variant='secondary'
                             title={t('common.retry.label')}
                             onPress={screen.retry}
                             testID='discover_news_retry'
                         />
-                    ) : undefined
-                }
+                    }
+                />
+            )
+        }
+        return (
+            <EmptyState
+                visual='search'
+                placement='screen'
+                title={t('discover.search.no_results')}
+                body={t('discover.search.no_results_body')}
+                testID='discover_news_empty'
             />
         )
     }
@@ -98,7 +100,6 @@ export const DiscoverNewsScreen = () => {
                 renderItem={renderCard}
                 keyExtractor={item => item.id}
                 cardLayout
-                contentContainerStyle={styles.list}
                 ListEmptyComponent={renderEmpty()}
                 refreshControl={
                     <PWRefreshControl

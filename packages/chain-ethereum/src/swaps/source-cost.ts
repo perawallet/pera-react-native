@@ -10,37 +10,31 @@
  limitations under the License
  */
 
-import { erc20Abi, getAddress } from 'viem'
-import type { Address, PublicClient } from 'viem'
+import { encodeFunctionData, erc20Abi, getAddress, zeroAddress } from 'viem'
+import type { PublicClient } from 'viem'
 import { Decimal } from 'decimal.js'
 import {
     isNativeAsset,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
-import { toBigInt } from '@perawallet/wallet-core-shared'
+import {
+    displayUnitsToBaseUnits,
+    toBigInt,
+} from '@perawallet/wallet-core-shared'
 import type { SwapQuote, SwapSourceCost } from '@perawallet/wallet-core-swaps'
+import { eip155ChainIdOf } from '../blockchain/utils/caip19'
 import type { EvmChain } from '../chains/types'
-import { readEvmFeePresets } from '../transfer/fees'
+import {
+    INTRINSIC_TRANSFER_GAS,
+    readEvmFeePresets,
+    readEvmSurcharge,
+    SURCHARGE_HEADROOM,
+} from '../transfer/fees'
 
-// There are no calldata to estimate before the order, so the shown fee is a
-// ceiling from what a token approval and a routed swap take.
-export const SWAP_APPROVAL_GAS_CEILING = 70_000n
-export const SWAP_CALL_GAS_CEILING = 400_000n
-
-export const readEvmAllowance = (
-    client: PublicClient,
-    {
-        token,
-        owner,
-        spender,
-    }: { token: Address; owner: Address; spender: Address },
-): Promise<bigint> =>
-    client.readContract({
-        address: token,
-        abi: erc20Abi,
-        functionName: 'allowance',
-        args: [owner, spender],
-    })
+// XO's orders are one deposit to a pay-in address. Execution signs the node's
+// estimate: exact for a native send, a fifth over ~65k for a token `transfer`.
+// A rarer approve-then-swap costs more but is checked against the balance.
+export const SWAP_TOKEN_DEPOSIT_GAS_CEILING = 100_000n
 
 const toDecimal = (value: bigint): Decimal => new Decimal(value.toString())
 
@@ -51,52 +45,120 @@ export const evmShortfallOf = (
 ): SwapSourceCost['shortfall'] =>
     required > balance ? toDecimal(required - balance) : null
 
+// Twice the native deposit's maximum fee, itself priced at twice the base fee:
+// room for the fee to climb between MAX and the order.
+const MAX_AMOUNT_FEE_RESERVE_MULTIPLE = 2n
+
+// Of the native unit: held back when the fee can't be read, so MAX still works
+// offline or on a failing node. Generous on purpose; the live price replaces it
+// on the next read.
+const FALLBACK_MAX_AMOUNT_FEE_RESERVE = '0.005'
+
+// The reserve keys the spendable-balance query, and the base fee moves every
+// block; rounding up to two significant digits keeps each minute's refresh from
+// re-keying it (and re-clamping a MAX fill) on drift, and only ever errs high.
+const FEE_RESERVE_SIGNIFICANT_DIGITS = 2
+
+const readEvmSwapFeeReserve = async ({
+    client,
+    chain,
+    scope,
+}: {
+    client: PublicClient
+    chain: EvmChain
+    scope: ChainScope
+}): Promise<Decimal> => {
+    const { presets } = await readEvmFeePresets(client, chain, scope.networkId)
+    const gas = INTRINSIC_TRANSFER_GAS
+    const surcharge = await readEvmSurcharge(client, chain, {
+        type: 'eip1559',
+        chainId: eip155ChainIdOf(scope, chain),
+        nonce: 0,
+        gas,
+        ...presets.normal,
+        to: zeroAddress,
+        value: 0n,
+        data: '0x',
+    })
+    return toDecimal(
+        MAX_AMOUNT_FEE_RESERVE_MULTIPLE *
+            (gas * presets.normal.maxFeePerGas +
+                SURCHARGE_HEADROOM * surcharge),
+    ).toSignificantDigits(FEE_RESERVE_SIGNIFICANT_DIGITS, Decimal.ROUND_UP)
+}
+
+/**
+ * Wei held back from a MAX native swap: a multiple of what its one deposit can
+ * be charged now, or a flat fallback when the fee can't be read.
+ */
+export const estimateEvmSwapFeeReserve = async (params: {
+    client: PublicClient
+    chain: EvmChain
+    scope: ChainScope
+}): Promise<Decimal> => {
+    try {
+        return await readEvmSwapFeeReserve(params)
+    } catch {
+        return displayUnitsToBaseUnits(
+            FALLBACK_MAX_AMOUNT_FEE_RESERVE,
+            params.chain.row.nativeAsset.decimals,
+        )
+    }
+}
+
 export const estimateEvmSwapSourceCost = async ({
     client,
     chain,
     quote,
     scope,
-    routeContracts,
 }: {
     client: PublicClient
     chain: EvmChain
     quote: SwapQuote
     scope: ChainScope
-    routeContracts: readonly Address[]
 }): Promise<SwapSourceCost> => {
     const { sourceAsset, sourceAddress, sourceAmount } = quote.request
     const owner = getAddress(sourceAddress)
     const amount = toBigInt(sourceAmount)
     const isNative = isNativeAsset(sourceAsset, chain.descriptor)
-    const [balance, { baseFeePerGas, presets }, allowances] = await Promise.all(
-        [
-            client.getBalance({ address: owner }),
-            readEvmFeePresets(client, chain, scope.networkId),
-            isNative
-                ? []
-                : Promise.all(
-                      routeContracts.map(spender =>
-                          readEvmAllowance(client, {
-                              token: getAddress(sourceAsset.assetId),
-                              owner,
-                              spender,
-                          }),
-                      ),
-                  ),
-        ],
+    const [balance, { baseFeePerGas, presets }] = await Promise.all([
+        client.getBalance({ address: owner }),
+        readEvmFeePresets(client, chain, scope.networkId),
+    ])
+    // The pay-in address isn't known until the order exists; any address
+    // encodes to the same length.
+    const payIn = owner
+    const gas = isNative
+        ? INTRINSIC_TRANSFER_GAS
+        : SWAP_TOKEN_DEPOSIT_GAS_CEILING
+    const priced = {
+        type: 'eip1559',
+        chainId: eip155ChainIdOf(scope, chain),
+        nonce: 0,
+        gas,
+        ...presets.normal,
+    } as const
+    const surcharge = await readEvmSurcharge(
+        client,
+        chain,
+        isNative
+            ? { ...priced, to: payIn, value: amount, data: '0x' }
+            : {
+                  ...priced,
+                  to: getAddress(sourceAsset.assetId),
+                  value: 0n,
+                  data: encodeFunctionData({
+                      abi: erc20Abi,
+                      functionName: 'transfer',
+                      args: [payIn, amount],
+                  }),
+              },
     )
-    // Which contract an order will name isn't known yet, so any one short counts.
-    const needsSpendApproval =
-        !isNative &&
-        (allowances.length === 0 ||
-            allowances.some(allowance => allowance < amount))
-    const gas =
-        SWAP_CALL_GAS_CEILING +
-        (needsSpendApproval ? SWAP_APPROVAL_GAS_CEILING : 0n)
-    const networkFee = gas * presets.normal.maxFeePerGas
+    const networkFee =
+        gas * presets.normal.maxFeePerGas + SURCHARGE_HEADROOM * surcharge
     // maxFeePerGas carries 2× base-fee headroom; a block charges the base fee itself.
     const expectedNetworkFee =
-        gas * (baseFeePerGas + presets.normal.maxPriorityFeePerGas)
+        gas * (baseFeePerGas + presets.normal.maxPriorityFeePerGas) + surcharge
     return {
         networkFee: toDecimal(networkFee),
         expectedNetworkFee: toDecimal(expectedNetworkFee),
@@ -104,7 +166,6 @@ export const estimateEvmSwapSourceCost = async ({
             balance,
             networkFee + (isNative ? amount : 0n),
         ),
-        needsSpendApproval,
         nativeSymbol: chain.row.nativeAsset.symbol,
         nativeDecimals: chain.row.nativeAsset.decimals,
     }

@@ -48,13 +48,14 @@ export const AccountOptionsContent = ({
         sheetTitle,
         topActions,
         sharedAccountOptions,
+        writeDownPassphraseOption,
         networks,
         isRekeyed,
         canUndoRekey,
         authAccount,
         authAddress,
         handleUndoRekey,
-        isCloudBackupAvailable,
+        backupWarningMessage,
         removeConfirmView,
         handleConfirmBackupWarning,
         handleConfirmRemove,
@@ -74,11 +75,7 @@ export const AccountOptionsContent = ({
                     icon='trash'
                     iconVariant='error'
                     title={t('account_options.backup_warning_title')}
-                    message={t(
-                        isCloudBackupAvailable
-                            ? 'account_options.backup_warning_message_with_cloud_backup'
-                            : 'account_options.backup_warning_message',
-                    )}
+                    message={backupWarningMessage}
                     confirmLabel={t('account_options.backup_warning_continue')}
                     cancelLabel={t('account_options.backup_warning_cancel')}
                     confirmVariant='destructive'
@@ -141,6 +138,12 @@ export const AccountOptionsContent = ({
             }
         >
             <AccountTopActions actions={topActions} />
+
+            {writeDownPassphraseOption && (
+                <PWView style={styles.writeDownPassphraseOption}>
+                    <SheetOptionRow option={writeDownPassphraseOption} />
+                </PWView>
+            )}
 
             <PWView style={styles.accountInfoContainer}>
                 <AccountInfoCard

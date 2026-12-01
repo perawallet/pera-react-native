@@ -11,6 +11,7 @@
  */
 
 import { PWButton, PWFlatList, PWScreen } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { useLanguage } from '@hooks/useLanguage'
 import { AssetRowSkeleton } from '@modules/assets'
@@ -28,7 +29,8 @@ export const TokenApprovalsScreen = () => {
         scope,
         items,
         isPending,
-        isError,
+        isPreparing,
+        loadError,
         canRevoke,
         revokingId,
         handleRevoke,
@@ -47,12 +49,34 @@ export const TokenApprovalsScreen = () => {
     )
 
     const renderEmpty = () => {
+        if (isPreparing) {
+            return (
+                <EmptyView
+                    title={t('token_approvals.preparing_title')}
+                    body={t('token_approvals.preparing_body')}
+                />
+            )
+        }
         if (isPending) return <AssetRowSkeleton count={SKELETON_ROWS} />
-        if (isError) {
+        if (loadError === 'unavailable') {
+            return (
+                <EmptyState
+                    visual='approvals'
+                    placement='screen'
+                    title={t('token_approvals.unavailable_title')}
+                    body={t('token_approvals.unavailable_body')}
+                />
+            )
+        }
+        if (loadError) {
             return (
                 <EmptyView
                     title={t('token_approvals.error_title')}
-                    body={t('token_approvals.error_body')}
+                    body={t(
+                        loadError === 'offline'
+                            ? 'token_approvals.offline_body'
+                            : 'token_approvals.error_body',
+                    )}
                     button={
                         <PWButton
                             variant='secondary'
@@ -65,7 +89,9 @@ export const TokenApprovalsScreen = () => {
             )
         }
         return (
-            <EmptyView
+            <EmptyState
+                visual='approvals'
+                placement='screen'
                 title={t('token_approvals.empty_title')}
                 body={t('token_approvals.empty_body')}
             />

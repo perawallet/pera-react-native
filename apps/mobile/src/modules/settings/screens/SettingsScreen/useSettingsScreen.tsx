@@ -139,8 +139,19 @@ export const useSettingsScreen = () => {
             options: { size: 'auto', enablePanDownToClose: true },
         })
         if (!confirmed) return
-        await deleteAllData()
-        await showDeleteSuccess()
+        try {
+            await deleteAllData()
+        } catch (error) {
+            logger.error('Delete all data did not complete', { error })
+            clearAccountsStore()
+            return
+        }
+        if (routeCapabilities.deleteAllDataSuccessSheet) {
+            await showDeleteSuccess()
+        } else {
+            // The vault shell owns navigation after the wipe.
+            clearAccountsStore()
+        }
     }, [requestBottomSheet, t, deleteAllData, showDeleteSuccess])
 
     return {

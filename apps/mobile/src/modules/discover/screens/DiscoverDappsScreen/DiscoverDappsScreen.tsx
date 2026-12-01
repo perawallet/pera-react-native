@@ -19,6 +19,7 @@ import {
     PWText,
     PWView,
 } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
 import { SearchInputTrigger } from '@components/SearchInputTrigger'
@@ -81,15 +82,21 @@ export const DiscoverDappsScreen = () => {
             )
         }
         return (
-            <EmptyView
-                body={
+            <EmptyState
+                visual={screen.selectedChainId === null ? 'search' : 'dapps'}
+                placement='screen'
+                title={
                     screen.selectedChainId === null
                         ? t('discover.search.no_results')
-                        : t('discover.home.dapps_empty', {
+                        : t('discover.home.dapps_empty_title')
+                }
+                body={
+                    screen.selectedChainId === null
+                        ? t('discover.search.no_results_body')
+                        : t('discover.home.dapps_empty_open_url', {
                               chain: screen.selectedChainName,
                           })
                 }
-                style={styles.empty}
                 testID='discover_dapps_empty'
             />
         )
@@ -103,8 +110,9 @@ export const DiscoverDappsScreen = () => {
                 testID='discover_dapps_search'
             />
             {screen.chainOptions.length > 0 ? (
-                // Wrapped so the horizontal ScrollView keeps its content height.
-                <PWView>
+                // Wrapped so the horizontal ScrollView keeps its content height;
+                // it runs to the screen's edges, so a chip is only cut where the screen ends.
+                <PWView style={styles.bleed}>
                     <FilterSelection
                         options={screen.chainOptions}
                         selectedValue={screen.selectedChainId}
@@ -141,7 +149,7 @@ export const DiscoverDappsScreen = () => {
             </PWView>
             {/* "All" alone means the list has no categories to pick from. */}
             {screen.items.length > 0 && screen.categoryOptions.length > 1 ? (
-                <PWView>
+                <PWView style={styles.bleed}>
                     <FilterSelection
                         options={screen.categoryOptions}
                         selectedValue={screen.selectedCategory}
@@ -154,7 +162,7 @@ export const DiscoverDappsScreen = () => {
         </PWView>
     )
 
-    const footer = (
+    const footer = screen.canApplyForDiscover ? (
         <PWView
             style={styles.apply}
             testID='discover_dapps_apply'
@@ -169,14 +177,18 @@ export const DiscoverDappsScreen = () => {
                 testID='discover_dapps_apply_button'
             />
         </PWView>
-    )
+    ) : null
 
     return (
         <PWScreen
             scroll='never'
+            // The list spans the screen and pads its own content, so the chip rows
+            // can scroll to the screen's edges instead of being cut at the padding.
+            horizontalPadding='none'
             testID='discover_dapps_screen'
         >
             <PWFlatList
+                contentContainerStyle={styles.list}
                 data={screen.items}
                 renderItem={renderRow}
                 keyExtractor={item => item.dapp.url}

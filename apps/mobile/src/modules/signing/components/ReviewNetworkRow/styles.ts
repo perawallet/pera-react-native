@@ -18,9 +18,6 @@ export const useStyles = makeStyles(theme => ({
         alignItems: 'center',
         gap: theme.spacing.sm,
     },
-    name: {
-        color: theme.colors.textMain,
-    },
     network: {
         color: theme.colors.textGray,
     },

@@ -78,6 +78,7 @@ describe('useAssetSearchAcrossScopesQuery', () => {
             { scope: ETHEREUM, asset: asset('native') },
         ])
         expect(result.current.hasNextPage).toBe(true)
+        const { fetchNextPage } = result.current
 
         act(() => result.current.fetchNextPage())
 
@@ -86,8 +87,53 @@ describe('useAssetSearchAcrossScopesQuery', () => {
             scope: ALGORAND,
             asset: asset('2'),
         })
+        // Callers list it as a dependency of their own callbacks and effects.
+        expect(result.current.fetchNextPage).toBe(fetchNextPage)
+        expect(result.current.resultPages).toEqual([
+            [
+                { scope: ALGORAND, asset: asset('1') },
+                { scope: ETHEREUM, asset: asset('native') },
+            ],
+            [{ scope: ALGORAND, asset: asset('2') }],
+        ])
         expect(result.current.hasNextPage).toBe(false)
         expect(ethereumSearch).toHaveBeenCalledTimes(1)
+    })
+
+    it("pages a scope on with that scope's own cursor once the others are done", async () => {
+        algorandSearch.mockResolvedValue({
+            results: [asset('1')],
+            nextCursor: undefined,
+        })
+        ethereumSearch
+            .mockResolvedValueOnce({
+                results: [asset('usdc')],
+                nextCursor: 'E2',
+            })
+            .mockResolvedValueOnce({
+                results: [asset('dai')],
+                nextCursor: undefined,
+            })
+
+        const { result } = renderHook(
+            () => useAssetSearchAcrossScopesQuery('usd', [ALGORAND, ETHEREUM]),
+            { wrapper: createWrapper(queryClient) },
+        )
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true))
+        act(() => result.current.fetchNextPage())
+
+        await waitFor(() => expect(result.current.results).toHaveLength(3))
+        expect(result.current.results[2]).toEqual({
+            scope: ETHEREUM,
+            asset: asset('dai'),
+        })
+        expect(ethereumSearch).toHaveBeenLastCalledWith(
+            { query: 'usd', cursor: 'E2', hasCollectible: false },
+            ETHEREUM,
+        )
+        expect(algorandSearch).toHaveBeenCalledTimes(1)
+        expect(result.current.hasNextPage).toBe(false)
     })
 
     it('does not run, and is not loading, once every scope was found unavailable', () => {

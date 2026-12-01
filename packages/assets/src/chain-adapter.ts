@@ -33,8 +33,12 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import type { Decimal } from 'decimal.js'
-import type { DisplayableAsset, PeraAsset } from './models'
+import type { DisplayableAsset, PeraAsset, PeraAssetMetadata } from './models'
 import { useAssetSearchAvailabilityStore } from './store/search-availability-store'
+
+export type AssetVerdict = Partial<
+    Pick<PeraAssetMetadata, 'verificationTier' | 'type'>
+>
 
 export type AssetAuthorities = {
     hasFreeze: boolean
@@ -75,6 +79,14 @@ export type PriceHistoryPoint = {
  */
 export type PriceProvider = 'pera'
 
+export type SyncAssetsOptions = {
+    /**
+     * The assets are on screen now, so a token stored without the backend's
+     * metadata (no logo, no tier) is asked about again, at most once a day.
+     */
+    isOnDemand?: boolean
+}
+
 /** The chain-specific asset and price sources; registered by the chain package. */
 export interface AssetsChainAdapter {
     chainId: ChainId
@@ -91,7 +103,22 @@ export interface AssetsChainAdapter {
      * Fetches whatever is stale or missing for `refs` and persists it. Accepts
      * the native ref and skips it. Rejects a ref or a scope on another chain.
      */
-    syncAssets(refs: AssetRef[], scope: ChainScope): Promise<void>
+    syncAssets(
+        refs: AssetRef[],
+        scope: ChainScope,
+        options?: SyncAssetsOptions,
+    ): Promise<void>
+    /**
+     * What Pera says of each ref the backend describes, by asset id; a ref it
+     * doesn't describe is absent, and null means the scope can't be asked. A
+     * collectible is marked by type alone. Asks only the backend and stores
+     * nothing, since a stored row needs the chain's half too. Absent on a chain
+     * whose assets never need judging before they're stored.
+     */
+    fetchAssetVerdicts?(
+        refs: AssetRef[],
+        scope: ChainScope,
+    ): Promise<Nullable<ReadonlyMap<string, AssetVerdict>>>
     /**
      * The asset as the chain's sources for `scope` describe it, with any
      * third-party opinion (verification tier, logo) merged in. Persists the
@@ -265,11 +292,27 @@ const assetRefOn = (scope: ChainScope, assetId: string): AssetRef => ({
 export const fetchAndPersistAssets = async (
     assetIds: string[],
     scope: ChainScope,
+    options?: SyncAssetsOptions,
 ): Promise<void> => {
     await assetsAdapterFor(scope).syncAssets(
         assetIds.map(id => assetRefOn(scope, id)),
         scope,
+        options,
     )
+}
+
+/** Null on a chain with no `fetchAssetVerdicts`. */
+export const fetchAssetVerdicts = async (
+    assetIds: string[],
+    scope: ChainScope,
+): Promise<Nullable<ReadonlyMap<string, AssetVerdict>>> => {
+    const adapter = assetsAdapterFor(scope)
+    return adapter.fetchAssetVerdicts
+        ? adapter.fetchAssetVerdicts(
+              assetIds.map(id => assetRefOn(scope, id)),
+              scope,
+          )
+        : null
 }
 
 export const fetchAssetMetadata = async (

@@ -18,11 +18,13 @@ import {
     ne,
     not,
     or,
+    isNotNull,
     isNull,
     like,
     sql,
     type SQL,
 } from 'drizzle-orm'
+import type { SelectedFields } from 'drizzle-orm/sqlite-core'
 import { Decimal } from 'decimal.js'
 import { getDatabase, type Database } from '@perawallet/wallet-core-database'
 import {
@@ -49,8 +51,7 @@ import {
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { AccountAssetHoldingsSchema } from './schema'
 import { holdingJoin } from './holdingJoin'
-import { isNotSuspiciousSql } from './holdingSuspicion'
-import { hiddenHoldingSql } from './holdingVisibility'
+import { approvedHoldingSql, hiddenHoldingSql } from './holdingVisibility'
 import type { AccountHoldingsFilters } from './holdingsRepository'
 
 export type AccountHoldingsPageRow = {
@@ -158,21 +159,25 @@ const assetIdMatching = (
  * against each other. Returns raw columns; callers decide how much of each row
  * to materialize.
  */
-async function queryHoldingRows({
-    db = getDatabase(),
-    sources,
-    sortMode = 'balanceDesc',
-    search,
-    hideZeroBalance,
-    keepZeroNative,
-    hideNfts,
-    hideZeroBalanceNfts,
-    excludeAssetTypes,
-    hideSuspicious,
-    excludeHidden,
-    limit,
-    offset,
-}: GetAccountHoldingsLiteParams) {
+async function queryHoldingRows<ExtraColumns extends SelectedFields>(
+    {
+        db = getDatabase(),
+        sources,
+        sortMode = 'balanceDesc',
+        search,
+        hideZeroBalance,
+        keepZeroNative,
+        hideNfts,
+        hideZeroBalanceNfts,
+        excludeAssetTypes,
+        hideUnapproved,
+        excludeHidden,
+        onlyUnapproved,
+        limit,
+        offset,
+    }: GetAccountHoldingsLiteParams,
+    extraColumns: ExtraColumns,
+) {
     const conditions = [isFromSources(sources)]
 
     if (hideZeroBalance) {
@@ -218,11 +223,22 @@ async function queryHoldingRows({
             )!,
         )
     }
-    if (hideSuspicious) {
-        conditions.push(isNotSuspiciousSql())
+    if (hideUnapproved) {
+        conditions.push(approvedHoldingSql(sources))
     }
     if (excludeHidden) {
         conditions.push(not(hiddenHoldingSql(sources)))
+    }
+    if (onlyUnapproved) {
+        // Only a token whose metadata has synced: without its decimals the
+        // inbox can't show the amount, and a row it couldn't list would
+        // still count toward the inbox's badges.
+        conditions.push(
+            not(approvedHoldingSql(sources)),
+            not(hiddenHoldingSql(sources)),
+            isNotNull(AssetsNodeSchema.decimals),
+            isNotNull(AssetsNodeSchema.totalSupply),
+        )
     }
     const term = search?.trim()
     if (term) {
@@ -274,16 +290,13 @@ async function queryHoldingRows({
     let query = db
         .select({
             assetId: AccountAssetHoldingsSchema.assetId,
+            address: AccountAssetHoldingsSchema.accountAddress,
             scope: AccountAssetHoldingsSchema.scope,
             amount: AccountAssetHoldingsSchema.amount,
-            native: AccountAssetHoldingsSchema.native,
             ...peraAssetJoinColumns(),
             isFavorited: AssetsPeraSchema.isFavorited,
-            isHidden: sql<number>`CASE WHEN ${hiddenHoldingSql(sources)} THEN 1 ELSE 0 END`,
             usdPrice: sql<Nullable<string>>`${AssetPricesSchema.usdPrice}`,
-            crossChainAssetGroupId: sql<
-                Nullable<string>
-            >`json_extract(${AssetsPeraSchema.peraMetadataJson}, '$.crossChainAssetGroup.id')`,
+            ...extraColumns,
         })
         .from(AccountAssetHoldingsSchema)
         .leftJoin(AssetsNodeSchema, holdingJoin(AssetsNodeSchema))
@@ -309,10 +322,14 @@ export async function getAccountHoldingsPage({
     scope,
     ...params
 }: GetAccountHoldingsPageParams): Promise<AccountHoldingsPageRow[]> {
-    const rows = await queryHoldingRows({
-        ...params,
-        sources: [{ address: accountAddress, scope }],
-    })
+    const sources = [{ address: accountAddress, scope }]
+    const rows = await queryHoldingRows(
+        { ...params, sources },
+        {
+            native: AccountAssetHoldingsSchema.native,
+            isHidden: sql<number>`CASE WHEN ${hiddenHoldingSql(sources)} THEN 1 ELSE 0 END`,
+        },
+    )
     return rows.map(r => ({
         assetId: r.assetId,
         amount: r.amount,
@@ -326,6 +343,8 @@ export async function getAccountHoldingsPage({
 
 /** Raw holdings row that defers `PeraAsset` materialization to the consumer. */
 export type AccountHoldingsLiteRow = PeraAssetJoinRow & {
+    /** The address the holding was read from. */
+    address: string
     /** The scope the holding was read from. */
     scope: ChainScope
     /** Amount in base units. */
@@ -350,15 +369,25 @@ export async function getAccountHoldingsLite(
     params: GetAccountHoldingsLiteParams,
 ): Promise<AccountHoldingsLiteRow[]> {
     if (params.sources.length === 0) return []
-    const rows = await queryHoldingRows(params)
-    return rows.map(
-        ({ native: _native, isHidden: _isHidden, scope, ...r }) => ({
-            ...r,
-            scope: parseScopeKey(scope),
-            isFavorited: !!r.isFavorited,
-            usdPrice: r.usdPrice != null ? new Decimal(r.usdPrice) : null,
-        }),
-    )
+    const rows = await queryHoldingRows(params, {
+        crossChainAssetGroupId: sql<
+            Nullable<string>
+        >`json_extract(${AssetsPeraSchema.peraMetadataJson}, '$.crossChainAssetGroup.id')`,
+    })
+    const scopes = new Map<string, ChainScope>()
+    return rows.map(row => {
+        let scope = scopes.get(row.scope)
+        if (scope === undefined) {
+            scope = parseScopeKey(row.scope)
+            scopes.set(row.scope, scope)
+        }
+        return {
+            ...row,
+            scope,
+            isFavorited: !!row.isFavorited,
+            usdPrice: row.usdPrice != null ? new Decimal(row.usdPrice) : null,
+        }
+    })
 }
 
 /** An asset an account has a holding row for, on one scope. */
@@ -426,6 +455,8 @@ export type AccountCollectibleLiteRow = PeraAssetJoinRow & {
     collectionName: Nullable<string>
     /** Raw `verification_tier` text; compare against `PeraAssetVerificationTier`. */
     verificationTier: string
+    /** The user hid it; the gallery leaves it out unless hidden NFTs are shown. */
+    isHidden: boolean
 }
 
 export type GetAccountCollectiblesLiteParams = {
@@ -535,6 +566,7 @@ export async function getAccountCollectiblesLite({
             title: collectibleTitleExpr,
             collectionName: collectionNameExpr,
             verificationTier: AssetsPeraSchema.verificationTier,
+            isHidden: sql<number>`CASE WHEN ${hiddenHoldingSql(sources)} THEN 1 ELSE 0 END`,
         })
         .from(AccountAssetHoldingsSchema)
         // Inner: a collectible is defined by its Pera metadata row.
@@ -565,8 +597,9 @@ export async function getAccountCollectiblesLite({
         .orderBy(...orderBy)
         .all()
 
-    return rows.map(({ scope, ...row }) => ({
+    return rows.map(({ scope, isHidden, ...row }) => ({
         ...row,
         scope: parseScopeKey(scope),
+        isHidden: !!isHidden,
     }))
 }

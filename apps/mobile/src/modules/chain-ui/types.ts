@@ -35,6 +35,8 @@ export type ChainUi = {
     customNode?: CustomNodeDisplay
     /** The family's name where one address serves every chain in it, as on a contact. */
     familyLabel?: I18nKey
+    /** Toast title when an address of this family is copied; the generic title when unset. */
+    addressCopiedTitle?: I18nKey
     accountOptions?: AccountOptionsDisplay
     /** Used while this family alone can watch accounts; otherwise the watch flow names no chain. */
     watchAccountCopy?: WatchAccountCopy
@@ -50,6 +52,8 @@ export type ChainUi = {
     addressSearchPlaceholder?: I18nKey
     /** Unset, the swap asset search uses copy that names every ID format. */
     swapAssetSearchPlaceholder?: I18nKey
+    /** Where the family's projects apply to be listed; unset, its Discover dApp list ends without Apply. */
+    discoverApplyUrl?: string
 }
 
 /** The slots whose every reader holds a chain id, so one chain may replace its family's. */

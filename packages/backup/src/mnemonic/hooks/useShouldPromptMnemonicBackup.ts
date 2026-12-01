@@ -11,7 +11,7 @@
  */
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { useChainCapability } from '@perawallet/wallet-core-chain-shared'
+import { useAnyEnabledChainHasCapability } from '@perawallet/wallet-core-chain-shared'
 import {
     chainAccountOf,
     useAccountFundedNetworksQuery,
@@ -19,25 +19,24 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { Maybe } from '@perawallet/wallet-core-shared'
+import { useIsAccountCoveredByCloudBackup } from '../../cloud/hooks/useIsAccountCoveredByCloudBackup'
 import { useRequiresMnemonicBackup } from './useRequiresMnemonicBackup'
 
 // The single visibility rule for backup warnings (reminder banner, account
-// badge, home-screen widget), so they can never disagree.
+// badge), so they can never disagree. A confirmed Cloud Backup's latest sync
+// counts as a backup.
 export const useShouldPromptMnemonicBackup = (
     account: Maybe<WalletAccount>,
     scope: ChainScope,
 ): boolean => {
-    const canBackUpMnemonic = useChainCapability(
-        scope.chainId,
-        'mnemonicBackup',
-    )
-    // Hooks can't be skipped, so the capability decides what the lookups see:
-    // a chain without mnemonic backup may register no backup adapter.
+    // The phrase belongs to the seed, so an account on a chain without mnemonic
+    // backup (an EVM-only one) is still prompted while any chain offers it.
+    const canBackUpMnemonic = useAnyEnabledChainHasCapability('mnemonicBackup')
+    // Hooks can't be skipped, so the capability decides what the lookups see.
     const promptableAccount = canBackUpMnemonic ? account : undefined
-    const requiresBackup = useRequiresMnemonicBackup(
-        promptableAccount,
-        scope.chainId,
-    )
+    const requiresBackup = useRequiresMnemonicBackup(promptableAccount)
+    const isCoveredByCloudBackup =
+        useIsAccountCoveredByCloudBackup(promptableAccount)
     // A balance on ANY chain or network counts, not just the one currently
     // selected: the passphrase is the same secret whichever chain the balance
     // sits on, and a warning that disappears on a network switch teaches the
@@ -51,26 +50,13 @@ export const useShouldPromptMnemonicBackup = (
         scope.chainId,
     )
 
-    return isMnemonicBackupPromptDue({
-        canBackUpMnemonic,
-        requiresBackup,
-        isFunded,
-        isDelegatedTo: delegatedToThisAccount.length > 0,
-    })
-}
-
-export const isMnemonicBackupPromptDue = ({
-    canBackUpMnemonic,
-    requiresBackup,
-    isFunded,
-    isDelegatedTo,
-}: {
-    canBackUpMnemonic: boolean
-    requiresBackup: boolean
-    isFunded: boolean
-    isDelegatedTo: boolean
-}): boolean =>
     // An unfunded account still holds the keys for anything that delegates its
     // signing to it, so losing its passphrase strands those accounts: funding
     // is not the only reason to prompt.
-    canBackUpMnemonic && requiresBackup && (isFunded || isDelegatedTo)
+    return (
+        canBackUpMnemonic &&
+        requiresBackup &&
+        !isCoveredByCloudBackup &&
+        (isFunded || delegatedToThisAccount.length > 0)
+    )
+}

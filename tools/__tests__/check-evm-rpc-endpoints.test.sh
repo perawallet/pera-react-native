@@ -62,6 +62,20 @@ start_node 0xaa36a7
 SEPOLIA_NODE="$NODE_URL"
 DEAD_NODE=$(closed_url)
 
+PROXY_URL="https://testnet.api.perawallet.app/api/v3/evm/11155111/rpc"
+# Throws on any request to a Pera host, so a passing case proves the gate never
+# called the proxy (whose edge would block CI as a bot).
+cat > "$WORK/no-pera-fetch.mjs" <<'JS'
+const realFetch = globalThis.fetch
+globalThis.fetch = (url, init) => {
+    if (new URL(String(url)).hostname.endsWith('perawallet.app')) {
+        throw new Error('called a Pera host')
+    }
+    return realFetch(url, init)
+}
+JS
+NO_PERA_FETCH="--import=$WORK/no-pera-fetch.mjs"
+
 # $1 label  $2 expected exit code (0 or 1)  $3 expected output fragment, or ""  $4... env assignments
 run_case() {
     local label="$1" expected_status="$2" expected_text="$3"
@@ -108,6 +122,24 @@ run_case "production leaves a plain-http testnet URL alone" 0 "" \
     APP_ENV=production ETHEREUM_SEPOLIA_RPC_URL="$SEPOLIA_NODE"
 run_case "staging leaves a plain-http mainnet URL alone" 0 "" \
     APP_ENV=staging ETHEREUM_MAINNET_RPC_URL="$MAINNET_NODE"
+
+run_case "Pera's proxy route passes a production build without being called" 0 \
+    "PASS ETHEREUM_SEPOLIA_RPC_URL https://testnet.api.perawallet.app — Pera proxy route for chain id 11155111, not called" \
+    APP_ENV=production NODE_OPTIONS="$NO_PERA_FETCH" ETHEREUM_SEPOLIA_RPC_URL="$PROXY_URL,$SEPOLIA_NODE"
+run_case "the staging deployment's proxy route passes" 0 "" \
+    NODE_OPTIONS="$NO_PERA_FETCH" ETHEREUM_SEPOLIA_RPC_URL="https://testnet.staging.api.perawallet.app/api/v3/evm/11155111/rpc"
+run_case "Pera's proxy routed to another chain fails" 1 \
+    "Pera proxy route must be /api/v3/evm/11155111/rpc" \
+    NODE_OPTIONS="$NO_PERA_FETCH" ETHEREUM_SEPOLIA_RPC_URL="https://testnet.api.perawallet.app/api/v3/evm/1/rpc"
+run_case "Pera's proxy on the other tier's deployment fails" 1 \
+    "Pera proxy host must be testnet.api.perawallet.app or testnet.staging.api.perawallet.app" \
+    NODE_OPTIONS="$NO_PERA_FETCH" ETHEREUM_SEPOLIA_RPC_URL="https://mainnet.api.perawallet.app/api/v3/evm/11155111/rpc"
+run_case "another Pera route fails" 1 \
+    "Pera proxy route must be /api/v3/evm/11155111/rpc" \
+    NODE_OPTIONS="$NO_PERA_FETCH" ETHEREUM_SEPOLIA_RPC_URL="https://testnet.api.perawallet.app/api/v3/evm/11155111/tokens/"
+run_case "a plain-http Pera proxy URL fails, so the app never sends the API key in cleartext" 1 \
+    "Pera's proxy must be https" \
+    NODE_OPTIONS="$NO_PERA_FETCH" ETHEREUM_SEPOLIA_RPC_URL="http://testnet.api.perawallet.app/api/v3/evm/11155111/rpc"
 
 run_case "the probe prints a URL's origin only" 0 "PASS ETHEREUM_MAINNET_RPC_URL ${MAINNET_NODE} — chain id 1" \
     ETHEREUM_MAINNET_RPC_URL="$MAINNET_NODE/v2/secret-key"

@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { isHex, type Hex } from 'viem'
 import { z } from 'zod'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 
@@ -80,8 +81,20 @@ export const evmHistoryItemSchema = z.object({
     to: address.nullable(),
     value: amount.nullable(),
     fee: amount.nullable(),
+    // Newer than the rest and display only, so a backend that predates them, or a
+    // malformed value, drops the field and never the row.
+    nonce: z.number().int().min(0).nullable().optional().catch(undefined),
+    gas_limit: amount.nullable().optional().catch(undefined),
+    gas_used: amount.nullable().optional().catch(undefined),
+    gas_price: amount.nullable().optional().catch(undefined),
     status: z.enum(['success', 'failed']),
     method: z.string().nullable(),
+    // Null, or missing from a backend that predates it, on anything but a call
+    // the account sent; malformed hex drops the calldata, never the row.
+    input: z
+        .custom<Hex>(value => typeof value === 'string' && isHex(value))
+        .nullable()
+        .catch(null),
     token_transfers: z
         .array(tokenTransferSchema)
         .transform(legs => legs.filter(leg => !isEip7708Mirror(leg.contract))),
@@ -103,9 +116,30 @@ export const evmHistoryItemSchema = z.object({
                     !isEip7708Mirror(asset_id.split('/erc20:')[1] ?? ''),
             ),
         ),
+    // Only on a recorded leg of a swap order; read by `readSwapLeg` where the
+    // row is summarized, so an unreadable one drops the swap, never the row.
+    swap: z.unknown().optional(),
 })
 
 export type EvmHistoryItem = z.output<typeof evmHistoryItemSchema>
+
+/** `item` without the legs and impacts of a contract that mirrors the native coin, which the row already counts. */
+export const withoutNativeTokenLegs = (
+    item: EvmHistoryItem,
+    contract: string,
+): EvmHistoryItem => {
+    const isMirror = (candidate: string): boolean =>
+        candidate.toLowerCase() === contract.toLowerCase()
+    return {
+        ...item,
+        token_transfers: item.token_transfers.filter(
+            leg => !isMirror(leg.contract),
+        ),
+        balance_impacts: item.balance_impacts.filter(
+            ({ asset_id }) => !isMirror(asset_id.split('/erc20:')[1] ?? ''),
+        ),
+    }
+}
 
 // Rows are checked one by one, so a row this client predates (a new `kind`)
 // drops that row rather than the whole page.
@@ -129,8 +163,19 @@ export type EvmHistoryItemResponse = {
     /** Wei: the transaction's total gas cost, whoever paid it. */
     // lanekeep-ignore-next-line pera/amount-types reason: JSON wire response shape
     fee: Nullable<string>
+    /** The sender's nonce; absent from a backend that predates it. */
+    nonce?: Nullable<number>
+    // lanekeep-ignore-next-line pera/amount-types reason: JSON wire response shape
+    gas_limit?: Nullable<string>
+    // lanekeep-ignore-next-line pera/amount-types reason: JSON wire response shape
+    gas_used?: Nullable<string>
+    /** Wei per gas, the effective price paid. */
+    // lanekeep-ignore-next-line pera/amount-types reason: JSON wire response shape
+    gas_price?: Nullable<string>
     status: 'success' | 'failed'
     method: Nullable<string>
+    /** 0x-prefixed calldata, set only on a call `from` the account. */
+    input: Nullable<string>
     token_transfers: {
         asset_id: string
         contract: string

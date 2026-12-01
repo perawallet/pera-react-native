@@ -68,11 +68,27 @@ describe('ValueChangeLine', () => {
         )
     })
 
-    it('takes the direction from the amount when the percentage is unknown', () => {
-        renderLine('5', '0')
+    it('leaves the percentage out when the change started from zero', () => {
+        renderLine('23.48', '0')
 
         expect(screen.getByTestId('change').textContent).toMatch(
-            /^\+\D*5(\.00)? \(\+0\.00%\)$/,
+            /^\+\D*23\.48$/,
+        )
+    })
+
+    it('names what the change measures after it', () => {
+        render(
+            <ValueChangeLine
+                absolute={new Decimal('23.48')}
+                percentage={new Decimal('12.5')}
+                currency='USD'
+                label='Balance change'
+                testID='change'
+            />,
+        )
+
+        expect(screen.getByTestId('change').textContent).toMatch(
+            /^\+\D*23\.48 \(\+12\.50%\) · Balance change$/,
         )
     })
 

@@ -12,14 +12,16 @@
 
 import { PWFlatList, PWSwitch, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
+import { useOpenAddAccount } from '@hooks/useOpenAddAccount'
 import { useSettingsNotificationsScreen } from '@modules/settings/screens/SettingsNotificationsScreen/useSettingsNotificationsScreen'
-import { ownAddressOf } from '@perawallet/wallet-core-accounts'
-import { EmptyView } from '@components/EmptyView'
+import { useBottomSheet } from '@modules/bottom-sheet'
+import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useStyles } from './styles'
 import type { StyleProp, ViewStyle } from 'react-native'
 import { AccountNotificationItem } from './AccountNotificationItem'
+import { NetworkNotificationsSection } from './NetworkNotificationsSection'
 
 export type NotificationSettingsListProps = {
     style?: StyleProp<ViewStyle>
@@ -36,6 +38,19 @@ export const NotificationSettingsList = ({
 }: NotificationSettingsListProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
+    const { openAddAccount } = useOpenAddAccount()
+    const { dismissAll } = useBottomSheet()
+
+    // The sheet renders in a portal above navigation, so a push would land
+    // underneath it; navigate one frame out so the teardown commits first.
+    const handleAddAccount = useCallback(() => {
+        if (!inBottomSheet) {
+            openAddAccount()
+            return
+        }
+        dismissAll()
+        requestAnimationFrame(openAddAccount)
+    }, [inBottomSheet, dismissAll, openAddAccount])
 
     const {
         isSystemNotificationEnabled,
@@ -68,24 +83,28 @@ export const NotificationSettingsList = ({
             testID={testID}
             ItemSeparatorComponent={ListItemDivider}
             ListEmptyComponent={
-                <EmptyView
+                <EmptyState
+                    visual='accounts'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={t('settings.notifications.no_accounts')}
                     body={t('settings.notifications.no_accounts_body')}
+                    action={{
+                        label: t('common.add_account.label'),
+                        onPress: handleAddAccount,
+                        testID: 'notification_settings_add_account_button',
+                    }}
                 />
             }
-            renderItem={({ item }) => {
-                const address = ownAddressOf(item) ?? ''
-                return (
-                    <AccountNotificationItem
-                        account={item}
-                        isEnabled={isAccountNotificationEnabled(address)}
-                        isPending={isAccountNotificationPending(address)}
-                        onToggle={enabled =>
-                            handleAccountNotificationToggle(item, enabled)
-                        }
-                    />
-                )
-            }}
+            renderItem={({ item }) => (
+                <AccountNotificationItem
+                    account={item}
+                    isEnabled={isAccountNotificationEnabled(item)}
+                    isPending={isAccountNotificationPending(item)}
+                    onToggle={enabled =>
+                        handleAccountNotificationToggle(item, enabled)
+                    }
+                />
+            )}
             ListHeaderComponent={
                 <PWView style={styles.header}>
                     {isPushSupported && (
@@ -121,6 +140,9 @@ export const NotificationSettingsList = ({
                             )}
                         </PWText>
                     )}
+                    <NetworkNotificationsSection
+                        isPushEnabled={isSystemNotificationEnabled}
+                    />
                     <PWView style={styles.headerRow}>
                         <PWView style={styles.headerLabelContainer}>
                             <PWText

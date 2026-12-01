@@ -37,7 +37,12 @@ import {
     renderHook,
 } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { Address, Transaction, TransactionType } from 'algosdk'
+import {
+    Address,
+    OnApplicationComplete,
+    Transaction,
+    TransactionType,
+} from 'algosdk'
 import {
     useSigningRequest,
     type AuthDataSignRequest,
@@ -169,6 +174,7 @@ export const buildPaymentTransaction = ({
     fee = 1000n,
     closeRemainderTo,
     rekeyTo,
+    note,
 }: {
     sender?: string
     receiver?: string
@@ -176,11 +182,13 @@ export const buildPaymentTransaction = ({
     fee?: bigint
     closeRemainderTo?: string
     rekeyTo?: string
+    note?: string
 } = {}): Transaction =>
     new Transaction({
         type: TransactionType.pay,
         sender: Address.fromString(sender),
         suggestedParams: { ...BASE_TX_PARAMS, fee },
+        note: note ? new TextEncoder().encode(note) : undefined,
         ...(rekeyTo ? { rekeyTo: Address.fromString(rekeyTo) } : {}),
         paymentParams: {
             receiver: Address.fromString(receiver),
@@ -188,6 +196,24 @@ export const buildPaymentTransaction = ({
             ...(closeRemainderTo
                 ? { closeRemainderTo: Address.fromString(closeRemainderTo) }
                 : {}),
+        },
+    })
+
+export const buildApplicationCallTransaction = ({
+    sender = REVIEW_SIGNER_ADDRESS,
+    note,
+}: {
+    sender?: string
+    note?: string
+} = {}): Transaction =>
+    new Transaction({
+        type: TransactionType.appl,
+        sender: Address.fromString(sender),
+        suggestedParams: { ...BASE_TX_PARAMS, fee: 1000n },
+        note: note ? new TextEncoder().encode(note) : undefined,
+        appCallParams: {
+            appIndex: 123n,
+            onComplete: OnApplicationComplete.NoOpOC,
         },
     })
 
