@@ -12,6 +12,7 @@
 
 export { useNotificationPress } from './useNotificationPress'
 export { useCounterpartyNamedNotifications } from './useCounterpartyNamedNotifications'
+export { useNotificationsOnUnmutedNetworks } from './useNotificationsOnUnmutedNetworks'
 export {
     getMultisigIntentKind,
     isTerminalMultisigNotification,

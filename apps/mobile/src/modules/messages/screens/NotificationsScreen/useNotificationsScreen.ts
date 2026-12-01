@@ -28,6 +28,7 @@ import type { PWFlatListRef } from '@components/core'
 import {
     useCounterpartyNamedNotifications,
     useNotificationPress,
+    useNotificationsOnUnmutedNetworks,
 } from '@modules/messages/hooks'
 import { useNetworkStatus } from '@modules/network'
 
@@ -66,7 +67,8 @@ export const useNotificationsScreen = (): UseNotificationsScreenResult => {
         isError,
         error,
         fetchNextPage,
-        isFetchingNextPage,
+        hasNextPage,
+        isFetchingNextPage: isFetchingQueryNextPage,
         isRefetching,
         refetch,
         isUnavailableOnNetwork,
@@ -82,21 +84,51 @@ export const useNotificationsScreen = (): UseNotificationsScreenResult => {
     const { markAsRead } = useMarkNotificationsAsReadMutation()
     const { handleNotificationPress } = useNotificationPress()
 
-    const notifications = useCounterpartyNamedNotifications(data)
+    const namedNotifications = useCounterpartyNamedNotifications(data)
+    const notifications = useNotificationsOnUnmutedNetworks(namedNotifications)
+
+    // With every loaded row hidden the list is empty and never fires
+    // onEndReached, so paging continues here. A refetch in flight would hand
+    // fetchNextPage its own promise without toggling isFetchingNextPage, so
+    // the effect waits for it to settle.
+    const isLoadingPastHiddenRows =
+        notifications.length === 0 &&
+        data.length > 0 &&
+        hasNextPage &&
+        hasInternet &&
+        !isError
+    useEffect(() => {
+        if (
+            isLoadingPastHiddenRows &&
+            !isFetchingQueryNextPage &&
+            !isRefetching
+        ) {
+            fetchNextPage()
+        }
+    }, [
+        isLoadingPastHiddenRows,
+        isFetchingQueryNextPage,
+        isRefetching,
+        fetchNextPage,
+    ])
+    const isFetchingNextPage =
+        isFetchingQueryNextPage && notifications.length > 0
 
     // Mark notifications as read only when leaving the screen (unmount), so the
     // per-item unread dots stay visible the whole time the user is viewing the
     // list instead of clearing the instant the screen gains focus. The cleanup
     // runs once on unmount, so we read the latest values from a ref rather than
-    // closing over a stale first-render snapshot.
-    const latestRef = useRef({ notifications, hasUnreadNotifications })
-    latestRef.current = { notifications, hasUnreadNotifications }
+    // closing over a stale first-render snapshot. The newest loaded row counts
+    // whether or not a muted network hides it, so a hidden row can't keep the
+    // unread state alive.
+    const latestRef = useRef({ data, hasUnreadNotifications })
+    latestRef.current = { data, hasUnreadNotifications }
 
     useEffect(() => {
         return () => {
-            const { notifications, hasUnreadNotifications } = latestRef.current
-            if (notifications.length > 0 && hasUnreadNotifications) {
-                markAsRead(newestNotificationId(notifications))
+            const { data, hasUnreadNotifications } = latestRef.current
+            if (data.length > 0 && hasUnreadNotifications) {
+                markAsRead(newestNotificationId(data))
             }
         }
     }, [markAsRead])
@@ -113,8 +145,8 @@ export const useNotificationsScreen = (): UseNotificationsScreenResult => {
     const markAllAsRead = useCallback(() => {
         if (!canMarkAllAsRead) return
         setHasMarkedAllAsRead(true)
-        markAsRead(newestNotificationId(notifications))
-    }, [canMarkAllAsRead, markAsRead, notifications])
+        markAsRead(newestNotificationId(data))
+    }, [canMarkAllAsRead, markAsRead, data])
 
     const listRef = useRef<PWFlatListRef>(null)
 
@@ -136,7 +168,7 @@ export const useNotificationsScreen = (): UseNotificationsScreenResult => {
     }
 
     return {
-        isPending,
+        isPending: isPending || isLoadingPastHiddenRows,
         notifications,
         isFetchingNextPage,
         isRefetching,

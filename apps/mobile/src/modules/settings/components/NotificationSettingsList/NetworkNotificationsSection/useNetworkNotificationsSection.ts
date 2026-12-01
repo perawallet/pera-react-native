@@ -11,6 +11,7 @@
  */
 
 import { useCallback, useMemo } from 'react'
+import { useAllAccounts } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     useChainsDeviceCanMute,
@@ -24,52 +25,63 @@ export type NetworkNotificationOption = {
     displayName: string
 }
 
+export type UseNetworkNotificationsSectionParams = {
+    isPushEnabled: boolean
+}
+
 export type UseNetworkNotificationsSectionResult = {
     networks: NetworkNotificationOption[]
     isNetworkEnabled: (chainId: ChainId) => boolean
-    isNetworkPending: (chainId: ChainId) => boolean
+    isNetworkToggleDisabled: (chainId: ChainId) => boolean
     handleNetworkToggle: (chainId: ChainId, enabled: boolean) => void
 }
 
-export const useNetworkNotificationsSection =
-    (): UseNetworkNotificationsSectionResult => {
-        const chainsDeviceCanMute = useChainsDeviceCanMute()
-        const mutedChainIds = useDeviceStore(state => state.mutedChainIds)
-        const { toggleNetworkNotification, isTogglePending } =
-            useNetworkNotificationToggle()
-        // A chain mute only skips pushes, so there is nothing to offer where
-        // the platform can't receive them.
-        const isPushSupported = getProvider().pushNotification.isSupported()
+export const useNetworkNotificationsSection = ({
+    isPushEnabled,
+}: UseNetworkNotificationsSectionParams): UseNetworkNotificationsSectionResult => {
+    const accounts = useAllAccounts()
+    const chainsDeviceCanMute = useChainsDeviceCanMute(accounts)
+    const mutedChainIds = useDeviceStore(state => state.mutedChainIds)
+    const { toggleNetworkNotification, isTogglePending } =
+        useNetworkNotificationToggle()
+    // Nothing to offer where the platform can't receive pushes.
+    const isPushSupported = getProvider().pushNotification.isSupported()
 
-        const networks = useMemo(
-            () =>
-                isPushSupported
-                    ? chainsDeviceCanMute.map(chainId => ({
-                          chainId,
-                          displayName:
-                              getProvider().chains.get(chainId).descriptor
-                                  .displayName,
-                      }))
-                    : [],
-            [isPushSupported, chainsDeviceCanMute],
-        )
+    const networks = useMemo(
+        () =>
+            isPushSupported
+                ? chainsDeviceCanMute.map(chainId => ({
+                      chainId,
+                      displayName:
+                          getProvider().chains.get(chainId).descriptor
+                              .displayName,
+                  }))
+                : [],
+        [isPushSupported, chainsDeviceCanMute],
+    )
 
-        const isNetworkEnabled = useCallback(
-            (chainId: ChainId) => !mutedChainIds.includes(chainId),
-            [mutedChainIds],
-        )
+    const isNetworkEnabled = useCallback(
+        (chainId: ChainId) => !mutedChainIds.includes(chainId),
+        [mutedChainIds],
+    )
 
-        const handleNetworkToggle = useCallback(
-            (chainId: ChainId, enabled: boolean) => {
-                void toggleNetworkNotification(chainId, enabled)
-            },
-            [toggleNetworkNotification],
-        )
+    const isNetworkToggleDisabled = useCallback(
+        (chainId: ChainId) => !isPushEnabled || isTogglePending(chainId),
+        [isPushEnabled, isTogglePending],
+    )
 
-        return {
-            networks,
-            isNetworkEnabled,
-            isNetworkPending: isTogglePending,
-            handleNetworkToggle,
-        }
+    const handleNetworkToggle = useCallback(
+        (chainId: ChainId, enabled: boolean) => {
+            if (!isPushEnabled) return
+            void toggleNetworkNotification(chainId, enabled)
+        },
+        [isPushEnabled, toggleNetworkNotification],
+    )
+
+    return {
+        networks,
+        isNetworkEnabled,
+        isNetworkToggleDisabled,
+        handleNetworkToggle,
     }
+}
