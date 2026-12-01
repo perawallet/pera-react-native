@@ -10,5 +10,5 @@
  limitations under the License
  */
 
-export { SwapAccountPill } from './SwapAccountPill'
-export type { SwapAccountPillProps } from './SwapAccountPill'
+export { AccountHeaderDisplay } from './AccountHeaderDisplay'
+export type { AccountHeaderDisplayProps } from './AccountHeaderDisplay'
