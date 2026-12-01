@@ -32,6 +32,7 @@ export type OnrampFormDetailRowsProps = {
     selectedPair: Nullable<RampPair>
     selectedQuote: Nullable<RampQuote>
     isMeld: boolean
+    hasOffers: boolean
     isQuoteLoading: boolean
     isBestOffer: boolean
     senderAddress: Nullable<string>
@@ -45,6 +46,7 @@ export const OnrampFormDetailRows = ({
     selectedPair,
     selectedQuote,
     isMeld,
+    hasOffers,
     isQuoteLoading,
     isBestOffer,
     senderAddress,
@@ -71,6 +73,7 @@ export const OnrampFormDetailRows = ({
                     onPress={onOpenPaymentMethod}
                     isLoading={isQuoteLoading}
                     skeletonWidth={120}
+                    isDisabled={!hasOffers}
                     testID='onramp-payment-method-row'
                 />
                 <OnrampSelectionRow
@@ -83,6 +86,7 @@ export const OnrampFormDetailRows = ({
                     onPress={onOpenProvider}
                     isLoading={isQuoteLoading}
                     skeletonWidth={90}
+                    isDisabled={!hasOffers}
                     badge={
                         isBestOffer ? (
                             <PWChip

@@ -99,7 +99,7 @@ import {
     mockAlgodTransactionParams,
 } from '@perawallet/wallet-core-chain-algorand/test-handlers'
 
-import { isElementDisabled } from '@test-utils/rnw'
+import { findEnabledByTestId, isElementDisabled } from '@test-utils/rnw'
 import {
     ALGO25_TEST_ADDRESS,
     ALGO25_TEST_MNEMONIC_INDICES,
@@ -969,6 +969,77 @@ describe('Flow: Onramp buy (native XO)', () => {
         await waitFor(() => expect(isElementDisabled(buyButton())).toBe(false))
     })
 
+    it('Given a Meld amount the router refuses, when the user taps Payment method or Provider, then neither row shows a chevron or opens a sheet, and once MIN brings an offer both rows open again', async () => {
+        seedSelectedAccount()
+        markIntroSeen()
+        useOnrampStore.setState({
+            selectedSourceTokenId: USD_ID,
+            selectedDestinationTokenId: ALGO_ID,
+        })
+
+        server.use(
+            ...buildMeldPairHandlers(),
+            mockRampRegion({ response: REGION_RESPONSE }),
+            mockCreateRampQuoteError({
+                response: buildBelowMinQuoteErrorBody(),
+            }),
+        )
+
+        renderWithNavigation(OnrampScreen, 'Fund')
+
+        await screen.findByText(
+            'onramp.form.amount_below_min',
+            {},
+            { timeout: 5000 },
+        )
+
+        const paymentMethodRow = screen.getByTestId('onramp-payment-method-row')
+        const providerRow = screen.getByTestId('onramp-provider-row')
+        expect(isElementDisabled(paymentMethodRow)).toBe(true)
+        expect(isElementDisabled(providerRow)).toBe(true)
+        expect(
+            screen.queryByTestId('onramp-payment-method-row-chevron'),
+        ).toBeNull()
+        expect(screen.queryByTestId('onramp-provider-row-chevron')).toBeNull()
+
+        const requestsBefore = useBottomSheetStore.getState().requests.length
+        fireEvent.click(paymentMethodRow)
+        fireEvent.click(providerRow)
+        expect(useBottomSheetStore.getState().requests).toHaveLength(
+            requestsBefore,
+        )
+
+        server.use(
+            mockCreateRampQuote({
+                response: { results: [buildMeldQuoteResponse()] },
+            }),
+        )
+        fireEvent.click(screen.getByTestId('onramp-min-button'))
+
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('onramp-receive-amount').textContent,
+                ).toContain('950.5')
+            },
+            { timeout: 5000 },
+        )
+
+        await findEnabledByTestId('onramp-provider-row')
+        expect(screen.getByTestId('onramp-provider-row-chevron')).toBeTruthy()
+        const openRow = await findEnabledByTestId('onramp-payment-method-row')
+        expect(
+            screen.getByTestId('onramp-payment-method-row-chevron'),
+        ).toBeTruthy()
+
+        fireEvent.click(openRow)
+        await screen.findByTestId(
+            'onramp-payment-method-option-CREDIT_DEBIT_CARD',
+            {},
+            { timeout: 5000 },
+        )
+    })
+
     it('Given one provider quoting two payment methods, when the user opens the provider sheet, then that provider is listed once with the fiat value of what it pays out', async () => {
         seedSelectedAccount()
         markIntroSeen()
@@ -1007,8 +1078,8 @@ describe('Flow: Onramp buy (native XO)', () => {
 
         renderWithNavigation(OnrampScreen, 'Fund')
 
-        // Wait for the quote to land — the row renders a skeleton first,
-        // and tapping it before then opens the sheet with no quotes.
+        // Wait for the quote to land: the row renders a skeleton first and
+        // stays disabled until a quote arrives.
         await waitFor(
             () => {
                 expect(

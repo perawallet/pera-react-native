@@ -46,6 +46,7 @@ export const OnrampForm = ({
         destinationAmount,
         sourceUsdPrice,
         destinationUsdPrice,
+        hasOffers,
         selectedQuote,
         isQuoting,
         errorMessage,
@@ -103,6 +104,7 @@ export const OnrampForm = ({
                 selectedPair={selectedPair}
                 selectedQuote={selectedQuote}
                 isMeld={isMeld}
+                hasOffers={hasOffers}
                 isQuoteLoading={isQuoting}
                 isBestOffer={isBestOffer}
                 senderAddress={senderAddress}

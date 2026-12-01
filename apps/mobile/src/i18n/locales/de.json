@@ -4714,6 +4714,10 @@
             "title": "Zahlungsmethode",
             "apply": "Anwenden"
         },
+        "no_offers": {
+            "title": "Keine Angebote für diesen Betrag",
+            "body": "Gib einen anderen Betrag ein, um Zahlungsmethoden und Anbieter zu sehen."
+        },
         "sender_address": {
             "title": "Absenderadresse",
             "body": "Dies ist die Adresse, die zum Senden der Gelder an den Empfänger verwendet wird. Sie ist optional, kann aber den Ablauf beschleunigen und bei Support-Anfragen zu diesem Kauf helfen.",

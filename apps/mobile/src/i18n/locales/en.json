@@ -4722,6 +4722,10 @@
             "title": "Payment Method",
             "apply": "Apply"
         },
+        "no_offers": {
+            "title": "No offers for this amount",
+            "body": "Enter a different amount to see payment methods and providers."
+        },
         "sender_address": {
             "title": "Sender address",
             "body": "This is the address that will be used to send the funds to the recipient. It is optional but may accelerate the flow and can help in the case of support queries relating to this purchase.",

@@ -4722,6 +4722,10 @@
             "title": "Moyen de paiement",
             "apply": "Appliquer"
         },
+        "no_offers": {
+            "title": "Aucune offre pour ce montant",
+            "body": "Saisissez un autre montant pour voir les moyens de paiement et les fournisseurs."
+        },
         "sender_address": {
             "title": "Adresse de l’expéditeur",
             "body": "Il s’agit de l’adresse qui sera utilisée pour envoyer les fonds au destinataire. Elle est facultative, mais peut accélérer le processus et faciliter le traitement des demandes d’assistance relatives à cet achat.",

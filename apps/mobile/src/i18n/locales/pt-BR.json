@@ -4744,6 +4744,10 @@
             "title": "Método de pagamento",
             "apply": "Aplicar"
         },
+        "no_offers": {
+            "title": "Nenhuma oferta para este valor",
+            "body": "Insira outro valor para ver métodos de pagamento e provedores."
+        },
         "sender_address": {
             "title": "Endereço do remetente",
             "body": "Este é o endereço que será usado para enviar os fundos ao destinatário. É opcional, mas pode agilizar o processo e ajudar em caso de dúvidas de suporte relacionadas a esta compra.",

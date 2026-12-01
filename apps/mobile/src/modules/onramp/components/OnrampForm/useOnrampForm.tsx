@@ -39,6 +39,8 @@ type UseOnrampFormResult = {
     /** USD per unit of the receive asset, from the selected quote; null until one arrives. */
     destinationUsdPrice: Nullable<Decimal>
     quotes: RampQuote[]
+    /** True when the amount has at least one quote; the payment-method and provider rows open only then. */
+    hasOffers: boolean
     selectedQuote: Nullable<RampQuote>
     selectQuote: (quoteId: string) => void
     selectedPaymentMethodId: Nullable<string>
@@ -214,6 +216,7 @@ export const useOnrampForm = (
         sourceUsdPrice,
         destinationUsdPrice,
         quotes,
+        hasOffers: quotes.length > 0,
         selectedQuote,
         selectQuote,
         selectedPaymentMethodId,
