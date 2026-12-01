@@ -757,7 +757,7 @@ describe('useSwapAmountSection', () => {
                     scope: SCOPE,
                     variant: 'pay',
                     assetId: '0',
-                    amount: null,
+                    amount: new Decimal(1),
                     onAmountChange: vi.fn(),
                 }),
             )
@@ -768,7 +768,7 @@ describe('useSwapAmountSection', () => {
                 false,
                 { fetchMissing: true },
             )
-            expect(result.current.usdPrice).toBeUndefined()
+            expect(result.current.fiatUsdPrice).toBeUndefined()
         })
 
         it('prefers the stored price over the quote', () => {
@@ -783,7 +783,7 @@ describe('useSwapAmountSection', () => {
                 }),
             )
 
-            expect(result.current.usdPrice).toEqual(new Decimal('1.01'))
+            expect(result.current.fiatUsdPrice).toEqual(new Decimal('1.01'))
         })
 
         it('prices the asset from the quote when no price is stored', () => {
@@ -794,7 +794,7 @@ describe('useSwapAmountSection', () => {
                 }),
             )
 
-            expect(result.current.usdPrice).toEqual(new Decimal('1.5'))
+            expect(result.current.fiatUsdPrice).toEqual(new Decimal('1.5'))
         })
 
         it.each([
@@ -808,7 +808,40 @@ describe('useSwapAmountSection', () => {
                 }),
             )
 
-            expect(result.current.usdPrice).toBeUndefined()
+            expect(result.current.fiatUsdPrice).toBeUndefined()
+        })
+
+        it.each([
+            ['pay', null],
+            ['pay', new Decimal(0)],
+            ['receive', null],
+            ['receive', new Decimal(0)],
+        ] as const)(
+            'prices a missing or 0 %s amount at zero, even with no price or quote',
+            (variant, amount) => {
+                const { result } = renderHook(() =>
+                    useSwapAmountSection({
+                        scope: SCOPE,
+                        variant,
+                        assetId: '0',
+                        amount,
+                        onAmountChange: vi.fn(),
+                    }),
+                )
+
+                expect(result.current.fiatUsdPrice?.toString()).toBe('0')
+            },
+        )
+
+        it('leaves a positive receive amount unpriced when neither a price nor a quote value is known', () => {
+            const { result } = renderHook(() =>
+                useSwapAmountSection({
+                    ...receiveProps,
+                    quote: quoteFor({ amountOutUsdValue: null }),
+                }),
+            )
+
+            expect(result.current.fiatUsdPrice).toBeUndefined()
         })
 
         it('takes the logo from the quote when the stored asset has none', () => {

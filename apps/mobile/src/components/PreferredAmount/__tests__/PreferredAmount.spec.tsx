@@ -42,6 +42,7 @@ const lastChildProps = () =>
               value?: Decimal
               isLoading?: boolean
               isFiat?: boolean
+              shouldHideWhenUnknown?: boolean
           }
         | undefined
 
@@ -84,6 +85,26 @@ describe('PreferredAmount preferred-currency precision policy', () => {
         expect(props?.value?.toString()).toBe('12.34')
         expect(props?.currency).toBe('USD')
         expect(props?.precision).toBe('preferredFull')
+    })
+
+    it('forwards shouldHideWhenUnknown to the amount, converted or precomputed', () => {
+        const { unmount } = render(
+            <PreferredAmount
+                sourceAmount={new Decimal(1)}
+                sourceAssetId='0'
+                shouldHideWhenUnknown
+            />,
+        )
+        expect(lastChildProps()?.shouldHideWhenUnknown).toBe(true)
+        unmount()
+
+        render(
+            <PreferredAmount
+                value={null}
+                shouldHideWhenUnknown
+            />,
+        )
+        expect(lastChildProps()?.shouldHideWhenUnknown).toBe(true)
     })
 
     it('translates a fiat display currency to a null asset id (fiat symbols allowed, no glyph)', () => {
