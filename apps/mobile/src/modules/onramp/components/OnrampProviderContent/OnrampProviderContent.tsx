@@ -11,6 +11,7 @@
  */
 
 import { PWSheetLayout, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import { SheetHeader } from '@modules/bottom-sheet'
 import type { Nullable } from '@perawallet/wallet-core-shared'
@@ -38,7 +39,7 @@ export const OnrampProviderContent = ({
     const { t } = useLanguage()
     const styles = useStyles()
 
-    const { sortedQuotes, bestQuoteId, handleSelect } =
+    const { sortedQuotes, isEmpty, bestQuoteId, handleSelect } =
         useOnrampProviderContent({
             quotes,
             selectedPaymentMethodId,
@@ -48,20 +49,30 @@ export const OnrampProviderContent = ({
         <PWSheetLayout
             header={<SheetHeader title={t('onramp.provider.title')} />}
         >
-            <PWView style={styles.list}>
-                {sortedQuotes.map(quote => (
-                    <ProviderSelectionItem
-                        key={quote.quoteId}
-                        label={getOnrampProviderName(quote)}
-                        quote={quote}
-                        destinationSymbol={destinationSymbol}
-                        isBest={quote.quoteId === bestQuoteId}
-                        isSelected={quote.quoteId === selectedQuoteId}
-                        onPress={() => handleSelect(quote.quoteId)}
-                        testID={`onramp-provider-option-${quote.quoteId}`}
-                    />
-                ))}
-            </PWView>
+            {isEmpty ? (
+                <EmptyState
+                    visual='purchases'
+                    placement='sheet'
+                    title={t('onramp.no_offers.title')}
+                    body={t('onramp.no_offers.body')}
+                    testID='onramp-provider-empty'
+                />
+            ) : (
+                <PWView style={styles.list}>
+                    {sortedQuotes.map(quote => (
+                        <ProviderSelectionItem
+                            key={quote.quoteId}
+                            label={getOnrampProviderName(quote)}
+                            quote={quote}
+                            destinationSymbol={destinationSymbol}
+                            isBest={quote.quoteId === bestQuoteId}
+                            isSelected={quote.quoteId === selectedQuoteId}
+                            onPress={() => handleSelect(quote.quoteId)}
+                            testID={`onramp-provider-option-${quote.quoteId}`}
+                        />
+                    ))}
+                </PWView>
+            )}
         </PWSheetLayout>
     )
 }

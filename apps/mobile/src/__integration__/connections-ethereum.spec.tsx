@@ -2404,6 +2404,153 @@ describe('Flow: a v2 session spanning Algorand and Ethereum', () => {
                 expect(amounts.size).toBe(2)
             })
 
+            it('Given a batch of a verified token transfer and an approval, when it is queued, then the review bounds the whole batch fee and shows the transfer leaving the account', async () => {
+                const RECIPIENT = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
+                // The card trusts calldata only while decoding is on and the moved token is one Pera has verified.
+                setCapabilityOverrides(
+                    { dappConnect: true, contractDecoding: true },
+                    'ethereum',
+                )
+                await upsertAssets({
+                    items: [
+                        {
+                            ...nativeAssetFor('ethereum'),
+                            assetId: TOKEN,
+                            name: 'USD Coin',
+                            unitName: 'USDC',
+                            decimals: 6,
+                            peraMetadata: {
+                                isDeleted: false,
+                                verificationTier: 'verified',
+                                isFavorited: false,
+                                isPriceAlertEnabled: false,
+                            },
+                        },
+                    ],
+                    scope: { chainId: 'ethereum', networkId: 'mainnet' },
+                })
+                const walletKit = await settle()
+                renderSignReview()
+
+                sendCalls(walletKit, {
+                    calls: [
+                        {
+                            to: TOKEN,
+                            // transfer(RECIPIENT, 2.5 USDC)
+                            data: `0xa9059cbb${RECIPIENT.slice(2).toLowerCase().padStart(64, '0')}${(2_500_000).toString(16).padStart(64, '0')}`,
+                        },
+                        APPROVE,
+                    ],
+                })
+
+                await waitFor(
+                    () => {
+                        expect(
+                            screen.getAllByTestId('ethereum_batch_fee_max'),
+                        ).not.toHaveLength(0)
+                    },
+                    { timeout: 5000 },
+                )
+                expect(
+                    screen.queryByTestId('ethereum_batch_fee_unknown'),
+                ).toBeNull()
+                const [review] = pendingSignRequests() as unknown as {
+                    txs: { payload: { transaction: { gas: bigint } } }[]
+                    followingTxs: { payload: unknown }[]
+                }[]
+                const { gas, maxFeePerGas } = review.txs[0].payload
+                    .transaction as { gas: bigint; maxFeePerGas: bigint }
+                // The node estimates 21 000 for the approval, so it gets the 500 000 floor.
+                expect(review.followingTxs[0].payload).toMatchObject({
+                    gasCeiling: 500_000n,
+                    maxFeePerGasCeiling: maxFeePerGas * 2n,
+                })
+                expect(gas).toBeGreaterThan(0n)
+
+                await waitFor(() => {
+                    expect(
+                        screen.getAllByTestId(`review_wallet_send_${TOKEN}`),
+                    ).not.toHaveLength(0)
+                })
+                expect(
+                    screen.getAllByTestId('review_wallet_receive_nothing'),
+                ).not.toHaveLength(0)
+                expect(
+                    screen.queryByTestId('review_preview_unavailable'),
+                ).toBeNull()
+            })
+
+            it('Given an approve-then-swap batch whose swap reverts until the approval lands, when the node simulates the batch in order, then the review bounds the whole batch fee', async () => {
+                const walletKit = await settle()
+                server.use(
+                    ...evmRpcHandlers({
+                        responses: {
+                            eth_estimateGas: params =>
+                                (
+                                    params[0] as { to?: string }
+                                ).to?.toLowerCase() === ROUTER.toLowerCase()
+                                    ? new EvmRpcErrorFixture(
+                                          3,
+                                          'execution reverted',
+                                      )
+                                    : '0x5208',
+                            // The approval, then the swap at 300 000 gas once the approval is in place.
+                            eth_simulateV1: [
+                                {
+                                    calls: ['0xb54c', '0x493e0'].map(
+                                        gasUsed => ({
+                                            status: '0x1',
+                                            gasUsed: gasUsed as `0x${string}`,
+                                            returnData: '0x',
+                                            logs: [],
+                                        }),
+                                    ),
+                                },
+                            ],
+                        },
+                    }),
+                )
+                renderSignReview()
+
+                sendCalls(walletKit)
+
+                await waitFor(
+                    () => {
+                        expect(
+                            screen.getAllByTestId('ethereum_batch_fee_max'),
+                        ).not.toHaveLength(0)
+                    },
+                    { timeout: 5000 },
+                )
+                expect(
+                    screen.queryByTestId('ethereum_batch_fee_unknown'),
+                ).toBeNull()
+                const [review] = pendingSignRequests() as unknown as {
+                    followingTxs: { payload: unknown }[]
+                }[]
+                // 300 000 padded to 360 000, then doubled.
+                expect(review.followingTxs[0].payload).toMatchObject({
+                    gasCeiling: 720_000n,
+                })
+            })
+
+            it('Given an approve-then-swap batch whose swap Pera cannot read, when it is queued, then the review says the balance change cannot be worked out', async () => {
+                const walletKit = await settle()
+                renderSignReview()
+
+                sendCalls(walletKit)
+
+                await waitFor(
+                    () => {
+                        expect(
+                            screen.getAllByTestId('review_preview_unavailable'),
+                        ).not.toHaveLength(0)
+                    },
+                    { timeout: 5000 },
+                )
+                expect(screen.queryByTestId('review_wallet_changes')).toBeNull()
+            })
+
             it('Given a batch of one call, when it is reviewed and approved, then it lands and its status is 200 with one receipt', async () => {
                 const walletKit = await settle()
 

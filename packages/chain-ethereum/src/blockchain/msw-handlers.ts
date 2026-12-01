@@ -58,6 +58,20 @@ export type EvmRpcResults = {
     eth_getTransactionReceipt: Nullable<RpcTransactionReceipt>
     /** `null` is how a node reports a hash it doesn't hold, mined or pending. */
     eth_getTransactionByHash: Nullable<RpcTransaction>
+    /** One simulated block per `blockStateCalls` entry; only the fields a spec reads. */
+    eth_simulateV1: EvmSimulatedBlock[]
+}
+
+/** A call's `status` is `0x1` when it succeeded. Gas fields are hex gas units. */
+export type EvmSimulatedBlock = {
+    gasLimit?: Hex
+    calls: {
+        status: '0x1' | '0x0'
+        gasUsed: Hex
+        maxUsedGas?: Hex
+        returnData: Hex
+        logs: []
+    }[]
 }
 
 export type EvmRpcMethod = keyof EvmRpcResults
@@ -156,6 +170,12 @@ export const DEFAULT_EVM_RPC_RESPONSES: {
     eth_sendRawTransaction: params => keccak256(params[0] as Hex),
     eth_getTransactionReceipt: null,
     eth_getTransactionByHash: null,
+    // Unsupported by default, as on a node without it: a spec that wants a
+    // batch simulated answers it.
+    eth_simulateV1: new EvmRpcErrorFixture(
+        JSON_RPC_METHOD_NOT_FOUND,
+        'the method eth_simulateV1 does not exist/is not available',
+    ),
 }
 
 /** A mined legacy transaction between two placeholder addresses; pass the fields the test asserts on. */

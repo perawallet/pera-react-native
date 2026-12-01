@@ -27,6 +27,7 @@ export type UseOnrampProviderContentProps = {
 
 export type UseOnrampProviderContentResult = {
     sortedQuotes: RampQuote[]
+    isEmpty: boolean
     bestQuoteId: Optional<string>
     handleSelect: (quoteId: string) => void
 }
@@ -60,5 +61,10 @@ export const useOnrampProviderContent = ({
         [resolve],
     )
 
-    return { sortedQuotes, bestQuoteId, handleSelect }
+    return {
+        sortedQuotes,
+        isEmpty: sortedQuotes.length === 0,
+        bestQuoteId,
+        handleSelect,
+    }
 }

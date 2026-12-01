@@ -23,7 +23,8 @@ import {
     fixtureEthereumDescriptor,
 } from '@test-utils/chain-fixtures'
 import { algorandChainUi } from '@modules/algorand/chain-ui'
-import { useTransactionListFooter } from '../useTransactionListFooter'
+import { ethereumChainUi } from '@modules/ethereum/chain-ui'
+import { useTransactionListChainSlots } from '../useTransactionListChainSlots'
 
 const mockPipeline = vi.hoisted(() => ({
     currentRequest: undefined as unknown,
@@ -41,7 +42,7 @@ const requestOn = (chainId: string) => ({
     txs: [{ scope: { chainId, networkId: 'testnet' }, payload: {} }],
 })
 
-describe('useTransactionListFooter', () => {
+describe('useTransactionListChainSlots', () => {
     beforeEach(() => {
         getProvider().chains.reset()
         getProvider().chains.register(
@@ -54,29 +55,33 @@ describe('useTransactionListFooter', () => {
         )
     })
 
-    it("shows the request chain's total fee", () => {
+    it('Given an Algorand request, when read, then its total fee shows and the shared summary keeps the balance change', () => {
         mockPipeline.currentRequest = requestOn('algorand')
 
-        const { result } = renderHook(() => useTransactionListFooter())
+        const { result } = renderHook(() => useTransactionListChainSlots())
 
-        expect(result.current.TotalFee).toBe(
-            algorandChainUi.transactionDetails?.TotalFee,
-        )
+        expect(result.current).toEqual({
+            TotalFee: algorandChainUi.transactionDetails?.TotalFee,
+            BalanceChange: null,
+        })
     })
 
-    it('shows no total fee for a chain whose UI has none', () => {
+    it('Given an EVM batch, when read, then its own total fee and balance change show', () => {
         mockPipeline.currentRequest = requestOn(ETHEREUM_CHAIN_ID)
 
-        const { result } = renderHook(() => useTransactionListFooter())
+        const { result } = renderHook(() => useTransactionListChainSlots())
 
-        expect(result.current.TotalFee).toBeNull()
+        expect(result.current).toEqual({
+            TotalFee: ethereumChainUi?.transactionDetails?.TotalFee,
+            BalanceChange: ethereumChainUi?.transactionDetails?.BalanceChange,
+        })
     })
 
-    it('shows no total fee without a request', () => {
+    it('Given no request, when read, then nothing is added', () => {
         mockPipeline.currentRequest = undefined
 
-        const { result } = renderHook(() => useTransactionListFooter())
+        const { result } = renderHook(() => useTransactionListChainSlots())
 
-        expect(result.current.TotalFee).toBeNull()
+        expect(result.current).toEqual({ TotalFee: null, BalanceChange: null })
     })
 })

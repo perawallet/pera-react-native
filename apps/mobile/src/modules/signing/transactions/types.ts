@@ -152,4 +152,9 @@ export type TransactionDisplay = {
     RelatedTransactions?: ComponentType<RelatedTransactionsProps>
     /** The request's total fee under a transaction list; a chain without one shows none. */
     TotalFee?: ComponentType<TotalFeeProps>
+    /**
+     * The request's net balance change above a transaction list, in place of
+     * the shared summary, for a chain whose impact the planner can't compute.
+     */
+    BalanceChange?: ComponentType
 }

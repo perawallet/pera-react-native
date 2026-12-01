@@ -16,7 +16,7 @@ import { PWIcon, PWLoadingIndicator, PWText, PWView } from '@components/core'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { useLanguage } from '@hooks/useLanguage'
 import type { BalanceImpactItem } from '../BalanceImpactSummary'
-import { NOTHING_RECEIVED, type EmptyReceiveSide } from './emptyReceive'
+import { NOTHING, type EmptySide } from './emptySide'
 import { WalletChangeRow } from './WalletChangeRow'
 import { useStyles } from './styles'
 import { useWalletChangesCard } from './useWalletChangesCard'
@@ -28,8 +28,12 @@ export type WalletChangesCardProps = {
     receive: readonly BalanceImpactItem[]
     /** Shown in place of the rows while the changes are still being worked out. */
     isLoading?: boolean
-    /** What an empty receive side says; an empty spend side always reads as nothing. */
-    emptyReceive?: EmptyReceiveSide
+    /** What an empty receive side says. */
+    emptyReceive?: EmptySide
+    /** What an empty spend side says: nothing, unless what leaves can't be read. */
+    emptySpend?: EmptySide
+    /** Something moves that the rows don't show, so no net change is given. */
+    isPartial?: boolean
 }
 
 export const WalletChangesCard = ({
@@ -37,27 +41,33 @@ export const WalletChangesCard = ({
     spend,
     receive,
     isLoading = false,
-    emptyReceive = NOTHING_RECEIVED,
+    emptyReceive = NOTHING,
+    emptySpend = NOTHING,
+    isPartial = false,
 }: WalletChangesCardProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { netChange, isNetNeutral } = useWalletChangesCard(spend, receive)
+    const { netChange, isNetNeutral } = useWalletChangesCard(
+        spend,
+        receive,
+        isPartial,
+    )
 
     const sideOf = ({
         items,
         label,
         testID,
-        empty = NOTHING_RECEIVED,
+        empty = NOTHING,
     }: {
         items: readonly BalanceImpactItem[]
         label: string
         testID: string
-        empty?: EmptyReceiveSide
+        empty?: EmptySide
     }) =>
         items.length === 0 ? (
             <WalletChangeRow
                 label={label}
-                emptyReceive={empty}
+                empty={empty}
                 testID={`${testID}_${empty.kind}`}
             />
         ) : (
@@ -102,6 +112,7 @@ export const WalletChangesCard = ({
                 items: spend,
                 label: t('signing.review.you_send'),
                 testID: 'review_wallet_send',
+                empty: emptySpend,
             })}
             <PWView style={styles.arrow}>
                 <PWIcon

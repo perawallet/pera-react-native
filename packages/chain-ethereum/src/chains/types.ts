@@ -45,6 +45,11 @@ export type EvmChainRow = {
     explorerName: string
     explorerBase: Readonly<Record<NetworkId, string>>
     fee: EvmFeeStrategy
+    /**
+     * `eth_estimateGas` folds the L1 data fee into gas, as gas the L1 cost
+     * buys at the base fee, so a call batch's simulated gas can't cap a call.
+     */
+    isL1FeeInGas?: true
     /** Milliseconds between blocks; prices a preset's expected wait and paces the head-following change signal. */
     blockTimeMs: number
     finality: ChainFinality

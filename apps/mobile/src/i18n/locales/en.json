@@ -4010,6 +4010,7 @@
             "token_contract": "{{symbol}} token contract",
             "unknown": "Can't tell",
             "unknown_receive_body": "Pera can't tell what you receive from this app",
+            "unknown_send_body": "Pera can't tell everything this app sends from your account",
             "unverified": "Unverified",
             "you_receive": "You receive",
             "you_send": "You send",
@@ -4723,6 +4724,10 @@
             "title": "Payment Method",
             "apply": "Apply"
         },
+        "no_offers": {
+            "title": "No offers for this amount",
+            "body": "Enter a different amount to see payment methods and providers."
+        },
         "sender_address": {
             "title": "Sender address",
             "body": "This is the address that will be used to send the funds to the recipient. It is optional but may accelerate the flow and can help in the case of support queries relating to this purchase.",
@@ -5433,6 +5438,7 @@
     },
     "ethereum": {
         "batch": {
+            "fee_unknown": "Pera can't work this out in advance",
             "fee_when_reached": "Fee estimated when this call is reached"
         },
         "contract_action": {

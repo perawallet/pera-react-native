@@ -59,7 +59,7 @@ export type EthereumSendTransactionRequest = {
 // Gas to sign for a call whose estimate reverted: a typical swap or claim
 // fits, and a call that does revert burns at most this much. A larger gas
 // limit from the dApp wins.
-const REVERTED_ESTIMATE_GAS = 500_000n
+export const REVERTED_ESTIMATE_GAS = 500_000n
 
 // A dApp's request is flagged for review when what its gas and fees authorise,
 // or would cost at the current base fee, is more than this many times what the

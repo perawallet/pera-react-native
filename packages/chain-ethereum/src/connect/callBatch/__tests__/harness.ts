@@ -96,11 +96,24 @@ type NodeOptions = {
     isMining?: boolean
     /** The base fee per gas once a first call has been sent, as a spike. */
     baseFeeAfterFirstSend?: Hex
+    /** Every call's gas estimate; `0xfde8` (65 000) when absent. */
+    gas?: Hex
+    /** Every call's gas estimate once a first call has been sent, `unestimable` included, as state that call changed. */
+    gasAfterFirstSend?: Hex
     balance?: Hex
     /** Answers `eth_call`, such as an allowance read. */
     callResult?: Hex | ((params: readonly unknown[]) => Hex)
     /** Every endpoint serves the one ledger, as an extension's separate contexts each reach the same node. */
     rpcUrls?: readonly string[]
+    /**
+     * Answers `eth_simulateV1` with each call's gas used, by position, or
+     * `'failure'` for a call that reverts; unsupported when absent.
+     */
+    simulatedGas?: readonly (Hex | 'failure')[]
+    /** Each simulated call's `maxUsedGas`, by position; left out when absent. */
+    simulatedMaxUsedGas?: readonly Hex[]
+    /** The simulated block's gas limit; left out when absent. */
+    simulatedBlockGasLimit?: Hex
 }
 
 export type ReceiptHold = {
@@ -141,9 +154,14 @@ export const fakeNode = ({
     unestimable,
     isMining = true,
     baseFeeAfterFirstSend,
+    gas = '0xfde8',
+    gasAfterFirstSend,
     balance = '0x0',
     callResult = '0x',
     rpcUrls = [TEST_RPC_URL],
+    simulatedGas,
+    simulatedMaxUsedGas,
+    simulatedBlockGasLimit,
 }: NodeOptions = {}) => {
     const events: string[] = []
     const sent = new Map<Hex, Hex>()
@@ -155,6 +173,32 @@ export const fakeNode = ({
                 responses: {
                     eth_getBalance: balance,
                     eth_call: callResult,
+                    ...(simulatedGas && {
+                        eth_simulateV1: [
+                            {
+                                ...(simulatedBlockGasLimit && {
+                                    gasLimit: simulatedBlockGasLimit,
+                                }),
+                                calls: simulatedGas.map((gasUsed, position) => {
+                                    const maxUsedGas =
+                                        simulatedMaxUsedGas?.[position]
+                                    return {
+                                        status:
+                                            gasUsed === 'failure'
+                                                ? ('0x0' as const)
+                                                : ('0x1' as const),
+                                        gasUsed:
+                                            gasUsed === 'failure'
+                                                ? '0x5208'
+                                                : gasUsed,
+                                        ...(maxUsedGas && { maxUsedGas }),
+                                        returnData: '0x' as const,
+                                        logs: [] as [],
+                                    }
+                                }),
+                            },
+                        ],
+                    }),
                     eth_getTransactionCount: () =>
                         `0x${sent.size.toString(16)}`,
                     eth_feeHistory: () => {
@@ -173,10 +217,13 @@ export const fakeNode = ({
                     },
                     eth_estimateGas: params => {
                         const [call] = params as [{ to?: Hex }]
+                        if (gasAfterFirstSend && sent.size > 0) {
+                            return gasAfterFirstSend
+                        }
                         return unestimable &&
                             call.to?.toLowerCase() === unestimable.toLowerCase()
                             ? new EvmRpcErrorFixture(3, 'execution reverted')
-                            : '0xfde8'
+                            : gas
                     },
                     eth_sendRawTransaction: params => {
                         const raw = params[0] as Hex

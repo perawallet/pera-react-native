@@ -69,6 +69,17 @@ export type EthereumTransactionPayload = {
      */
     maxFeePerGasCeiling?: bigint
     /**
+     * On a preview, in gas units: the most gas the call may be signed with once
+     * reached. Absent when its gas couldn't be estimated at review, so the
+     * review can't bound what it costs.
+     */
+    gasCeiling?: bigint
+    /**
+     * Display-only, on a preview: its OP-stack surcharge couldn't be read, so
+     * the review shows no fee figure for it while `gasCeiling` still holds.
+     */
+    isSurchargeUnknown?: true
+    /**
      * Display-only: no signed or matched value comes from it. A malformed one
      * still fails the shared payload read, as `hasHighFee` does.
      */
@@ -136,7 +147,20 @@ export const readEvmReviewTransaction = (
     if (ceiling !== undefined && typeof ceiling !== 'bigint') {
         throw new Error('The EVM transaction payload is malformed')
     }
+    const gasCeiling = payload.gasCeiling
+    if (
+        gasCeiling !== undefined &&
+        (typeof gasCeiling !== 'bigint' || gasCeiling <= 0n)
+    ) {
+        throw new Error('The EVM transaction payload is malformed')
+    }
     if (payload.hasHighFee !== undefined && payload.hasHighFee !== true) {
+        throw new Error('The EVM transaction payload is malformed')
+    }
+    if (
+        payload.isSurchargeUnknown !== undefined &&
+        payload.isSurchargeUnknown !== true
+    ) {
         throw new Error('The EVM transaction payload is malformed')
     }
     const feeEstimate = payload.feeEstimate
@@ -163,6 +187,10 @@ export const readEvmReviewTransaction = (
         ...(payload.isPreview === true && { isPreview: true }),
         ...(payload.hasHighFee === true && { hasHighFee: true }),
         ...(ceiling !== undefined && { maxFeePerGasCeiling: ceiling }),
+        ...(gasCeiling !== undefined && { gasCeiling }),
+        ...(payload.isSurchargeUnknown === true && {
+            isSurchargeUnknown: true,
+        }),
         ...(feeEstimate !== undefined && {
             feeEstimate: {
                 preset: feeEstimate.preset,

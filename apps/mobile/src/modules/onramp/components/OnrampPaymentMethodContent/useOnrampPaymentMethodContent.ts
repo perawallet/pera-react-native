@@ -40,6 +40,7 @@ const distinctPaymentMethods = (quotes: RampQuote[]): PaymentMethodOption[] => {
 
 export type UseOnrampPaymentMethodContentResult = {
     paymentMethods: PaymentMethodOption[]
+    isEmpty: boolean
     highlightedId: Nullable<string>
     selectPaymentMethod: (id: string) => void
     handleApply: () => void
@@ -72,6 +73,7 @@ export const useOnrampPaymentMethodContent = ({
 
     return {
         paymentMethods,
+        isEmpty: paymentMethods.length === 0,
         highlightedId,
         selectPaymentMethod,
         handleApply,
