@@ -67,15 +67,15 @@ export const useAddTokenMutation = (): UseAddTokenMutationResult => {
             await insertAssetHolding({ accountAddress, assetId, scope })
             // The change signal won't flag an account the add didn't touch on
             // chain, so a token already held would show zero until its next transfer.
-            await fetchAndPersistAccount(accountAddress, scope).catch(
-                (error: unknown) => {
-                    logger.warn('Account read after adding a token failed', {
-                        scope,
-                        assetId,
-                        error,
-                    })
-                },
-            )
+            await fetchAndPersistAccount(accountAddress, scope, {
+                isPriority: true,
+            }).catch((error: unknown) => {
+                logger.warn('Account read after adding a token failed', {
+                    scope,
+                    assetId,
+                    error,
+                })
+            })
         },
         onSuccess: (_data, { accountAddress }) => {
             invalidateAccountQueriesForAddresses(queryClient, [accountAddress])

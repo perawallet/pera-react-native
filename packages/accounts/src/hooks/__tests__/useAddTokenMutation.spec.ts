@@ -198,7 +198,13 @@ describe('useAddTokenMutation', () => {
         await act(() => result.current.addToken(VARIABLES))
 
         expect(mocks.fetchAndPersistAccount).toHaveBeenCalledTimes(1)
-        expect(mocks.fetchAndPersistAccount).toHaveBeenCalledWith('0xAA', SCOPE)
+        expect(mocks.fetchAndPersistAccount).toHaveBeenCalledWith(
+            '0xAA',
+            SCOPE,
+            {
+                isPriority: true,
+            },
+        )
         const [readOrder] =
             mocks.fetchAndPersistAccount.mock.invocationCallOrder
         expect(readOrder).toBeGreaterThan(

@@ -344,6 +344,53 @@ describe('fetchAndPersistAccount', () => {
             await Promise.all([...routine, pulled])
         })
 
+        it('applies a read someone is waiting on ahead of the routine results already waiting', async () => {
+            const releases = heldUpserts()
+            const routine = ['A', 'B', 'C', 'D'].map(address =>
+                fetchAndPersistAccount(address, MAINNET_SCOPE),
+            )
+            await settle()
+            const onDemand = fetchAndPersistAccount('E', MAINNET_SCOPE, {
+                isPriority: true,
+            })
+            await settle()
+
+            releases[0]!()
+            await settle()
+
+            expect(appliedAddresses()).toEqual(['A', 'B', 'E'])
+            expect(fetchAccountState()).not.toHaveBeenLastCalledWith(
+                'E',
+                MAINNET_SCOPE,
+                expect.objectContaining({ isUserRefresh: true }),
+            )
+
+            mockUpsertAccountChainState.mockResolvedValue(undefined)
+            releases.forEach(release => release())
+            await Promise.all([...routine, onDemand])
+        })
+
+        it('moves a routine read forward when someone starts waiting on it', async () => {
+            const releases = heldUpserts()
+            const routine = ['A', 'B', 'C', 'D'].map(address =>
+                fetchAndPersistAccount(address, MAINNET_SCOPE),
+            )
+            await settle()
+            const joined = fetchAndPersistAccount('D', MAINNET_SCOPE, {
+                isPriority: true,
+            })
+
+            releases[0]!()
+            await settle()
+
+            expect(joined).toBe(routine[3])
+            expect(appliedAddresses()).toEqual(['A', 'B', 'D'])
+
+            mockUpsertAccountChainState.mockResolvedValue(undefined)
+            releases.forEach(release => release())
+            await Promise.all(routine)
+        })
+
         it('frees its place when applying a result fails', async () => {
             mockUpsertAccountChainState.mockRejectedValueOnce(
                 new Error('db locked'),

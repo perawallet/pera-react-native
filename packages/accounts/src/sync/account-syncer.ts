@@ -80,25 +80,36 @@ const inFlight = new Map<
 // A chain that batches its reads lands every account's result together, on
 // every scope at once, and each one is several SQLite round trips and a
 // holdings diff on the JS thread. Applied two at a time across all scopes, so
-// touches are handled in between; reads themselves are never held here.
-//
+// touches are handled in between; reads themselves are never held here. The
+// number to revisit with on-device timings.
+const MAX_CONCURRENT_APPLIES = 2
 // Created on first use: specs across the repo mock the shared package without
 // this export, and a module-load call would fail their import.
 let applyLimit: Optional<ReturnType<typeof createConcurrencyLimit>>
-const getApplyLimit = () => (applyLimit ??= createConcurrencyLimit(2))
+const getApplyLimit = () =>
+    (applyLimit ??= createConcurrencyLimit(MAX_CONCURRENT_APPLIES))
 
 export function fetchAndPersistAccount(
     address: string,
     scope: ChainScope,
-    { isUserRefresh = false }: { isUserRefresh?: boolean } = {},
+    {
+        isUserRefresh = false,
+        isPriority = false,
+    }: {
+        isUserRefresh?: boolean
+        /** Someone is waiting on this read, so its save goes ahead of the background sync's. */
+        isPriority?: boolean
+    } = {},
 ): Promise<AccountSyncResult> {
     const key = `${toScopeKey(scope)}:${address}`
     const existing = inFlight.get(key)
+    const isWaitedOn = isUserRefresh || isPriority
     if (existing && (!isUserRefresh || existing.isUserRefresh)) {
+        if (isWaitedOn) existing.priority.isPriority = true
         return existing.promise
     }
 
-    const priority = { isPriority: isUserRefresh }
+    const priority = { isPriority: isWaitedOn }
     const run = () =>
         doFetchAndPersistAccount(address, scope, isUserRefresh, priority)
     // A pull can arrive during a routine read. Wait for its store writes before
@@ -142,7 +153,7 @@ export async function ensureAccountFetched(
     })
     if (row) return
     try {
-        await fetchAndPersistAccount(address, scope)
+        await fetchAndPersistAccount(address, scope, { isPriority: true })
     } catch (error) {
         logger.warn('On-demand account fetch failed', {
             address,
@@ -172,7 +183,7 @@ export async function syncAndEnrichNewAccount(
     queryClient: QueryClient,
 ): Promise<void> {
     try {
-        await fetchAndPersistAccount(address, scope)
+        await fetchAndPersistAccount(address, scope, { isPriority: true })
         invalidateAccountQueriesForAddresses(queryClient, [address])
 
         const holdings = await getAccountHoldings({

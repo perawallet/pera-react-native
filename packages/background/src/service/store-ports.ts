@@ -28,18 +28,16 @@ export const createSyncStorePorts = (): SyncStorePorts => ({
     // build doesn't know (a record from a newer build) has no scope to sync.
     getAccountChainAddresses: () => {
         const { accounts, selectedAccountId } = useAccountsStore.getState()
-        const isSelected = (account: { id: string }) =>
-            Number(account.id === selectedAccountId)
         // A pass reads and applies in this order a few accounts at a time, so
         // the account on screen is current before the rest.
-        return [...accounts]
-            .sort((a, b) => isSelected(b) - isSelected(a))
-            .flatMap(account =>
-                CHAIN_IDS.flatMap((chainId): AccountChainAddress[] => {
-                    const address = account.chains[chainId]?.address
-                    return address === undefined ? [] : [{ chainId, address }]
-                }),
-            )
+        const selected = accounts.filter(({ id }) => id === selectedAccountId)
+        const rest = accounts.filter(({ id }) => id !== selectedAccountId)
+        return [...selected, ...rest].flatMap(account =>
+            CHAIN_IDS.flatMap((chainId): AccountChainAddress[] => {
+                const address = account.chains[chainId]?.address
+                return address === undefined ? [] : [{ chainId, address }]
+            }),
+        )
     },
     getSelectedScope,
     // The persisted map can be partial, and an absent key must read as

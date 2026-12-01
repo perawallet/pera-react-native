@@ -2408,6 +2408,17 @@ describe('SyncService', () => {
                 )
             })
 
+            it('starts no more of a pass once stopped', async () => {
+                service.start()
+                await vi.advanceTimersByTimeAsync(50)
+
+                service.stop()
+                release()
+                await vi.advanceTimersByTimeAsync(5000)
+
+                expect(startedChains.size).toBe(2)
+            })
+
             it('starts no more of a pass once restarted, and reads for the restart at once', async () => {
                 service.start()
                 await vi.advanceTimersByTimeAsync(50)
