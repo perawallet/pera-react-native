@@ -358,6 +358,10 @@ describe('step-version orchestration', () => {
                 preferences: 1,
                 swaps: 0,
             }),
+            getLegacyData: vi.fn().mockResolvedValue({
+                ...emptyLegacyData(),
+                sourcePlatform: 'ios',
+            }),
         })
         mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
 
@@ -369,6 +373,57 @@ describe('step-version orchestration', () => {
                 steps: ['preferences', 'swaps'],
                 rerunSteps: ['preferences'],
             }),
+        )
+    })
+
+    it('records the iOS-only re-runs as done on Android without running them', async () => {
+        const service = buildMigrationService({
+            getCompletedStepVersions: vi.fn().mockResolvedValue({
+                ...allStepsAtTarget(),
+                preferences: 1,
+                swaps: 1,
+                deviceIdentifiers: 1,
+            }),
+            getLegacyData: vi.fn().mockResolvedValue({
+                ...emptyLegacyData(),
+                sourcePlatform: 'android',
+            }),
+        })
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+
+        await runMigration(service, buildDeps())
+
+        expect(mockedRunExtrasMigration).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ steps: ['deviceIdentifiers'] }),
+        )
+        expect(service.setCompletedStepVersions).toHaveBeenCalledWith(
+            expect.objectContaining({
+                preferences: MIGRATION_STEP_TARGET_VERSIONS.preferences,
+                swaps: MIGRATION_STEP_TARGET_VERSIONS.swaps,
+            }),
+        )
+    })
+
+    it('still runs preferences and swaps on an Android first migration', async () => {
+        const service = buildMigrationService({
+            getCompletedStepVersions: vi.fn().mockResolvedValue({
+                ...allStepsAtTarget(),
+                preferences: 0,
+                swaps: 0,
+            }),
+            getLegacyData: vi.fn().mockResolvedValue({
+                ...emptyLegacyData(),
+                sourcePlatform: 'android',
+            }),
+        })
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+
+        await runMigration(service, buildDeps())
+
+        expect(mockedRunExtrasMigration).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ steps: ['preferences', 'swaps'] }),
         )
     })
 

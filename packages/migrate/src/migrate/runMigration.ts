@@ -27,6 +27,7 @@ import { runMigrationLoop } from './runMigrationLoop'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 import {
     getPendingSteps,
+    IOS_ONLY_RERUN_STEPS,
     pendingStepsFromVersions,
     resolveCompletedStepVersions,
     MIGRATION_STEP_TARGET_VERSIONS,
@@ -198,12 +199,19 @@ const runMigrationWithLegacyData = async (
         }
     }
 
+    const rerunSteps = pendingExtras.filter(hasRun)
+    // Left out of the run but still in pendingExtras, so they are recorded as done.
+    const skippedReruns =
+        data.sourcePlatform === 'ios'
+            ? []
+            : rerunSteps.filter(step => IOS_ONLY_RERUN_STEPS.includes(step))
+
     let extrasResult: ExtrasMigrationResult
     try {
         extrasResult = await runExtrasMigration(data, {
             chainId: options.chainId,
-            steps: pendingExtras,
-            rerunSteps: pendingExtras.filter(hasRun),
+            steps: pendingExtras.filter(step => !skippedReruns.includes(step)),
+            rerunSteps,
             walletConnectSessionKeys,
         })
     } catch (err) {
