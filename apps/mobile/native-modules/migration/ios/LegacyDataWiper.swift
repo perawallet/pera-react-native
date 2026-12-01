@@ -11,6 +11,7 @@
  */
 
 import Foundation
+import LocalAuthentication
 import Security
 
 /// DESTRUCTIVE: removes legacy artifacts (Core Data store + WAL/SHM, App Group UserDefaults, legacy-service Keychain entries).
@@ -109,15 +110,30 @@ final class LegacyDataWiper {
     }
 
     private func wipeKeychainService(_ service: String, variantSuffix: String) -> [String] {
+        // Pera 6 sealed its biometric items behind Face ID, and listing them without this raises the system
+        // prompt at launch and holds the queue every Expo module shares until the user answers it.
+        let silent = LAContext()
+        silent.interactionNotAllowed = true
         let findQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecMatchLimit as String: kSecMatchLimitAll,
             kSecReturnAttributes as String: true,
+            kSecUseAuthenticationContext as String: silent,
         ]
         var result: AnyObject?
         let status = SecItemCopyMatching(findQuery as CFDictionary, &result)
         if status == errSecItemNotFound {
+            return []
+        }
+        // Not a failure: an item that needs the user to list it is left behind rather than retried, with a
+        // prompt, on every launch.
+        if status == errSecInteractionNotAllowed {
+            NSLog(
+                "[%@] leaving %@ items that need authentication to list",
+                LegacyMigrationConstants.logTag,
+                service
+            )
             return []
         }
         guard status == errSecSuccess, let items = result as? [[String: Any]] else {
