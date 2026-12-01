@@ -53,6 +53,10 @@ export interface AddressCodec {
      * Only defined for input that passes `isValid`.
      */
     resembles(a: string, b: string): boolean
+    /**
+     * A payment-request link. Not for a plain receive QR: exchanges and other
+     * wallets reject a URI where they expect an address.
+     */
     toPaymentUri(address: string, opts?: PaymentUriOpts): string
     parsePaymentUri(uri: string): ParsedPaymentUri | undefined
 }

@@ -37,10 +37,7 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
         ...actual,
         config: {
             ...actual.config,
-            chains: {
-                enabled: ['algorand', 'ethereum', 'base'],
-                capabilities: {},
-            },
+            chains: { enabled: ['algorand', 'ethereum'], capabilities: {} },
         },
     }
 })
@@ -53,16 +50,6 @@ const ETHEREUM_ACCOUNT: WalletAccount = {
     custody: { kind: 'watch' },
     chains: { ethereum: { address: STORED_ADDRESS } },
     name: 'Ethereum watch',
-}
-
-const BASE_ACCOUNT: WalletAccount = {
-    id: 'evm-watch-1',
-    custody: { kind: 'watch' },
-    chains: {
-        ethereum: { address: STORED_ADDRESS },
-        base: { address: STORED_ADDRESS },
-    },
-    name: 'EVM watch',
 }
 
 const ALGORAND_ADDRESS =
@@ -113,18 +100,6 @@ describe('Flow: Receive funds on Ethereum', () => {
             'receive_funds.qrview.receive_on',
         )
         expectFlowEvents(analytics, 'receive', 'ethereum')
-    })
-
-    it('Given an account on Base, when the QR view opens for Base, then the QR encodes only its checksummed address, without the chain id', () => {
-        useAccountsStore.getState().setAccounts([BASE_ACCOUNT])
-        useReceiveFundsStore.getState().setSelectedAccount(BASE_ACCOUNT)
-        useReceiveFundsStore.getState().setChainId('base')
-
-        renderWithNavigation(QRViewScreen, 'QRView')
-
-        const qr = screen.getByTestId('QRCode') as HTMLElement
-        expect(qr.getAttribute('value')).toBe(CHECKSUMMED_ADDRESS)
-        expect(screen.getByTestId('chain_icon_base')).toBeTruthy()
     })
 
     it('Given an Ethereum account, when the user taps "Copy address", then the checksummed address is written to the clipboard', () => {

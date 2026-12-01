@@ -148,9 +148,7 @@ describe('Flow: Asset details on its own network', () => {
         })
 
         const qr = (await screen.findByTestId('QRCode')) as HTMLElement
-        expect(qr.getAttribute('value')).toBe(
-            `ethereum:${CHECKSUMMED_ETH_ADDRESS}@1`,
-        )
+        expect(qr.getAttribute('value')).toBe(CHECKSUMMED_ETH_ADDRESS)
     })
 
     it('Given an Ethereum token, when Send is pressed, then the token is preselected on Ethereum', async () => {
