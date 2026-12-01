@@ -10,4 +10,7 @@
  limitations under the License
  */
 
-export { NetworkNotificationsSection } from './NetworkNotificationsSection'
+export {
+    NetworkNotificationsSection,
+    type NetworkNotificationsSectionProps,
+} from './NetworkNotificationsSection'

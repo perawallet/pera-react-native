@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { queryClient } from '@perawallet/wallet-core-shared'
+import { queryClient, type Nullable } from '@perawallet/wallet-core-shared'
 import type {
     ChainId,
     WalletMode,
@@ -25,6 +25,7 @@ import type {
 } from '../models'
 import {
     deviceChainAdapters,
+    type DeviceChainMuteChannel,
     type DeviceRegistrableAccount,
 } from '../registrations/chain-adapter'
 import { registrationChainOf } from '../registrations/registrationChain'
@@ -43,6 +44,16 @@ export const isOnV3DevicesApi = (chainId: ChainId): boolean =>
     deviceChainAdapters.has(chainId) &&
     deviceChainAdapters.get(chainId).isOnV3DevicesApi === true
 
+const isChainSentInRegistration = (
+    chainId: ChainId,
+    deployment: WalletMode,
+    isV4: boolean,
+): boolean =>
+    isV4
+        ? registrationChainOf(getProvider().chains, chainId, deployment) !==
+          null
+        : isOnV3DevicesApi(chainId)
+
 /**
  * Whether registering on `deployment` sends the account's address on `chainId`,
  * so a push can reach it there. The chain's `notifications` capability plays no
@@ -60,27 +71,23 @@ export const isSentInDeviceRegistration = (
     if (deviceChainAdapters.get(chainId).accountTypeOf(account) === null) {
         return false
     }
-    return isV4
-        ? registrationChainOf(getProvider().chains, chainId, deployment) !==
-              null
-        : isOnV3DevicesApi(chainId)
+    return isChainSentInRegistration(chainId, deployment, isV4)
 }
 
 /**
- * Whether the device can tell the backend to mute `chainId` on `deployment`:
- * only the v4 API takes `muted_chains`, and only for chains whose adapter
- * says so and that name a network on the deployment.
+ * How this registration can mute `chainId` on `deployment`, or null when it
+ * can't: the chain must be sent in it, and `muted_chains` exists only on v4.
  */
-export const canMuteChainInDeviceRegistration = (
+export const deviceMuteChannelOf = (
     chainId: ChainId,
     deployment: WalletMode,
-): boolean => {
-    if (!isDeviceRegistrationV4Enabled()) return false
-    if (!deviceChainAdapters.has(chainId)) return false
-    if (deviceChainAdapters.get(chainId).canMuteChain !== true) return false
-    return (
-        registrationChainOf(getProvider().chains, chainId, deployment) !== null
-    )
+    isV4: boolean = isDeviceRegistrationV4Enabled(),
+): Nullable<DeviceChainMuteChannel> => {
+    if (!deviceChainAdapters.has(chainId)) return null
+    const channel = deviceChainAdapters.get(chainId).muteChannel
+    if (channel === undefined) return null
+    if (channel === 'mutedChains' && !isV4) return null
+    return isChainSentInRegistration(chainId, deployment, isV4) ? channel : null
 }
 
 /**
@@ -92,6 +99,8 @@ export const registerDevice = async (
     registration: DeviceRegistration,
 ): Promise<DeviceResponse> => {
     const isV4 = isDeviceRegistrationV4Enabled()
+    const muteChannelOf = (chainId: ChainId) =>
+        deviceMuteChannelOf(chainId, deployment, isV4)
     const response = await queryClient<
         DeviceResponse,
         DeviceRegistrationRequest | V3DeviceRegistrationRequest
@@ -102,26 +111,20 @@ export const registerDevice = async (
         url: isV4 ? REGISTER_DEVICE_PATH : V3_DEVICES_PATH,
         data: isV4
             ? toDeviceRegistrationRequest(
-                  {
-                      ...registration,
-                      // A chain that doesn't take `muted_chains` 422s the whole
-                      // registration, so a stale or unsupported mute is dropped here.
-                      mutedChainIds: registration.mutedChainIds.filter(
-                          chainId =>
-                              canMuteChainInDeviceRegistration(
-                                  chainId,
-                                  deployment,
-                              ),
-                      ),
-                  },
+                  registration,
                   chainId =>
                       registrationChainOf(
                           getProvider().chains,
                           chainId,
                           deployment,
                       ),
+                  muteChannelOf,
               )
-            : toV3DeviceRegistrationRequest(registration, isOnV3DevicesApi),
+            : toV3DeviceRegistrationRequest(
+                  registration,
+                  isOnV3DevicesApi,
+                  muteChannelOf,
+              ),
     })
 
     return response.data

@@ -1066,6 +1066,12 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
                     chainAccountOf(account, chainId)?.address === address,
             ),
         ),
+        chainIdsOfAddress: vi.fn((account: any, address: string) =>
+            Object.keys(account?.chains ?? {}).filter(
+                chainId =>
+                    chainAccountOf(account, chainId)?.address === address,
+            ),
+        ),
         importableCandidate: vi.fn((accounts: any[] = [], account: any) =>
             accounts.some(held =>
                 Object.entries(account?.chains ?? {}).some(

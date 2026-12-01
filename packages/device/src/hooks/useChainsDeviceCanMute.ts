@@ -16,16 +16,20 @@ import { useWalletDeployment } from '@perawallet/wallet-core-chain-shared'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
-import { canMuteChainInDeviceRegistration } from './endpoints'
+import type { DeviceRegistrableAccount } from '../registrations/chain-adapter'
+import { deviceMuteChannelOf, isSentInDeviceRegistration } from './endpoints'
 import { usePeraScopeRefusalsVersion } from './usePeraScopeRefusalsVersion'
 
 /**
  * Registered chains, in registry order, whose pushes this device can mute on
- * the current deployment. Subscribes through the remote-config store, which
- * holds overrides only (a fetched value is re-read on the next render), and
- * through chain refusals, and keeps its identity until the set changes.
+ * the current deployment and that at least one of `accounts` is registered on.
+ * Subscribes through the remote-config store, which holds overrides only (a
+ * fetched value is re-read on the next render), and through chain refusals,
+ * and keeps its identity until the set changes.
  */
-export const useChainsDeviceCanMute = (): ChainId[] => {
+export const useChainsDeviceCanMute = (
+    accounts: readonly DeviceRegistrableAccount[],
+): ChainId[] => {
     const deployment = useWalletDeployment()
     // Only re-renders: the selector below re-reads refusals on every render.
     usePeraScopeRefusalsVersion()
@@ -33,8 +37,16 @@ export const useChainsDeviceCanMute = (): ChainId[] => {
         getProvider()
             .chains.list()
             .map(({ id }) => id)
-            .filter(chainId =>
-                canMuteChainInDeviceRegistration(chainId, deployment),
+            .filter(
+                chainId =>
+                    deviceMuteChannelOf(chainId, deployment) !== null &&
+                    accounts.some(account =>
+                        isSentInDeviceRegistration(
+                            account,
+                            chainId,
+                            deployment,
+                        ),
+                    ),
             )
             .join(),
     )

@@ -43,6 +43,48 @@ beforeEach(() => {
 })
 
 describe('useNotificationsListQuery', () => {
+    it('reports hasNextPage while the last page carries a next cursor', async () => {
+        vi.mocked(fetchNotificationList).mockResolvedValue({
+            count: 0,
+            next: 'https://api.example.com/notifications/?cursor=abc',
+            previous: null,
+            results: [],
+        })
+
+        const { result } = renderHook(() => useNotificationsListQuery(), {
+            wrapper: createWrapper(),
+        })
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+        expect(result.current.hasNextPage).toBe(true)
+    })
+
+    it('reports no next page on the last page', async () => {
+        vi.mocked(fetchNotificationList).mockResolvedValue({
+            count: 0,
+            next: null,
+            previous: null,
+            results: [],
+        })
+
+        const { result } = renderHook(() => useNotificationsListQuery(), {
+            wrapper: createWrapper(),
+        })
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+        expect(result.current.hasNextPage).toBe(false)
+    })
+
+    it('reports no next page while the query is disabled', () => {
+        vi.mocked(useDeploymentDeviceID).mockReturnValueOnce(null)
+
+        const { result } = renderHook(() => useNotificationsListQuery(), {
+            wrapper: createWrapper(),
+        })
+
+        expect(result.current.hasNextPage).toBe(false)
+    })
+
     it('should fetch notifications list and map response', async () => {
         const mockDate = new Date('2023-01-01T00:00:00Z')
         const mockResponse = {
