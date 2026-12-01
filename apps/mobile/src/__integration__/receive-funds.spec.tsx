@@ -81,12 +81,11 @@ describe('Flow: Receive funds', () => {
         // The react-native-qrcode-svg mock keys every QR under the
         // hardcoded 'QRCode' testid; the production `receive_qr_code`
         // testid is on the wrapping component but doesn't reach the DOM
-        // through the mock. Assert on the mock's testid plus the payment
-        // URI the QR encodes — that's what the user actually scans.
+        // through the mock. Assert on the mock's testid plus the value the
+        // QR encodes — that's what the user actually scans. It is the bare
+        // address: exchanges such as Binance reject an `algorand://` URI.
         const qr = screen.getByTestId('QRCode') as HTMLElement
-        expect(qr.getAttribute('value')).toBe(
-            `algorand://${addressOf(PRIMARY_ACCOUNT)}`,
-        )
+        expect(qr.getAttribute('value')).toBe(addressOf(PRIMARY_ACCOUNT))
         expect(screen.getByTestId('chain_icon_algorand')).toBeTruthy()
         expect(screen.getByTestId('receive_chain_caption').textContent).toBe(
             'receive_funds.qrview.receive_on',

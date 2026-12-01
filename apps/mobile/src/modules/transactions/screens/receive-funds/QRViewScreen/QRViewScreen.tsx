@@ -38,7 +38,6 @@ export const QRViewScreen = () => {
         account,
         accountName,
         address,
-        paymentUri,
         chainId,
         receiveCaption,
         canReceive,
@@ -115,7 +114,7 @@ export const QRViewScreen = () => {
                 <PWView style={styles.qrContainer}>
                     <QRCode
                         testID='receive_qr_code'
-                        value={paymentUri}
+                        value={address}
                         size={qrSize}
                         color={theme.colors.qrCodeFg}
                         backgroundColor={theme.colors.qrCodeBg}
