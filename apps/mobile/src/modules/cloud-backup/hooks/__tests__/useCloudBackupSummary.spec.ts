@@ -15,6 +15,7 @@ import type { SyncState } from '@perawallet/wallet-core-backup'
 import {
     accountItemKey,
     createItemKeyHasher,
+    secretsItemKey,
 } from '@perawallet/wallet-core-backup/test-handlers'
 import { deriveCloudBackupSummary } from '../useCloudBackupSummary'
 
@@ -37,10 +38,14 @@ const syncState = (
     ({
         lastSyncedAt: SYNCED_AT,
         lastSyncResult,
+        // An account counts as backed up only beside a live secret it restores from.
         items: Object.fromEntries(
-            backedUp.map(address => [
-                accountItemKey(hashAddress(address)),
-                { ...live, address },
+            backedUp.flatMap(address => [
+                [accountItemKey(hashAddress(address)), { ...live, address }],
+                [
+                    secretsItemKey(hashAddress(address)),
+                    { ...live, type: 'SECRETS', address },
+                ],
             ]),
         ),
     }) as unknown as SyncState
