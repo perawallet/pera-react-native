@@ -20,8 +20,10 @@ import { registerStore } from '@perawallet/wallet-core-shared'
 
 export type SyncCatchUpStore = {
     /**
-     * Scopes a launch or return-from-background pass has still to read. Their
-     * stored balances are from before the app left the foreground.
+     * Scopes the current pass has still to read after they were marked stale:
+     * at launch, on a return from the background, on a reconnect, and on the
+     * chain of a send that just settled. Their stored balances may be out of
+     * date until then.
      */
     pendingScopeKeys: readonly ChainScopeKey[]
     setPendingScopeKeys(keys: readonly ChainScopeKey[]): void

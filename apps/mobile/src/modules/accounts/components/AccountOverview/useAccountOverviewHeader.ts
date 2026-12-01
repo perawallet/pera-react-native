@@ -105,8 +105,9 @@ export const useAccountOverviewHeader = (
         () => countedSources.map(source => source.scope),
         [countedSources],
     )
-    // After launch or a return to the app the chains are re-read a couple at
-    // a time, so the total is last session's until each one lands.
+    // After launch, a return to the app, a reconnect or a settled send, the
+    // affected chains are re-read a couple at a time, and the total is stale
+    // until each one lands.
     const isCatchingUp = useIsSyncCatchingUp(countedScopes)
     const hasFiatTotal = countedSources.length > 0
     // An all-test-network account has no fiat total, but still charts its holdings.

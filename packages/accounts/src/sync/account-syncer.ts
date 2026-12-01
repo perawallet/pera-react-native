@@ -70,7 +70,11 @@ export type AccountSyncResult = {
 // collapses them to a single pass.
 const inFlight = new Map<
     string,
-    { promise: Promise<AccountSyncResult>; isUserRefresh: boolean }
+    {
+        promise: Promise<AccountSyncResult>
+        isUserRefresh: boolean
+        priority: { isPriority: boolean }
+    }
 >()
 
 // A chain that batches its reads lands every account's result together, on
@@ -94,14 +98,19 @@ export function fetchAndPersistAccount(
         return existing.promise
     }
 
-    const run = () => doFetchAndPersistAccount(address, scope, isUserRefresh)
+    const priority = { isPriority: isUserRefresh }
+    const run = () =>
+        doFetchAndPersistAccount(address, scope, isUserRefresh, priority)
     // A pull can arrive during a routine read. Wait for its store writes before
     // making the forced request, and let other pulls join the same request.
+    // Those writes move to the front of the apply queue, or the pull would
+    // wait behind every other account's result first.
+    if (existing) existing.priority.isPriority = true
     const work = existing ? existing.promise.then(run, run) : run()
     const promise = work.finally(() => {
         if (inFlight.get(key)?.promise === promise) inFlight.delete(key)
     })
-    inFlight.set(key, { promise, isUserRefresh })
+    inFlight.set(key, { promise, isUserRefresh, priority })
     return promise
 }
 
@@ -276,6 +285,7 @@ async function doFetchAndPersistAccount(
     address: string,
     scope: ChainScope,
     isUserRefresh: boolean,
+    priority: { isPriority: boolean },
 ): Promise<AccountSyncResult> {
     // The prior row tells the chain how large the account was at its last sync
     // (which can decide its read strategy) and feeds the changed-account diff.
@@ -309,7 +319,7 @@ async function doFetchAndPersistAccount(
 
     return getApplyLimit()(
         () => applyAccountState(address, scope, prior, snapshot),
-        { isPriority: isUserRefresh },
+        { isPriority: () => priority.isPriority },
     )
 }
 

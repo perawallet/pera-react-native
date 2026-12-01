@@ -162,6 +162,9 @@ export class SyncService {
     // could otherwise start a second syncAll while a long fresh-import sync is
     // still running — stacking concurrent work on the DB.
     private syncInProgress = false
+    // Bumped by stop(), so a pass still running from before it knows to stop
+    // starting networks.
+    private generation = 0
     // Ref-counted pause depth, and the ceiling timer that recovers from a
     // pause whose resume() never arrived. See pause().
     private pauseCount = 0
@@ -294,6 +297,7 @@ export class SyncService {
         // ticks, with no caller left to resume.
         this.clearPauseDeadline()
         this.pauseCount = 0
+        this.generation += 1
     }
 
     /**
@@ -431,6 +435,7 @@ export class SyncService {
         // network probes, and a reconnect landing mid-pass would otherwise
         // pass handleReconnect's guard and start a second overlapping tick.
         this.syncInProgress = true
+        const generation = this.generation
 
         try {
             await this.reconcileSubmissions()
@@ -452,8 +457,10 @@ export class SyncService {
             const due = groups.filter(({ scope }) =>
                 isBackoffDue(this.scopeBackoffs.get(toScopeKey(scope)), nowMs),
             )
-            // Only a scope with no read this session: the periodic re-read of a
-            // scope already shown as current is not worth a spinner.
+            // Only a scope with no read since it was last marked stale: launch,
+            // a return from the background, a reconnect, or a send settling on
+            // its chain. The periodic re-read of a scope already shown as
+            // current is not worth a spinner.
             const catchingUp = new Set(
                 due
                     .map(({ scope }) => toScopeKey(scope))
@@ -474,6 +481,10 @@ export class SyncService {
                     while (this.isPaused()) {
                         await deferToNextCycle(PAUSE_RECHECK_MS)
                     }
+                    // Stopped or restarted since the pass began: the rest
+                    // would read with the old selected scopes, and a restarted
+                    // loop waits for this pass before its own first read.
+                    if (generation !== this.generation) return CLEAN_OUTCOME
                     try {
                         return await this.syncScope(group)
                     } finally {
@@ -483,6 +494,8 @@ export class SyncService {
                     }
                 },
             )
+            // restart() has already reset what these would update.
+            if (generation !== this.generation) return
             let failedCount = 0
             results.forEach((result, index) => {
                 if (this.recordScopeResult(due[index].scope, result, nowMs)) {
@@ -519,7 +532,11 @@ export class SyncService {
                 useSyncCatchUpStore.getState().setPendingScopeKeys([])
             }
             this.syncInProgress = false
-            this.scheduleNextTick()
+            // A restart mid-pass found the loop busy and left the restarted
+            // session's first read to this tick.
+            this.scheduleNextTick(
+                generation === this.generation ? undefined : 0,
+            )
         }
     }
 

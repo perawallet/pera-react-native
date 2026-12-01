@@ -324,6 +324,26 @@ describe('fetchAndPersistAccount', () => {
             await Promise.all([...routine, pulled])
         })
 
+        it('moves the routine result a pull waits behind to the front of the queue', async () => {
+            const releases = heldUpserts()
+            const routine = ['A', 'B', 'C', 'D'].map(address =>
+                fetchAndPersistAccount(address, MAINNET_SCOPE),
+            )
+            await settle()
+            const pulled = fetchAndPersistAccount('D', MAINNET_SCOPE, {
+                isUserRefresh: true,
+            })
+
+            releases[0]!()
+            await settle()
+
+            expect(appliedAddresses()).toEqual(['A', 'B', 'D'])
+
+            mockUpsertAccountChainState.mockResolvedValue(undefined)
+            releases.forEach(release => release())
+            await Promise.all([...routine, pulled])
+        })
+
         it('frees its place when applying a result fails', async () => {
             mockUpsertAccountChainState.mockRejectedValueOnce(
                 new Error('db locked'),

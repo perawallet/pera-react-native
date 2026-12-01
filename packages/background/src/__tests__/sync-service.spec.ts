@@ -2342,6 +2342,7 @@ describe('SyncService', () => {
             const EVM_CHAINS = ['ethereum', 'base', 'bsc', 'arbitrum']
             let release = (): void => {}
             let startedChains: Set<string>
+            let startedOrder: string[]
 
             beforeEach(async () => {
                 mockIsConcurrencyReal = true
@@ -2361,11 +2362,13 @@ describe('SyncService', () => {
                     release = resolve
                 })
                 startedChains = new Set()
+                startedOrder = []
                 const { fetchAndPersistAccount } =
                     await import('@perawallet/wallet-core-accounts')
                 vi.mocked(fetchAndPersistAccount).mockImplementation(
                     async (_address, scope) => {
                         startedChains.add(scope.chainId)
+                        startedOrder.push(scope.chainId)
                         await gate
                         return {
                             changed: false,
@@ -2402,6 +2405,30 @@ describe('SyncService', () => {
                 expect(pendingMidPass).toBe(5)
                 expect(useSyncCatchUpStore.getState().pendingScopeKeys).toEqual(
                     [],
+                )
+            })
+
+            it('starts no more of a pass once restarted, and reads for the restart at once', async () => {
+                service.start()
+                await vi.advanceTimersByTimeAsync(50)
+                const startedBeforeRestart = new Set(startedOrder)
+                const [firstChain] = startedOrder
+                const unstartedChain = EVM_CHAINS.find(
+                    chainId => !startedBeforeRestart.has(chainId),
+                )
+                const readsBeforeRestart = startedOrder.length
+
+                service.restart()
+                release()
+                await vi.advanceTimersByTimeAsync(50)
+                service.stop()
+                const afterRestart = startedOrder.slice(readsBeforeRestart)
+
+                // Within one tick interval, and before the network the old
+                // pass had still to start.
+                expect(afterRestart).toContain(firstChain)
+                expect(afterRestart.indexOf(firstChain!)).toBeLessThan(
+                    afterRestart.indexOf(unstartedChain!),
                 )
             })
 
