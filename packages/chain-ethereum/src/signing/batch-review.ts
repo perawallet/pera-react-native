@@ -22,6 +22,12 @@ export type EvmBalanceAsset =
     | { kind: 'native' }
     | { kind: 'token'; assetId: string }
     | { kind: 'nft'; assetId: string }
+    /**
+     * A `transferFrom` value the calldata can't place: ERC-20 and ERC-721
+     * share the selector, so it is an amount of `contract` or, when the
+     * contract has no fungible record, the token id of `nftAssetId`.
+     */
+    | { kind: 'token-or-nft'; contract: string; nftAssetId: string }
 
 export type EvmBalanceMove = {
     asset: EvmBalanceAsset
@@ -34,10 +40,16 @@ export type EvmBatchBalanceChange = {
     moves: EvmBalanceMove[]
     /**
      * False when a call can move assets its calldata doesn't fix: a call no
-     * decoder reads (it may spend an allowance), or an action whose amounts
-     * are only limits.
+     * decoder reads (it may spend an allowance), any call with data while
+     * decoding is off, or an action whose amounts are only limits. True still
+     * trusts each moved token's contract to do what its calldata says.
      */
     isComplete: boolean
+}
+
+export type EvmBatchBalanceChangeOptions = {
+    /** The chain's `contractDecoding` capability; off, no calldata is trusted. */
+    isDecoding: boolean
 }
 
 type CallChange = { moves: EvmBalanceMove[]; isComplete: boolean }
@@ -127,13 +139,30 @@ const standardCallChangeOf = (
         return [{ asset, amount: isSigner(from) ? amount.negated() : amount }]
     }
     switch (call.kind) {
-        case 'transfer':
-        case 'transfer-from': {
+        case 'transfer': {
             return {
                 moves: moved(
                     call.from,
                     call.to,
                     tokenOf(call.contract),
+                    call.value,
+                ),
+                isComplete: true,
+            }
+        }
+        case 'transfer-from': {
+            return {
+                moves: moved(
+                    call.from,
+                    call.to,
+                    {
+                        kind: 'token-or-nft',
+                        contract: call.contract,
+                        nftAssetId: toEvmNftAssetId(
+                            call.contract,
+                            call.value.toFixed(),
+                        ),
+                    },
                     call.value,
                 ),
                 isComplete: true,
@@ -180,13 +209,20 @@ const standardCallChangeOf = (
 }
 
 // A call no decoder reads may spend an allowance, so only a bare value send is complete.
-const calledChangeOf = (view: EthereumTransactionView): CallChange => {
+const calledChangeOf = (
+    view: EthereumTransactionView,
+    isDecoding: boolean,
+): CallChange => {
+    if (!isDecoding) return { moves: [], isComplete: view.data === '0x' }
     if (view.call) return standardCallChangeOf(view.from, view.call)
     if (view.action) return actionChangeOf(view, view.action)
     return { moves: [], isComplete: view.data === '0x' }
 }
 
-const callChangeOf = (view: EthereumTransactionView): CallChange => {
+const callChangeOf = (
+    view: EthereumTransactionView,
+    isDecoding: boolean,
+): CallChange => {
     const signer = view.from
     const isToSigner = (address: string) =>
         areEvmAddressesEqual(address, signer)
@@ -223,41 +259,56 @@ const callChangeOf = (view: EthereumTransactionView): CallChange => {
     if (view.kind === 'transfer') {
         return { moves: valueMoves, isComplete: true }
     }
-    const called = calledChangeOf(view)
+    const called = calledChangeOf(view, isDecoding)
     return {
         moves: [...valueMoves, ...called.moves],
         isComplete: called.isComplete,
     }
 }
 
-const keyOf = (asset: EvmBalanceAsset): string =>
-    asset.kind === 'native' ? 'native' : `${asset.kind}:${asset.assetId}`
+const keyOf = (asset: EvmBalanceAsset): string => {
+    switch (asset.kind) {
+        case 'native': {
+            return 'native'
+        }
+        case 'token-or-nft': {
+            return `token-or-nft:${asset.nftAssetId}`
+        }
+        default: {
+            return `${asset.kind}:${asset.assetId}`
+        }
+    }
+}
+
+/** One move per asset, in first-seen order; an asset whose moves cancel out is left out. */
+export const netEvmBalanceMoves = <T extends EvmBalanceMove>(
+    moves: readonly T[],
+): T[] => {
+    const net = new Map<string, T>()
+    for (const move of moves) {
+        const key = keyOf(move.asset)
+        const held = net.get(key)
+        net.set(key, {
+            ...move,
+            amount: held ? held.amount.plus(move.amount) : move.amount,
+        })
+    }
+    return [...net.values()].filter(move => !move.amount.isZero())
+}
 
 /**
- * What a batch's calls provably move in and out of the signer's account, read
- * from their calldata alone: the backend simulates one transaction at a time,
- * and the later calls run against state the earlier ones create.
+ * What a batch's calls move in and out of the signer's account as their
+ * calldata reads, with no simulation: the backend simulates one transaction
+ * at a time, and the later calls run against state the earlier ones create.
  */
 export const ethereumBatchBalanceChangeOf = (
     views: readonly EthereumTransactionView[],
+    { isDecoding }: EvmBatchBalanceChangeOptions,
 ): EvmBatchBalanceChange => {
-    const net = new Map<string, EvmBalanceMove>()
-    let isComplete = true
-    for (const view of views) {
-        const change = callChangeOf(view)
-        isComplete &&= change.isComplete
-        for (const move of change.moves) {
-            const key = keyOf(move.asset)
-            const held = net.get(key)
-            net.set(key, {
-                asset: move.asset,
-                amount: held ? held.amount.plus(move.amount) : move.amount,
-            })
-        }
-    }
+    const changes = views.map(view => callChangeOf(view, isDecoding))
     return {
-        moves: [...net.values()].filter(move => !move.amount.isZero()),
-        isComplete,
+        moves: netEvmBalanceMoves(changes.flatMap(change => change.moves)),
+        isComplete: changes.every(change => change.isComplete),
     }
 }
 

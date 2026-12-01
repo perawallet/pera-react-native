@@ -22,11 +22,21 @@ const OTHER = '0x2222222222222222222222222222222222222222'
 const TOKEN = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const ROUTER = '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45'
 const ETH = { assetId: 'eth', unitName: 'ETH', decimals: 18 } as PeraAsset
-const USDC = { assetId: TOKEN, unitName: 'USDC', decimals: 6 } as PeraAsset
+const USDC = {
+    assetId: TOKEN,
+    unitName: 'USDC',
+    decimals: 6,
+    peraMetadata: { verificationTier: 'verified' },
+} as PeraAsset
 
 const mockViews = vi.hoisted(() => ({ current: null as unknown }))
 const mockAssets = vi.hoisted(() => ({
     current: { data: new Map(), isFetched: true },
+}))
+const mockIsDecoding = vi.hoisted(() => ({ current: true }))
+vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    useChainCapability: () => mockIsDecoding.current,
 }))
 vi.mock('../../../hooks/useEthereumBatchViews', () => ({
     useEthereumBatchViews: () => ({ scope: SCOPE, views: mockViews.current }),
@@ -75,6 +85,41 @@ const APPROVAL = call({
 describe('useEthereumBatchBalanceChange', () => {
     beforeEach(() => {
         mockAssets.current = { data: new Map([[TOKEN, USDC]]), isFetched: true }
+        mockIsDecoding.current = true
+    })
+
+    it('Given decoding is switched off, when a decoded transfer is rendered, then nothing is listed and the change is incomplete', () => {
+        mockViews.current = [TRANSFER, APPROVAL]
+        mockIsDecoding.current = false
+
+        const { result } = renderHook(() => useEthereumBatchBalanceChange())
+
+        expect(result.current).toMatchObject({
+            spend: [],
+            receive: [],
+            isComplete: false,
+        })
+    })
+
+    it('Given a transfer of a token Pera has not verified, when rendered, then the row shows but the change is incomplete', () => {
+        mockViews.current = [TRANSFER]
+        mockAssets.current = {
+            data: new Map([
+                [
+                    TOKEN,
+                    {
+                        ...USDC,
+                        peraMetadata: { verificationTier: 'unverified' },
+                    },
+                ],
+            ]),
+            isFetched: true,
+        }
+
+        const { result } = renderHook(() => useEthereumBatchBalanceChange())
+
+        expect(result.current.spend).toHaveLength(1)
+        expect(result.current.isComplete).toBe(false)
     })
 
     afterEach(() => {
@@ -90,7 +135,7 @@ describe('useEthereumBatchBalanceChange', () => {
         expect(result.current.isLoading).toBe(true)
     })
 
-    it('Given a token the read could not find, when rendered, then the change stops loading and falls back to its id', () => {
+    it('Given a token the read could not find, when rendered, then the change stops loading, falls back to its id and is incomplete', () => {
         mockViews.current = [TRANSFER]
         mockAssets.current = { data: new Map(), isFetched: true }
 
@@ -98,6 +143,7 @@ describe('useEthereumBatchBalanceChange', () => {
 
         expect(result.current.isLoading).toBe(false)
         expect(result.current.spend[0].asset.unitName).toBe(TOKEN)
+        expect(result.current.isComplete).toBe(false)
     })
 
     it('Given a transfer and an approval, when rendered, then the transfer is spent in display units and nothing else moves', () => {

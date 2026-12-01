@@ -272,6 +272,7 @@ const readCall = (
         surcharge,
         maxFeePerGasCeiling,
         gasCeiling,
+        isSurchargeUnknown,
     } = readEvmReviewTransaction(unsigned, chain)
     if (context && toScopeKey(unsigned.scope) !== toScopeKey(context.scope)) {
         throw new Error(
@@ -314,7 +315,8 @@ const readCall = (
         data,
         ...(isPreview &&
             gasCeiling !== undefined &&
-            maxFeePerGasCeiling !== undefined && {
+            maxFeePerGasCeiling !== undefined &&
+            !isSurchargeUnknown && {
                 previewMaxFee: maxFeeOf({
                     gas: gasCeiling,
                     maxFeePerGas: maxFeePerGasCeiling,

@@ -75,6 +75,11 @@ export type EthereumTransactionPayload = {
      */
     gasCeiling?: bigint
     /**
+     * Display-only, on a preview: its OP-stack surcharge couldn't be read, so
+     * the review shows no fee figure for it while `gasCeiling` still holds.
+     */
+    isSurchargeUnknown?: true
+    /**
      * Display-only: no signed or matched value comes from it. A malformed one
      * still fails the shared payload read, as `hasHighFee` does.
      */
@@ -152,6 +157,12 @@ export const readEvmReviewTransaction = (
     if (payload.hasHighFee !== undefined && payload.hasHighFee !== true) {
         throw new Error('The EVM transaction payload is malformed')
     }
+    if (
+        payload.isSurchargeUnknown !== undefined &&
+        payload.isSurchargeUnknown !== true
+    ) {
+        throw new Error('The EVM transaction payload is malformed')
+    }
     const feeEstimate = payload.feeEstimate
     if (feeEstimate !== undefined && !isFeeEstimate(feeEstimate)) {
         throw new Error('The EVM transaction payload is malformed')
@@ -177,6 +188,9 @@ export const readEvmReviewTransaction = (
         ...(payload.hasHighFee === true && { hasHighFee: true }),
         ...(ceiling !== undefined && { maxFeePerGasCeiling: ceiling }),
         ...(gasCeiling !== undefined && { gasCeiling }),
+        ...(payload.isSurchargeUnknown === true && {
+            isSurchargeUnknown: true,
+        }),
         ...(feeEstimate !== undefined && {
             feeEstimate: {
                 preset: feeEstimate.preset,

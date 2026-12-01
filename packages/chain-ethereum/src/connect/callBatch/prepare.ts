@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { PublicClient } from 'viem'
 import type {
     ChainContext,
     ChainScope,
@@ -64,6 +65,8 @@ export type PreparedEthereumCallBatch = EthereumCallBatchRequest & {
 export type EthereumCallCeiling = {
     gasCeiling: bigint
     surcharge?: bigint
+    /** The OP-stack surcharge couldn't be read: the cap still holds, the fee has no figure. */
+    isSurchargeUnknown?: true
 }
 
 /**
@@ -91,6 +94,7 @@ export const previewEthereumCall = async (
         maxFeePerGasCeiling,
         ...(ceiling && { gasCeiling: ceiling.gasCeiling }),
         ...(ceiling?.surcharge && { surcharge: ceiling.surcharge }),
+        ...(ceiling?.isSurchargeUnknown && { isSurchargeUnknown: true }),
     }
     return {
         scope,
@@ -111,7 +115,8 @@ export const previewEthereumCall = async (
  * swap after its approval) usually reverts and gets no ceiling.
  */
 const ceilingOfCall = async (
-    ctx: ChainContext,
+    client: PublicClient,
+    scope: ChainScope,
     chain: EvmChain,
     call: EthereumSendTransactionRequest,
     pricing: {
@@ -120,15 +125,18 @@ const ceilingOfCall = async (
         maxPriorityFeePerGas: bigint
     },
 ): Promise<Optional<EthereumCallCeiling>> => {
-    const scope = ctx.getScope()
-    const client = createEvmClient(scope, ctx, chain)
     const { from, to, value, data } = call
+    let gasCeiling: bigint
     try {
         const { gasLimit } = await readEvmGas(client, { from, to, value, data })
         const scaled = gasLimit * BATCH_GAS_CEILING_MULTIPLIER
         // A call cheap now but costly once earlier calls land must not be refused after they went out.
-        const gasCeiling =
+        gasCeiling =
             scaled > REVERTED_ESTIMATE_GAS ? scaled : REVERTED_ESTIMATE_GAS
+    } catch {
+        return undefined
+    }
+    try {
         const surcharge = await readEvmSurcharge(client, chain, {
             type: 'eip1559',
             chainId: eip155ChainIdOf(scope, chain),
@@ -140,7 +148,7 @@ const ceilingOfCall = async (
         })
         return { gasCeiling, ...(surcharge > 0n && { surcharge }) }
     } catch {
-        return undefined
+        return { gasCeiling, isSurchargeUnknown: true }
     }
 }
 
@@ -179,9 +187,10 @@ export const prepareEthereumCallBatch = async (
     }
     const maxFeePerGasCeiling = maxFeePerGas * BATCH_FEE_CEILING_MULTIPLIER
     const batchId = request.batchId ?? generateOrderedUniqueId()
+    const client = createEvmClient(scope, ctx, chain)
     const ceilings = await Promise.all(
         following.map((call, index) =>
-            ceilingOfCall(ctx, chain, call, {
+            ceilingOfCall(client, scope, chain, call, {
                 nonce: nonce + index + 1,
                 maxFeePerGas: maxFeePerGasCeiling,
                 maxPriorityFeePerGas,
