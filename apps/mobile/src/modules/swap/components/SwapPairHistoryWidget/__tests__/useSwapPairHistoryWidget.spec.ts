@@ -20,8 +20,6 @@ import { useSwapPairHistoryWidget } from '../useSwapPairHistoryWidget'
 
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
-type Account = { id: string; chains: { algorand?: { address: string } } }
-
 const {
     mockTrackEvent,
     mockSetAccountPair,
@@ -34,9 +32,13 @@ const {
     mockSetSelectedAccountId: vi.fn(),
     mockRequestBottomSheet: vi.fn(),
     state: {
-        selected: null as Account | null,
+        names: {
+            names: [] as { accountId: string; name: string }[],
+            isMultiAccount: false,
+        },
         recent: {
             pairs: [] as SwapHistoryPair[],
+            hasHistory: false,
             isLoading: false,
             isError: false,
             isEnabled: true,
@@ -53,11 +55,15 @@ vi.mock('@perawallet/wallet-core-swaps', () => ({
     useSwapsStore: (select: (store: unknown) => unknown) =>
         select({ setAccountPair: mockSetAccountPair }),
     useRecentSwapPairsQuery: () => state.recent,
+    useSwapSigningAccounts: () => [],
+    useSwapAccountNames: () => state.names,
+    scopeOfSwapAsset: (ref: { chainId: string; networkId: string }) => ({
+        chainId: ref.chainId,
+        networkId: ref.networkId,
+    }),
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
-    addressOn: (account: Account) => account.chains.algorand?.address,
-    useSelectedAccount: () => state.selected,
     useSelectedAccountId: () => ({
         setSelectedAccountId: mockSetSelectedAccountId,
     }),
@@ -72,7 +78,6 @@ vi.mock('@modules/swap/components/SwapHistoryContent', () => ({
 }))
 
 const ADDRESS = 'TESTADDRESS123'
-const MAIN: Account = { id: 'main', chains: { algorand: { address: ADDRESS } } }
 
 const assetOn = (assetId: string, unitName: string) => ({
     assetId,
@@ -93,9 +98,16 @@ const pairPaidBy = (accountId: string) =>
 describe('useSwapPairHistoryWidget', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        state.selected = MAIN
+        state.names = {
+            names: [
+                { accountId: 'main', name: 'Main' },
+                { accountId: 'other', name: 'Savings' },
+            ],
+            isMultiAccount: true,
+        }
         state.recent = {
             pairs: [],
+            hasHistory: false,
             isLoading: false,
             isError: false,
             isEnabled: true,
@@ -106,6 +118,7 @@ describe('useSwapPairHistoryWidget', () => {
         const pair = pairPaidBy('main')
         state.recent = {
             pairs: [pair],
+            hasHistory: true,
             isLoading: true,
             isError: true,
             isEnabled: false,
@@ -115,13 +128,14 @@ describe('useSwapPairHistoryWidget', () => {
 
         expect(result.current).toMatchObject({
             pairs: [pair],
+            hasHistory: true,
             isLoading: true,
             isError: true,
             isEnabled: false,
         })
     })
 
-    it('restores the pair and switches to the account that paid for it', () => {
+    it('restores the pair on the account that paid for it, leaving the selected account', () => {
         const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
 
         act(() => result.current.handlePairPress(pairPaidBy('other')))
@@ -131,24 +145,39 @@ describe('useSwapPairHistoryWidget', () => {
             chainId: 'algorand',
             fromAsset: '0',
             toAsset: '31566704',
+            toAssetScope: null,
         })
-        expect(mockSetSelectedAccountId).toHaveBeenCalledWith('other')
+        expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
         expect(mockTrackEvent).toHaveBeenCalledWith(SwapEvent.SelectHistory, {
             [AnalyticsMetadataKey.ChainId]: 'algorand',
             [AnalyticsMetadataKey.SwapPairing]: 'ALGO/USDC',
         })
     })
 
-    it('keeps the selected account when it paid for the pair', () => {
+    it('restores a cross-chain pair with its destination network', () => {
+        const ETH = { chainId: 'ethereum', networkId: 'mainnet' } as const
+        const crossChain = {
+            ...pairPaidBy('main'),
+            assetOut: {
+                assetId: 'eth',
+                ref: { ...ETH, assetId: 'eth' },
+                unitName: 'ETH',
+            },
+        } as unknown as SwapHistoryPair
         const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
 
-        act(() => result.current.handlePairPress(pairPaidBy('main')))
+        act(() => result.current.handlePairPress(crossChain))
 
-        expect(mockSetAccountPair).toHaveBeenCalled()
-        expect(mockSetSelectedAccountId).not.toHaveBeenCalled()
+        expect(mockSetAccountPair).toHaveBeenCalledWith({
+            accountId: 'main',
+            chainId: 'algorand',
+            fromAsset: '0',
+            toAsset: 'eth',
+            toAssetScope: ETH,
+        })
     })
 
-    it('opens the full history sheet for the selected account on see all', () => {
+    it('opens the full history sheet on see all', () => {
         const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
 
         act(() => result.current.handleSeeAllPress())
@@ -160,10 +189,7 @@ describe('useSwapPairHistoryWidget', () => {
             { contents: ReactElement; options: unknown },
         ]
         expect(request.contents.type).toBe(SwapHistoryContent)
-        expect(request.contents.props).toEqual({
-            scope: SCOPE,
-            address: ADDRESS,
-        })
+        expect(request.contents.props).toEqual({})
         expect(request.options).toEqual({
             size: 'modal',
             enablePanDownToClose: true,
@@ -171,13 +197,50 @@ describe('useSwapPairHistoryWidget', () => {
         })
     })
 
-    it('does nothing on see all without an address', () => {
-        state.selected = null
+    it('names the account that paid on each chip', () => {
         const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
 
-        act(() => result.current.handleSeeAllPress())
+        const chip = result.current.renderPair({
+            item: pairPaidBy('other'),
+        }) as ReactElement<{ accountName: string }>
 
-        expect(mockRequestBottomSheet).not.toHaveBeenCalled()
-        expect(mockTrackEvent).not.toHaveBeenCalled()
+        expect(chip.props.accountName).toBe('Savings')
+    })
+
+    it('names the EVM account that paid an Ethereum chip', () => {
+        const ETH = { chainId: 'ethereum', networkId: 'mainnet' } as const
+        state.names = {
+            names: [
+                { accountId: 'main', name: 'Main' },
+                { accountId: 'evm', name: 'EVM Test 1' },
+            ],
+            isMultiAccount: true,
+        }
+        const ethPair = {
+            ...pairPaidBy('evm'),
+            assetIn: { assetId: 'usdc', ref: { ...ETH, assetId: 'usdc' } },
+            assetOut: { assetId: 'eth', ref: { ...ETH, assetId: 'eth' } },
+        } as unknown as SwapHistoryPair
+        const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
+
+        const chip = result.current.renderPair({
+            item: ethPair,
+        }) as ReactElement<{ accountName: string }>
+
+        expect(chip.props.accountName).toBe('EVM Test 1')
+    })
+
+    it('leaves the account name off the chips of a wallet with one swap account', () => {
+        state.names = {
+            names: [{ accountId: 'main', name: 'Main' }],
+            isMultiAccount: false,
+        }
+        const { result } = renderHook(() => useSwapPairHistoryWidget(SCOPE))
+
+        const chip = result.current.renderPair({
+            item: pairPaidBy('main'),
+        }) as ReactElement<{ accountName?: string }>
+
+        expect(chip.props.accountName).toBeUndefined()
     })
 })

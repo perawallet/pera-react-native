@@ -14,13 +14,31 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { queryClient } from '@perawallet/wallet-core-shared'
 import {
     deleteDevice,
+    deviceMuteChannelOf,
     isSentInDeviceRegistration,
     registerDevice,
 } from '../endpoints'
-import { deviceChainAdapters } from '../../registrations/chain-adapter'
+import {
+    deviceChainAdapters,
+    type DeviceChainMuteChannel,
+} from '../../registrations/chain-adapter'
 import type { DeviceRegistration } from '../../models'
 
-const mocks = vi.hoisted(() => ({ isV4: true }))
+const mocks = vi.hoisted(() => ({
+    isV4: true,
+    refusedScopes: new Set<string>(),
+}))
+
+vi.mock('@perawallet/wallet-core-config', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    isPeraScopeRefused: ({
+        chainId,
+        networkId,
+    }: {
+        chainId: string
+        networkId: string
+    }) => mocks.refusedScopes.has(`${chainId}/${networkId}`),
+}))
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
     ...(await importOriginal<object>()),
@@ -47,12 +65,14 @@ const registration: DeviceRegistration = {
             receiveNotifications: true,
         },
     ],
+    mutedChainIds: [],
 }
 
 describe('device endpoints', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.isV4 = true
+        mocks.refusedScopes.clear()
         mockedQueryClient.mockResolvedValue({
             data: { id: 'new-id' },
             status: 200,
@@ -82,6 +102,7 @@ describe('device endpoints', () => {
                             receive_notifications: true,
                         },
                     ],
+                    muted_chains: [],
                 },
             }),
         )
@@ -109,6 +130,98 @@ describe('device endpoints', () => {
             'algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe',
             'eip155:11155111',
         ])
+    })
+
+    describe('muted chains', () => {
+        const withEthereum: DeviceRegistration = {
+            ...registration,
+            accounts: [
+                ...registration.accounts,
+                {
+                    chainId: 'ethereum',
+                    address: '0xabc',
+                    accountType: 'hdWallet',
+                    rank: 0,
+                    receiveNotifications: true,
+                },
+            ],
+            mutedChainIds: ['ethereum'],
+        }
+        const sentData = () =>
+            (
+                mockedQueryClient.mock.calls[0] as [
+                    {
+                        data: {
+                            accounts: { chain: string }[]
+                            muted_chains: string[]
+                        }
+                    },
+                ]
+            )[0].data
+
+        const registerEthereum = (muteChannel?: DeviceChainMuteChannel) => {
+            deviceChainAdapters.reset()
+            deviceChainAdapters.register({
+                chainId: 'ethereum',
+                accountTypeOf: () => 'hdWallet',
+                rankOf: () => 0,
+                ...(muteChannel === undefined ? {} : { muteChannel }),
+            })
+        }
+
+        it('sends a mute for a chain that can mute', async () => {
+            registerEthereum('mutedChains')
+
+            await registerDevice('live', withEthereum)
+
+            expect(sentData().muted_chains).toEqual(['eip155:1'])
+        })
+
+        it('drops a mute for a chain whose adapter does not say it can mute, keeping every account', async () => {
+            registerEthereum()
+
+            await registerDevice('live', withEthereum)
+
+            expect(sentData().muted_chains).toEqual([])
+            expect(sentData().accounts.map(account => account.chain)).toEqual([
+                'algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k',
+                'eip155:1',
+            ])
+        })
+
+        it('leaves out the accounts and mute of a chain whose network the deployment refuses', async () => {
+            registerEthereum('mutedChains')
+            mocks.refusedScopes.add('ethereum/testnet')
+
+            await registerDevice('developer', withEthereum)
+
+            expect(sentData().accounts.map(account => account.chain)).toEqual([
+                'algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe',
+            ])
+            expect(sentData().muted_chains).toEqual([])
+        })
+
+        it('switches off the account items of a muted chain on the account-items channel, without muted_chains', async () => {
+            registerEthereum('accountItems')
+
+            await registerDevice('live', withEthereum)
+
+            expect(sentData().muted_chains).toEqual([])
+            const [{ data }] = mockedQueryClient.mock.calls[0] as [
+                { data: { accounts: { receive_notifications: boolean }[] } },
+            ]
+            expect(
+                data.accounts.map(account => account.receive_notifications),
+            ).toEqual([true, false])
+        })
+
+        it('drops a mute for a chain without a device adapter', async () => {
+            deviceChainAdapters.reset()
+
+            await registerDevice('live', withEthereum)
+
+            expect(sentData().muted_chains).toEqual([])
+        })
     })
 
     it('returns the response payload', async () => {
@@ -164,6 +277,41 @@ describe('device endpoints', () => {
                     }),
                 }),
             )
+        })
+
+        it('never sends muted chains', async () => {
+            await registerDevice('live', {
+                ...registration,
+                mutedChainIds: ['algorand'],
+            })
+
+            const [{ data }] = mockedQueryClient.mock.calls[0] as [
+                { data: object },
+            ]
+            expect('muted_chains' in data).toBe(false)
+        })
+
+        it('switches off the items of a muted chain that mutes through its account items', async () => {
+            deviceChainAdapters.reset()
+            deviceChainAdapters.register({
+                chainId: 'algorand',
+                accountTypeOf: () => 'signing-kind',
+                rankOf: () => 2,
+                isOnV3DevicesApi: true,
+                muteChannel: 'accountItems',
+            })
+
+            await registerDevice('live', {
+                ...registration,
+                mutedChainIds: ['algorand'],
+            })
+
+            const [{ data }] = mockedQueryClient.mock.calls[0] as [
+                { data: { accounts: { receive_notifications: boolean }[] } },
+            ]
+            expect(
+                data.accounts.map(account => account.receive_notifications),
+            ).toEqual([false])
         })
     })
 
@@ -223,6 +371,14 @@ describe('isSentInDeviceRegistration', () => {
         )
     })
 
+    it('follows the API version it is given over the current flag', () => {
+        mocks.isV4 = true
+
+        expect(
+            isSentInDeviceRegistration(onEthereum, 'ethereum', 'live', false),
+        ).toBe(false)
+    })
+
     it('is false for an account its chain declines to register', () => {
         deviceChainAdapters.reset()
         deviceChainAdapters.register({
@@ -249,5 +405,73 @@ describe('isSentInDeviceRegistration', () => {
         expect(isSentInDeviceRegistration(onAlgorand, 'algorand', 'live')).toBe(
             false,
         )
+    })
+})
+
+describe('deviceMuteChannelOf', () => {
+    const adapter = (
+        chainId: string,
+        muteChannel?: DeviceChainMuteChannel,
+        isOnV3DevicesApi?: boolean,
+    ) => ({
+        chainId,
+        accountTypeOf: () => 'hdWallet',
+        rankOf: () => 0,
+        ...(muteChannel === undefined ? {} : { muteChannel }),
+        ...(isOnV3DevicesApi === undefined ? {} : { isOnV3DevicesApi }),
+    })
+
+    beforeEach(() => {
+        mocks.isV4 = true
+        deviceChainAdapters.reset()
+        deviceChainAdapters.register(adapter('ethereum', 'mutedChains'))
+        deviceChainAdapters.register(adapter('algorand', 'accountItems', true))
+    })
+
+    it('gives the adapter channel on v4 for a chain that names a network', () => {
+        expect(deviceMuteChannelOf('ethereum', 'live')).toBe('mutedChains')
+        expect(deviceMuteChannelOf('algorand', 'live')).toBe('accountItems')
+    })
+
+    it('is null for muted_chains while v4 registration is off', () => {
+        mocks.isV4 = false
+
+        expect(deviceMuteChannelOf('ethereum', 'live')).toBeNull()
+    })
+
+    it('keeps the account-items channel on v3 for a chain v3 takes', () => {
+        mocks.isV4 = false
+
+        expect(deviceMuteChannelOf('algorand', 'live')).toBe('accountItems')
+    })
+
+    it('is null on v3 for an account-items chain v3 does not take', () => {
+        mocks.isV4 = false
+        deviceChainAdapters.register(adapter('base', 'accountItems'))
+
+        expect(deviceMuteChannelOf('base', 'live')).toBeNull()
+    })
+
+    it('follows the API version it is given over the current flag', () => {
+        expect(deviceMuteChannelOf('ethereum', 'live', false)).toBeNull()
+    })
+
+    it('is null for an adapter with no channel', () => {
+        deviceChainAdapters.reset()
+        deviceChainAdapters.register(adapter('ethereum'))
+
+        expect(deviceMuteChannelOf('ethereum', 'live')).toBeNull()
+    })
+
+    it('is null for a chain without a device adapter', () => {
+        deviceChainAdapters.reset()
+
+        expect(deviceMuteChannelOf('ethereum', 'live')).toBeNull()
+    })
+
+    it('is null on v4 for a chain with no registration network', () => {
+        deviceChainAdapters.register(adapter('base', 'mutedChains'))
+
+        expect(deviceMuteChannelOf('base', 'live')).toBeNull()
     })
 })

@@ -11,29 +11,20 @@
  */
 
 import { makeStyles } from '@rneui/themed'
-import { DISCOVER_ROW_LEAD_SIZE } from '../../utils/discoverLayout'
+import { discoverRowMetrics } from '../../utils/discoverLayout'
 
 export const useStyles = makeStyles(theme => ({
     row: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.sm,
-        paddingVertical: theme.spacing.sm,
+        paddingVertical: discoverRowMetrics(theme).rowPaddingVertical,
     },
     main: {
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
         gap: theme.spacing.lg,
-    },
-    logo: {
-        width: DISCOVER_ROW_LEAD_SIZE,
-        height: DISCOVER_ROW_LEAD_SIZE,
-        borderRadius: theme.borderRadius.full,
-        overflow: 'hidden',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: theme.colors.layerGray,
     },
     info: {
         flex: 1,

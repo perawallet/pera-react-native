@@ -14,13 +14,9 @@ import { renderHook } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { formatNumber } from '@perawallet/wallet-core-shared'
-import {
-    useAllAccounts,
-    useSelectedAccount,
-    type WalletAccount,
-} from '@perawallet/wallet-core-accounts'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
 import {
+    useSwapAccount,
     useSwapSourceCostQuery,
     type SwapQuote,
     type SwapSourceCost,
@@ -82,7 +78,6 @@ const SOURCE_COST: SwapSourceCost = {
     networkFee: new Decimal(10).pow(15),
     expectedNetworkFee: new Decimal(10).pow(14),
     shortfall: null,
-    needsSpendApproval: false,
     nativeSymbol: 'ETH',
     nativeDecimals: 18,
 }
@@ -137,7 +132,6 @@ describe('useSwapConfirmation', () => {
 
             expect(result.current).toMatchObject({
                 networkFeeDisplay: null,
-                needsSpendApproval: false,
                 insufficientFeeMessage: null,
             })
         })
@@ -151,14 +145,6 @@ describe('useSwapConfirmation', () => {
                 `${SOURCE_COST.networkFee.toString()} ETH`,
             )
             expect(result.current.insufficientFeeMessage).toBeNull()
-        })
-
-        it('passes the spend approval on', () => {
-            mockSourceCost({ ...SOURCE_COST, needsSpendApproval: true })
-
-            const { result } = renderConfirmation(makeQuote())
-
-            expect(result.current.needsSpendApproval).toBe(true)
         })
 
         it('passes the estimate and its loading state to the high-fee warning', () => {
@@ -191,13 +177,8 @@ describe('useSwapConfirmation', () => {
         })
     })
 
-    describe('receiveTarget', () => {
+    describe('receiveScope', () => {
         const ETH_SCOPE = { chainId: 'ethereum', networkId: 'mainnet' } as const
-        const RECEIVER = {
-            id: 'receiver',
-            chains: { ethereum: { address: '0xRECEIVER' } },
-        } as unknown as WalletAccount
-
         const crossChainQuote = (destinationAddress: string) =>
             makeQuote({
                 routeKind: 'cross-chain',
@@ -208,28 +189,10 @@ describe('useSwapConfirmation', () => {
                 },
             } as unknown as Partial<SwapQuote>)
 
-        it('names the account the payout goes to, on the receive chain', () => {
-            vi.mocked(useAllAccounts).mockReturnValue([RECEIVER])
-
+        it('names the destination network of a cross-chain swap', () => {
             const { result } = renderConfirmation(crossChainQuote('0xRECEIVER'))
 
-            expect(result.current.receiveTarget).toEqual({
-                account: RECEIVER,
-                address: '0xRECEIVER',
-                scope: ETH_SCOPE,
-            })
-        })
-
-        it('still gives the address when no account holds it', () => {
-            vi.mocked(useAllAccounts).mockReturnValue([RECEIVER])
-
-            const { result } = renderConfirmation(crossChainQuote('0xOTHER'))
-
-            expect(result.current.receiveTarget).toEqual({
-                account: null,
-                address: '0xOTHER',
-                scope: ETH_SCOPE,
-            })
+            expect(result.current.receiveScope).toEqual(ETH_SCOPE)
         })
 
         it('notes where the payout lands', () => {
@@ -247,7 +210,7 @@ describe('useSwapConfirmation', () => {
         it('is null on a same-chain swap', () => {
             const { result } = renderConfirmation(makeQuote())
 
-            expect(result.current.receiveTarget).toBeNull()
+            expect(result.current.receiveScope).toBeNull()
         })
     })
 
@@ -275,15 +238,15 @@ describe('useSwapConfirmation', () => {
         )
     })
 
-    it('exposes the selected account', () => {
+    it('exposes the swap account', () => {
         const account = { id: 'acc-1' }
-        vi.mocked(useSelectedAccount).mockReturnValueOnce(
-            account as unknown as ReturnType<typeof useSelectedAccount>,
+        vi.mocked(useSwapAccount).mockReturnValueOnce(
+            account as unknown as ReturnType<typeof useSwapAccount>,
         )
 
         const { result } = renderConfirmation(makeQuote())
 
-        expect(result.current.selectedAccount).toBe(account)
+        expect(result.current.swapAccount).toBe(account)
     })
 
     it('resolves both swap assets from the quote', () => {
@@ -304,28 +267,21 @@ describe('useSwapConfirmation', () => {
         expect(result.current.outAsset).toBeUndefined()
     })
 
-    it.each<[SwapExecutionStatus, boolean, boolean, boolean]>([
-        ['idle', false, false, false],
-        ['preparing', true, true, false],
-        ['signing', true, false, true],
-        ['submitting', true, false, true],
-        ['updating-status', true, false, true],
-        ['success', false, false, false],
-        ['pending-cosign', false, false, false],
-        ['verifying', false, false, false],
-        ['error', false, false, false],
-    ])(
-        'derives processing state for %s',
-        (status, isProcessing, isCancellable, isCommitted) => {
-            const { result } = renderConfirmation(makeQuote(), status)
+    it.each<[SwapExecutionStatus, boolean]>([
+        ['idle', false],
+        ['preparing', true],
+        ['signing', true],
+        ['submitting', true],
+        ['updating-status', true],
+        ['success', false],
+        ['pending-cosign', false],
+        ['verifying', false],
+        ['error', false],
+    ])('derives processing state for %s', (status, isProcessing) => {
+        const { result } = renderConfirmation(makeQuote(), status)
 
-            expect(result.current).toMatchObject({
-                isProcessing,
-                isCancellable,
-                isCommitted,
-            })
-        },
-    )
+        expect(result.current.isProcessing).toBe(isProcessing)
+    })
 
     it('formats the pay and receive amounts with each asset decimals', () => {
         const quote = makeQuote({

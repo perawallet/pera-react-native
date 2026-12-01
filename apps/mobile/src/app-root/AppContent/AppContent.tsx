@@ -48,8 +48,14 @@ export const AppContent = () => {
     const isDarkMode = useIsDarkMode()
     const theme = useAppTheme()
 
-    const { bootstrapped, persister, fcmToken, initError, retryBootstrap } =
-        useAppBootstrap()
+    const {
+        bootstrapped,
+        persister,
+        fcmToken,
+        initError,
+        isUpdatingData,
+        retryBootstrap,
+    } = useAppBootstrap()
 
     useSystemBarsAppearance(isDarkMode)
     useOrientationPolicy()
@@ -87,7 +93,13 @@ export const AppContent = () => {
     return (
         <ThemeProvider theme={theme}>
             <SafeAreaProvider>
-                {!bootstrapped && <FullScreenLoadingView />}
+                {!bootstrapped && (
+                    <FullScreenLoadingView
+                        message={
+                            isUpdatingData ? t('app.updating_data') : undefined
+                        }
+                    />
+                )}
                 {bootstrapped && persister && (
                     // The app's only GestureHandlerRootView: gesture handlers
                     // and bottom-sheet portals must all render beneath it.

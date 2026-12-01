@@ -14,19 +14,27 @@ import {
     createPublicClient,
     defineChain,
     fallback,
+    HttpRequestError,
+    TimeoutError,
     type Chain,
     type PublicClient,
     type Transport,
 } from 'viem'
+import { hasIntegrityRegistrationFailed } from '@perawallet/wallet-core-app-integrity'
 import type {
     ChainContext,
     ChainRequestTimeouts,
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
-import { AppError, ErrorCategory } from '@perawallet/wallet-core-shared'
+import { config } from '@perawallet/wallet-core-config'
+import {
+    AppError,
+    ErrorCategory,
+    withTimeout,
+} from '@perawallet/wallet-core-shared'
 import type { EvmChain } from '../../chains/types'
 import { eip155ChainIdOfNetwork } from './caip19'
-import { evmHttpTransport } from './evmHttpTransport'
+import { evmHttpTransport, isNotSent, isPeraRpcUrl } from './evmHttpTransport'
 import { isNodeReply, markAfterUnconfirmedAttempt } from './nodeVerdict'
 
 export class UnconfiguredEvmRpcError extends AppError {
@@ -111,6 +119,16 @@ const timeoutBoundedTransport = (
 // that says nothing about whether the node took it; the error that ends the
 // loop is marked when an earlier URL left that open, so the caller doesn't
 // read a later node's refusal as "not on chain".
+// A request that never left the device or was refused at the door (the
+// proxy's API key and integrity guard) leaves nothing open.
+const leavesOutcomeOpen = (error: unknown): boolean =>
+    !isNotSent(error) &&
+    !(
+        error instanceof HttpRequestError &&
+        isPeraRpcUrl(error.url) &&
+        (error.status === 401 || error.status === 403)
+    )
+
 const broadcastInOrder = async (
     transports: readonly ReturnType<Transport>[],
     args: Parameters<ReturnType<Transport>['request']>[0],
@@ -127,14 +145,15 @@ const broadcastInOrder = async (
                 if (isOutcomeOpen) markAfterUnconfirmedAttempt(error)
                 throw error
             }
-            isOutcomeOpen = true
+            if (leavesOutcomeOpen(error)) isOutcomeOpen = true
             index += 1
         }
     }
 }
 
-// Longest a later URL is given, in ms. A failover only has to answer, and a dead
-// first node fails fast, so the rest of the ceiling stays with the first.
+// The share of the ceiling held back for each later URL, in ms. A failover only
+// has to answer, and a dead first node fails fast, so the rest stays with the
+// first.
 const FAILOVER_RESERVE_MS = 3000
 
 /**
@@ -158,7 +177,18 @@ const endpointListTransport = (
     rpcUrls: readonly string[],
     { readMs, submitMs }: ChainRequestTimeouts,
 ): Transport => {
-    const reads = splitCeilingMs(readMs, rpcUrls.length)
+    // Each URL's read keeps back the reserves of the URLs after it, so a
+    // hanging first node still leaves the fallback its reserve, while a URL
+    // reached after a fast refusal (Pera's proxy answering 403 to a device
+    // without an integrity token) gets what is left. One deadline bounds the
+    // whole list. A cap runs from that URL's own start, so with three or more
+    // URLs a second node that also hangs can use up the third's turn; built-in
+    // lists have at most two.
+    const reserves = splitCeilingMs(readMs, rpcUrls.length)
+    const reads = reserves.map(
+        (_, index) =>
+            readMs - reserves.slice(index + 1).reduce((sum, ms) => sum + ms, 0),
+    )
     const submits = splitCeilingMs(submitMs, rpcUrls.length)
     const perUrl = rpcUrls.map((url, index) =>
         timeoutBoundedTransport(
@@ -176,9 +206,15 @@ const endpointListTransport = (
             request: ((args, options) =>
                 SUBMIT_METHODS.has(args.method)
                     ? broadcastInOrder(urlTransports, args, options)
-                    : readTransport.request(
-                          args,
-                          options,
+                    : withTimeout(
+                          readTransport.request(args, options),
+                          readMs,
+                          args.method,
+                          method =>
+                              new TimeoutError({
+                                  body: { method },
+                                  url: rpcUrls.at(-1)!,
+                              }),
                       )) as typeof readTransport.request,
         }
     }
@@ -208,22 +244,51 @@ const viemChainFor = (
     })
 }
 
+const usableRpcUrls = (
+    scope: ChainScope,
+    ctx: Pick<ChainContext, 'getEndpoints'>,
+): readonly string[] => {
+    const endpoints = ctx.getEndpoints()[scope.networkId] ?? []
+    // The proxy is integrity-guarded: once this launch's attestation has ended
+    // without a token it refuses every read, so leaving it out spares each read
+    // the refused round trip and gives the next URL the primary batch size.
+    const rpcUrls =
+        config.backendAPIKey && !hasIntegrityRegistrationFailed()
+            ? endpoints
+            : endpoints.filter(url => !isPeraRpcUrl(url))
+    if (rpcUrls.length === 0) {
+        throw new UnconfiguredEvmRpcError(scope)
+    }
+    return rpcUrls
+}
+
+const clientOver = (
+    scope: ChainScope,
+    rpcUrls: readonly string[],
+    ctx: Pick<ChainContext, 'timeouts'>,
+    chain: EvmChain,
+): PublicClient =>
+    createPublicClient({
+        chain: viemChainFor(scope, rpcUrls, chain),
+        transport: endpointListTransport(rpcUrls, ctx.timeouts),
+    })
+
 /**
- * `ctx.getEndpoints()` maps each network id to its public JSON-RPC URLs,
- * preferred first; reads go straight to those nodes, not through the Pera
- * backend. A request that fails on one node is tried on the next, in order.
+ * `ctx.getEndpoints()` lists the network's RPC URLs in preference order.
+ * Without an API key, or once the launch's integrity attestation has ended
+ * without a token, the Pera proxy cannot serve the client, so the first
+ * remaining endpoint gets the primary time and batch budgets.
  */
 export const createEvmClient = (
     scope: ChainScope,
     ctx: Pick<ChainContext, 'getEndpoints' | 'timeouts'>,
     chain: EvmChain,
-): PublicClient => {
-    const rpcUrls = ctx.getEndpoints()[scope.networkId]
-    if (!rpcUrls || rpcUrls.length === 0) {
-        throw new UnconfiguredEvmRpcError(scope)
-    }
-    return createPublicClient({
-        chain: viemChainFor(scope, rpcUrls, chain),
-        transport: endpointListTransport(rpcUrls, ctx.timeouts),
-    })
-}
+): PublicClient => clientOver(scope, usableRpcUrls(scope, ctx), ctx, chain)
+
+/** One client per usable RPC URL, each failing rather than failing over, for a read that must hear from every node a broadcast may have reached. */
+export const createEvmNodeClients = (
+    scope: ChainScope,
+    ctx: Pick<ChainContext, 'getEndpoints' | 'timeouts'>,
+    chain: EvmChain,
+): PublicClient[] =>
+    usableRpcUrls(scope, ctx).map(url => clientOver(scope, [url], ctx, chain))

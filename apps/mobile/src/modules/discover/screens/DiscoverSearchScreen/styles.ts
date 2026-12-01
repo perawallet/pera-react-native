@@ -23,11 +23,14 @@ export const useStyles = makeStyles(theme => ({
         flex: 1,
     },
     searchField: {
-        borderRadius: theme.spacing.sm,
         paddingHorizontal: theme.spacing.sm,
+    },
+    filtersBleed: {
+        marginHorizontal: -theme.spacing.xl,
     },
     filters: {
         paddingVertical: theme.spacing.md,
+        paddingHorizontal: theme.spacing.xl,
     },
     list: {
         flex: 1,
@@ -40,6 +43,10 @@ export const useStyles = makeStyles(theme => ({
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingVertical: theme.spacing.md,
+    },
+    // The asset row has no padding of its own; this matches the dApp rows around it.
+    assetRow: {
+        paddingVertical: theme.spacing.sm,
     },
     linkRow: {
         flexDirection: 'row',
@@ -64,10 +71,5 @@ export const useStyles = makeStyles(theme => ({
     },
     notice: {
         marginVertical: theme.spacing.sm,
-    },
-    emptyText: {
-        color: theme.colors.textGray,
-        paddingVertical: theme.spacing.xl,
-        textAlign: 'center',
     },
 }))

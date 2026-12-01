@@ -11,6 +11,7 @@
  */
 
 import { Fragment } from 'react'
+import { useWindowDimensions } from 'react-native'
 import NewsIcon from '@assets/icons/discover/news.svg'
 import TopDappsIcon from '@assets/icons/discover/top-dapps.svg'
 import {
@@ -19,40 +20,63 @@ import {
     PWRefreshControl,
     PWScreen,
     PWScrollView,
+    PWSkeleton,
     PWText,
     PWView,
 } from '@components/core'
+import { DiscoverEvent } from '@analytics'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
 import { SearchInputTrigger } from '@components/SearchInputTrigger'
 import { useLanguage } from '@hooks/useLanguage'
-import { AssetRowSkeleton } from '@modules/assets'
 import { DappRow } from '../../components/DappRow'
 import { DiscoverSectionHeader } from '../../components/DiscoverSectionHeader'
 import { FavoritesSection } from '../../components/FavoritesSection'
 import { LegacyFavoritesImporter } from '../../components/LegacyFavoritesImporter'
 import { RowDivider } from '../../components/RowDivider'
 import { NewsCard } from '../../components/NewsCard'
-import { dappHostOf } from '../../utils/normalizeDappUrl'
+import { TOP_DAPPS_COUNT } from '../../utils/discoverLayout'
+import { dappSubtitle } from '../../utils/dappSubtitle'
+import { useAccountDrawerPickerKind } from '@modules/accounts'
+import { AccountHeaderToolbar } from '@modules/accounts/shell'
 import { useStyles } from './styles'
 import {
     useDiscoverHomeScreen,
     type DiscoverNewsCardItem,
 } from './useDiscoverHomeScreen'
 
-const LOADING_ROW_COUNT = 4
+// Discover's header taps stay out of the Home tab's metrics.
+const DISCOVER_HEADER_EVENTS = {
+    qrScan: DiscoverEvent.QrScan,
+    pasteLink: DiscoverEvent.PasteLink,
+} as const
 
 export const DiscoverHomeScreen = () => {
-    const styles = useStyles()
+    const { fontScale } = useWindowDimensions()
+    const styles = useStyles(fontScale)
     const { t } = useLanguage()
     const home = useDiscoverHomeScreen()
+    // The header's account picker opens the portfolio drawer, as on Home.
+    useAccountDrawerPickerKind('portfolio')
     const { topDapps, news } = home
+
+    const isChainEmpty =
+        !topDapps.isLoading && !topDapps.isError && topDapps.count === 0
 
     const renderTopDapps = () => {
         if (topDapps.isLoading) {
             return (
                 <PWView testID='discover_home_dapps_loading'>
-                    <AssetRowSkeleton count={LOADING_ROW_COUNT} />
+                    {Array.from({ length: TOP_DAPPS_COUNT }, (_, index) => (
+                        <Fragment key={index}>
+                            {index > 0 ? <RowDivider /> : null}
+                            <PWView style={styles.dappLoadingRow}>
+                                <PWSkeleton style={styles.dappLoadingLogo} />
+                                <PWSkeleton style={styles.dappLoadingName} />
+                            </PWView>
+                        </Fragment>
+                    ))}
                 </PWView>
             )
         }
@@ -75,11 +99,13 @@ export const DiscoverHomeScreen = () => {
         }
         if (topDapps.dapps.length === 0) {
             return (
-                <EmptyView
-                    body={t('discover.home.dapps_empty', {
+                <EmptyState
+                    visual='dapps'
+                    placement='inline'
+                    title={t('discover.home.dapps_empty_title')}
+                    body={t('discover.home.dapps_empty_open_url', {
                         chain: home.selectedChainName,
                     })}
-                    style={styles.emptyDapps}
                     testID='discover_home_dapps_empty'
                 />
             )
@@ -91,9 +117,7 @@ export const DiscoverHomeScreen = () => {
                         {index > 0 ? <RowDivider /> : null}
                         <DappRow
                             dapp={dapp}
-                            subtitle={
-                                dapp.categories[0] ?? dappHostOf(dapp.url)
-                            }
+                            subtitle={dappSubtitle(dapp)}
                             isFavorite={home.isFavorite(dapp.url)}
                             isVerified={home.isVerified(dapp.url)}
                             showChains={false}
@@ -123,8 +147,14 @@ export const DiscoverHomeScreen = () => {
     return (
         <PWScreen
             scroll='never'
+            // The header runs edge to edge like Home's; the content pads itself.
+            horizontalPadding='none'
             testID='discover_home_screen'
         >
+            <AccountHeaderToolbar
+                testIDPrefix='discover_home'
+                events={DISCOVER_HEADER_EVENTS}
+            />
             <PWScrollView
                 contentContainerStyle={styles.content}
                 refreshControl={
@@ -147,20 +177,52 @@ export const DiscoverHomeScreen = () => {
 
                 <PWView style={styles.section}>
                     <DiscoverSectionHeader
-                        title={t('discover.home.top_dapps')}
+                        title={t('discover.home.explore_dapps')}
                         icon={<TopDappsIcon />}
-                        onPress={home.openDappDirectory}
                         testID='discover_home_top_dapps_header'
                     />
                     {home.chainOptions.length > 0 ? (
-                        <FilterSelection
-                            options={home.chainOptions}
-                            selectedValue={home.selectedChainId}
-                            onSelect={home.selectChain}
-                            testID='discover_home_chain_filter'
-                        />
+                        // Runs to the screen's edges, so a chip is only cut where the screen ends.
+                        <PWView style={styles.bleed}>
+                            <FilterSelection
+                                options={home.chainOptions}
+                                selectedValue={home.selectedChainId}
+                                onSelect={home.selectChain}
+                                emphasizeSelection
+                                showsHorizontalScrollIndicator
+                                contentContainerStyle={styles.bleedContent}
+                                testID='discover_home_chain_filter'
+                            />
+                        </PWView>
                     ) : null}
-                    {renderTopDapps()}
+                    <PWView
+                        // Keeps a list's height while it loads, so the section never jumps; a chain
+                        // with nothing listed shows only its empty copy.
+                        style={isChainEmpty ? undefined : styles.dappPreview}
+                        testID='discover_home_dapp_preview'
+                    >
+                        {renderTopDapps()}
+                    </PWView>
+                    {/* The directory would be just as empty on a chain with nothing listed. */}
+                    {home.selectedChainId && !isChainEmpty && (
+                        <PWButton
+                            variant='secondary'
+                            title={
+                                !topDapps.isLoading &&
+                                !topDapps.isError &&
+                                topDapps.count > 0
+                                    ? t('discover.home.see_chain_dapps_count', {
+                                          count: topDapps.count,
+                                          chain: home.selectedChainName,
+                                      })
+                                    : t('discover.home.see_chain_dapps', {
+                                          chain: home.selectedChainName,
+                                      })
+                            }
+                            onPress={home.openDappDirectory}
+                            testID='discover_home_top_dapps_directory'
+                        />
+                    )}
                 </PWView>
 
                 {news.items.length > 0 ? (
@@ -176,6 +238,8 @@ export const DiscoverHomeScreen = () => {
                             data={news.items}
                             keyExtractor={item => item.id}
                             renderItem={renderNewsCard}
+                            style={styles.bleed}
+                            contentContainerStyle={styles.newsContent}
                         />
                     </PWView>
                 ) : null}

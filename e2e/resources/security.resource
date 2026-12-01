@@ -3,6 +3,7 @@ Documentation       PIN, duress PIN and lock screen keywords. A PIN set at the s
 ...                 the app on its next cold start (useAutoLockListener), so Restart Pera is the fast
 ...                 lock; only the background auto-lock path needs the two-minute wait.
 Resource            app.resource
+Resource            feature_flags.resource
 
 
 *** Variables ***
@@ -16,8 +17,6 @@ ${CURRENT_PIN}                  ${REGULAR_PIN}
 # AUTO_LOCK_TIMEOUT_MS is 2 minutes and the lock only arms once the background time exceeds it.
 ${AUTO_LOCK_BACKGROUND}         125
 
-${MENU_SETTINGS_BUTTON}         tid=menu_settings_button
-${SETTINGS_ITEM_SECURITY}       tid=settings_item_security
 ${PIN_TOGGLE_ID}                settings_security_pin_toggle
 ${DURESS_TOGGLE_ID}             settings_security_duress_pin_toggle
 ${SHAKE_TOGGLE_ID}              settings_security_shake_to_lock_toggle
@@ -53,7 +52,6 @@ Start On Security
     END
     Tap If Present    ${TERMS_AGREE_BUTTON}
     Tap If Present    ${BANNERS_MODAL_CLOSE}
-    Go Home
     Open Security Settings
 
 Require Regular Pin
@@ -68,13 +66,19 @@ Require Regular Pin
     Ensure Duress Pin Off
 
 Open Security Settings
-    # Right after an unlock the lock screen is gone before Home has rendered.
-    Wait Until Page Contains Element    ${MENU_TAB}    timeout=30s
-    Tap    ${MENU_TAB}
-    Wait Until Page Contains Element    ${MENU_SETTINGS_BUTTON}    timeout=15s
-    Tap    ${MENU_SETTINGS_BUTTON}
-    Wait Until Page Contains Element    ${SETTINGS_ITEM_SECURITY}    timeout=15s
-    Tap    ${SETTINGS_ITEM_SECURITY}
+    Open Settings
+    Tap    ${SETTINGS_SECURITY_ITEM}
+    ${opened}=    Run Keyword And Return Status
+    ...    Wait Until Page Contains Element    ${PIN_TOGGLE}    timeout=5s
+    IF    ${opened}    RETURN
+    # After an unlock the startup prompts (PIN, banner) still arrive and can cover Settings.
+    Wait Clear Of Startup Prompts
+    ${opened}=    Run Keyword And Return Status    Page Should Contain Element    ${PIN_TOGGLE}
+    IF    ${opened}    RETURN
+    # XCUITest can report a successful click while Settings remains visible.
+    ${still_on_settings}=    Run Keyword And Return Status
+    ...    Expect Element    ${SETTINGS_SECURITY_ITEM}    visible    timeout=1ms    retry_interval=0s    loglevel=NONE
+    IF    ${still_on_settings}    Tap    ${SETTINGS_SECURITY_ITEM}
     Wait Until Page Contains Element    ${PIN_TOGGLE}    timeout=15s
 
 Require Duress Pin Feature
@@ -84,12 +88,18 @@ Require Duress Pin Feature
 
 Require Security Switch
     [Documentation]    Duress PIN (enable_duress_pin) and shake to lock (enable_motion_lock) are
-    ...                remote-config flags that default to off. The PIN switch proves this is the
-    ...                Security screen, so a missing switch is the flag, not a broken navigation.
+    ...                remote-config flags that default to off, so an off flag is overridden on. The PIN
+    ...                switch proves this is the Security screen, so a missing switch is the flag, not a
+    ...                broken navigation.
     [Arguments]    ${test_id}    ${flag}
     Page Should Contain Element    ${PIN_TOGGLE}
     ${shown}=    Reveal On Security Screen    ${test_id}
-    Skip If    not ${shown}    Remote config flag ${flag} is off on this build.
+    IF    not ${shown}
+        Turn On Feature Flag    ${flag}
+        Open Security Settings
+        ${shown}=    Reveal On Security Screen    ${test_id}
+    END
+    Should Be True    ${shown}    The ${test_id} switch is missing with ${flag} overridden on.
 
 Reveal On Security Screen
     [Documentation]    The advanced switches sit at the bottom of the screen and Android only reports
@@ -156,8 +166,12 @@ Ensure Duress Pin Off
 
 Close Pin Sheet
     [Documentation]    The PIN sheet ignores backdrop taps and swipes; its close button is the only way out.
-    Tap    ${PIN_SHEET_CLOSE}
-    Wait Until Page Does Not Contain Element    ${PIN_SHEET}    timeout=10s
+    ...                A rejected PIN restarts the sheet under an error toast that can take the tap.
+    Wait Until Keyword Succeeds    20s    1s    Tap Pin Sheet Close
+
+Tap Pin Sheet Close
+    Tap If Present    ${PIN_SHEET_CLOSE}
+    Wait Until Page Does Not Contain Element    ${PIN_SHEET}    timeout=4s
 
 Change Regular Pin
     [Arguments]    ${current}    ${new}
@@ -172,7 +186,6 @@ Restore Regular Pin
     ...                ${REGULAR_PIN}. A no-op when the case failed before changing it.
     IF    $CURRENT_PIN == $REGULAR_PIN    RETURN
     Unlock If Locked    ${CURRENT_PIN}
-    Go Home
     Open Security Settings
     Change Regular Pin    ${CURRENT_PIN}    ${REGULAR_PIN}
 
@@ -233,7 +246,6 @@ Settle After Wipe
     [Documentation]    The wipe clears preferences, so the accepted terms and banner state go with it.
     Tap If Shown    ${TERMS_AGREE_BUTTON}    10s
     Wait Clear Of Startup Prompts
-    Go Home
     Open Security Settings
 
 Regular Pin Should Still Be Set
@@ -255,7 +267,6 @@ Turn Pin Off
     ...                this tries every PIN a suite sets. Removing the PIN record removes the duress
     ...                PIN with it.
     Unlock With Known Pins
-    Go Home
     Open Security Settings
     ${pin_set}=    Run Keyword And Return Status
     ...    Wait Until Page Contains Element    ${CHANGE_PIN_BUTTON}    timeout=3s

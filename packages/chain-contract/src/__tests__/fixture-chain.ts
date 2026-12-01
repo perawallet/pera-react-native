@@ -36,6 +36,8 @@ export const FIXTURE_CHAIN_ID = 'fixturehex' as ChainId
 
 const PREFIXES: Record<NetworkId, string> = { mainnet: 'fx', testnet: 'tfx' }
 const ADDRESS = /^(fx|tfx)[0-9a-f]{40}$/
+const ADDRESS_START = /^t?fx[0-9a-z]{8,}$/i
+const NEAR_FULL_BODY_LENGTH = 38
 const SCHEME = 'fixturehex:'
 const GAP_LIMIT = 5
 
@@ -53,13 +55,23 @@ export const fixtureCodec: AddressCodec = {
             (networkId === undefined || match[1] === PREFIXES[networkId])
         )
     },
+    addressShape: input => {
+        if (!ADDRESS_START.test(input)) return 'none'
+        return input.replace(/^t?fx/i, '').length >= NEAR_FULL_BODY_LENGTH
+            ? 'complete'
+            : 'partial'
+    },
     normalize: address => address.toLowerCase(),
     areEqual: (a, b) => a.toLowerCase() === b.toLowerCase(),
     truncate: address => `${address.slice(0, 6)}...${address.slice(-4)}`,
-    resembles: (a, b) =>
-        !fixtureCodec.areEqual(a, b) &&
-        fixtureCodec.truncate(a).toLowerCase() ===
-            fixtureCodec.truncate(b).toLowerCase(),
+    resembles: (a, b) => {
+        const [left, right] = [a.toLowerCase(), b.toLowerCase()]
+        return (
+            left !== right &&
+            left.slice(0, 5) === right.slice(0, 5) &&
+            left.slice(-3) === right.slice(-3)
+        )
+    },
     toPaymentUri: (address, opts) => {
         const query = new URLSearchParams()
         if (opts?.amount) query.set('amount', opts.amount.toString())

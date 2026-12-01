@@ -17,9 +17,9 @@ import {
     PWCheckbox,
     PWScreen,
     PWText,
-    PWTouchableOpacity,
     PWView,
 } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { LoadingView } from '@components/LoadingView'
 import { ScreenHeader } from '@components/ScreenHeader'
@@ -98,19 +98,16 @@ export const DelegatedSweepSelectScreen = () => {
 
     if (!hasCandidates && !hasImported) {
         return (
-            <EmptyView
+            <EmptyState
+                visual='rekeyedAccounts'
+                placement='screen'
                 testID='rescan-rekeyed-empty'
-                icon='wallet'
                 title={t('rekey.rescan.empty_title')}
                 body={t('rekey.rescan.empty_body')}
-                style={styles.emptyView}
-                button={
-                    <PWButton
-                        variant='secondary'
-                        title={t('rekey.rescan.empty_cta')}
-                        onPress={handleSkip}
-                    />
-                }
+                action={{
+                    label: t('rekey.rescan.empty_cta'),
+                    onPress: handleSkip,
+                }}
             />
         )
     }
@@ -168,22 +165,22 @@ export const DelegatedSweepSelectScreen = () => {
                             >
                                 {t('rekey.rescan.candidates_section')}
                             </PWText>
-                            <PWTouchableOpacity
+                            <PWCheckbox
+                                label={
+                                    <PWText
+                                        variant='link'
+                                        style={styles.selectAllText}
+                                    >
+                                        {t('rekey.rescan.select_all')}
+                                    </PWText>
+                                }
+                                boxPosition='trailing'
+                                isChecked={isAllSelected}
                                 onPress={toggleSelectAll}
                                 style={styles.selectAllRow}
-                            >
-                                <PWText
-                                    variant='link'
-                                    style={styles.selectAllText}
-                                >
-                                    {t('rekey.rescan.select_all')}
-                                </PWText>
-                                <PWCheckbox
-                                    checked={isAllSelected}
-                                    containerStyle={styles.checkboxContainer}
-                                    testID='rescan-rekeyed-select-all-checkbox'
-                                />
-                            </PWTouchableOpacity>
+                                boxStyle={styles.checkboxContainer}
+                                testID='rescan-rekeyed-select-all-checkbox'
+                            />
                         </PWView>
 
                         {candidateAddresses.map(address => (

@@ -16,6 +16,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useRunAfterDelay } from '@hooks/useRunAfterDelay'
 import { useToast } from '@hooks/useToast'
 import { useTransactionOutcomeHaptics } from '@hooks/useTransactionOutcomeHaptics'
+import { useEnableSwapDestinationChain } from '../../hooks/useEnableSwapDestinationChain'
 import {
     useSwapExecution,
     type SwapExecutionStatus,
@@ -34,7 +35,7 @@ import {
     useSwapHistoryInvalidator,
     type SwapQuote,
 } from '@perawallet/wallet-core-swaps'
-import type { Maybe } from '@perawallet/wallet-core-shared'
+import { logger, type Maybe } from '@perawallet/wallet-core-shared'
 import type { SwapConfirmationResult } from './SwapConfirmationContent'
 
 const buildSwapStatusPayload = (
@@ -66,32 +67,36 @@ const SUCCESS_DISPLAY_MS = 3000
 type UseSwapConfirmationActionsParams = {
     scope: ChainScope
     quote: SwapQuote
+    canChooseProvider: boolean
 }
 
 type UseSwapConfirmationActionsResult = {
     swapStatus: SwapExecutionStatus
     handleSlideConfirm: () => Promise<void>
-    handleClose: (isCommitted: boolean, isCancellable: boolean) => void
+    handleClose: () => void
 }
 
 export const useSwapConfirmationActions = ({
     scope,
     quote,
+    canChooseProvider,
 }: UseSwapConfirmationActionsParams): UseSwapConfirmationActionsResult => {
     const { resolve, dismiss } = useBottomSheetResult<SwapConfirmationResult>()
     const { invalidate: invalidateSwapHistory } = useSwapHistoryInvalidator()
-    const swapExecution = useSwapExecution()
+    const swapExecution = useSwapExecution({ canChooseProvider })
     const successCloseTimer = useRunAfterDelay()
     const inFlightRef = useRef(false)
+    const hasFinishedRef = useRef(false)
     const { t } = useLanguage()
     const { infoToast } = useToast()
     const { playSuccess } = useTransactionOutcomeHaptics()
     const destinationScope = scopeOfSwapAsset(quote.request.destinationAsset)
     const { ensureReceivable } = useEnsureSwapDestination(destinationScope)
+    const { enableDestinationChain } = useEnableSwapDestinationChain()
 
     const { execute, cancel, reset, status: swapStatus } = swapExecution
     const handleSlideConfirm = useCallback(async () => {
-        if (inFlightRef.current) return
+        if (inFlightRef.current || hasFinishedRef.current) return
         trackEvent(SwapEvent.Confirm, {
             [AnalyticsMetadataKey.ChainId]: scope.chainId,
         })
@@ -101,14 +106,26 @@ export const useSwapConfirmationActions = ({
             // steps; only another chain needs it done here.
             const outcome =
                 quote.routeKind === 'cross-chain'
-                    ? await execute(quote, () =>
-                          ensureReceivable({
+                    ? await execute(quote, async () => {
+                          await enableDestinationChain(quote)
+                          return ensureReceivable({
                               address: quote.request.destinationAddress,
                               scope: destinationScope,
                               assetId: quote.assetOut.assetId,
-                          }),
-                      )
+                          })
+                      })
                     : await execute(quote)
+            if (hasFinishedRef.current) {
+                if (outcome.kind !== 'cancelled') {
+                    logger.warn('Swap outcome after the sheet closed', {
+                        kind: outcome.kind,
+                    })
+                }
+                return
+            }
+            // Resolution starts an animation; confirm events can still arrive
+            // before the sheet unmounts.
+            hasFinishedRef.current = true
             if (outcome.kind === 'success') {
                 // With the sheet's confirmed state, which the same status flip renders.
                 playSuccess()
@@ -131,7 +148,10 @@ export const useSwapConfirmationActions = ({
                     )?.amount.toNumber(),
                 })
                 successCloseTimer.schedule(() => {
-                    resolve({ kind: 'confirm' })
+                    resolve({
+                        kind: 'confirm',
+                        isPaidOutLater: outcome.isPaidOutLater,
+                    })
                 }, SUCCESS_DISPLAY_MS)
                 return
             }
@@ -177,6 +197,7 @@ export const useSwapConfirmationActions = ({
         quote,
         execute,
         ensureReceivable,
+        enableDestinationChain,
         destinationScope,
         successCloseTimer,
         resolve,
@@ -186,24 +207,22 @@ export const useSwapConfirmationActions = ({
         playSuccess,
     ])
 
-    const handleClose = useCallback(
-        (isCommitted: boolean, isCancellable: boolean) => {
-            // While preparing, closing must genuinely abandon the attempt:
-            // the in-flight execute() observes the cancel after prepare
-            // settles and resolves the sheet as cancelled — a slow prepare
-            // can never resume into the signing sheet with nobody watching.
-            if (isCancellable) {
-                cancel()
-                return
+    const handleClose = useCallback(() => {
+        if (hasFinishedRef.current) {
+            successCloseTimer.flush()
+            return
+        }
+        if (inFlightRef.current) {
+            if (cancel()) {
+                hasFinishedRef.current = true
+                resolve({ kind: 'cancelled' })
             }
-            // Signing onward the swap may already be committing — the sheet
-            // stays until the outcome lands.
-            if (isCommitted) return
+        } else {
+            hasFinishedRef.current = true
             successCloseTimer.flush()
             dismiss()
-        },
-        [cancel, successCloseTimer, dismiss],
-    )
+        }
+    }, [cancel, successCloseTimer, resolve, dismiss])
 
     // Reset execution state once on mount so a re-opened sheet starts clean.
     useEffect(() => {

@@ -11,23 +11,20 @@
  */
 
 import { useCallback } from 'react'
-import type { InboxItem as InboxItemModel } from '@perawallet/wallet-core-messages'
 
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
 import { OfflineTolerantView } from '@components/OfflineTolerantView'
 import { PWFlatList, PWRefreshControl, PWScreen } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { InboxItem } from '@modules/messages/components/InboxItem/InboxItem'
-import { useStyles } from './styles'
-import { useInboxScreen } from './useInboxScreen'
+import { useInboxScreen, type InboxEntry } from './useInboxScreen'
 
 export const InboxScreen = () => {
-    const styles = useStyles()
     const { t } = useLanguage()
 
     const {
-        inboxItems,
+        inboxEntries,
         isPending,
         isRefetching,
         isError,
@@ -35,21 +32,20 @@ export const InboxScreen = () => {
         isIntegrityBlocked,
         isAwaitingRegistration,
         isUnavailableOnNetwork,
-        chainBadgeName,
         refetch,
         keyExtractor,
         handleInboxItemPress,
     } = useInboxScreen()
 
     const renderItem = useCallback(
-        ({ item }: { item: InboxItemModel }) => (
+        ({ item: entry }: { item: InboxEntry }) => (
             <InboxItem
-                item={item}
-                chainBadgeName={chainBadgeName}
-                onPress={() => handleInboxItemPress(item)}
+                item={entry.item}
+                chainBadgeName={entry.chainBadgeName}
+                onPress={() => handleInboxItemPress(entry)}
             />
         ),
-        [handleInboxItemPress, chainBadgeName],
+        [handleInboxItemPress],
     )
 
     return (
@@ -58,7 +54,7 @@ export const InboxScreen = () => {
             testID='inbox_screen'
         >
             <PWFlatList
-                data={inboxItems}
+                data={inboxEntries}
                 renderItem={renderItem}
                 keyExtractor={keyExtractor}
                 ItemSeparatorComponent={ListItemDivider}
@@ -70,13 +66,12 @@ export const InboxScreen = () => {
                         isError={isError}
                         onRetry={refetch}
                     >
-                        <EmptyView
+                        <EmptyState
+                            visual='inbox'
+                            placement='screen'
                             isLoading={isPending || isAwaitingRegistration}
-                            style={styles.emptyView}
-                            icon='inbox'
                             title={t('messages.inbox.empty_title')}
                             body={t('messages.inbox.empty_body')}
-                            shouldTruncateBody={false}
                             testID='inbox_empty_state'
                         />
                     </OfflineTolerantView>

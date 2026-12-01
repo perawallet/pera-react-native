@@ -30,6 +30,7 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { TransactionDetailNotFoundError } from './errors'
+import type { CsvExportResult, FetchCsvParams } from './api/csv-export'
 import type {
     TransactionHistoryItem,
     TransactionHistoryResult,
@@ -134,22 +135,41 @@ export interface HistoryChainDataCodec {
      * shared across accounts, so an upsert that lacks one keeps the stored value.
      */
     stickyPaths: readonly string[]
+    /**
+     * Objects keyed by account address, each key one account's reading of the
+     * shared row. An upsert merges its keys into the stored object, replacing
+     * only the keys it carries, so one account's reading never erases another's.
+     */
+    mergedObjectPaths?: readonly string[]
 }
 
 /** What the app knows that a chain package can't read for itself. */
 export type HistoryReadOptions = {
     /** The scope's capabilities now; a chain reads the ones that change how it words a row. */
     capabilities: ChainCapabilities
+    /**
+     * One asset's history, as the app's asset id, for a chain whose backend
+     * can filter by asset. A chain may ignore it, so the caller still filters
+     * what comes back.
+     */
+    assetId?: string
+    signal?: AbortSignal
+    /**
+     * A read that only sharpens a check, not one a screen lists. A chain whose
+     * history source is rate limited may cap these, rejecting with
+     * `RequestBudgetSpentError`, to keep room for the reads a screen lists.
+     */
+    isSupplementary?: boolean
 }
 
 /** The chain-specific history source; registered by the chain package. */
 export interface HistoryChainAdapter {
     chainId: ChainId
-    /** Absent on a chain whose history isn't cached as `TransactionHistoryItem` rows. */
+    /** Absent on a chain that doesn't list its history from cached `TransactionHistoryItem` rows. */
     fetchHistory?(
         params: FetchTransactionHistoryParams,
     ): Promise<TransactionHistoryResult>
-    /** Absent on a chain whose history isn't cached as `TransactionHistoryItem` rows. */
+    /** Absent on a chain that doesn't list its history from cached `TransactionHistoryItem` rows. */
     fetchMoreHistory?(
         params: FetchMoreTransactionsParams,
     ): Promise<TransactionHistoryResult>
@@ -171,7 +191,7 @@ export interface HistoryChainAdapter {
     ): Promise<Nullable<TransactionNative>>
     /**
      * The list row for a stored item, read from `address`'s side. Absent on a
-     * chain whose history isn't cached as `TransactionHistoryItem` rows.
+     * chain that doesn't list its history from cached `TransactionHistoryItem` rows.
      */
     summarize?(
         item: TransactionHistoryItem,
@@ -182,7 +202,7 @@ export interface HistoryChainAdapter {
      * or null when the press opens the row's own detail.
      */
     groupToOpen?(item: TransactionHistoryItem): Nullable<string>
-    /** Absent on a chain whose history isn't cached as `TransactionHistoryItem` rows. */
+    /** Absent on a chain that doesn't list its history from cached `TransactionHistoryItem` rows. */
     toTransactionNative?(
         item: TransactionHistoryItem,
     ): Nullable<TransactionNative>
@@ -191,8 +211,10 @@ export interface HistoryChainAdapter {
      * cached row is read back: the syncer never refetches an old row.
      */
     resolveAssetFacts?: AssetFactsResolver
-    /** Absent on a chain whose history isn't cached as `TransactionHistoryItem` rows. */
+    /** Absent on a chain that stores no rows in `transactions`. */
     chainData?: HistoryChainDataCodec
+    /** The account's history as a CSV file; required where `csvExport` can be on. Rejects with `CsvExportError`. */
+    exportCsv?(params: FetchCsvParams): Promise<CsvExportResult>
     /**
      * Repairs the account's cached rows after each sync, for facts the
      * backend left out that no later fetch revisits.
@@ -215,8 +237,8 @@ export const assetFactsResolverFor = (chainId: ChainId): AssetFactsResolver =>
         : undefined) ?? keepFacts
 
 /**
- * False on a chain that reads its history as records through
- * `getTransactionHistory` instead of caching rows, where every row-path
+ * False on a chain that lists its history as records through
+ * `getTransactionHistory` rather than from cached rows, where every row-path
  * call would reject with {@link TransactionHistoryRowsUnsupportedError}.
  */
 export const hasCachedHistoryRows = (chainId: ChainId): boolean =>

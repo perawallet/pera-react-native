@@ -13,7 +13,6 @@
 import { useEffect } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import {
-    addressOn,
     fetchAndPersistAccount,
     invalidateAccountQueriesForAddresses,
     useAllAccounts,
@@ -23,6 +22,7 @@ import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { fetchSwapOrder } from '../api'
 import type { SwapStatus, SwapTrackedOrder } from '../models'
 import { useSwapTrackingStore } from '../store'
+import { isSwapPayerInWallet } from '../utils/isSwapPayerInWallet'
 import { isSwapOrderSettled } from '../utils/swapOrderSettlement'
 import { getInvalidateSwapHistoryPredicate, swapQueryKeys } from './querykeys'
 
@@ -65,34 +65,51 @@ export const useSwapOrderTracker = (): void => {
     const open = Object.values(orders).filter(
         order =>
             !isSwapOrderSettled(order, Date.now()) &&
-            accounts.some(
-                account =>
-                    addressOn(account, order.sourceScope) ===
-                    order.sourceAddress,
-            ),
+            isSwapPayerInWallet(order, accounts),
     )
 
     // Read during render: TanStack re-renders only for fields read there.
-    const statuses = useQueries({
+    const reads = useQueries({
         queries: open.map(order => ({
             queryKey: swapQueryKeys.order(order.orderId, order.sourceScope),
             queryFn: () => fetchSwapOrder(order.orderId, order.sourceScope),
             refetchInterval: POLL_INTERVAL_MS,
             staleTime: 0,
         })),
-    }).map(result => result.data?.status)
+    }).map(result => result.data)
 
     useEffect(() => {
         open.forEach((order, index) => {
-            const status = statuses[index]
-            if (!status || status === order.status) return
-            updateOrderStatus(order.orderId, status, Date.now())
+            const read = reads[index]
+            if (!read) return
+            const { status } = read
+            // History reads a payout's hash here before its own backend links it to the order.
+            const transactions = read.transactions.map(({ txHash, role }) => ({
+                txHash,
+                role,
+            }))
+            const isNewTransaction = transactions.some(
+                ({ txHash }) =>
+                    !order.transactions?.some(known => known.txHash === txHash),
+            )
+            if (status === order.status) {
+                if (isNewTransaction) {
+                    updateOrderStatus(
+                        order.orderId,
+                        status,
+                        order.checkedAt,
+                        transactions,
+                    )
+                }
+                return
+            }
+            updateOrderStatus(order.orderId, status, Date.now(), transactions)
             const account = accountRefreshedOn(order, status)
             if (!account) return
             const { address, scope } = account
             // The payout is someone else's transfer, which the change signal
             // doesn't flag, so the account is read now rather than at the next scan.
-            void fetchAndPersistAccount(address, scope)
+            void fetchAndPersistAccount(address, scope, { isPriority: true })
                 .catch((error: unknown) => {
                     logger.warn('Account read after a settled swap failed', {
                         scope,

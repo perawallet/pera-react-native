@@ -11,6 +11,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
+import { TouchableOpacity } from 'react-native'
+import { PWText } from '@components/core'
 import { fireEvent, render, screen } from '@test-utils/render'
 import { FilterSelection, type FilterOption } from '../FilterSelection'
 
@@ -58,6 +60,29 @@ describe('FilterSelection', () => {
         expect(onSelect).toHaveBeenCalledWith('fiat')
     })
 
+    it('only exposes the active chip as selected to assistive technology', () => {
+        const touchable = vi.mocked(TouchableOpacity)
+        touchable.mockClear()
+        render(
+            <FilterSelection
+                options={OPTIONS}
+                selectedValue='fiat'
+                emphasizeSelection
+                onSelect={vi.fn()}
+            />,
+        )
+
+        for (const option of OPTIONS) {
+            const props = touchable.mock.calls
+                .map(([chipProps]) => chipProps)
+                .find(chipProps => chipProps.testID === option.testID)
+            expect(props).toMatchObject({
+                accessibilityRole: 'button',
+                accessibilityState: { selected: option.value === 'fiat' },
+            })
+        }
+    })
+
     it('plays the selection haptic for an unselected chip only', () => {
         mockHaptics.selection.mockClear()
         render(
@@ -91,5 +116,19 @@ describe('FilterSelection', () => {
 
         fireEvent.click(screen.getByTestId('filter-pending'))
         expect(onSelect).toHaveBeenCalledWith('pending')
+    })
+
+    it('draws an option icon before its label', () => {
+        const renderIcon = vi.fn(() => <PWText>icon</PWText>)
+        render(
+            <FilterSelection
+                options={[{ value: 'eth', label: 'Ethereum', renderIcon }]}
+                selectedValue='eth'
+                onSelect={vi.fn()}
+            />,
+        )
+
+        expect(renderIcon).toHaveBeenCalledWith(expect.any(Number))
+        expect(screen.getByText('icon')).toBeTruthy()
     })
 })

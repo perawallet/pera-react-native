@@ -10,20 +10,16 @@
  limitations under the License
  */
 
-import {
-    queryOptions,
-    useQueries,
-    type UseQueryResult,
-} from '@tanstack/react-query'
+import { useQueries, type UseQueryResult } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import type { Maybe } from '@perawallet/wallet-core-shared'
+import { useStableIdList, type Maybe } from '@perawallet/wallet-core-shared'
 import { getAccountFundedNetworks } from '../db'
 import type { WalletAccount } from '../models'
 import { ensureAccountFetched } from '../sync/account-syncer'
 import {
     accountChainEntries,
-    type AccountChainEntry,
     useOtherRegisteredChainIds,
+    type AccountChainEntry,
 } from './accountChainEntries'
 import { getAccountFundedNetworksQueryKey } from './querykeys'
 
@@ -36,17 +32,26 @@ export type UseAccountFundedNetworksResult = {
     isError: boolean
 }
 
-/** One chain address's lookup; shared with list callers that batch several accounts into one `useQueries`. */
+export type UseFundedAccountIdsQueryResult = {
+    /** Ids of the accounts with a non-zero balance on any synced chain and network, in input order. */
+    fundedAccountIds: string[]
+    /** Ids of the accounts whose lookup failed on some chain, so whether they are funded is unknown. In input order. */
+    failedAccountIds: string[]
+    isPending: boolean
+}
+
+/** One chain address's lookup; shared with the list hook and with code that fetches it outside React. */
 export const accountFundedNetworksQueryOptions = (
-    { chainId, address, isHome }: AccountChainEntry,
+    entry: AccountChainEntry,
     scope: ChainScope,
-) =>
-    queryOptions({
+) => {
+    const { chainId, address, isHome } = entry
+    return {
         queryKey: getAccountFundedNetworksQueryKey(address, chainId, scope),
         staleTime: Infinity,
         // SQLite is the source of truth; run offline rather than pausing
         // (see useAccountSummaryQuery).
-        networkMode: 'always',
+        networkMode: 'always' as const,
         queryFn: async () => {
             if (isHome) await ensureAccountFetched(address, scope)
             return getAccountFundedNetworks({
@@ -54,7 +59,8 @@ export const accountFundedNetworksQueryOptions = (
                 chainId,
             })
         },
-    })
+    }
+}
 
 const combineLookups = (
     lookups: UseQueryResult<string[]>[],
@@ -95,4 +101,51 @@ export const useAccountFundedNetworksQuery = (
         ),
         combine: combineLookups,
     })
+}
+
+/**
+ * The list form of `useAccountFundedNetworksQuery`: which of `accounts` hold
+ * anything on any synced chain and network. Shares its cache entries, so it
+ * costs nothing extra where the single-account hook already ran.
+ */
+export const useFundedAccountIdsQuery = (
+    accounts: WalletAccount[],
+    scope: ChainScope,
+): UseFundedAccountIdsQueryResult => {
+    const otherChainIds = useOtherRegisteredChainIds(scope.chainId)
+    const owners: string[] = []
+    const queries = accounts.flatMap(account =>
+        accountChainEntries(account, scope.chainId, otherChainIds).map(
+            entry => {
+                owners.push(account.id)
+                return accountFundedNetworksQueryOptions(entry, scope)
+            },
+        ),
+    )
+
+    const combine = (lookups: UseQueryResult<string[]>[]) => ({
+        fundedIds: new Set(
+            lookups.flatMap((lookup, index) =>
+                (lookup.data ?? []).length > 0 ? [owners[index]] : [],
+            ),
+        ),
+        failedIds: new Set(
+            lookups.flatMap((lookup, index) =>
+                lookup.isError ? [owners[index]] : [],
+            ),
+        ),
+        isPending: lookups.some(lookup => lookup.isPending),
+    })
+
+    const { fundedIds, failedIds, isPending } = useQueries({
+        queries,
+        combine,
+    })
+    const fundedAccountIds = useStableIdList(
+        accounts.filter(({ id }) => fundedIds.has(id)).map(({ id }) => id),
+    )
+    const failedAccountIds = useStableIdList(
+        accounts.filter(({ id }) => failedIds.has(id)).map(({ id }) => id),
+    )
+    return { fundedAccountIds, failedAccountIds, isPending }
 }

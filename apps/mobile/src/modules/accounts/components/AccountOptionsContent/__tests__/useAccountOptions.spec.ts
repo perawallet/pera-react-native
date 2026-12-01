@@ -52,11 +52,18 @@ const { mockShowToast, mockErrorToast } = vi.hoisted(() => ({
 }))
 const { mockNavigate } = vi.hoisted(() => ({ mockNavigate: vi.fn() }))
 const { mockIsAccountEnabled, mockSetAccountEnabled } = vi.hoisted(() => ({
-    mockIsAccountEnabled: vi.fn(() => true),
+    mockIsAccountEnabled: vi.fn((_address: string) => true),
     mockSetAccountEnabled: vi.fn(),
 }))
-const { mockRemoveAccount } = vi.hoisted(() => ({
+const { mockRemoveAccount, mockRecordRemovedAccount } = vi.hoisted(() => ({
     mockRemoveAccount: vi.fn(),
+    mockRecordRemovedAccount: vi.fn(),
+}))
+
+vi.mock('@perawallet/wallet-core-migrate', () => ({
+    useMigrationGateStore: (
+        selector: (state: { recordRemovedAccount: unknown }) => unknown,
+    ) => selector({ recordRemovedAccount: mockRecordRemovedAccount }),
 }))
 const { mockAllAccounts } = vi.hoisted(() => ({
     mockAllAccounts: vi.fn((): WalletAccount[] => []),
@@ -87,8 +94,20 @@ const { mockToggleAccountNotification, mockIsTogglePending } = vi.hoisted(
         mockIsTogglePending: vi.fn(() => false),
     }),
 )
-const { mockIsBackedUp } = vi.hoisted(() => ({
-    mockIsBackedUp: vi.fn((_address: string) => true),
+const { mockIsInBackup } = vi.hoisted(() => ({
+    mockIsInBackup: vi.fn((_address: string) => true),
+}))
+const { mockIsCoveredByCloudBackup, mockRequiresMnemonicBackup } = vi.hoisted(
+    () => ({
+        mockIsCoveredByCloudBackup: vi.fn(() => false),
+        mockRequiresMnemonicBackup: vi.fn(() => true),
+    }),
+)
+const { mockHasBackupChains } = vi.hoisted(() => ({
+    mockHasBackupChains: vi.fn((_account: unknown) => true),
+}))
+const { mockLaunchBackupFlow } = vi.hoisted(() => ({
+    mockLaunchBackupFlow: vi.fn(),
 }))
 const { mockIsCloudBackupEnabled } = vi.hoisted(() => ({
     mockIsCloudBackupEnabled: vi.fn(() => true),
@@ -173,7 +192,7 @@ vi.mock('@perawallet/wallet-core-messages', async importOriginal => ({
 }))
 
 vi.mock('@modules/cloud-backup', () => ({
-    useIsAccountBackedUp: (address: string) => mockIsBackedUp(address),
+    useIsAccountInBackup: (address: string) => mockIsInBackup(address),
     DeleteFromBackupSheet: () => null,
 }))
 
@@ -183,6 +202,13 @@ vi.mock('@hooks/useIsCloudBackupEnabled', () => ({
 
 vi.mock('@perawallet/wallet-core-backup', () => ({
     getBackupSyncManager: mockGetBackupSyncManager,
+    hasBackupChains: (account: unknown) => mockHasBackupChains(account),
+    useIsAccountCoveredByCloudBackup: () => mockIsCoveredByCloudBackup(),
+    useRequiresMnemonicBackup: () => mockRequiresMnemonicBackup(),
+}))
+
+vi.mock('@modules/backup', () => ({
+    useBackupFlowLauncher: () => mockLaunchBackupFlow,
 }))
 
 vi.mock('@modules/bottom-sheet', () => ({
@@ -312,8 +338,11 @@ describe('useAccountOptions', () => {
         seedAuthority('REKEYEDWATCHADDRESS', 'ALGO25ADDRESS')
         useRemoteConfigStore.getState().resetState()
         mockIsAccountEnabled.mockReturnValue(true)
-        mockIsBackedUp.mockReturnValue(false)
+        mockIsInBackup.mockReturnValue(false)
         mockIsCloudBackupEnabled.mockReturnValue(true)
+        mockIsCoveredByCloudBackup.mockReturnValue(false)
+        mockHasBackupChains.mockReturnValue(true)
+        mockRequiresMnemonicBackup.mockReturnValue(true)
         mockDeleteAccountFromBackup.mockResolvedValue('settled')
         mockKeepAccountInBackup.mockResolvedValue(true)
         mockToggleAccountNotification.mockResolvedValue(true)
@@ -536,6 +565,55 @@ describe('useAccountOptions', () => {
             )
         })
 
+        it('warns about losing the private key, never a passphrase or Auth Account', () => {
+            setCapabilityOverrides({ cloudBackup: false })
+            setCapabilityOverrides({ cloudBackup: false }, ETHEREUM_CHAIN_ID)
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: privateKeyAccount,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            expect(result.current.backupWarningMessage).toBe(
+                'account_options.backup_warning_private_key_message',
+            )
+        })
+
+        it('leaves Cloud Backup out of the warning when none of the account chains can be backed up', () => {
+            mockHasBackupChains.mockReturnValue(false)
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: privateKeyAccount,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            expect(result.current.backupWarningMessage).toBe(
+                'account_options.backup_warning_private_key_message',
+            )
+        })
+
+        it('names Cloud Backup in the private-key warning when it is available', () => {
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: privateKeyAccount,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            expect(result.current.backupWarningMessage).toBe(
+                'account_options.backup_warning_private_key_message_with_cloud_backup',
+            )
+        })
+
+        it('offers no view-passphrase, since a raw key has no phrase', () => {
+            expect(idsFor(privateKeyAccount)).not.toContain('view-passphrase')
+        })
+
         it('offers it for no HD, Algo25 or watch account', () => {
             const hdAccount: WalletAccount = {
                 id: 'acc-hd',
@@ -625,6 +703,25 @@ describe('useAccountOptions', () => {
         })
         afterEach(restoreAlgorandOnlyChains)
 
+        it('warns about the passphrase without an Auth Account, since its chain cannot rekey', () => {
+            setCapabilityOverrides({ cloudBackup: false })
+            setCapabilityOverrides({ cloudBackup: false }, ETHEREUM_CHAIN_ID)
+
+            const { result } = render(ethHdAccount)
+
+            expect(result.current.backupWarningMessage).toBe(
+                'account_options.backup_warning_passphrase_message',
+            )
+        })
+
+        it('names Cloud Backup in the passphrase warning when it is available', () => {
+            const { result } = render(ethHdAccount)
+
+            expect(result.current.backupWarningMessage).toBe(
+                'account_options.backup_warning_passphrase_message_with_cloud_backup',
+            )
+        })
+
         it('keeps the notifications row while they are off for its chain, since v4 registration still sends its address', () => {
             registerEthereumDeviceAdapter()
             enableDeviceRegistrationV4()
@@ -688,7 +785,7 @@ describe('useAccountOptions', () => {
         })
 
         it('reads and deletes backup state at its own address', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             const { result } = render(ethWatchAccount)
 
             await act(async () => {
@@ -706,18 +803,156 @@ describe('useAccountOptions', () => {
                 await result.current.handleDeleteFromBackup()
             })
 
-            expect(mockIsBackedUp).toHaveBeenCalledWith(ETH_ADDRESS)
+            expect(mockIsInBackup).toHaveBeenCalledWith(ETH_ADDRESS)
             expect(mockDeleteAccountFromBackup).toHaveBeenCalledWith(
                 ETH_ADDRESS,
             )
         })
 
-        it('offers no view-passphrase on an HD account, since its chain has no mnemonic backup', () => {
+        it('opens the passphrase of an HD account at its 0x address, though its chain has no mnemonic backup', () => {
+            const { result } = render(ethHdAccount)
+
+            act(() => {
+                sheetOptionsOf(result.current)
+                    .find(o => o.id === 'view-passphrase')
+                    ?.onPress()
+            })
+
+            expect(mockOpenViewPassphraseFlow).toHaveBeenCalledWith(
+                ETH_ADDRESS,
+                ethHdAccount.id,
+            )
+        })
+
+        it('offers no view-passphrase on a watch account', () => {
+            const { result } = render(ethWatchAccount)
+
+            expect(sheetOptionsOf(result.current).map(o => o.id)).not.toContain(
+                'view-passphrase',
+            )
+        })
+
+        it('offers no view-passphrase when mnemonic backup is off on every chain', () => {
+            setCapabilityOverrides({ mnemonicBackup: false })
+
             const { result } = render(ethHdAccount)
 
             expect(sheetOptionsOf(result.current).map(o => o.id)).not.toContain(
                 'view-passphrase',
             )
+        })
+
+        it('opens the passphrase at the 0x address when its Algorand side is rekeyed', () => {
+            const universal: WalletAccount = {
+                ...ethHdAccount,
+                chains: {
+                    algorand: {
+                        address: 'REKEYEDADDRESS',
+                        keyPairId: 'key-algo-hd',
+                    },
+                    ...ethHdAccount.chains,
+                },
+            }
+            const { result } = render(universal)
+
+            act(() => {
+                sheetOptionsOf(result.current)
+                    .find(o => o.id === 'view-passphrase')
+                    ?.onPress()
+            })
+
+            expect(result.current.isRekeyed).toBe(true)
+            expect(mockOpenViewPassphraseFlow).toHaveBeenCalledWith(
+                ETH_ADDRESS,
+                universal.id,
+            )
+        })
+
+        describe('an account found active only on Ethereum', () => {
+            const evmFirstAccount: WalletAccount = {
+                id: 'acc-evm-first',
+                name: '',
+                chains: {
+                    algorand: {
+                        address: 'HDALGOADDRESS',
+                        keyPairId: 'key-algo',
+                        enabledBy: 'created',
+                    },
+                    [ETHEREUM_CHAIN_ID]: {
+                        address: ETH_ADDRESS,
+                        keyPairId: 'key-eth',
+                        enabledBy: 'discovery',
+                    },
+                },
+                custody: {
+                    kind: 'local',
+                    seed: 'bip39',
+                    hd: { account: 0, keyIndex: 0 },
+                },
+            }
+
+            it('keeps view-passphrase on the chain that backs the phrase up', () => {
+                const { result } = render(evmFirstAccount)
+
+                const passphraseOption = sheetOptionsOf(result.current).find(
+                    o => o.id === 'view-passphrase',
+                )
+                act(() => {
+                    passphraseOption?.onPress()
+                })
+
+                expect(passphraseOption).toBeDefined()
+                expect(mockOpenViewPassphraseFlow).toHaveBeenCalledWith(
+                    'HDALGOADDRESS',
+                    evmFirstAccount.id,
+                )
+            })
+
+            it('hides view-passphrase when the phrase chain has mnemonic backup off', () => {
+                setCapabilityOverrides({ mnemonicBackup: false })
+
+                const { result } = render(evmFirstAccount)
+
+                expect(
+                    sheetOptionsOf(result.current).map(o => o.id),
+                ).not.toContain('view-passphrase')
+            })
+
+            it('mutes the Algorand address it reads under v3, not the 0x address', async () => {
+                registerEthereumDeviceAdapter()
+                mockIsAccountEnabled.mockImplementation(
+                    (address: string) => address !== 'HDALGOADDRESS',
+                )
+                const { result } = render(evmFirstAccount)
+
+                await act(async () => {
+                    await sheetOptionsOf(result.current)
+                        .find(o => o.id === 'toggle-notifications')
+                        ?.onPress()
+                })
+
+                expect(mockToggleAccountNotification).toHaveBeenCalledWith(
+                    'HDALGOADDRESS',
+                    true,
+                )
+            })
+
+            it('mutes its own 0x address under v4, where registration sends it', async () => {
+                registerEthereumDeviceAdapter()
+                enableDeviceRegistrationV4()
+                const { result } = render(evmFirstAccount)
+
+                await act(async () => {
+                    await sheetOptionsOf(result.current)
+                        .find(o => o.id === 'toggle-notifications')
+                        ?.onPress()
+                })
+
+                expect(mockToggleAccountNotification).toHaveBeenCalledWith(
+                    ETH_ADDRESS,
+                    false,
+                )
+            })
         })
     })
 
@@ -852,7 +1087,26 @@ describe('useAccountOptions', () => {
             expect(result.current.isRekeyed).toBe(true)
             expect(result.current.authAddress).toBe('AUTHADDRESS')
             expect(result.current.canUndoRekey).toBe(false)
+            expect(result.current.backupWarningMessage).toBe(
+                'account_options.backup_warning_message_with_cloud_backup',
+            )
             expect(mockUseCanSignWith).toHaveReturnedWith(true)
+        })
+
+        it('keeps the Auth Account wording on an Algorand account while the rekey switch is off, since the chain still supports it', () => {
+            setCapabilityOverrides({ rekey: false, cloudBackup: false })
+
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account: algo25Account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+
+            expect(result.current.backupWarningMessage).toBe(
+                'account_options.backup_warning_message',
+            )
         })
 
         it('hides the shared-account rows when multisig is off', () => {
@@ -877,7 +1131,7 @@ describe('useAccountOptions', () => {
         })
 
         it('removes a backed-up account without the backup choice when cloud backup is off on every chain', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             setCapabilityOverrides({ cloudBackup: false })
             const { result } = renderHook(() =>
                 useAccountOptions({
@@ -887,7 +1141,9 @@ describe('useAccountOptions', () => {
                 }),
             )
 
-            expect(result.current.isCloudBackupAvailable).toBe(false)
+            expect(result.current.backupWarningMessage).toBe(
+                'account_options.backup_warning_message',
+            )
             await act(async () => {
                 await sheetOptionsOf(result.current)
                     .find(o => o.id === 'remove-account')
@@ -904,6 +1160,11 @@ describe('useAccountOptions', () => {
                 'cloud-backup-delete',
             )
             expect(mockRemoveAccount).toHaveBeenCalledWith('acc-1')
+            // Recorded first, so a migration re-run never restores it from Pera 6.
+            expect(mockRecordRemovedAccount).toHaveBeenCalledWith(algo25Account)
+            expect(
+                mockRecordRemovedAccount.mock.invocationCallOrder[0],
+            ).toBeLessThan(mockRemoveAccount.mock.invocationCallOrder[0])
         })
 
         it('keeps the mute toggle when notifications are off, since pushes already registered still arrive', () => {
@@ -1210,7 +1471,7 @@ describe('useAccountOptions', () => {
         })
 
         it('asks about the cloud backup before removing a backed-up account', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             const { result } = renderHook(() =>
                 useAccountOptions({
                     account: algo25Account,
@@ -1241,7 +1502,7 @@ describe('useAccountOptions', () => {
         })
 
         it('deletes from the backup, then removes locally', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             const { result } = renderHook(() =>
                 useAccountOptions({
                     account: algo25Account,
@@ -1266,7 +1527,7 @@ describe('useAccountOptions', () => {
         })
 
         it('ignores a second choice while the first is still being recorded', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             let release: (outcome: BackupActionOutcome) => void = () => {}
             mockDeleteAccountFromBackup.mockImplementationOnce(
                 () =>
@@ -1301,7 +1562,7 @@ describe('useAccountOptions', () => {
         })
 
         it('keeps the backup copy, then removes locally', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             const { result } = renderHook(() =>
                 useAccountOptions({
                     account: algo25Account,
@@ -1327,7 +1588,7 @@ describe('useAccountOptions', () => {
         })
 
         it('reports a refused keep as a device removal failure', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             mockKeepAccountInBackup.mockResolvedValueOnce(false)
             const { result } = renderHook(() =>
                 useAccountOptions({
@@ -1350,7 +1611,7 @@ describe('useAccountOptions', () => {
         })
 
         it('removes locally even when the cloud delete is only queued', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             mockDeleteAccountFromBackup.mockResolvedValueOnce('queued')
             const { result } = renderHook(() =>
                 useAccountOptions({
@@ -1369,7 +1630,7 @@ describe('useAccountOptions', () => {
         })
 
         it('does not remove locally when the backup refused the choice', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             mockDeleteAccountFromBackup.mockResolvedValueOnce('refused')
             const { result } = renderHook(() =>
                 useAccountOptions({
@@ -1392,7 +1653,7 @@ describe('useAccountOptions', () => {
         })
 
         it('does not remove locally when the backup choice throws', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             mockGetBackupSyncManager.mockImplementationOnce(() => {
                 throw new Error('Backup sync manager is not initialised')
             })
@@ -1480,6 +1741,7 @@ describe('useAccountOptions', () => {
             expect(mockOnClose).toHaveBeenCalled()
             expect(mockOpenViewPassphraseFlow).toHaveBeenCalledWith(
                 addressOf(algo25Account),
+                algo25Account.id,
             )
         })
 
@@ -1592,7 +1854,7 @@ describe('useAccountOptions', () => {
         })
 
         it('blocks a rekeyed-to account before touching the backup', async () => {
-            mockIsBackedUp.mockReturnValue(true)
+            mockIsInBackup.mockReturnValue(true)
             const rekeyedToAlgo25: WalletAccount = {
                 id: 'acc-rekeyed',
                 name: '',
@@ -1796,6 +2058,56 @@ describe('useAccountOptions', () => {
             })
 
             expect(mockOnClose).toHaveBeenCalledTimes(1)
+        })
+    })
+
+    describe('write-down-passphrase option', () => {
+        const optionFor = (account: WalletAccount) => {
+            const { result } = renderHook(() =>
+                useAccountOptions({
+                    account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            )
+            return result.current.writeDownPassphraseOption
+        }
+
+        it('is offered on a covered account whose phrase is not written down, and starts the backup flow', () => {
+            mockIsCoveredByCloudBackup.mockReturnValue(true)
+
+            const option = optionFor(algo25Account)
+
+            expect(option?.id).toBe('write-down-passphrase')
+            expect(option?.title).toBe('account_options.write_down_passphrase')
+            expect(option?.subtitle).toBe(
+                'account_options.write_down_passphrase_subtitle',
+            )
+
+            act(() => option?.onPress())
+
+            expect(mockOnClose).toHaveBeenCalledTimes(1)
+            expect(mockLaunchBackupFlow).toHaveBeenCalledWith(algo25Account)
+            expect(mockOnClose.mock.invocationCallOrder[0]).toBeLessThan(
+                mockLaunchBackupFlow.mock.invocationCallOrder[0],
+            )
+        })
+
+        it('is not offered when Cloud Backup does not cover the account', () => {
+            expect(optionFor(algo25Account)).toBeUndefined()
+        })
+
+        it('is not offered once the phrase is already written down', () => {
+            mockIsCoveredByCloudBackup.mockReturnValue(true)
+            mockRequiresMnemonicBackup.mockReturnValue(false)
+
+            expect(optionFor(algo25Account)).toBeUndefined()
+        })
+
+        it('is not offered on an account that has no passphrase', () => {
+            mockIsCoveredByCloudBackup.mockReturnValue(true)
+
+            expect(optionFor(watchAccount)).toBeUndefined()
         })
     })
 })

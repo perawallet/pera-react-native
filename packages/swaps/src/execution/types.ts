@@ -33,6 +33,9 @@ export type SwapExecutionProgress =
     | 'submitting'
     | 'updating-status'
 
+/** Which of the wallet's own transactions a failure concerns. */
+export type SwapTransactionStep = 'approval' | 'swap'
+
 /**
  * Why an execution failed. Carries data, not copy: the display layer owns
  * the wording, so a raw `error` is kept only where it classifies itself
@@ -47,20 +50,42 @@ export type SwapExecutionFailure =
           chainId: ChainId
           /** Shortfall in base units of the native asset. */
           shortfall: Decimal
+          step?: SwapTransactionStep
       }
-    | { phase: 'prepare'; reason: 'prepare-failed'; error: unknown }
+    | {
+          phase: 'prepare'
+          reason: 'prepare-failed'
+          error: unknown
+          step?: SwapTransactionStep
+      }
     | { phase: 'prepare'; reason: 'no-signable-steps' }
     // A step this client can't run, or one on another chain: refused whole.
     | { phase: 'prepare'; reason: 'unsupported-steps' }
     | { phase: 'prepare'; reason: 'quote-mismatch' }
     | { phase: 'signing'; reason: 'quantum-blocked'; translationKey: I18nKey }
-    | { phase: 'signing'; reason: 'signing-failed' }
-    | { phase: 'submission'; reason: 'submission-failed'; error: unknown }
+    | { phase: 'signing'; reason: 'signing-failed'; step?: SwapTransactionStep }
+    | {
+          phase: 'submission'
+          reason: 'submission-failed'
+          error: unknown
+          step?: SwapTransactionStep
+      }
     // Mined and reverted: a final failure, unlike a submit that got no answer.
-    | { phase: 'submission'; reason: 'reverted'; error: unknown }
+    | {
+          phase: 'submission'
+          reason: 'reverted'
+          error: unknown
+          step?: SwapTransactionStep
+      }
 
 export type ExecuteSwapResult =
-    | { kind: 'success'; orderId: string; txIds: string[] }
+    | {
+          kind: 'success'
+          orderId: string
+          txIds: string[]
+          /** The provider pays out after the broadcast, as on a deposit. */
+          isPaidOutLater?: boolean
+      }
     // Abandoned through `isCancelled` before anything was signed.
     | { kind: 'cancelled' }
     // The user declined the signing request (on screen or on a Ledger).
@@ -86,7 +111,11 @@ export type ExecuteSwapParams = {
     /** Localized source metadata shown on the signing request. */
     signingSource: { name: string; description: string }
     onProgress: (progress: SwapExecutionProgress) => void
-    /** Polled at the cancellable checkpoints, all before signing starts. */
+    /**
+     * Polled at the cancellable checkpoints, all before signing starts. The
+     * last check must run synchronously before `onProgress('signing')`; once
+     * it passes, the caller may already have closed.
+     */
     isCancelled: () => boolean
 }
 
@@ -104,7 +133,10 @@ export type SwapExecutionContext = {
     reportOrder: ReportSwapOrderFn
     registerHandoff: (record: SwapHandoffRecord) => void
     /** Called before the first broadcast: past it, a killed app or a submit with no node verdict can't say whether funds left. */
-    onOrderSubmitting: (orderId: string) => void
+    onOrderSubmitting: (
+        orderId: string,
+        options?: { isPaidOutLater?: boolean },
+    ) => void
     /** Called when a node refused the first group: nothing was broadcast, so no funds left. */
     onOrderRejected: (orderId: string) => void
 }

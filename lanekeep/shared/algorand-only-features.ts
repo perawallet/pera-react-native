@@ -107,7 +107,6 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/messages/screens/MultisigInvitationNameScreen/useMultisigInvitationNameScreen.ts',
     ]),
     ...entries(INBOX, [
-        'apps/mobile/src/modules/messages/components/InboxItem/AsaInboxItem/AsaInboxItem.tsx',
         'apps/mobile/src/modules/messages/components/NotificationsIcon/useNotificationsIcon.ts',
         'apps/mobile/src/modules/messages/screens/InboxScreen/useInboxScreen.tsx',
         'apps/mobile/src/modules/messages/screens/MessagesScreen/useMessagesScreen.tsx',
@@ -132,8 +131,7 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
     ...entries(BACKUP_FORMAT, [
         'apps/mobile/src/modules/cloud-backup/components/BackupAccountRow/BackupAccountRow.tsx',
         'apps/mobile/src/modules/cloud-backup/hooks/useBackupSyncLifecycle.ts',
-        'apps/mobile/src/modules/cloud-backup/screens/CloudBackupRestoreEncryptionKeyScreen/useCloudBackupRestoreEncryptionKeyScreen.ts',
-        'apps/mobile/src/modules/cloud-backup/screens/CloudBackupRestoreScanScreen/useCloudBackupRestoreScanScreen.tsx',
+        'apps/mobile/src/modules/cloud-backup/screens/CloudBackupRestoreSelectAccountsScreen/useCloudBackupRestoreSelectAccountsScreen.ts',
     ]),
     ...entries(PASSKEY_SEED_REF, [
         'apps/mobile/src/modules/cloud-backup/hooks/useProvenPasskeysQuery.ts',
@@ -147,6 +145,7 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/walletconnect/components/ConnectionApprovalView/ConnectionApprovalViewHeader.tsx',
     ]),
     ...entries(LEGACY_APP, [
+        'apps/mobile/src/modules/migration/hooks/useLegacyDataWipe.ts',
         'apps/mobile/src/modules/migration/screens/MigrationSplashScreen/useMigrationSplashScreen.ts',
         'apps/mobile/src/modules/settings/screens/developer/SettingsDeveloperMigrationViewerScreen/sections/AccountCard/AccountCard.tsx',
         'apps/mobile/src/modules/settings/screens/developer/SettingsDeveloperMigrationViewerScreen/useRNMigrationSnapshot.ts',

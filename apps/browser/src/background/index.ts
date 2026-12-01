@@ -10,7 +10,12 @@
  limitations under the License
  */
 
-import { handleAutoLockAlarm } from '@perawallet/wallet-extension-vault-chrome/vault/autolock'
+import {
+    getSessionKvAuthKey,
+    handleAutoLockAlarm,
+    isSessionUnlocked,
+    onLockStateChanged,
+} from '@perawallet/wallet-extension-vault-chrome/vault/autolock'
 import {
     DB_CONTROL_SCOPE,
     ensureDeviceInstallationID,
@@ -20,6 +25,8 @@ import {
     ApprovalWindowBridge,
     CONNECTIONS_CONTROL_SCOPE,
     PasskeyRouter,
+    installKvAuthKeyHost,
+    installLockStateHost,
 } from '@perawallet/wallet-core-browser-runtime'
 import { algorandDescriptor } from '@perawallet/wallet-core-chain-algorand/descriptor'
 import { config } from '@perawallet/wallet-core-config'
@@ -65,6 +72,17 @@ installPushHandlers({ uriSchemes: algorandDescriptor.uriSchemes })
 installIntegrityRenewal()
 installIntegrityEnrolment()
 installIntegrityControlRoute()
+
+// Top-level too: the auto-lock alarm can wake the worker just to lock, and the
+// offscreen host must hear it to withdraw accounts from connected pages.
+installLockStateHost({
+    isUnlocked: isSessionUnlocked,
+    onLockStateChanged,
+})
+
+// Top-level for the same wake reason. Relays only the derived key, which the
+// offscreen document needs to verify its network records; never the master key.
+installKvAuthKeyHost({ readKvAuthKey: getSessionKvAuthKey })
 
 chrome.runtime.onInstalled.addListener(details => {
     logger.info('[pera] extension installed', { reason: details.reason })

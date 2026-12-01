@@ -20,16 +20,6 @@ export const useStyles = makeStyles(theme => ({
         width: '100%',
         paddingHorizontal: theme.spacing.lg,
     },
-    centered: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: theme.spacing['3xl'],
-    },
-    emptyText: {
-        color: theme.colors.textGray,
-        textAlign: 'center',
-    },
 }))
 
 export const useOnrampAssetItemViewStyles = makeStyles(theme => ({

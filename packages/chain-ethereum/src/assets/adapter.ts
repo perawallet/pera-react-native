@@ -19,14 +19,20 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import {
     getAssetById,
+    getAssetsByIds,
     getStaleOrMissingAssetIds,
+    PeraAssetType,
     PeraAssetVerificationTier,
     upsertAssets,
     upsertNodeAssets,
+    upsertPeraAssets,
     type AssetGroup,
+    type AssetSearchPage,
     type AssetsChainAdapter,
+    type AssetVerdict,
     type DisplayableAsset,
     type PeraAsset,
+    type SyncAssetsOptions,
 } from '@perawallet/wallet-core-assets'
 import {
     isChainRefusedError,
@@ -58,12 +64,23 @@ import {
     fetchNftItems,
     NFTS_SERVICE,
     PRICES_SERVICE,
+    TOKEN_SEARCH_SERVICE,
+    fetchTokenSearchPage,
 } from './api/endpoints'
 import { cachedWhitelist, type ListedTokens } from './api/whitelist-cache'
-import { toAssetMetadata, toNftAsset, toPriceRow } from './api/transformers'
+import { spamCheckFor, type SpamCheck } from './spam-names'
+import {
+    isDescribedNftItem,
+    toAssetMetadata,
+    toNftAsset,
+    toPriceRow,
+    toSearchResult,
+} from './api/transformers'
 import { NATIVE_ASSET_ID } from '../chains/create-evm-chain'
 
 // Token metadata rarely changes; the same window as Algorand's asset cache.
+// A token that isn't verified is re-read daily on top of this (the backend
+// re-derives tiers at least daily), so it isn't a reason to shorten this.
 const ASSET_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 const evmAssetIdOf = (chain: EvmChain, ref: AssetRef): string => {
@@ -98,6 +115,15 @@ const asSuspicious = (asset: PeraAsset): PeraAsset => ({
         verificationTier: PeraAssetVerificationTier.suspicious,
         // The backend never groups a suspicious token.
         crossChainAssetGroup: null,
+    },
+})
+
+const asUnflagged = (asset: PeraAsset): PeraAsset => ({
+    ...asset,
+    peraMetadata: {
+        isDeleted: false,
+        ...asset.peraMetadata,
+        verificationTier: PeraAssetVerificationTier.unverified,
     },
 })
 
@@ -141,14 +167,84 @@ const readOnChain = async (
     )
 }
 
+const spamCheck = (
+    chain: EvmChain,
+    listedTokens: ListedTokens,
+    scope: ChainScope,
+): SpamCheck =>
+    spamCheckFor(listedTokens, chain.nativeAsset.unitName ?? '', scope)
+
+const flagSpam = async (
+    assets: PeraAsset[],
+    isSpam: SpamCheck,
+    hasBackendRecord: boolean,
+): Promise<PeraAsset[]> =>
+    Promise.all(
+        assets.map(async asset =>
+            (await isSpam(asset, hasBackendRecord))
+                ? asSuspicious(asset)
+                : asset,
+        ),
+    )
+
+const isFlagged = (asset: PeraAsset): boolean =>
+    asset.peraMetadata?.verificationTier ===
+    PeraAssetVerificationTier.suspicious
+
+// After the backend's "no record" (`hasBackendAnswered`), a stored suspicious
+// tier can only be an old name flag; otherwise it may be the backend's verdict.
 const persistOnChain = async (
     ctx: ChainContext,
     chain: EvmChain,
     assetIds: string[],
     scope: ChainScope,
+    isSpam: SpamCheck,
+    hasBackendAnswered: boolean,
 ): Promise<void> => {
-    const items = await readOnChain(ctx, chain, assetIds, scope)
-    if (items.length > 0) await upsertNodeAssets({ items, scope })
+    const items = await flagSpam(
+        await readOnChain(ctx, chain, assetIds, scope),
+        isSpam,
+        false,
+    )
+    const plain = items.filter(asset => !isFlagged(asset))
+    const wasFlagged = new Set(
+        hasBackendAnswered
+            ? (
+                  await getAssetsByIds({
+                      assetIds: plain.map(asset => asset.assetId),
+                      scope,
+                  })
+              )
+                  .filter(isFlagged)
+                  .map(asset => asset.assetId)
+            : [],
+    )
+    const full = items.flatMap(asset => {
+        if (isFlagged(asset)) return [asset]
+        return wasFlagged.has(asset.assetId) ? [asUnflagged(asset)] : []
+    })
+    const nodeOnly = plain.filter(asset => !wasFlagged.has(asset.assetId))
+    if (full.length > 0) await upsertAssets({ items: full, scope })
+    if (nodeOnly.length > 0) await upsertNodeAssets({ items: nodeOnly, scope })
+}
+
+// A token cached before its name was checked stays fresh for the TTL; its
+// stored name is enough to flag it now, without a request. Whether the backend
+// knew it isn't stored, so the symbol rule waits for the token's next sync.
+const reflagStored = async (
+    tokenIds: string[],
+    scope: ChainScope,
+    isSpam: SpamCheck,
+): Promise<void> => {
+    if (tokenIds.length === 0) return
+    const stored = await getAssetsByIds({
+        assetIds: tokenIds,
+        scope,
+        isUnvettedOnly: true,
+    })
+    const items = (await flagSpam(stored, isSpam, true)).filter(isFlagged)
+    // Pera's half alone, so the chain half keeps its own freshness.
+    if (items.length > 0) await upsertPeraAssets({ items, scope })
 }
 
 // Both halves, so the suspicious tier is persisted, not just the intrinsics.
@@ -243,6 +339,8 @@ const syncTokens = async (
     chain: EvmChain,
     tokenIds: string[],
     scope: ChainScope,
+    isSpam: SpamCheck,
+    { isOnDemand = false }: SyncAssetsOptions = {},
 ): Promise<void> => {
     if (tokenIds.length === 0) return
     const stale = await getStaleOrMissingAssetIds({
@@ -250,14 +348,24 @@ const syncTokens = async (
         scope,
         ttlMs: ASSET_CACHE_TTL_MS,
         recheckUnreadGroup: true,
+        // Without the backend the recheck could only read the chain again.
+        recheckBackendless:
+            isOnDemand && hasServices(ctx, scope, ASSETS_SERVICE),
         // A verified token the backend still lacks a logo for shouldn't wait
         // out the metadata TTL once the backend adds one.
         recheckMissingLogo: true,
+        // A newly suspicious token must be hidden within a day, not a week.
+        recheckNonVerified: true,
     })
+    await reflagStored(
+        tokenIds.filter(id => !stale.includes(id)),
+        scope,
+        isSpam,
+    )
     if (stale.length === 0) return
 
     if (!hasServices(ctx, scope, ASSETS_SERVICE)) {
-        await persistOnChain(ctx, chain, stale, scope)
+        await persistOnChain(ctx, chain, stale, scope, isSpam, false)
         return
     }
 
@@ -283,24 +391,80 @@ const syncTokens = async (
         })
         known.push(...batchKnown)
     }
-    await persistWithChainDecimals(ctx, chain, known, scope)
-    if (unknown.length > 0) await persistOnChain(ctx, chain, unknown, scope)
+    await persistWithChainDecimals(
+        ctx,
+        chain,
+        await flagSpam(known, isSpam, true),
+        scope,
+    )
+    if (unknown.length > 0) {
+        await persistOnChain(ctx, chain, unknown, scope, isSpam, true)
+    }
     if (quarantined.length > 0) {
         await persistQuarantined(ctx, chain, quarantined, scope)
     }
 }
 
 const syncAssets =
-    (ctx: ChainContext, chain: EvmChain): AssetsChainAdapter['syncAssets'] =>
-    async (refs, scope) => {
+    (
+        ctx: ChainContext,
+        chain: EvmChain,
+        listedTokens: ListedTokens,
+    ): AssetsChainAdapter['syncAssets'] =>
+    async (refs, scope, options) => {
         eip155ChainIdOf(scope, chain)
         const assetIds = refs.map(ref => evmAssetIdOf(chain, ref))
         await Promise.all([
             assetIds.includes(NATIVE_ASSET_ID)
                 ? syncNativeAsset(ctx, chain, scope)
                 : undefined,
-            syncTokens(ctx, chain, toTokenIds(assetIds), scope),
+            syncTokens(
+                ctx,
+                chain,
+                toTokenIds(assetIds),
+                scope,
+                spamCheck(chain, listedTokens, scope),
+                options,
+            ),
         ])
+    }
+
+const fetchAssetVerdicts =
+    (
+        ctx: ChainContext,
+        chain: EvmChain,
+    ): AssetsChainAdapter['fetchAssetVerdicts'] =>
+    async (refs, scope) => {
+        eip155ChainIdOf(scope, chain)
+        if (!hasServices(ctx, scope, ASSETS_SERVICE)) return null
+        const verdicts = new Map<string, AssetVerdict>()
+        const idByToken = new Map<string, string>()
+        for (const ref of refs) {
+            const assetId = evmAssetIdOf(chain, ref)
+            const [tokenId] = toTokenIds([assetId])
+            if (tokenId) idByToken.set(tokenId, assetId)
+            else if (isEvmNftAssetId(assetId)) {
+                verdicts.set(assetId, { type: PeraAssetType.collectible })
+            }
+        }
+        for (const batch of partition([...idByToken.keys()], ASSETS_MAX_IDS)) {
+            const items = await fetchAssetItems(scope, chain, batch)
+            items.forEach((item, index) => {
+                if (!item) return
+                const tokenId = batch[index]!
+                const { asset, isQuarantined } = toAssetMetadata(tokenId, item)
+                // Stored, a quarantined token is a suspicious row.
+                const tier = isQuarantined
+                    ? PeraAssetVerificationTier.suspicious
+                    : asset?.peraMetadata?.verificationTier
+                if (tier) {
+                    verdicts.set(idByToken.get(tokenId)!, {
+                        verificationTier: tier,
+                    })
+                }
+            })
+        }
+        return verdicts
     }
 
 const NFT_STANDARDS: readonly EvmNftStandard[] = ['erc721', 'erc1155']
@@ -309,7 +473,8 @@ const isNftStandard = (value: unknown): value is EvmNftStandard =>
     NFT_STANDARDS.includes(value as EvmNftStandard)
 
 // The id doesn't carry its standard; the cached row may, and otherwise one
-// request asks for both and takes whichever the backend knows.
+// request asks for both. The backend answers a blank item for a token it
+// doesn't know under that standard, so only a described item counts.
 const fetchNftMetadata = async (
     chain: EvmChain,
     assetId: string,
@@ -323,7 +488,7 @@ const fetchNftMetadata = async (
         chain,
         standards.map(each => toCaip19(assetId, scope, chain, each)),
     )
-    const item = items.find(each => each !== null)
+    const item = items.find(each => each !== null && isDescribedNftItem(each))
     return item ? toNftAsset(item, scope, chain) : null
 }
 
@@ -360,6 +525,8 @@ type TokenRead = {
     asset: PeraAsset
     /** Which halves a caller that caches may store. */
     cache: 'both' | 'node' | 'none'
+    /** False only on a blank item or no assets service, as syncTokens reads "no record"; a failed request or an unreadable row isn't one. */
+    hasBackendRecord: boolean
 }
 
 // Pera's opinion (tier, quarantine) beside the chain's intrinsics; writes
@@ -381,16 +548,25 @@ const readToken = async (
             ? toAssetMetadata(tokenId, pera.value[0])
             : undefined
     const fromPera = item?.asset ?? null
+    const hasNoRecord =
+        pera.status === 'fulfilled' &&
+        (pera.value.length === 0 ||
+            (!!item && !fromPera && !item.isQuarantined))
+    const hasBackendRecord = !hasNoRecord
     if (fromNode.status === 'rejected') {
         // A quarantined token has no backend record to fall back on.
         if (!fromPera) throw fromNode.reason
         // Unverified decimals: caching them would keep them for the TTL.
-        return { asset: fromPera, cache: 'none' }
+        return { asset: fromPera, cache: 'none', hasBackendRecord }
     }
     if (item?.isQuarantined) {
         // Both halves, as in syncAssets: a node row alone would read as
         // fresh and render without the tier.
-        return { asset: asSuspicious(fromNode.value), cache: 'both' }
+        return {
+            asset: asSuspicious(fromNode.value),
+            cache: 'both',
+            hasBackendRecord,
+        }
     }
     return {
         asset: fromPera
@@ -399,6 +575,24 @@ const readToken = async (
         // Without Pera's half the row reads as fresh for the TTL, so the
         // token's logo and tier would stay out of the store.
         cache: fromPera ? 'both' : 'node',
+        hasBackendRecord,
+    }
+}
+
+// Even a token the chain answers alone: its name is all the check needs.
+const readCheckedToken = async (
+    ctx: ChainContext,
+    chain: EvmChain,
+    tokenId: string,
+    scope: ChainScope,
+    isSpam: SpamCheck,
+): Promise<TokenRead> => {
+    const read = await readToken(ctx, chain, tokenId, scope)
+    if (!(await isSpam(read.asset, read.hasBackendRecord))) return read
+    return {
+        ...read,
+        asset: asSuspicious(read.asset),
+        cache: read.cache === 'none' ? 'none' : 'both',
     }
 }
 
@@ -406,6 +600,7 @@ const getAssetMetadata =
     (
         ctx: ChainContext,
         chain: EvmChain,
+        listedTokens: ListedTokens,
     ): AssetsChainAdapter['getAssetMetadata'] =>
     async (ref, scope) => {
         eip155ChainIdOf(scope, chain)
@@ -418,7 +613,13 @@ const getAssetMetadata =
         if (!isTokenAddress(tokenId)) {
             throw new InvalidAddressError({ address: assetId })
         }
-        const { asset, cache } = await readToken(ctx, chain, tokenId, scope)
+        const { asset, cache } = await readCheckedToken(
+            ctx,
+            chain,
+            tokenId,
+            scope,
+            spamCheck(chain, listedTokens, scope),
+        )
         // A failed cache write must not fail the read.
         if (cache === 'both') {
             await upsertAssets({ items: [asset], scope }).catch(() => undefined)
@@ -497,6 +698,7 @@ const matchesQuery =
 const unlistedToken = async (
     ctx: ChainContext,
     chain: EvmChain,
+    listedTokens: ListedTokens,
     query: string,
     scope: ChainScope,
 ): Promise<DisplayableAsset[]> => {
@@ -504,21 +706,69 @@ const unlistedToken = async (
     const tokenId = getAddress(query)
     if (!isTokenAddress(tokenId)) return []
     try {
-        return [(await readToken(ctx, chain, tokenId, scope)).asset]
+        const isSpam = spamCheck(chain, listedTokens, scope)
+        return [
+            (await readCheckedToken(ctx, chain, tokenId, scope, isSpam)).asset,
+        ]
     } catch {
         return []
     }
 }
 
-// The backend has no EVM token search, so its token list, which holds no
-// NFTs, is filtered here in one page.
+// The backend bounds text search by Unicode code points.
+const TOKEN_SEARCH_MIN_LENGTH = 2
+const TOKEN_SEARCH_MAX_LENGTH = 100
+
+// The search matches an address only whole and knows only tokens Pera
+// stored, so an address or its start is matched against the list here, and a
+// pasted one the list lacks is read from the chain.
+const ADDRESS_LIKE = /^0x[0-9a-f]*$/i
+
+// The backend's native row carries its own name for the coin; every other
+// screen names it from the chain table.
+const withChainNativeName =
+    (chain: EvmChain) =>
+    (asset: DisplayableAsset): DisplayableAsset =>
+        asset.assetId === NATIVE_ASSET_ID
+            ? {
+                  ...asset,
+                  name: chain.nativeAsset.name,
+                  unitName: chain.nativeAsset.unitName,
+              }
+            : asset
+
+// The token list, which holds no NFTs, filtered here in one page.
+const searchListedTokens = async (
+    ctx: ChainContext,
+    chain: EvmChain,
+    listedTokens: ListedTokens,
+    query: string,
+    scope: ChainScope,
+): Promise<AssetSearchPage> => {
+    const assets = (await listedTokens(scope)).map(({ asset }) =>
+        withChainNativeName(chain)(asset),
+    )
+    const needle = query.toLowerCase()
+    if (!needle) return { results: assets, nextCursor: undefined }
+    const matches = assets.filter(matchesQuery(needle))
+    return {
+        results:
+            matches.length > 0
+                ? matches
+                : await unlistedToken(ctx, chain, listedTokens, query, scope),
+        nextCursor: undefined,
+    }
+}
+
+// The backend's token search, paged; the token list stands in where the
+// chain's build doesn't list the search service.
 const search =
     (
         ctx: ChainContext,
         chain: EvmChain,
         listedTokens: ListedTokens,
     ): NonNullable<AssetsChainAdapter['search']> =>
-    async ({ query, hasCollectible }, scope) => {
+    async ({ query, cursor, hasCollectible }, scope) => {
         eip155ChainIdOf(scope, chain)
         if (hasCollectible) return { results: [], nextCursor: undefined }
         // An empty page would read as "No assets found" on a network that
@@ -528,27 +778,24 @@ const search =
                 isChainRefused: ctx.getPeraBackend(scope).isChainRefused,
             })
         }
-        // The list's native row carries the backend's name for it; every
-        // other screen names it from the chain table.
-        const assets = (await listedTokens(scope)).map(({ asset }) =>
-            asset.assetId === NATIVE_ASSET_ID
-                ? {
-                      ...asset,
-                      name: chain.nativeAsset.name,
-                      unitName: chain.nativeAsset.unitName,
-                  }
-                : asset,
-        )
         const trimmed = query.trim()
-        const needle = trimmed.toLowerCase()
-        if (!needle) return { results: assets, nextCursor: undefined }
-        const matches = assets.filter(matchesQuery(needle))
+        const length = [...trimmed].length
+        if (
+            !hasServices(ctx, scope, TOKEN_SEARCH_SERVICE) ||
+            length < TOKEN_SEARCH_MIN_LENGTH ||
+            length > TOKEN_SEARCH_MAX_LENGTH ||
+            trimmed.includes('\u0000') ||
+            ADDRESS_LIKE.test(trimmed)
+        ) {
+            return searchListedTokens(ctx, chain, listedTokens, trimmed, scope)
+        }
+        const page = await fetchTokenSearchPage(scope, chain, trimmed, cursor)
         return {
-            results:
-                matches.length > 0
-                    ? matches
-                    : await unlistedToken(ctx, chain, trimmed, scope),
-            nextCursor: undefined,
+            results: page.items.flatMap(item => {
+                const asset = toSearchResult(item, scope, chain)
+                return asset ? [withChainNativeName(chain)(asset)] : []
+            }),
+            nextCursor: page.nextCursor,
         }
     }
 
@@ -563,8 +810,9 @@ export const createEthereumAssetsAdapter = (
         priceProvider: 'pera',
         maxPriceIdsPerRequest: ASSETS_MAX_IDS,
         getNativeAsset: () => chain.nativeAsset,
-        syncAssets: syncAssets(ctx, chain),
-        getAssetMetadata: getAssetMetadata(ctx, chain),
+        syncAssets: syncAssets(ctx, chain, listedTokens),
+        fetchAssetVerdicts: fetchAssetVerdicts(ctx, chain),
+        getAssetMetadata: getAssetMetadata(ctx, chain, listedTokens),
         findCollectibleMetadata: async (ref, scope) => {
             eip155ChainIdOf(scope, chain)
             const assetId = evmAssetIdOf(chain, ref)

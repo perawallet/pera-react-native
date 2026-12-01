@@ -67,11 +67,11 @@ used only when it derives the account's own address.
 A `txns` entry is an ARC-0001 wallet transaction,
 `{ txn, signers?, authAddr?, msig?, stxn?, message? }`, with `txn` base64.
 
-Events are delivered as JSON-RPC notifications (no `id`). **Only `disconnect`
-`{}` is emitted today**, when the record is removed. `accountsChanged`
-`{ accounts }` and `networkChanged` `{ network }` are reserved: the handler can
-send them, but nothing in the extension produces the `WalletNotice` that would, so
-an SDK must not wait on either. Re-read `getAddresses()` instead.
+Events are delivered as JSON-RPC notifications (no `id`): `disconnect` `{}` when
+the record is removed, `networkChanged` `{ network }` when the wallet's Algorand
+network moves, and `accountsChanged` `{ accounts }` when the wallet gains or
+loses one of the site's accounts, and on lock and unlock (see
+[Permissions and the locked wallet](#permissions-and-the-locked-wallet)).
 
 `requestTransactionSigning` and the ARC-60 form of `requestDataSigning` keep the
 in-app webview bridge's param and result shapes (see
@@ -254,16 +254,28 @@ selection. The chains on offer are the `eip155` chain adapters with
 approved like `wallet_switchEthereumChain`); for any other chain it answers 4200,
 because Pera supports only the chains it ships.
 
+A switch is answered at once for a chain the user approved for that site (at
+connect, or through the switch prompt) and on which a granted account still
+signs; anything else asks, as for a WalletConnect v2 session that does not hold
+the chain (see CONNECTIONS.md). The approved chains live on the record
+(`metadata.approvedChainIds`); a record without the field counts as approved for
+its current chain only. Only the mobile handler offers every served chain at
+connect and skips the prompt for approved chains
+(`shouldProposeEveryServedChain`), because the extension's approval window
+shows one chain and has no list of approved chains to review or revoke; the
+extension still records approved switches but prompts for every one.
+
 ### Routing
 
 Any other method goes through the site's chain's WalletConnect v2 route table
 (`walletConnect.v2.handleRequest` on its `dapp-request` adapter), so a page gets
 the same signing methods, review and refusals as a WalletConnect session.
-`eth_sendTransaction`, `personal_sign` and `eth_signTypedData_v4` go to the
-approval as `sourceType: 'injected'`, a route the chain refuses is answered with
-its error unchanged, and everything else answers 4200. The handler queues only
-the methods `EIP1193_SIGNING_METHODS` names, so a chain that adds a signing
-method answers 4200 until that list names it too.
+`eth_sendTransaction`, `personal_sign`, `eth_signTypedData_v4` and
+`wallet_watchAsset` go to the approval as `sourceType: 'injected'`, a route the
+chain refuses is answered with its error unchanged, and everything else answers 4200.
+
+The handler queues only the methods `EIP1193_SIGNING_METHODS` names, so a chain
+that adds a signing method answers 4200 until that list names it too.
 
 ### Node reads
 
@@ -292,18 +304,28 @@ node (filters, subscriptions) can pass.
 permission whose `restrictReturnedAccounts` caveat lists the accounts it may see.
 `wallet_requestPermissions` accepts only `eth_accounts` and runs the same connect
 flow as `eth_requestAccounts`, but always opens the approval, even for a connected
-site: dApps use it to change which accounts they hold.
+site: dApps use it to change which accounts they hold. A request naming any other
+permission answers 4200; one that is not `[{ <permission>: {} }]` answers -32602.
 
 The transport stamps `isWalletLocked` on every request: the extension's service
 worker reads the vault's `SESSION_UNLOCKED_KEY` flag from session storage, which
 the offscreen document cannot reach, and the in-app browser reads the app lock.
 The flag is written and removed with the master key, so the worker never reads
 the key: every page request triggers the check, and a read would copy the key
-into the worker's heap. A state that can't be read counts as locked. While locked, `eth_accounts` and `wallet_getPermissions` return
-nothing and a reconnect goes through the approval; reads still answer, since they
-reveal no account. Nothing is pushed on lock or unlock: a page sees the change on
-its next `eth_accounts`, so a dApp that doesn't poll stays disconnected until it
-reloads.
+into the worker's heap. A state that can't be read counts as locked. While locked, `eth_accounts`,
+`wallet_getPermissions` and `window.pera`'s `getAddresses` return no account and a
+reconnect goes through the approval; reads still answer, since they reveal no
+account, and signing requests still open the approval, which unlocks first.
+
+Connected pages on both providers get `accountsChanged` with an empty list on lock
+and the granted accounts on unlock, and no `accountsChanged` carries accounts while
+locked. A push has no request to carry the flag, so the offscreen document mirrors
+the lock state: the worker answers it once at boot and broadcasts each change,
+sending only the boolean (`packages/browser-runtime/src/lock-state.ts`). Until the
+worker answers, or if it can't read the state, the mirror counts as locked but
+unknown, so the first change it hears reaches pages even when it is a lock.
+WalletConnect sessions are left
+alone: the lock never withdraws their accounts.
 
 ### Approval queue
 
@@ -374,6 +396,8 @@ nothing holds it, and always an EIP-6963 announcement.
   and only when some EVM chain has `dappConnect` on. It mirrors
   `apps/browser/src/content/eip1193-main.ts` by hand, because Hermes cannot
   stringify a compiled function into the page; keep the two in step.
+  Connect requests also carry the page's own icon links, since a WebView has no
+  tab favicon for native to read.
 - **Transport:** `apps/mobile/src/modules/webview/utils/webViewDappTransport.ts`
   is the `DappTransport`. Requests arrive through `ReactNativeWebView.postMessage`
   stamped with the per-load bridge token, so the existing main-frame gate drops

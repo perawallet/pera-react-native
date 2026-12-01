@@ -20,6 +20,7 @@ import { AddressDisplay } from '@components/AddressDisplay'
 import { useLanguage } from '@hooks/useLanguage'
 import {
     PreviewUnavailableCard,
+    RECEIVE_UNKNOWN,
     ReviewActionHeader,
     ReviewDetailRow,
     ReviewFromRow,
@@ -33,6 +34,7 @@ import {
 import type { SigningStackParamList } from '@modules/signing/routes'
 import type { EthereumTransactionPresentation } from '../../hooks/useEthereumTransactionPresentation'
 import { EthereumPermissionCard } from './EthereumPermissionCard'
+import { ethereumEmptyReceiveOf } from './ethereumEmptyReceive'
 import { EthereumReviewFeeRow } from './EthereumReviewFeeRow'
 import {
     useEthereumTransactionReview,
@@ -52,7 +54,11 @@ type EthereumTransactionReviewProps = {
 
 type ChangesProps = Pick<
     UseEthereumTransactionReviewResult,
-    'simulation' | 'permissions' | 'transferSpend' | 'requesterHost'
+    | 'simulation'
+    | 'permissions'
+    | 'transferSpend'
+    | 'actionChanges'
+    | 'requesterHost'
 > & {
     presentation: EthereumTransactionPresentation
     isDappRequest: boolean
@@ -62,17 +68,32 @@ const changesOf = ({
     simulation,
     permissions,
     transferSpend,
+    actionChanges,
     requesterHost,
     presentation,
     isDappRequest,
 }: ChangesProps): ReactNode => {
     const { scope, isTransfer } = presentation
+    const emptyReceive = ethereumEmptyReceiveOf(presentation)
     const permissionCard = (isOnlyPermission: boolean) =>
         permissions.length > 0 ? (
             <EthereumPermissionCard
                 scope={scope}
                 permissions={permissions}
                 isOnlyPermission={isOnlyPermission}
+            />
+        ) : null
+    const actionChangesCard =
+        actionChanges.spend.length > 0 || actionChanges.receive.length > 0 ? (
+            <WalletChangesCard
+                scope={scope}
+                spend={actionChanges.spend}
+                receive={actionChanges.receive}
+                emptyReceive={
+                    actionChanges.isReceiveUnknown
+                        ? RECEIVE_UNKNOWN
+                        : emptyReceive
+                }
             />
         ) : null
 
@@ -93,8 +114,10 @@ const changesOf = ({
                 <>
                     {(movesValue || permissions.length === 0) && (
                         <WalletChangesCard
+                            scope={scope}
                             spend={simulation.spend}
                             receive={simulation.receive}
+                            emptyReceive={emptyReceive}
                         />
                     )}
                     {permissionCard(simulation.spend.length === 0)}
@@ -104,6 +127,7 @@ const changesOf = ({
         case 'unavailable': {
             return (
                 <>
+                    {actionChangesCard}
                     <PreviewUnavailableCard host={requesterHost} />
                     {permissionCard(false)}
                 </>
@@ -114,15 +138,21 @@ const changesOf = ({
             if (isTransfer && transferSpend.length > 0) {
                 return (
                     <WalletChangesCard
+                        scope={scope}
                         spend={transferSpend}
                         receive={[]}
                     />
                 )
             }
             // A dApp's call the simulator didn't cover can't be previewed either.
-            return isDappRequest && !isTransfer ? (
-                <PreviewUnavailableCard host={requesterHost} />
-            ) : null
+            return (
+                <>
+                    {actionChangesCard}
+                    {isDappRequest && !isTransfer && (
+                        <PreviewUnavailableCard host={requesterHost} />
+                    )}
+                </>
+            )
         }
     }
 }

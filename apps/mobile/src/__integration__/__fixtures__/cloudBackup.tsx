@@ -11,16 +11,20 @@
  */
 
 import React from 'react'
+import { Decimal } from 'decimal.js'
 import { expect } from 'vitest'
 import { fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
+import { seedAlgorandAccountState } from '@test-utils/database-setup'
 import { createTestQueryClient } from '@test-utils/render'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import {
     buildAccount,
     deriveHdAccount,
+    insertAssetHolding,
+    refreshAccountHoldings,
     useAccountsStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -46,6 +50,7 @@ import {
     useListPasskeysForBackup,
     useResolveHdSeedForBackup,
     useResolveMnemonicForBackup,
+    useResolvePrivateKeyForBackup,
     useResolveSeedEntropyForBackup,
 } from '@perawallet/wallet-core-backup'
 import { createItemKeyHasher } from '@perawallet/wallet-core-backup/test-handlers'
@@ -56,9 +61,12 @@ import {
 } from '@perawallet/wallet-core-passkeys'
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
-import { CloudBackupRestoreEncryptionKeyRoute } from '@modules/cloud-backup/routes'
+import {
+    CloudBackupRestoreEncryptionKeyScreen,
+    CloudBackupRestorePassphraseScreen,
+    CloudBackupRestoreSelectAccountsRoute,
+} from '@modules/cloud-backup/routes'
 import { CloudBackupScreen } from '@modules/cloud-backup/screens/CloudBackupScreen'
-import { CloudBackupRestorePassphraseScreen } from '@modules/cloud-backup/screens/CloudBackupRestorePassphraseScreen'
 import { CloudBackupOverviewScreen } from '@modules/cloud-backup/screens/CloudBackupOverviewScreen'
 
 import {
@@ -92,25 +100,35 @@ export const BACKUP_SALT = Buffer.from(new Uint8Array(16).fill(7)).toString(
 
 export const DEVICE_ID = 'test-device-id'
 
+/** The restore screens as the cloud-backup stack registers them, the account
+ *  choice through its stack exit. */
+export const restoreFlowScreens = [
+    {
+        name: 'CloudBackupRestorePassphrase',
+        component: CloudBackupRestorePassphraseScreen,
+    },
+    {
+        name: 'CloudBackupRestoreEncryptionKey',
+        component: CloudBackupRestoreEncryptionKeyScreen,
+    },
+    {
+        name: 'CloudBackupRestoreSelectAccounts',
+        component: CloudBackupRestoreSelectAccountsRoute,
+    },
+    {
+        name: 'CloudBackupOverview',
+        component: CloudBackupOverviewScreen,
+    },
+]
+
 export const renderCloudBackupFlow = () =>
     renderWithNavigation(CloudBackupScreen, 'CloudBackupHome', {
-        additionalScreens: [
-            {
-                name: 'CloudBackupRestorePassphrase',
-                component: CloudBackupRestorePassphraseScreen,
-            },
-            {
-                name: 'CloudBackupRestoreEncryptionKey',
-                component: CloudBackupRestoreEncryptionKeyRoute,
-            },
-            {
-                name: 'CloudBackupOverview',
-                component: CloudBackupOverviewScreen,
-            },
-        ],
+        additionalScreens: restoreFlowScreens,
     })
 
-export const runRestoreFlow = async () => {
+/** Types the phrase and the salt and presses Restore, which asks for the PIN
+ *  when one is set. */
+export const enterRestoreCredentials = async () => {
     fireEvent.click(screen.getByTestId('cloud_backup_restore_option'))
     fireEvent.click(
         await screen.findByTestId('cloud_backup_restore_sheet_manual'),
@@ -130,6 +148,35 @@ export const runRestoreFlow = async () => {
     const keyInput = await screen.findByTestId('cloud_backup_restore_key_input')
     fireEvent.change(keyInput, { target: { value: BACKUP_SALT } })
     fireEvent.click(screen.getByTestId('cloud_backup_restore_key_button'))
+}
+
+/** Restores every account, or only the backup accounts whose `group`s are
+ *  given. */
+export const confirmRestoreAccounts = async (groups?: string[]) => {
+    await screen.findByTestId(
+        'cloud_backup_restore_accounts_button',
+        {},
+        { timeout: SLOW_WAIT_TIMEOUT_MS },
+    )
+    if (groups) {
+        fireEvent.click(
+            screen.getByTestId('cloud_backup_restore_accounts_selected'),
+        )
+        for (const group of groups) {
+            fireEvent.click(
+                await screen.findByTestId(
+                    `cloud_backup_restore_accounts_item_${group}`,
+                ),
+            )
+        }
+    }
+    // Queried after choosing: enabling the button re-renders it.
+    fireEvent.click(screen.getByTestId('cloud_backup_restore_accounts_button'))
+}
+
+export const runRestoreFlow = async (groups?: string[]) => {
+    await enterRestoreCredentials()
+    await confirmRestoreAccounts(groups)
 
     expect(
         await screen.findByTestId(
@@ -143,7 +190,9 @@ export const runRestoreFlow = async () => {
 /** The sync singleton with every real dependency the app injects, so a wiring
  *  gap between the engine and the mobile hooks fails here rather than on a
  *  device. */
-export const startRealSyncManager = () => {
+export const startRealSyncManager = (options?: {
+    onBackupDeleted?: () => void
+}) => {
     const importHook = renderQueryHook(() =>
         useCloudBackupImport(useSelectedScope(ALGORAND_CHAIN_ID)),
     )
@@ -155,6 +204,9 @@ export const startRealSyncManager = () => {
     )
     const mnemonicHook = renderQueryHook(() =>
         useResolveMnemonicForBackup(ALGORAND_CHAIN_ID),
+    )
+    const privateKeyHook = renderQueryHook(() =>
+        useResolvePrivateKeyForBackup(),
     )
     const listHook = renderQueryHook(() =>
         useListPasskeysForBackup(ALGORAND_CHAIN_ID),
@@ -173,10 +225,12 @@ export const startRealSyncManager = () => {
         importContacts: contactImportHook.current.importContacts,
         resolveHd: hdHook.current,
         resolveMnemonic: mnemonicHook.current,
+        resolvePrivateKey: privateKeyHook.current,
         listPasskeys: listHook.current,
         importPasskeys: passkeyImportHook.current.importPasskeys,
         isLocked: () => false,
         subscribePasskeyChanges: () => () => {},
+        onBackupDeleted: options?.onBackupDeleted,
     })
 }
 
@@ -198,6 +252,7 @@ export const configureBackup = async (keys: {
         backupId: keys.backupId,
         salt: BACKUP_SALT,
         deviceId: DEVICE_ID,
+        credentialsConfirmed: true,
     })
     return createItemKeyHasher(keys.itemKey)
 }
@@ -210,6 +265,32 @@ export const wipeDevice = async () => {
     useCloudBackupStore.getState().resetState()
     useBackupSyncStateStore.getState().resetState()
     await deleteBackupKeys().catch(() => undefined)
+}
+
+const MAINNET_SCOPE = {
+    chainId: ALGORAND_CHAIN_ID,
+    networkId: 'mainnet',
+} as const
+
+/** Gives the account 5 ALGO on MainNet, which is what makes it count as funded. */
+export const fundOnAlgorandMainnet = async (address: string): Promise<void> => {
+    await seedAlgorandAccountState({
+        accountAddress: address,
+        scope: MAINNET_SCOPE,
+        nativeBalance: new Decimal(0),
+        minBalance: new Decimal(100_000),
+    })
+    await insertAssetHolding({
+        accountAddress: address,
+        assetId: '0',
+        scope: MAINNET_SCOPE,
+        amount: new Decimal(0),
+    })
+    await refreshAccountHoldings({
+        accountAddress: address,
+        scope: MAINNET_SCOPE,
+        holdings: [{ assetId: '0', amount: new Decimal(5_000_000) }],
+    })
 }
 
 /** A real keystore key rather than a stub: the sync engine reveals it back out

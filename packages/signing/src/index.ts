@@ -165,6 +165,7 @@ export {
 export { isAuthDataOriginMismatch } from './utils/authDataOrigin'
 export {
     classifyLedgerErrorKind,
+    isLedgerError,
     ledgerAppNameOf,
 } from './utils/classifyLedgerErrorKind'
 export {
@@ -256,6 +257,7 @@ export {
     SignerKeyMissingError,
     SigningError,
     SourceError,
+    StaleSignRequestError,
     SubmissionError,
     TransactionRoundTripError,
     TransportError,
@@ -330,6 +332,7 @@ export {
     OPEN_SUBMISSION_STATUSES,
     pruneResolvedSubmissionAttempts,
     recordSubmissionAttempt,
+    recordSubmissionOutcome,
     resolveSubmissionAttempt,
     setOpenSubmissionStatus,
     STALE_OPEN_ATTEMPT_MS,

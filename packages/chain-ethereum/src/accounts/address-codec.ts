@@ -14,6 +14,7 @@ import { checksumAddress, getAddress, isAddress, keccak256 } from 'viem'
 import {
     isNativeAsset,
     type AddressCodec,
+    type AddressShape,
     type ParsedPaymentUri,
 } from '@perawallet/wallet-core-chain-contract'
 import type { EvmChain } from '../chains/types'
@@ -21,6 +22,17 @@ import { parseEvmPaymentUri, toEip681Uri } from '../deeplinks/adapter'
 
 const UNCOMPRESSED_KEY_LENGTH = 65
 const UNCOMPRESSED_KEY_PREFIX = 0x04
+
+// `0x` and four characters is a deliberate address attempt (a truncated paste
+// like `0x1234`); fewer is someone starting to type. A dot makes it an ENS name.
+const EVM_ADDRESS_START = /^0x[^\s.]{4,}$/i
+// `0x` and 38 of the 40 hex digits: a few short is a paste gone wrong, not a prefix being typed.
+const NEAR_FULL_LENGTH = 40
+
+const evmAddressShape = (input: string): AddressShape => {
+    if (!EVM_ADDRESS_START.test(input)) return 'none'
+    return input.length >= NEAR_FULL_LENGTH ? 'complete' : 'partial'
+}
 
 export const normalizeEvmAddress = (address: string): string =>
     getAddress(address)
@@ -49,20 +61,37 @@ export const evmAddressFromPublicKey: AddressCodec['fromPublicKey'] = (
 export const areEvmAddressesEqual = (a: string, b: string): boolean =>
     a.toLowerCase() === b.toLowerCase()
 
-export const truncateEvmAddress = (address: string): string =>
-    address.length <= TRUNCATED_HEAD + TRUNCATED_TAIL
-        ? address
-        : `${address.slice(0, TRUNCATED_HEAD)}...${address.slice(-TRUNCATED_TAIL)}`
+// Checksummed first: a backend's lowercase address would otherwise read
+// differently from the same address on every other screen.
+export const truncateEvmAddress = (address: string): string => {
+    const shown = isAddress(address, { strict: false })
+        ? getAddress(address)
+        : address
+    return shown.length <= TRUNCATED_HEAD + TRUNCATED_TAIL
+        ? shown
+        : `${shown.slice(0, TRUNCATED_HEAD)}...${shown.slice(-TRUNCATED_TAIL)}`
+}
 
-// Checksum case is noise to a reader, so the short forms compare case-blind.
-const doEvmAddressesResemble = (a: string, b: string): boolean =>
-    !areEvmAddressesEqual(a, b) &&
-    truncateEvmAddress(a).toLowerCase() === truncateEvmAddress(b).toLowerCase()
+// One character short of each end the short form shows, so a poisoner missing
+// only the character beside the ellipsis still reads as the same address.
+const RESEMBLING_HEAD = TRUNCATED_HEAD - 1
+const RESEMBLING_TAIL = TRUNCATED_TAIL - 1
+
+// Checksum case is noise to a reader, so the ends compare case-blind.
+const doEvmAddressesResemble = (a: string, b: string): boolean => {
+    if (areEvmAddressesEqual(a, b)) return false
+    const [left, right] = [a.toLowerCase(), b.toLowerCase()]
+    return (
+        left.slice(0, RESEMBLING_HEAD) === right.slice(0, RESEMBLING_HEAD) &&
+        left.slice(-RESEMBLING_TAIL) === right.slice(-RESEMBLING_TAIL)
+    )
+}
 
 export const createEvmAddressCodec = (chain: EvmChain): AddressCodec => ({
     chainId: chain.row.id,
     fromPublicKey: evmAddressFromPublicKey,
     isValid: address => isAddress(address),
+    addressShape: evmAddressShape,
     normalize: normalizeEvmAddress,
     areEqual: areEvmAddressesEqual,
     truncate: truncateEvmAddress,

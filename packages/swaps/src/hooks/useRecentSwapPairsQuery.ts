@@ -11,15 +11,27 @@
  */
 
 import { useCallback, useMemo } from 'react'
+import {
+    useAccountChainStateStore,
+    useAllAccounts,
+} from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { SwapHistoryPair } from '../models'
+import {
+    canSwapCrossChain,
+    swapPayoutAddressOn,
+} from '../utils/crossChainEligibility'
 import { pairsPaidBy } from '../utils/pairsPaidBy'
 import { useDistinctPairsHistoryQuery } from './useDistinctPairsHistoryQuery'
 import { useSwapAccountsAddresses } from './useSwapAccountsAddresses'
 import { useSwapSourceChainsByAccount } from './useSwapSourceChainsByAccount'
 
+const RECENT_PAIRS_LIMIT = 10
+
 export type UseRecentSwapPairsQueryResult = {
     pairs: SwapHistoryPair[]
+    /** Any swap in the history, pending and failed included; `pairs` holds completed ones only. */
+    hasHistory: boolean
     isLoading: boolean
     isError: boolean
     /** False when no account can sign a swap, so there is no history to read. */
@@ -31,11 +43,16 @@ export const useRecentSwapPairsQuery = (): UseRecentSwapPairsQueryResult => {
     const { accounts, sourceChainsByAccount } = useSwapSourceChainsByAccount()
     const payers = useSwapAccountsAddresses(accounts)
     const historyAccounts = useMemo(
-        () => payers.map(({ scope, address }) => ({ scope, address })),
+        () =>
+            payers
+                .filter(payer => payer.isOnDevice)
+                .map(({ scope, address }) => ({ scope, address })),
         [payers],
     )
-    const { data, isLoading, isError } =
+    const { data, hasHistory, isLoading, isError } =
         useDistinctPairsHistoryQuery(historyAccounts)
+    const allAccounts = useAllAccounts()
+    const chainStates = useAccountChainStateStore(state => state.states)
 
     const canPayOn = useCallback(
         (accountId: string, chainId: ChainId) =>
@@ -43,10 +60,33 @@ export const useRecentSwapPairsQuery = (): UseRecentSwapPairsQueryResult => {
         [sourceChainsByAccount],
     )
 
-    const pairs = useMemo(
-        () => pairsPaidBy(data ?? [], payers, canPayOn),
-        [data, payers, canPayOn],
+    const canBePaidOn = useCallback(
+        (accountId: string, chainId: ChainId) => {
+            const account = accounts.find(({ id }) => id === accountId)
+            return (
+                account !== undefined &&
+                canSwapCrossChain(account) &&
+                swapPayoutAddressOn(account, allAccounts, chainId) !== undefined
+            )
+        },
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- chainStates re-runs it: swapPayoutAddressOn reads the chain-state store, not its arguments
+        [accounts, allAccounts, chainStates],
     )
 
-    return { pairs, isLoading, isError, isEnabled: payers.length > 0 }
+    const pairs = useMemo(
+        () =>
+            pairsPaidBy(data ?? [], payers, canPayOn, canBePaidOn).slice(
+                0,
+                RECENT_PAIRS_LIMIT,
+            ),
+        [data, payers, canPayOn, canBePaidOn],
+    )
+
+    return {
+        pairs,
+        hasHistory,
+        isLoading,
+        isError,
+        isEnabled: payers.length > 0,
+    }
 }

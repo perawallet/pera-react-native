@@ -18,6 +18,12 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import { CHAIN_IDS } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScopes } from '@perawallet/wallet-core-chain-shared'
+import { deploymentOf } from '@perawallet/wallet-core-config'
+import {
+    isSentInDeviceRegistration,
+    useIsDeviceRegistrationV4Enabled,
+    usePeraScopeRefusalsVersion,
+} from '@perawallet/wallet-core-device'
 import { isSwapChain } from '../chain-adapter'
 import type { SwapAccountAddressWithId } from '../models'
 
@@ -37,17 +43,31 @@ export const useSwapAccountsAddresses = (
         [accounts],
     )
     const scopes = useSelectedScopes(chainIds)
+    // A dependency so a developer override of the API version recomputes which chains registration sends.
+    const isRegistrationV4 = useIsDeviceRegistrationV4Enabled()
+    const refusalsVersion = usePeraScopeRefusalsVersion()
 
     return useMemo(
         () =>
             accounts.flatMap(account =>
                 scopes.flatMap(scope => {
                     const address = addressOn(account, scope)
-                    return address
-                        ? [{ scope, address, accountId: account.id }]
-                        : []
+                    if (!address) return []
+                    const deployment = deploymentOf(scope)
+                    const isOnDevice =
+                        deployment !== null &&
+                        isSentInDeviceRegistration(
+                            account,
+                            scope.chainId,
+                            deployment,
+                            isRegistrationV4,
+                        )
+                    return [
+                        { scope, address, accountId: account.id, isOnDevice },
+                    ]
                 }),
             ),
-        [accounts, scopes],
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- refusalsVersion is an identity key: a refusal changes what isSentInDeviceRegistration answers
+        [accounts, scopes, isRegistrationV4, refusalsVersion],
     )
 }

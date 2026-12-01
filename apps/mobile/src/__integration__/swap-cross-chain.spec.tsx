@@ -38,7 +38,10 @@ import {
     screen,
     within,
 } from '@test-utils/render'
-import { registerEthereumChain } from '@test-utils/chain-fixtures'
+import {
+    registerEthereumChain,
+    registerEvmChain,
+} from '@test-utils/chain-fixtures'
 import { registerEthereumAccountsAdapter } from '@test-utils/ethereumAccountsAdapter'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import {
@@ -110,7 +113,10 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
         ...actual,
         config: {
             ...actual.config,
-            chains: { enabled: ['algorand', 'ethereum'], capabilities: {} },
+            chains: {
+                enabled: ['algorand', 'ethereum', 'base'],
+                capabilities: {},
+            },
         },
     }
 })
@@ -118,6 +124,7 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
 const ALGO_ID = `${ALGORAND_MAINNET_CAIP2}/asa:0`
 const ETH_ID = 'eip155:1/slip44:60'
 const ETH_ASSET = evmChainOf('ethereum').nativeAsset.assetId
+const BASE_ETH_ID = 'eip155:8453/slip44:60'
 
 const routerAsset = (assetId: string, unitName: string, decimals: number) => ({
     asset_id: assetId,
@@ -129,27 +136,39 @@ const routerAsset = (assetId: string, unitName: string, decimals: number) => ({
     cross_chain_asset_group: null,
 })
 
-const crossChainOffer = (depositAddress: string) => ({
+// The router never names a deposit address for an Algorand source: the pay-in
+// address exists only once the provider's order does.
+const XO_PAY_IN = REVIEW_RECEIVER_ADDRESS
+const XO_DEPOSIT_TAG = '2967708750'
+
+const crossChainOffer = (depositAddress?: string) => ({
     quote_id: 'quote-xo-1',
-    aggregator: 'xo-v4',
+    aggregator: 'xo-v3',
     provider: 'xo',
     source_asset: routerAsset(ALGO_ID, 'ALGO', 6),
     destination_asset: routerAsset(ETH_ID, 'ETH', 18),
     source_amount: '1000000',
     destination_amount_expected: '50000000000000',
-    destination_amount_minimum: '49000000000000',
+    destination_amount_minimum: null,
     source_amount_usd_value: null,
     destination_amount_usd_value: null,
-    fees: [],
+    fees: [
+        {
+            kind: 'network' as const,
+            asset_id: ETH_ID,
+            amount: '1000000000000',
+            usd_value: null,
+        },
+    ],
     funding_method: 'wallet_transaction',
     expires_at: null,
-    deposit_address: depositAddress,
+    ...(depositAddress ? { deposit_address: depositAddress } : {}),
     extras: null,
 })
 
 const routerOrder = (status: SwapStatus) => ({
     order_id: SWAP_ORDER_ID,
-    aggregator: 'xo-v4',
+    aggregator: 'xo-v3',
     provider: 'xo',
     status,
     funding_method: 'wallet_transaction',
@@ -230,10 +249,14 @@ const requestOf = (sender: string): SwapQuoteRequest => ({
     slippage: null,
 })
 
-const quoteFor = async (api: HostApi, sender: string, deposit: string) => {
+const quoteFor = async (
+    api: HostApi,
+    sender: string,
+    depositAddress?: string,
+) => {
     server.use(
         mockCreateSwapQuotes({
-            response: { results: [crossChainOffer(deposit)] },
+            response: { results: [crossChainOffer(depositAddress)] },
         }),
     )
     const [quote] = await api.createQuotes(requestOf(sender))
@@ -250,6 +273,12 @@ describe('Flow: Cross-chain swap (Algorand into an own Ethereum address)', () =>
     beforeEach(async () => {
         registerEthereumChain()
         registerEthereumAccountsAdapter()
+        registerEvmChain('base')
+        if (!swapChainAdapters.has('base')) {
+            swapChainAdapters.register(
+                createEvmSwapAdapter({} as ChainContext, evmChainOf('base')),
+            )
+        }
         if (!swapChainAdapters.has('ethereum')) {
             swapChainAdapters.register(
                 // Only ever the payout side here, so it reads no node.
@@ -277,7 +306,11 @@ describe('Flow: Cross-chain swap (Algorand into an own Ethereum address)', () =>
 
     it("Given a quote into the user's Ethereum address, when the swap runs, then the order is tracked until completed and the Ethereum balance is refreshed", async () => {
         const { sender, api } = await startHost()
-        mockSwapOrderWithPayment({ sender, receiver: REVIEW_RECEIVER_ADDRESS })
+        mockSwapOrderWithPayment({
+            sender,
+            receiver: XO_PAY_IN,
+            note: XO_DEPOSIT_TAG,
+        })
         const { algodBodies, reports } = spyOnSwapSubmissionAndReports()
         server.use(mockFetchSwapOrder({ order: routerOrder('in_progress') }))
         const balanceKey = getAccountBalancesQueryKey(ETH_ADDRESS, ETH_SCOPE)
@@ -285,11 +318,12 @@ describe('Flow: Cross-chain swap (Algorand into an own Ethereum address)', () =>
         api.queryClient.setQueryDefaults(balanceKey, { gcTime: Infinity })
         api.queryClient.setQueryData(balanceKey, { seeded: true })
 
-        const quote = await quoteFor(api, sender, REVIEW_RECEIVER_ADDRESS)
+        const quote = await quoteFor(api, sender)
         expect(quote.routeKind).toBe('cross-chain')
+        expect(quote.depositAddress).toBeNull()
         const outcome = await api.execute(quote)
 
-        expect(outcome).toEqual({ kind: 'success' })
+        expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
         expect(algodBodies).toHaveLength(1)
         await waitFor(() => expect(reports).toHaveLength(1))
         expect(useSwapTrackingStore.getState().orders[SWAP_ORDER_ID]).toEqual(
@@ -325,15 +359,68 @@ describe('Flow: Cross-chain swap (Algorand into an own Ethereum address)', () =>
         )
     })
 
-    it('Given an order whose source leg pays someone other than the quoted deposit address, when the swap runs, then nothing is broadcast and nothing is tracked', async () => {
+    it('Given a sent cross-chain swap, when the router reports it expired, then the order is still followed, since a provider can overturn it for a week', async () => {
         const { sender, api } = await startHost()
-        mockSwapOrderWithPayment({ sender, receiver: REVIEW_RECEIVER_ADDRESS })
+        mockSwapOrderWithPayment({
+            sender,
+            receiver: XO_PAY_IN,
+            note: XO_DEPOSIT_TAG,
+        })
+        const { reports } = spyOnSwapSubmissionAndReports()
+        server.use(mockFetchSwapOrder({ order: routerOrder('in_progress') }))
+
+        const quote = await quoteFor(api, sender)
+        await api.execute(quote)
+        await waitFor(() => expect(reports).toHaveLength(1))
+        await waitFor(() =>
+            expect(
+                useSwapTrackingStore.getState().orders[SWAP_ORDER_ID].status,
+            ).toBe('in_progress'),
+        )
+
+        server.use(mockFetchSwapOrder({ order: routerOrder('expired') }))
+        await api.queryClient.refetchQueries({ queryKey: ['swaps', 'order'] })
+
+        await waitFor(() =>
+            expect(
+                useSwapTrackingStore.getState().orders[SWAP_ORDER_ID].status,
+            ).toBe('expired'),
+        )
+    })
+
+    it("Given a quote that names a deposit address, when the order's source leg pays another address, then nothing is broadcast and nothing is tracked", async () => {
+        const { sender, api } = await startHost()
+        mockSwapOrderWithPayment({ sender, receiver: XO_PAY_IN })
         const { algodBodies } = spyOnSwapSubmissionAndReports()
 
         const quote = await quoteFor(api, sender, sender)
         const outcome = await api.execute(quote)
 
-        expect(outcome.kind).toBe('error')
+        expect(outcome).toMatchObject({
+            kind: 'error',
+            message: 'swap.execution.quote_mismatch_single_body',
+        })
+        expect(algodBodies).toHaveLength(0)
+        expect(useSwapTrackingStore.getState().orders).toEqual({})
+    })
+
+    it("Given a quote that names no deposit address, when the order's source leg pays more than the request, then nothing is broadcast and nothing is tracked", async () => {
+        const { sender, api } = await startHost()
+        // Above the 1_000_000 request plus the 100_000 network allowance.
+        mockSwapOrderWithPayment({
+            sender,
+            receiver: XO_PAY_IN,
+            amount: 1_200_000n,
+        })
+        const { algodBodies } = spyOnSwapSubmissionAndReports()
+
+        const quote = await quoteFor(api, sender)
+        const outcome = await api.execute(quote)
+
+        expect(outcome).toMatchObject({
+            kind: 'error',
+            message: 'swap.execution.quote_mismatch_single_body',
+        })
         expect(algodBodies).toHaveLength(0)
         expect(useSwapTrackingStore.getState().orders).toEqual({})
     })
@@ -361,9 +448,43 @@ describe('Flow: Cross-chain swap (Algorand into an own Ethereum address)', () =>
                 }),
             )
 
-        const openPicker = async (account: WalletAccount) => {
+        const servePairsWithBase = () =>
+            server.use(
+                mockSwapPairs({
+                    response: {
+                        results: [
+                            {
+                                kind: 'token',
+                                asset: routerAsset(BASE_ETH_ID, 'ETH', 18),
+                            },
+                            {
+                                kind: 'token',
+                                asset: routerAsset(
+                                    `${ALGORAND_MAINNET_CAIP2}/asa:31566704`,
+                                    'USDC',
+                                    6,
+                                ),
+                            },
+                        ],
+                    },
+                }),
+            )
+
+        const asHd = (account: WalletAccount): WalletAccount => ({
+            ...account,
+            custody: {
+                kind: 'local',
+                seed: 'bip39',
+                hd: { account: 0, keyIndex: 0 },
+            },
+        })
+
+        const openPicker = async (
+            account: WalletAccount,
+            serve: () => void = servePairs,
+        ) => {
             selectAccount(account)
-            servePairs()
+            serve()
             const { result } = renderHook(
                 () =>
                     useSwapToAssetSelectionList({
@@ -406,7 +527,26 @@ describe('Flow: Cross-chain swap (Algorand into an own Ethereum address)', () =>
             expect(picker.current.chainOptions).toEqual([])
         })
 
-        it('Given ETH held on the Ethereum address, when the list shows All, then each row keeps its symbol line under a network badge and ETH shows its balance', async () => {
+        it('Given a passphrase account on Ethereum but not Base, when the picker lists pairs, then Base ETH is offered at its enabling', async () => {
+            const picker = await openPicker(
+                asHd(withEthereum(await seedAlgo25Signer())),
+                servePairsWithBase,
+            )
+
+            expect(chainsOf(picker)).toEqual(['base', 'algorand'])
+        })
+
+        it('Given a passphrase account on Algorand alone, when the picker lists pairs, then no EVM pair is offered and no chips show', async () => {
+            const picker = await openPicker(
+                asHd(await seedAlgo25Signer()),
+                servePairsWithBase,
+            )
+
+            expect(chainsOf(picker)).toEqual(['algorand'])
+            expect(picker.current.chainOptions).toEqual([])
+        })
+
+        it('Given ETH held on the Ethereum address, when the list shows All, each row names its network and ETH shows its balance', async () => {
             await seedHoldings()
             selectAccount(withEthereum(await seedAlgo25Signer()))
             servePairs()
@@ -428,11 +568,17 @@ describe('Flow: Cross-chain swap (Algorand into an own Ethereum address)', () =>
             )
             expect(within(usdcRow).getByText('USDC · 31566704')).toBeTruthy()
             expect(
+                within(usdcRow).getByTestId('swap-asset-network-algorand'),
+            ).toBeTruthy()
+            expect(
                 within(usdcRow).getByTestId('chain_avatar_badge_algorand'),
             ).toBeTruthy()
             const ethRow = screen.getByTestId(
                 `swap-asset-item-ethereum-${ETH_ASSET}`,
             )
+            expect(
+                within(ethRow).getByTestId('swap-asset-network-ethereum'),
+            ).toBeTruthy()
             expect(
                 within(ethRow).getByTestId('chain_avatar_badge_ethereum'),
             ).toBeTruthy()
@@ -475,6 +621,9 @@ describe('Flow: Cross-chain swap (Algorand into an own Ethereum address)', () =>
             expect(
                 screen.queryByTestId('chain_avatar_badge_ethereum'),
             ).toBeNull()
+            expect(
+                await screen.findByTestId('swap-asset-network-ethereum'),
+            ).toBeTruthy()
         })
     })
 })

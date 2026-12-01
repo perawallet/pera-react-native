@@ -290,6 +290,50 @@ describe('transaction repository', () => {
         )
     })
 
+    it('merges the keys of a merged object path, replacing only the keys an upsert carries', async () => {
+        const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+        historyChainAdapters.reset()
+        historyChainAdapters.register(
+            fixtureHistoryAdapter({
+                chainData: {
+                    encode: ({ chainData }) => JSON.stringify(chainData),
+                    decode: json => ({
+                        roundTime: 0,
+                        chainData: JSON.parse(json),
+                    }),
+                    assetIdPaths: [],
+                    stickyPaths: [],
+                    mergedObjectPaths: ['$.byAccount'],
+                },
+            }),
+        )
+        const reading = (byAccount: Record<string, number[]>) =>
+            ({
+                ...makeTx(),
+                chainData: { byAccount },
+            }) as unknown as TransactionHistoryItem
+        await upsertTransactions({
+            db,
+            items: [reading({ A: [1], B: [2] })],
+            accountAddress: 'A',
+            scope,
+        })
+        await upsertTransactions({
+            db,
+            items: [reading({ B: [3], C: [4] })],
+            accountAddress: 'B',
+            scope,
+        })
+
+        const [row] = await getTransactionHistory({
+            db,
+            accountAddress: 'A',
+            scope,
+        })
+
+        expect(row.chainData).toEqual({ byAccount: { A: [1], B: [3], C: [4] } })
+    })
+
     it('lists the rows holding every present path and none of the missing ones', async () => {
         await upsertTransactions({
             db,
@@ -1129,6 +1173,35 @@ describe('transaction repository', () => {
             const rows = await swapRowsMissingFacts()
 
             expect(rows.map(row => row.id)).toEqual(['STALE'])
+        })
+
+        it('lists only rows whose path holds one of the given values', async () => {
+            const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+            await upsertTransactions({
+                db,
+                items: [
+                    makeTx({ id: 'OPEN', closeTo: 'pending' }),
+                    makeTx({ id: 'RUNNING', closeTo: 'in_progress' }),
+                    makeTx({ id: 'DONE', closeTo: 'completed' }),
+                    makeTx({ id: 'NONE', closeTo: null }),
+                ],
+                accountAddress: 'ACCT1',
+                scope,
+            })
+
+            const rows = await getRowsByChainData({
+                db,
+                scope,
+                accountAddress: 'ACCT1',
+                oneOf: [
+                    {
+                        path: FIXTURE_PATHS.closeTo,
+                        values: ['pending', 'in_progress'],
+                    },
+                ],
+            })
+
+            expect(rows.map(row => row.id).sort()).toEqual(['OPEN', 'RUNNING'])
         })
 
         it('stops listing a row once the missing path is set', async () => {

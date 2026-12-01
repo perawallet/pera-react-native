@@ -18,6 +18,7 @@ import {
     canSignProgram,
     findAccountByAddressOn,
     chainIdOfAddress,
+    chainIdsOfAddress,
     findAccountByAnyChainAddress,
     getAccountDisplayName,
     hasSigningKeys,
@@ -28,6 +29,7 @@ import {
     isDelegatedAccount,
     isSameAddress,
     isWatchAccount,
+    ownKeyChainIdOf,
 } from '../utils'
 import type { WalletAccount } from '../models'
 import {
@@ -263,6 +265,33 @@ describe('utils - authority wrappers', () => {
     })
 })
 
+describe('utils - ownKeyChainIdOf', () => {
+    test.each([
+        ['local', FAKE_CHAIN_ID],
+        ['hd', FAKE_CHAIN_ID],
+        ['hardware', undefined],
+        ['multisig', undefined],
+        ['watch', undefined],
+    ] as const)('a %s account signs for itself on %s', (custody, chainId) => {
+        expect(ownKeyChainIdOf(testAccount(custody), [FAKE_CHAIN_ID])).toBe(
+            chainId,
+        )
+    })
+
+    test('skips a chain where the account is delegated', () => {
+        const account = buildTestAccount(TEST_CUSTODY.hd, {
+            [FAKE_CHAIN_ID]: { address: 'A', keyPairId: 'key' },
+        })
+        seedAuthority('A', 'AUTH')
+
+        expect(ownKeyChainIdOf(account, [FAKE_CHAIN_ID])).toBeUndefined()
+    })
+
+    test('ignores a chain not in the list', () => {
+        expect(ownKeyChainIdOf(testAccount('local'), [])).toBeUndefined()
+    })
+})
+
 describe('utils - address lookups', () => {
     const onFake = testAccount('watch', 'SHARED')
     const onOther = buildTestAccount(TEST_CUSTODY.watch, {
@@ -320,6 +349,19 @@ describe('utils - address lookups', () => {
         expect(chainIdOfAddress(onBoth, 'OTHER_ADDRESS')).toBe(OTHER_CHAIN_ID)
         expect(chainIdOfAddress(onBoth, 'FAKE_ADDRESS')).toBe(FAKE_CHAIN_ID)
         expect(chainIdOfAddress(onBoth, 'NOT_HELD')).toBeUndefined()
+    })
+
+    test('names every chain an address is held on', () => {
+        const onBoth = buildTestAccount(TEST_CUSTODY.watch, {
+            [FAKE_CHAIN_ID]: { address: 'SHARED' },
+            [OTHER_CHAIN_ID]: { address: 'SHARED' },
+        })
+
+        expect(chainIdsOfAddress(onBoth, 'SHARED')).toEqual([
+            FAKE_CHAIN_ID,
+            OTHER_CHAIN_ID,
+        ])
+        expect(chainIdsOfAddress(onBoth, 'NOT_HELD')).toEqual([])
     })
 
     test('falls back to string equality on a chain without a codec', () => {

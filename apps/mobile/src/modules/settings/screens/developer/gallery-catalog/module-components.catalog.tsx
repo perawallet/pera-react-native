@@ -36,7 +36,7 @@ import { AccountAssetItemView } from '@modules/assets/components/AssetItem'
 import { TransactionDateHeader } from '@modules/transactions/components/TransactionDateHeader'
 import { TransactionIcon } from '@components/TransactionIcon'
 import { TransactionListItem } from '@modules/transactions/components/TransactionListItem'
-import { TransactionStatusBadge } from '@modules/signing'
+import { TransactionStatusBadge } from '@components/TransactionStatusBadge'
 
 import { SwapProviderDisplay } from '@modules/swap/components/SwapProviderDisplay'
 import { SwapProviderRow } from '@modules/swap/components/SwapProviderRow'
@@ -88,7 +88,6 @@ import {
     mockTransaction,
     MOCK_ASSET_ID,
     MOCK_ADDRESS,
-    mockAsaInbox,
 } from '@perawallet/wallet-core-dev-fixtures'
 
 import { registerPreview } from './registry'
@@ -426,6 +425,8 @@ const mockSwapQuote: SwapQuote = {
         slippage: '0.5',
     },
     provider: 'tinyman',
+    providerDisplayName: null,
+    providerIconUrl: null,
     routeKind: 'single-chain',
     assetIn: mockSwapAssetAlgo,
     assetOut: mockSwapAssetUsdc,
@@ -560,29 +561,25 @@ registerPreview({
 })
 
 registerPreview({
-    id: 'comp-inbox-item-asa',
+    id: 'comp-inbox-item-account-assets',
     render: () => (
         <InboxItem
             item={{
-                type: 'asa_inbox',
-                data: mockAsaInbox,
-                createdAt: new Date(),
+                type: 'account_assets',
+                data: {
+                    account: {
+                        id: 'gallery-inbox-account',
+                        name: 'Main account',
+                        custody: { kind: 'watch' },
+                        chains: {
+                            [ALGORAND_CHAIN_ID]: { address: MOCK_ADDRESS },
+                        },
+                    },
+                    backendItem: undefined,
+                    tokenCount: 3,
+                    requestCount: 3,
+                },
             }}
-            onPress={() => undefined}
-        />
-    ),
-})
-
-registerPreview({
-    id: 'comp-inbox-item-asa-chain-badge',
-    render: () => (
-        <InboxItem
-            item={{
-                type: 'asa_inbox',
-                data: mockAsaInbox,
-                createdAt: new Date(),
-            }}
-            chainBadgeName='Algorand'
             onPress={() => undefined}
         />
     ),
@@ -1156,13 +1153,8 @@ export const getModuleComponentSections = (): GallerySection[] => [
         title: 'Messages (module)',
         items: [
             {
-                id: 'comp-inbox-item-asa',
-                label: 'InboxItem (asa_inbox)',
-                launch: { kind: 'preview' },
-            },
-            {
-                id: 'comp-inbox-item-asa-chain-badge',
-                label: 'InboxItem (asa_inbox, chain badge)',
+                id: 'comp-inbox-item-account-assets',
+                label: 'InboxItem (an account’s incoming assets)',
                 launch: { kind: 'preview' },
             },
             {

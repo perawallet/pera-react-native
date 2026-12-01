@@ -50,7 +50,7 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         finality: { kind: 'confirmations', recommended: 12 },
         enabledByDefault: true,
         capabilities: {
-            swap: config.appEnvironment !== 'production',
+            swap: true,
             onramp: config.appEnvironment !== 'production',
         },
         defaultSwapReceiveAssetId: ETHEREUM_USDC,
@@ -71,7 +71,7 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         blockTimeMs: 2000,
         finality: { kind: 'confirmations', recommended: 10 },
         enabledByDefault: false,
-        capabilities: { swap: config.appEnvironment !== 'production' },
+        capabilities: { swap: true },
         defaultSwapReceiveAssetId: BASE_USDC,
     },
     {
@@ -114,7 +114,7 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
         blockTimeMs: 250,
         finality: { kind: 'confirmations', recommended: 20 },
         enabledByDefault: false,
-        capabilities: { swap: config.appEnvironment !== 'production' },
+        capabilities: { swap: true },
         defaultSwapReceiveAssetId: ARBITRUM_USDC,
     },
     {
@@ -154,6 +154,7 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
             kind: 'eip1559-min-tip',
             minPriorityFeePerGas: { mainnet: 25n * GWEI, amoy: 25n * GWEI },
         },
+        nativeTokenContract: '0x0000000000000000000000000000000000001010',
         blockTimeMs: 2000,
         finality: { kind: 'confirmations', recommended: 32 },
         enabledByDefault: false,

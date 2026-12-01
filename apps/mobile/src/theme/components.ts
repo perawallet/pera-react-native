@@ -74,17 +74,8 @@ export const componentOverrides: CreateThemeOptions['components'] = {
             color: theme.colors.textMain,
             borderRadius: theme.spacing.xs,
         },
-        labelStyle: {
-            fontFamily: getFontFamily(400),
-            fontSize: 13,
-            color: theme.colors.textGray,
-            marginBottom: theme.spacing.xs,
-        },
         inputContainerStyle: {
-            backgroundColor:
-                theme.mode === 'dark'
-                    ? theme.colors.layerGrayLightest
-                    : theme.colors.layerGrayLighter,
+            backgroundColor: theme.colors.layerGrayLighter,
             borderBottomWidth: theme.borders.none,
         },
         rightIconContainerStyle: {
@@ -94,10 +85,7 @@ export const componentOverrides: CreateThemeOptions['components'] = {
             theme.mode === 'dark'
                 ? theme.colors.textGray
                 : theme.colors.textMain,
-        placeholderTextColor:
-            theme.mode === 'dark'
-                ? theme.colors.textGrayLighter
-                : theme.colors.textGray,
+        placeholderTextColor: theme.colors.textGrayLighter,
         renderErrorMessage: false,
     }),
     Skeleton: (_, theme) => ({

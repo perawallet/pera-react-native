@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { PWView } from '@components/core'
+import { PWText, PWView } from '@components/core'
 import { LoadingView } from '@components/LoadingView'
 import { useStyles } from './styles'
 
@@ -18,7 +18,14 @@ import { useStyles } from './styles'
 // startup-style check (boot bootstrap, auto-lock resolution). Shared so these
 // back-to-back loading screens render an identical spinner instead of
 // flashing between different sizes.
-export const FullScreenLoadingView = () => {
+type FullScreenLoadingViewProps = {
+    /** Shown under the spinner when the wait has a cause worth naming. */
+    message?: string
+}
+
+export const FullScreenLoadingView = ({
+    message,
+}: FullScreenLoadingViewProps) => {
     const styles = useStyles()
 
     return (
@@ -26,7 +33,16 @@ export const FullScreenLoadingView = () => {
             <LoadingView
                 variant='circle'
                 size='xl'
+                style={styles.spinner}
             />
+            {message !== undefined && (
+                <PWText
+                    variant='body'
+                    style={styles.message}
+                >
+                    {message}
+                </PWText>
+            )}
         </PWView>
     )
 }

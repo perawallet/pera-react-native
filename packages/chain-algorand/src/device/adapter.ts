@@ -49,4 +49,6 @@ export const algorandDeviceAdapter: DeviceChainAdapter = {
         algorandDeviceAccountType(account),
     rankOf: (account: WalletAccount) => algorandDuplicateRank(account),
     isOnV3DevicesApi: true,
+    // `muted_chains` refuses `algorand:` ids, so a mute rides each item's flag.
+    muteChannel: 'accountItems',
 }

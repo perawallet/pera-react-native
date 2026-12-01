@@ -11,18 +11,10 @@
  */
 
 import { makeStyles } from '@rneui/themed'
-import { getFontWeightVariant } from '@theme/typography'
 
 export const useStyles = makeStyles(theme => ({
-    container: {
+    body: {
         gap: theme.spacing.md,
-        paddingHorizontal: theme.spacing.xl,
-        paddingTop: theme.spacing.xl,
-        paddingBottom: theme.spacing.xl,
-    },
-    title: {
-        ...getFontWeightVariant(theme, 'h3', 600),
-        color: theme.colors.textMain,
     },
     description: {
         color: theme.colors.textGray,

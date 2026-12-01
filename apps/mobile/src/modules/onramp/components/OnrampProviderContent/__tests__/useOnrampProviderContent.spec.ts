@@ -43,6 +43,19 @@ describe('useOnrampProviderContent', () => {
         )
 
         expect(result.current.sortedQuotes.map(q => q.quoteId)).toEqual(['a'])
+        expect(result.current.isEmpty).toBe(false)
+    })
+
+    it('reports an empty list when there are no quotes', () => {
+        const { result } = renderHook(() =>
+            useOnrampProviderContent({
+                quotes: [],
+                selectedPaymentMethodId: null,
+            }),
+        )
+
+        expect(result.current.isEmpty).toBe(true)
+        expect(result.current.sortedQuotes).toEqual([])
     })
 
     it('resolves the quote the user picked', () => {

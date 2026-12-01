@@ -23,8 +23,9 @@ export type UseCloudBackupInitialRouteResult = Extract<
 >
 
 /**
- * Consumed only as the navigator's `initialRouteName`, which React Navigation
- * reads once per mount — so a later change here never redirects an open flow.
+ * As the navigator's `initialRouteName` it is read once per mount, so a later
+ * change here never redirects an open flow. The warning banner also reads it
+ * to choose its Turn on label over the Confirm / Fix ones, and the route it opens.
  */
 export const useCloudBackupInitialRoute =
     (): UseCloudBackupInitialRouteResult => {

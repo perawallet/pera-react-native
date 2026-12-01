@@ -41,6 +41,14 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
         mocks.hidden[address] ?? [],
 }))
 
+vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-assets')
+    >()),
+    isNativeAssetId: (chainId: string, assetId: string) =>
+        assetId === (chainId === 'algorand' ? '0' : 'native'),
+}))
+
 vi.mock('../useSwapScope', () => ({
     useSwapSigningAccounts: () =>
         Object.keys(mocks.sourceChains).map(id => ({ id })),
@@ -127,6 +135,22 @@ describe('swaps/useSwapPayHoldings', () => {
             'algorand',
             'ethereum',
             'base',
+        ])
+    })
+
+    test('lists the native coin first, then the rest by fiat value', () => {
+        mocks.holdings = [
+            holding('first', 'small', 1),
+            holding('first', 'large', 9),
+            holding('first', '0', 2),
+        ]
+
+        const { result } = renderHook(() => useSwapPayHoldings())
+
+        expect(result.current.holdings.map(h => h.assetId)).toEqual([
+            '0',
+            'large',
+            'small',
         ])
     })
 

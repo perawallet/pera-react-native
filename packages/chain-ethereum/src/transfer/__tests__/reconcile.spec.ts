@@ -26,15 +26,23 @@ import {
     encodeAbiParameters,
     encodeEventTopics,
     erc20Abi,
+    erc721Abi,
     getAddress,
     hexToBytes,
     keccak256,
     type Hex,
     type RpcTransaction,
+    type RpcTransactionReceipt,
 } from 'viem'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import { Decimal } from 'decimal.js'
+import {
+    i18nKey,
+    type ChainScope,
+    type TransactionSummary,
+} from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
 import {
+    getSubmissionAttemptsWithHistoryEntry,
     recordSubmissionAttempt,
     resolveSubmissionAttempt,
     SubmissionAttemptsSchema,
@@ -52,7 +60,10 @@ import {
     evmTransactionReceipt,
     type EvmRpcFixtures,
 } from '../../blockchain/msw-handlers'
-import { createEvmClient } from '../../blockchain/utils/createEvmClient'
+import {
+    createEvmClient,
+    createEvmNodeClients,
+} from '../../blockchain/utils/createEvmClient'
 import { TEST_RPC_URL, testChainContext } from '../../__tests__/context'
 import {
     SENDER,
@@ -65,18 +76,29 @@ import {
     type TokenSightings,
 } from '../../accounts/token-detection'
 import {
+    ABSENCE_RUN_MAX_GAP_MS,
+    DROPPED_ABSENCE_PASSES,
+    DROPPED_ABSENCE_SPAN_MS,
     DROPPED_GRACE_MS,
+    DROPPED_UNREACHABLE_AFTER_MS,
     makeProbeFailuresDue,
     PROBE_BACKOFF_BASE_MS,
     PROBE_BACKOFF_MAX_MS,
     PROBE_FAILURE_ESCALATION_STREAK,
     reconcileEthereumSubmissions,
     type ProbeFailureStreaks,
+    type AbsenceSightings,
+    type ProbeRotation,
     type SubmissionSettledHandlers,
 } from '../reconcile'
 import { ETHEREUM, evmChainOf } from '../../__tests__/evm-chains'
 import { findEvmNonceGap } from '../replacement'
 import { submitAndRecordEthereumTransactions } from '../submission'
+import {
+    clearPredictions,
+    rememberPrediction,
+} from '../../simulation/predictions'
+import type { EvmTransactionSimulation } from '../../simulation/types'
 
 const SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
 const HASH = `0x${'ab'.repeat(32)}` as Hex
@@ -90,9 +112,13 @@ afterAll(() => server.close())
 
 const getClient = (scope: ChainScope) =>
     createEvmClient(scope, testChainContext(), ETHEREUM)
+const getNodeClients = (scope: ChainScope) =>
+    createEvmNodeClients(scope, testChainContext(), ETHEREUM)
 
 const settleHandlers: SubmissionSettledHandlers = new Map()
 const probeFailures: ProbeFailureStreaks = new Map()
+const probeRotation: ProbeRotation = new Set()
+const absences: AbsenceSightings = new Map()
 
 // Keyed by block tag: `latest` is the mined count, `pending` the pool's.
 // `head` is the chain's block number; the default is deep enough for a receipt
@@ -133,6 +159,8 @@ describe('reconcileEthereumSubmissions', () => {
         vi.useRealTimers()
         settleHandlers.clear()
         probeFailures.clear()
+        probeRotation.clear()
+        absences.clear()
         teardown()
     })
 
@@ -149,21 +177,38 @@ describe('reconcileEthereumSubmissions', () => {
             ...overrides,
         })
 
-    const reconcile = (ledgerDb = db, chain = ETHEREUM) =>
-        reconcileEthereumSubmissions({
+    const reconcile = (ledgerDb = db, chain = ETHEREUM) => {
+        const context = testChainContext({ chain })
+        return reconcileEthereumSubmissions({
             chain,
             settleHandlers,
             probeFailures,
-            getClient: scope =>
-                createEvmClient(scope, testChainContext({ chain }), chain),
+            probeRotation,
+            absences,
+            getClient: scope => createEvmClient(scope, context, chain),
+            getNodeClients: scope =>
+                createEvmNodeClients(scope, context, chain),
             db: ledgerDb,
         })
+    }
     const statuses = async () =>
         (await db.select().from(SubmissionAttemptsSchema).all()).map(
             row => row.status,
         )
     const pastGraceWindow = () =>
         vi.setSystemTime(Date.now() + DROPPED_GRACE_MS + 1)
+    const ABSENCE_STEP_MS = Math.ceil(
+        DROPPED_ABSENCE_SPAN_MS / (DROPPED_ABSENCE_PASSES - 1),
+    )
+    // Passes spread so that the next one after `count` spans the absence window.
+    const spacedPasses = async (count: number, run = () => reconcile()) => {
+        for (let pass = 0; pass < count; pass++) {
+            await run()
+            vi.setSystemTime(Date.now() + ABSENCE_STEP_MS)
+        }
+    }
+    // The passes before the one whose not-found settles a dropped row.
+    const missOnNode = () => spacedPasses(DROPPED_ABSENCE_PASSES - 1)
     const failedProbeCounts = () =>
         [...probeFailures.values()].map(({ failedProbes }) => failedProbes)
 
@@ -182,6 +227,103 @@ describe('reconcileEthereumSubmissions', () => {
             failed: 0,
         })
         expect(await statuses()).toEqual(['confirmed'])
+    })
+
+    describe('the outcome History shows until the backend lists the send', () => {
+        const HISTORY_ENTRY = {
+            summary: {
+                kind: 'contract-call' as const,
+                title: { key: i18nKey('transactions.list_item.app_call') },
+                direction: 'none' as const,
+                icon: 'contract-call' as const,
+            },
+            chainData: { family: 'evm' as const },
+            fee: new Decimal('46000000000000'),
+        }
+        const entry = async () =>
+            (
+                await getSubmissionAttemptsWithHistoryEntry({
+                    db,
+                    scope: SCOPE,
+                })
+            )[0]!.historyEntry
+
+        it('records the fee the receipt charged and its block once mined', async () => {
+            await record({ historyEntry: HISTORY_ENTRY })
+            node({
+                eth_getTransactionReceipt: evmTransactionReceipt({
+                    transactionHash: HASH,
+                    blockNumber: '0x2a',
+                }),
+            })
+
+            await reconcile()
+
+            const { chargedFee, blockNumber, fee } = await entry()
+            // 21,000 gas at 1 gwei.
+            expect(chargedFee!.toFixed()).toBe('21000000000000')
+            expect(blockNumber).toBe(42)
+            expect(fee!.toFixed()).toBe('46000000000000')
+        })
+
+        it("adds an OP-stack receipt's L1 data fee", async () => {
+            await record({ historyEntry: HISTORY_ENTRY })
+            node({
+                eth_getTransactionReceipt: {
+                    ...evmTransactionReceipt({ transactionHash: HASH }),
+                    l1Fee: '0x2540be400',
+                } as RpcTransactionReceipt,
+            })
+
+            await reconcile()
+
+            expect((await entry()).chargedFee!.toFixed()).toBe('21010000000000')
+        })
+
+        it('records what a reverted transaction was charged, as it landed and paid gas', async () => {
+            await record({ historyEntry: HISTORY_ENTRY })
+            node({
+                eth_getTransactionReceipt: evmTransactionReceipt({
+                    transactionHash: HASH,
+                    status: '0x0',
+                    blockNumber: '0x2a',
+                }),
+            })
+
+            await reconcile()
+
+            expect(await statuses()).toEqual(['failed'])
+            const { chargedFee, blockNumber } = await entry()
+            expect(chargedFee!.toFixed()).toBe('21000000000000')
+            expect(blockNumber).toBe(42)
+        })
+
+        it('settles a receipt that leaves out its gas price, keeping the max fee', async () => {
+            await record({ historyEntry: HISTORY_ENTRY })
+            const { effectiveGasPrice: _price, ...withoutPrice } =
+                evmTransactionReceipt({ transactionHash: HASH })
+            node({
+                eth_getTransactionReceipt:
+                    withoutPrice as RpcTransactionReceipt,
+            })
+
+            await reconcile()
+
+            expect(await statuses()).toEqual(['confirmed'])
+            expect((await entry()).chargedFee).toBeUndefined()
+        })
+
+        it('records nothing while the transaction is unmined', async () => {
+            await record({ historyEntry: HISTORY_ENTRY })
+            node({
+                eth_getTransactionReceipt: null,
+                eth_getTransactionByHash: HELD_BY_NODE,
+            })
+
+            await reconcile()
+
+            expect((await entry()).chargedFee).toBeUndefined()
+        })
     })
 
     it('fails a row whose transaction reverted', async () => {
@@ -252,13 +394,188 @@ describe('reconcileEthereumSubmissions', () => {
         expect(await statuses()).toEqual(['submitted'])
     })
 
-    it('fails a row the node does not know once the grace window has passed', async () => {
+    it('fails a row the node has missed on enough passes in a row, with no further grace window', async () => {
         await record()
         node()
         pastGraceWindow()
 
+        await missOnNode()
+        expect(await statuses()).toEqual(['submitted'])
         await expect(reconcile()).resolves.toMatchObject({ failed: 1 })
         expect(await statuses()).toEqual(['failed'])
+    })
+
+    it('keeps a row open while its misses come back to back, short of the absence window', async () => {
+        await record()
+        node()
+        pastGraceWindow()
+
+        for (let pass = 0; pass < 3 * DROPPED_ABSENCE_PASSES; pass++) {
+            await expect(reconcile()).resolves.toMatchObject({ failed: 0 })
+        }
+        expect(await statuses()).toEqual(['submitted'])
+    })
+
+    it('starts the run over after a pause longer than a backed-off probe', async () => {
+        await record()
+        node()
+        pastGraceWindow()
+        await reconcile()
+        vi.setSystemTime(Date.now() + ABSENCE_RUN_MAX_GAP_MS + 1)
+
+        await missOnNode()
+        expect(await statuses()).toEqual(['submitted'])
+        await expect(reconcile()).resolves.toMatchObject({ failed: 1 })
+    })
+
+    it('starts the count over once the node holds the transaction again', async () => {
+        await record()
+        node()
+        pastGraceWindow()
+        await missOnNode()
+        node({ eth_getTransactionByHash: HELD_BY_NODE })
+        await reconcile()
+        node()
+        await missOnNode()
+
+        expect(await statuses()).toEqual(['submitted'])
+    })
+
+    it('keeps a row open while a pool holds a transaction at its nonce', async () => {
+        await record()
+        node({
+            eth_getTransactionCount: params =>
+                params[1] === 'latest' ? '0x0' : '0x1',
+        })
+        pastGraceWindow()
+        await missOnNode()
+
+        await expect(reconcile()).resolves.toMatchObject({ failed: 0 })
+        expect(await statuses()).toEqual(['submitted'])
+    })
+
+    describe('with a fallback URL', () => {
+        const FIRST_RPC = 'https://first.rpc.test/'
+        const context = {
+            ...testChainContext(),
+            getEndpoints: () => ({ mainnet: [FIRST_RPC, TEST_RPC_URL] }),
+        }
+        const reconcileTwoUrls = () =>
+            reconcileEthereumSubmissions({
+                chain: ETHEREUM,
+                settleHandlers,
+                probeFailures,
+                probeRotation,
+                absences,
+                getClient: scope => createEvmClient(scope, context, ETHEREUM),
+                getNodeClients: scope =>
+                    createEvmNodeClients(scope, context, ETHEREUM),
+                db,
+            })
+        const firstNode = (responses: EvmRpcFixtures['responses'] = {}) =>
+            server.use(
+                ...evmRpcHandlers({
+                    rpcUrl: FIRST_RPC,
+                    responses: {
+                        eth_blockNumber: '0x3e8',
+                        eth_getTransactionCount: '0x0',
+                        ...responses,
+                    },
+                }),
+            )
+        const rateLimit = (url: string) =>
+            server.use(
+                http.post(url, () => new HttpResponse(null, { status: 429 })),
+            )
+        const nextNonce = () =>
+            allocateEthereumNonce({
+                client: createEvmClient(SCOPE, context, ETHEREUM),
+                scope: SCOPE,
+                sender: SENDER,
+                db,
+            })
+
+        it('keeps a row open while only the fallback, which the broadcast failed over to, holds its transaction', async () => {
+            await record()
+            firstNode()
+            node({ eth_getTransactionByHash: HELD_BY_NODE })
+            pastGraceWindow()
+
+            await spacedPasses(3 * DROPPED_ABSENCE_PASSES, reconcileTwoUrls)
+
+            expect(await statuses()).toEqual(['submitted'])
+        })
+
+        it('fails a row once every URL has missed it across the absence window', async () => {
+            await record()
+            firstNode()
+            node()
+            pastGraceWindow()
+
+            await spacedPasses(DROPPED_ABSENCE_PASSES - 1, reconcileTwoUrls)
+            expect(await statuses()).toEqual(['submitted'])
+            await expect(reconcileTwoUrls()).resolves.toMatchObject({
+                failed: 1,
+            })
+        })
+
+        it.each([
+            ['the first URL', FIRST_RPC],
+            ['the fallback', TEST_RPC_URL],
+        ])(
+            'keeps a row open, its nonce held, while %s cannot answer',
+            async (_, down) => {
+                await record()
+                firstNode()
+                node()
+                rateLimit(down)
+
+                for (let pass = 0; pass < 2 * DROPPED_ABSENCE_PASSES; pass++) {
+                    vi.setSystemTime(Date.now() + PROBE_BACKOFF_MAX_MS + 1)
+                    pastGraceWindow()
+                    await expect(reconcileTwoUrls()).resolves.toMatchObject({
+                        failed: 0,
+                    })
+                }
+
+                expect(await statuses()).toEqual(['submitted'])
+                await expect(nextNonce()).resolves.toBe(1)
+            },
+        )
+
+        it('fails a row on the URLs that answer once it has been open past the unreachable cap', async () => {
+            await record()
+            firstNode()
+            rateLimit(TEST_RPC_URL)
+            vi.setSystemTime(Date.now() + DROPPED_UNREACHABLE_AFTER_MS + 1)
+
+            await spacedPasses(DROPPED_ABSENCE_PASSES - 1, reconcileTwoUrls)
+            await expect(reconcileTwoUrls()).resolves.toMatchObject({
+                failed: 1,
+            })
+            await expect(nextNonce()).resolves.toBe(0)
+        })
+
+        it('keeps a row open past the unreachable cap while no URL answers', async () => {
+            await record()
+            const refused = {
+                eth_getTransactionByHash: new EvmRpcErrorFixture(
+                    -32_601,
+                    'method not found',
+                ),
+            }
+            firstNode(refused)
+            node(refused)
+            vi.setSystemTime(Date.now() + DROPPED_UNREACHABLE_AFTER_MS + 1)
+
+            for (let pass = 0; pass < 2 * DROPPED_ABSENCE_PASSES; pass++) {
+                vi.setSystemTime(Date.now() + PROBE_BACKOFF_MAX_MS + 1)
+                await expect(reconcileTwoUrls()).resolves.toMatchObject({
+                    failed: 0,
+                })
+            }
+            expect(await statuses()).toEqual(['submitted'])
+        })
     })
 
     it.each([
@@ -286,13 +603,17 @@ describe('reconcileEthereumSubmissions', () => {
             txIds: ['ALGOTX'],
         })
         const unused = vi.fn(getClient)
+        const unusedNodes = vi.fn(getNodeClients)
 
         await expect(
             reconcileEthereumSubmissions({
                 chain: ETHEREUM,
                 settleHandlers,
                 probeFailures,
+                probeRotation,
+                absences,
                 getClient: unused,
+                getNodeClients: unusedNodes,
                 db,
             }),
         ).resolves.toEqual({
@@ -302,6 +623,7 @@ describe('reconcileEthereumSubmissions', () => {
             failed: 0,
         })
         expect(unused).not.toHaveBeenCalled()
+        expect(unusedNodes).not.toHaveBeenCalled()
     })
 
     it('fails a dropped send under a later open one, which then names the dropped nonce as its gap', async () => {
@@ -314,6 +636,7 @@ describe('reconcileEthereumSubmissions', () => {
                 params[0] === stuck ? HELD_BY_NODE : null,
         })
         pastGraceWindow()
+        await missOnNode()
 
         await expect(reconcile()).resolves.toMatchObject({ failed: 1 })
         expect(await statuses()).toEqual(['failed', 'submitted'])
@@ -338,6 +661,7 @@ describe('reconcileEthereumSubmissions', () => {
         await record({ txIds: [HASH] })
         node()
         pastGraceWindow()
+        await missOnNode()
         await reconcile()
         const allocate = () =>
             allocateEthereumNonce({
@@ -367,6 +691,119 @@ describe('reconcileEthereumSubmissions', () => {
 
         await expect(reconcile()).resolves.toMatchObject({ confirmed: 1 })
         expect(await statuses()).toEqual(['failed', 'confirmed'])
+    })
+
+    describe('the amounts a recorded send shows before it lands', () => {
+        const CALL_SUMMARY = {
+            kind: 'contract-call' as const,
+            title: { key: i18nKey('transactions.list_item.app_call') },
+            direction: 'none' as const,
+            icon: 'contract-call' as const,
+        }
+        const PREDICTED: EvmTransactionSimulation = {
+            status: 'success',
+            blockNumber: 1,
+            approvalChanges: [],
+            assetChanges: [
+                {
+                    assetId: 'native',
+                    standard: 'native',
+                    amount: new Decimal('-1000000000000000000'),
+                },
+            ],
+        }
+        // The fixture's own call: 1 ETH to 0x7099…79C8 with no calldata.
+        const SIGNED_CALL = {
+            from: SENDER,
+            to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+            value: new Decimal('1000000000000000000'),
+            data: '0x' as const,
+        }
+        const submit = (summary: TransactionSummary) =>
+            submitAndRecordEthereumTransactions({
+                client: getClient(SCOPE),
+                chain: ETHEREUM,
+                scope: SCOPE,
+                signedTransactions: [hexToBytes(VIEM_TRANSFER_NONCE_0)],
+                flow: 'pipeline',
+                historyEntries: [{ summary, chainData: { family: 'evm' } }],
+                db,
+            })
+        const recordedEntry = async () =>
+            (
+                await getSubmissionAttemptsWithHistoryEntry({
+                    db,
+                    scope: SCOPE,
+                })
+            )[0]!.historyEntry
+
+        afterEach(() => clearPredictions())
+
+        it("records the review's predicted balance changes beside a call that names none, leaving its summary as decoded", async () => {
+            rememberPrediction(SCOPE, SIGNED_CALL, PREDICTED)
+            node()
+
+            await submit(CALL_SUMMARY)
+
+            const { summary, predictedBalanceChanges } = await recordedEntry()
+            expect(summary.title).toEqual(CALL_SUMMARY.title)
+            expect(summary.balanceChanges).toBeUndefined()
+            expect(
+                predictedBalanceChanges?.map(change => change.value.toFixed()),
+            ).toEqual(['-1000000000000000000'])
+        })
+
+        it('predicts everything a payable call moves, beside its own ETH amount', async () => {
+            rememberPrediction(SCOPE, SIGNED_CALL, {
+                ...PREDICTED,
+                assetChanges: [
+                    ...PREDICTED.assetChanges,
+                    {
+                        assetId: '0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8',
+                        standard: 'erc20',
+                        amount: new Decimal('999000000000000000'),
+                    },
+                ],
+            })
+            node()
+            const amount = {
+                assetRef: { chainId: SCOPE.chainId, assetId: 'native' },
+                value: new Decimal('1000000000000000000'),
+            }
+
+            await submit({ ...CALL_SUMMARY, direction: 'out', amount })
+
+            const { summary, predictedBalanceChanges } = await recordedEntry()
+            expect(summary.amount?.value.toFixed()).toBe('1000000000000000000')
+            expect(
+                predictedBalanceChanges?.map(change => change.value.toFixed()),
+            ).toEqual(['-1000000000000000000', '999000000000000000'])
+        })
+
+        it('keeps the amount a send already names', async () => {
+            rememberPrediction(SCOPE, SIGNED_CALL, PREDICTED)
+            node()
+            const amount = {
+                assetRef: { chainId: SCOPE.chainId, assetId: 'native' },
+                value: new Decimal('1000000000000000000'),
+            }
+
+            await submit({ ...CALL_SUMMARY, kind: 'transfer', amount })
+
+            const { summary, predictedBalanceChanges } = await recordedEntry()
+            expect(predictedBalanceChanges).toBeUndefined()
+            expect(summary.amount?.value.toFixed()).toBe('1000000000000000000')
+        })
+
+        it('records the summary as built when the review predicted nothing', async () => {
+            node()
+
+            await submit(CALL_SUMMARY)
+
+            expect(
+                (await recordedEntry()).predictedBalanceChanges,
+            ).toBeUndefined()
+        })
     })
 
     describe('a replacement at the same nonce', () => {
@@ -503,8 +940,8 @@ describe('reconcileEthereumSubmissions', () => {
             // Neither is mined, and the node holds neither.
             node({ latest: 0, eth_getTransactionByHash: null })
 
-            await reconcile()
-            await reconcile()
+            // The original is counted only once its replacement has failed.
+            await spacedPasses(2 * DROPPED_ABSENCE_PASSES)
 
             expect(await statusOf(original)).toBe('failed')
             expect(await statusOf(replacement)).toBe('failed')
@@ -827,6 +1264,7 @@ describe('reconcileEthereumSubmissions', () => {
             ).toBe(1)
 
             pastGraceWindow()
+            await missOnNode()
             await expect(reconcile()).resolves.toMatchObject({ failed: 1 })
 
             expect(await statuses()).toEqual(['failed'])
@@ -1091,7 +1529,10 @@ describe('reconcileEthereumSubmissions', () => {
                 chain: ETHEREUM,
                 settleHandlers,
                 probeFailures,
+                probeRotation,
+                absences,
                 getClient,
+                getNodeClients,
                 db,
                 limit: 1,
             })
@@ -1207,6 +1648,64 @@ describe('reconcileEthereumSubmissions', () => {
         })
     })
 
+    describe('a backlog of open rows', () => {
+        const OTHER_SENDER = '0x00000000000000000000000000000000000000bb'
+        const hashOf = (index: number) =>
+            `0x${index.toString(16).padStart(64, '0')}` as Hex
+        const LATER = `0x${'0b'.repeat(32)}` as Hex
+        const REFUSING = new Set([hashOf(0), hashOf(1), hashOf(2)])
+
+        it('probes a later send from another sender behind a full pass of pending and failing rows, and every row in turn', async () => {
+            vi.spyOn(console, 'warn').mockImplementation(() => {})
+            // Three failing rows, then twenty pending ones, all older than the later send.
+            for (let index = 0; index < 23; index++) {
+                await record({ txIds: [hashOf(index)], nonce: index })
+                vi.setSystemTime(Date.now() + 1)
+            }
+            const later = await record({
+                txIds: [LATER],
+                sender: OTHER_SENDER,
+                nonce: 0,
+            })
+            const receiptReads = new Map<string, number>()
+            node({
+                eth_getTransactionByHash: HELD_BY_NODE,
+                eth_getTransactionReceipt: params => {
+                    const hash = params[0] as Hex
+                    receiptReads.set(hash, (receiptReads.get(hash) ?? 0) + 1)
+                    if (REFUSING.has(hash)) {
+                        return new EvmRpcErrorFixture(-32602, 'refused')
+                    }
+                    return hash === LATER
+                        ? evmTransactionReceipt({ transactionHash: LATER })
+                        : null
+                },
+            })
+
+            await expect(reconcile()).resolves.toMatchObject({ probed: 20 })
+            await expect(reconcile()).resolves.toMatchObject({
+                probed: 20,
+                confirmed: 1,
+            })
+
+            const rows = await db.select().from(SubmissionAttemptsSchema).all()
+            expect(rows.find(row => row.id === later)?.status).toBe('confirmed')
+            expect(receiptReads.get(LATER)).toBe(1)
+            for (let index = 3; index < 23; index++) {
+                expect(receiptReads.get(hashOf(index))).toBeGreaterThan(0)
+            }
+
+            // Past their backoff, the failing rows are the least recently probed.
+            vi.setSystemTime(Date.now() + PROBE_BACKOFF_BASE_MS)
+            await reconcile()
+
+            for (const hash of REFUSING) {
+                expect(receiptReads.get(hash)).toBe(2)
+            }
+            vi.restoreAllMocks()
+        })
+    })
+
     describe('tokens a mined send delivered', () => {
         const TSLAX = '0x8aD3c73F833d3F9A523aB01476625F269aEb7Cf0'
         const deliveryLog = {
@@ -1228,12 +1727,40 @@ describe('reconcileEthereumSubmissions', () => {
             removed: false,
         } as const
 
+        const nftSendLog = {
+            ...deliveryLog,
+            topics: encodeEventTopics({
+                abi: erc721Abi,
+                eventName: 'Transfer',
+                args: {
+                    from: SENDER,
+                    to: '0x00000000000000000000000000000000000000bb',
+                    tokenId: 7n,
+                },
+            }),
+            data: '0x',
+        } as const
+        const tokenSendLog = {
+            ...deliveryLog,
+            topics: encodeEventTopics({
+                abi: erc20Abi,
+                eventName: 'Transfer',
+                args: {
+                    from: SENDER,
+                    to: '0x00000000000000000000000000000000000000bb',
+                },
+            }),
+        } as const
+
         const reconcileWithSightings = (tokenSightings: TokenSightings) =>
             reconcileEthereumSubmissions({
                 chain: ETHEREUM,
                 settleHandlers,
                 probeFailures,
+                probeRotation,
+                absences,
                 getClient,
+                getNodeClients,
                 tokenSightings,
                 db,
             })
@@ -1272,6 +1799,50 @@ describe('reconcileEthereumSubmissions', () => {
             expect(tokenSightings.of(SCOPE, SENDER)).toEqual([
                 getAddress(TSLAX),
             ])
+        })
+
+        it("marks the sender's NFT list stale once when an NFT send is mined and once when final", async () => {
+            await record()
+            node({
+                head: 5,
+                eth_getTransactionReceipt: evmTransactionReceipt({
+                    transactionHash: HASH,
+                    logs: [nftSendLog],
+                }),
+            })
+            const tokenSightings = createTokenSightings()
+
+            await reconcileWithSightings(tokenSightings)
+            expect(tokenSightings.takeSend(SCOPE, SENDER)).toBe(true)
+
+            await reconcileWithSightings(tokenSightings)
+            expect(tokenSightings.takeSend(SCOPE, SENDER)).toBe(false)
+
+            node({
+                eth_getTransactionReceipt: evmTransactionReceipt({
+                    transactionHash: HASH,
+                    logs: [nftSendLog],
+                }),
+            })
+            await reconcileWithSightings(tokenSightings)
+            expect(await statuses()).toEqual(['confirmed'])
+            expect(tokenSightings.takeSend(SCOPE, SENDER)).toBe(true)
+        })
+
+        it("leaves the sender's NFT list alone for a send that moves no NFT", async () => {
+            await record()
+            node({
+                eth_getTransactionReceipt: evmTransactionReceipt({
+                    transactionHash: HASH,
+                    logs: [tokenSendLog],
+                }),
+            })
+            const tokenSightings = createTokenSightings()
+
+            await reconcileWithSightings(tokenSightings)
+
+            expect(await statuses()).toEqual(['confirmed'])
+            expect(tokenSightings.hasSend(SCOPE, SENDER)).toBe(false)
         })
 
         it('records nothing for a reverted transaction', async () => {

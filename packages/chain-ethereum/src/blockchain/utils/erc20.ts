@@ -135,7 +135,8 @@ export const readErc20TotalSupply = async (
 
 /**
  * The contract's own answers, with no Pera opinion: always unverified. The
- * device-local flags stay unset so persisting it keeps the user's own.
+ * device-local flags stay unset so persisting it keeps the user's own. A node
+ * that can't be reached rejects with a transient `PeraNetworkError`.
  */
 export const readErc20 = async (
     ctx: ChainContext,
@@ -145,6 +146,7 @@ export const readErc20 = async (
 ): Promise<PeraAsset> => {
     const client = createEvmClient(scope, ctx, chain)
     const address = getAddress(assetId)
+    // A node that can't be reached must read as transient, not as "no token here".
     const [name, symbol, decimals, totalSupply] = await Promise.all([
         readText(client, address, 'name'),
         readText(client, address, 'symbol'),
@@ -158,7 +160,9 @@ export const readErc20 = async (
             abi: erc20Abi,
             functionName: 'totalSupply',
         }),
-    ])
+    ]).catch((error: unknown) => {
+        throw toRpcTransportError(error) ?? error
+    })
     return {
         assetId: address,
         name,
@@ -184,6 +188,8 @@ export type HolderBalances = {
     wei: bigint
     /** Base units, keyed by checksummed contract; a token whose read failed is absent. */
     tokens: Map<string, bigint>
+    /** Checksummed contracts whose `balanceOf` reverted or answered no or malformed data. */
+    unread: Set<string>
 }
 
 // Bounds the gas one eth_call spends, well under the caps nodes put on it.
@@ -294,8 +300,8 @@ const balanceCalls = (holder: Address, tokens: Address[]): BalanceCall[] => {
 /**
  * Every holder's ETH balance and `balanceOf` for every token, through Multicall3
  * `aggregate3` at `blockNumber`, keyed by checksummed holder. A token
- * whose call reverts or answers with no or truncated data is left out; a
- * failed aggregate rejects the whole read.
+ * whose call reverts or answers with no or truncated data is left out of
+ * `tokens` and named in `unread`; a failed aggregate rejects the whole read.
  */
 export const readBalances = async (
     client: PublicClient,
@@ -312,7 +318,10 @@ export const readBalances = async (
         blockNumber,
     )
     const balances = new Map<string, HolderBalances>(
-        owners.map(owner => [owner, { wei: 0n, tokens: new Map() }]),
+        owners.map(owner => [
+            owner,
+            { wei: 0n, tokens: new Map(), unread: new Set() },
+        ]),
     )
     results.forEach(({ success, returnData }, index) => {
         const { holder, token } = calls[index]!
@@ -325,7 +334,10 @@ export const readBalances = async (
             })
             return
         }
-        if (!success) return
+        if (!success) {
+            entry.unread.add(token)
+            return
+        }
         try {
             entry.tokens.set(
                 token,
@@ -337,6 +349,7 @@ export const readBalances = async (
             )
         } catch {
             // A target with no code "succeeds" with empty return data.
+            entry.unread.add(token)
         }
     })
     return balances

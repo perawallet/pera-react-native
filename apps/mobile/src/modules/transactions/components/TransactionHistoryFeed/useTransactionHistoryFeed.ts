@@ -23,14 +23,18 @@ export const useTransactionHistoryFeed = ({
     source,
     afterTime,
     beforeTime,
+    historyType,
+    typedScanShare,
     onChange,
 }: HistoryFeedProps): void => {
-    const { scope, address } = source
+    const { scope, address, onlySwapOrderIds } = source
     const history = useTransactionHistoryRows({
         accountAddress: address,
         scope,
         afterTime,
         beforeTime,
+        historyType,
+        typedScanShare,
     })
     const addresses = useMemo(() => [address], [address])
     const { isRefreshing, refresh } = useSyncRefresh({ addresses, scope })
@@ -60,6 +64,8 @@ export const useTransactionHistoryFeed = ({
         isLoadFailed,
         isLoadUnavailable,
         isLoadIntegrityBlocked,
+        isRefreshFailed,
+        isRefreshUnavailable,
         hasNextPage,
         isSearchPaused,
         isRetrying,
@@ -80,11 +86,14 @@ export const useTransactionHistoryFeed = ({
                 isLoadFailed,
                 isLoadUnavailable,
                 isLoadIntegrityBlocked,
+                isRefreshFailed,
+                isRefreshUnavailable,
                 hasNextPage,
                 isSearchPaused,
                 isRetrying,
                 isRefreshing,
                 suspectedPoisoningById,
+                ...(onlySwapOrderIds && { onlySwapOrderIds }),
             },
             actions,
         )
@@ -102,11 +111,14 @@ export const useTransactionHistoryFeed = ({
         isLoadFailed,
         isLoadUnavailable,
         isLoadIntegrityBlocked,
+        isRefreshFailed,
+        isRefreshUnavailable,
         hasNextPage,
         isSearchPaused,
         isRetrying,
         isRefreshing,
         suspectedPoisoningById,
+        onlySwapOrderIds,
     ])
 
     useEffect(

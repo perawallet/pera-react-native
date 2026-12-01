@@ -21,6 +21,7 @@ import {
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { ETHEREUM } from '../../__tests__/evm-chains'
 import { findKnownEvmContract } from '../../signing/known-contracts'
+import { ACROSS_NATIVE_DEPOSIT_V3 } from '../../signing/__tests__/contract-action-fixtures'
 import { classifyEvmHistoryCall, historyActionSummary } from '../action'
 
 const USDT: Address = '0xdAC17F958D2ee523a2206206994597C13D831ec7'
@@ -143,6 +144,47 @@ describe('classifyEvmHistoryCall', () => {
             ['repayWithATokens', 'repay'],
         ])('Given %s on the Aave pool, then %s', (method, kind) => {
             expect(classify(AAVE_POOL, method)).toEqual({ kind })
+        })
+
+        it('Given an Across deposit with calldata paying the signer, then bridge', () => {
+            const { from, to, data, value } = ACROSS_NATIVE_DEPOSIT_V3
+            const facts = {
+                to,
+                method: 'depositV3',
+                changes: [ethOut],
+                nftLegCount: 0,
+                nativeSymbol: 'ETH',
+                contract: findKnownEvmContract(8453, to),
+                isDecoding: true,
+                calldata: { from, data, value },
+                eip155ChainId: 8453,
+            }
+            const action = classifyEvmHistoryCall(facts)
+
+            expect(action).toEqual({ kind: 'bridge' })
+            expect(
+                action &&
+                    historyActionSummary(
+                        action,
+                        {
+                            kind: 'contract-call',
+                            title: {
+                                key: i18nKey(
+                                    'transactions.list_item.contract_interaction',
+                                ),
+                            },
+                            icon: 'contract-call',
+                            direction: 'none',
+                            counterparty: to,
+                            balanceChanges: [],
+                        },
+                        facts.contract,
+                        ETHEREUM,
+                    ),
+            ).toMatchObject({
+                kind: 'contract-call',
+                title: { key: 'transactions.list_item.bridge' },
+            })
         })
 
         it('Given a method the Aave pool reading does not know, then no action, not a shape guess', () => {
@@ -437,13 +479,31 @@ describe('historyActionSummary', () => {
         ['unwrap', 'transactions.list_item.unwrap'],
         ['add-liquidity', 'transactions.list_item.add_liquidity'],
         ['remove-liquidity', 'transactions.list_item.remove_liquidity'],
+    ] as const)(
+        'Given %s, then a protocol-action contract call titled %s',
+        (kind, key) => {
+            expect(
+                historyActionSummary({ kind }, base, undefined, ETHEREUM),
+            ).toEqual({
+                ...base,
+                kind: 'contract-call',
+                title: { key },
+                isProtocolAction: true,
+            })
+        },
+    )
+
+    it.each([
         ['send', 'transactions.list_item.send'],
         ['receive', 'transactions.list_item.receive'],
-    ] as const)('Given %s, then a contract call titled %s', (kind, key) => {
-        expect(
-            historyActionSummary({ kind }, base, undefined, ETHEREUM),
-        ).toEqual({ ...base, kind: 'contract-call', title: { key } })
-    })
+    ] as const)(
+        'Given %s, then a contract call titled %s that is no protocol action',
+        (kind, key) => {
+            expect(
+                historyActionSummary({ kind }, base, undefined, ETHEREUM),
+            ).toEqual({ ...base, kind: 'contract-call', title: { key } })
+        },
+    )
 
     it('Given balance changes, then they stay as computed', () => {
         const changes = [usdtOut, change(AUSDT, '2230000', 'aEthUSDT')]

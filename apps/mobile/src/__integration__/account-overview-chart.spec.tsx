@@ -74,7 +74,7 @@ const {
     upsertAccountChainState,
     useAccountsStore,
 } = await import('@perawallet/wallet-core-accounts')
-const { nativeAssetFor, upsertAssets } =
+const { nativeAssetFor, upsertAssetPrices, upsertAssets } =
     await import('@perawallet/wallet-core-assets')
 const { Decimal } = await import('decimal.js')
 const { useCurrenciesStore } =
@@ -85,8 +85,13 @@ const { peraEvmHandlers } =
     await import('@perawallet/wallet-core-chain-ethereum/test-handlers')
 const { renderWithNavigation } =
     await import('@test-utils/renderWithNavigation')
-const { resetTestDatabase, setupTestDatabase, teardownTestDatabase } =
-    await import('@test-utils/database-setup')
+const {
+    resetTestDatabase,
+    seedAlgoAsset,
+    seedAlgorandAccountState,
+    setupTestDatabase,
+    teardownTestDatabase,
+} = await import('@test-utils/database-setup')
 const { AccountOverviewHeader } =
     await import('@modules/accounts/components/AccountOverview/AccountOverviewHeader')
 const { AccountOverviewModalContext } =
@@ -130,6 +135,27 @@ const seedEthereumHolding = async (baseUnits: string) => {
         assetId: eth.assetId,
         scope: ETH_SCOPE,
         amount: new Decimal(baseUnits),
+    })
+}
+
+// 40 ALGO at $0.30: the $12 the Algorand history ends on.
+const seedAlgorandHolding = async () => {
+    const scope = { chainId: 'algorand', networkId: 'mainnet' } as const
+    await seedAlgoAsset('mainnet')
+    await seedAlgorandAccountState({
+        accountAddress: ALGO25_TEST_ADDRESS,
+        scope,
+        nativeBalance: new Decimal(40_000_000),
+    })
+    await insertAssetHolding({
+        accountAddress: ALGO25_TEST_ADDRESS,
+        assetId: '0',
+        scope,
+        amount: new Decimal(40_000_000),
+    })
+    await upsertAssetPrices({
+        prices: [{ assetId: '0', usdPrice: new Decimal('0.30') }],
+        scope,
     })
 }
 
@@ -313,7 +339,7 @@ describe('Flow: The balance chart of an account on Algorand and Ethereum', () =>
         ).toBeNull()
     })
 
-    it('Given Ethereum holds ether and serves no balance history, when the chart is shown, then it plots Algorand without Ethereum, never says unavailable, and shows no change', async () => {
+    it('Given Ethereum holds ether and serves no balance history, when the chart is shown, then it plots Algorand, names Ethereum as not covered without a retry, never says unavailable, and shows no change', async () => {
         await seedEthereumHolding('500000000000000000')
         serveHistory({
             algorand: [
@@ -354,6 +380,10 @@ describe('Flow: The balance chart of an account on Algorand and Ethereum', () =>
         expect(screen.queryByText('common.error.title')).toBeNull()
         expect(screen.queryByText('common.wealth_chart.empty_body')).toBeNull()
         expect(screen.queryByTestId('wealth_trend')).toBeNull()
+        expect(
+            screen.getByText('common.wealth_chart.excludes_networks'),
+        ).toBeTruthy()
+        expect(screen.queryByTestId('wealth-chart-failed-retry')).toBeNull()
     })
 
     it('Given Ethereum was just added, holds nothing and serves no balance history, when the chart is shown, then it plots Algorand with its change and never says unavailable', async () => {
@@ -377,7 +407,7 @@ describe('Flow: The balance chart of an account on Algorand and Ethereum', () =>
         ).toBeNull()
     })
 
-    it('Given Ethereum history fails, when the chart is shown, then it plots Algorand without naming Ethereum, and shows no change', async () => {
+    it("Given Ethereum history fails, when the chart is shown, then it plots Algorand, says Ethereum couldn't load with a retry, and shows no change", async () => {
         serveHistory({
             algorand: [
                 { datetime: '2026-10-20T00:00:00Z', usd_value: '10' },
@@ -392,9 +422,14 @@ describe('Flow: The balance chart of an account on Algorand and Ethereum', () =>
 
         renderHeader(true)
 
-        await waitFor(() => expect(requests.ethereum).toBeGreaterThan(0), {
-            timeout: SLOW_WAIT_TIMEOUT_MS,
-        })
+        expect(
+            await screen.findByText(
+                'common.wealth_chart.failed_networks',
+                undefined,
+                { timeout: SLOW_WAIT_TIMEOUT_MS },
+            ),
+        ).toBeTruthy()
+        expect(screen.getByTestId('wealth-chart-failed-retry')).toBeTruthy()
         expect(
             screen.queryByText('common.wealth_chart.excludes_networks'),
         ).toBeNull()
@@ -589,6 +624,7 @@ describe('Flow: The balance chart of an account on Algorand and Ethereum', () =>
                 serveHistory(SUM_HISTORY)
                 failRate('ARS')
                 await seedEthereumHolding('600000000000000000')
+                await seedAlgorandHolding()
                 renderHeader(true, account)
                 await screen.findByTestId('wealth_trend', undefined, {
                     timeout: SLOW_WAIT_TIMEOUT_MS,

@@ -23,6 +23,19 @@ import {
     unlockVault,
     unlockWithPasskey,
 } from '@perawallet/wallet-extension-vault-chrome'
+import { sealLegacyKvRecords } from '@perawallet/wallet-extension-platform-chrome'
+import {
+    discardLegacyKey,
+    resealLegacyMaterial,
+} from '@perawallet/wallet-extension-provider'
+
+// Each migration moves material that predates the vault key; the vault layer
+// allows each one until it has succeeded once per wallet.
+const UNLOCK_OPTIONS = {
+    migrateLegacyRecords: sealLegacyKvRecords,
+    resealLegacyKeystore: resealLegacyMaterial,
+    discardLegacyKeystoreKey: discardLegacyKey,
+}
 
 type UseUnlockScreenResult = {
     password: string
@@ -181,7 +194,7 @@ export const useUnlockScreen = (): UseUnlockScreenResult => {
         setHasCorruptedVaultError(false)
         setHasPasskeyError(false)
         try {
-            await unlockVault(password)
+            await unlockVault(password, UNLOCK_OPTIONS)
             setPassword('')
         } catch (error) {
             if (error instanceof VaultLockedOutError) {
@@ -213,7 +226,7 @@ export const useUnlockScreen = (): UseUnlockScreenResult => {
         setHasCorruptedVaultError(false)
         setHasPasskeyError(false)
         try {
-            await unlockWithPasskey()
+            await unlockWithPasskey(UNLOCK_OPTIONS)
         } catch (error) {
             if (error instanceof VaultLockedOutError) {
                 setLockoutEndTime(

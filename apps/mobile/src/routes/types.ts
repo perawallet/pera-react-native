@@ -30,6 +30,7 @@ import type {
     TransactionHistoryItem,
 } from '@perawallet/wallet-core-transactions'
 import type { Optional } from '@perawallet/wallet-core-shared'
+import type { SwapPayoutRef } from '@perawallet/wallet-core-swaps'
 import type { MessagesStackParamList } from '@modules/messages'
 import type { MultisigStackParamList } from '@modules/multisig'
 import type {
@@ -75,9 +76,7 @@ export type RootStackParamList = {
     DiscoverSearch: undefined
     DiscoverNews: undefined
     DiscoverNewsDetail: { newsId: string }
-    DiscoverFolder: { folderId: string }
     DiscoverAllFavorites: undefined
-    DiscoverAllFolders: undefined
     /** Native dApp directory; opens on `chainId` when it supports Discover. */
     DiscoverDapps: Optional<{ chainId?: ChainId }>
     BannersCarouselModal: Optional<{ bannerId?: string }>
@@ -100,9 +99,13 @@ export type RootStackParamList = {
         historyTransaction?: TransactionHistoryItem
         /** The history record the user tapped, on a chain that keeps no cached rows; see the same param on `SigningStackParamList['TransactionDetails']`. */
         historyRecord?: TransactionRecord
+        /** The account whose history lists the transaction; see the same param on `SigningStackParamList['TransactionDetails']`. */
+        accountAddress?: string
         /** Set when the history marked the entry; the screen explains it and guards copying its counterparty. */
         suspectedPoisoning?: SuspectedPoisoning
         groupId?: string
+        /** Set by Swap History for a cross-chain swap; the screen links its receive-chain leg. */
+        swapPayout?: SwapPayoutRef
     }
 } & PeraCardFlowParamList
 

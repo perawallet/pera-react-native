@@ -37,7 +37,10 @@ vi.mock('@modules/signing/hooks/useTransactionHeroTitle', () => ({
     useTransactionHeroTitle: () => heroTitleOf,
 }))
 
-vi.mock('@perawallet/wallet-core-assets', () => ({
+vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-assets')
+    >()),
     useNativeAsset: () => ETHER,
     useAssetsQuery: vi.fn(),
 }))
@@ -49,6 +52,25 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         mockOwnAddress === undefined ? undefined : { address: mockOwnAddress },
     isSameAddress: (_chainId: string, a: string, b: string) =>
         a.toLowerCase() === b.toLowerCase(),
+    canHideHolding: () => true,
+}))
+
+// The backend's curated name stands in for the bundled one when it answers; that hook has its own spec.
+const curatedName = vi.hoisted(() => ({
+    current: undefined as string | undefined,
+}))
+vi.mock('../useEthereumContractLabel', () => ({
+    useEthereumContractLabel: (
+        _scope: unknown,
+        _address: unknown,
+        bundled: { name: string } | undefined,
+        isEnabled: boolean,
+    ) =>
+        !isEnabled
+            ? null
+            : curatedName.current
+              ? { name: curatedName.current }
+              : (bundled ?? null),
 }))
 
 vi.mock('@hooks/useLanguage', () => ({
@@ -86,13 +108,16 @@ const recordOf = (
 const layoutOf = (
     record: TransactionRecord,
     presentation?: EthereumTransactionPresentation,
+    isReadPending?: boolean,
 ) =>
-    renderHook(() => useEthereumRecordLayout(record, presentation)).result
-        .current
+    renderHook(() =>
+        useEthereumRecordLayout(record, presentation, { isReadPending }),
+    ).result.current
 
 describe('useEthereumRecordLayout', () => {
     beforeEach(() => {
         mockOwnAddress = ME
+        curatedName.current = undefined
         vi.mocked(useAssetsQuery).mockReturnValue({
             data: new Map(),
             isPending: false,
@@ -106,6 +131,133 @@ describe('useEthereumRecordLayout', () => {
         ['replaced', 'failed'],
     ] as const)('Given a %s record, then the pill reads %s', (status, pill) => {
         expect(layoutOf(recordOf({ status })).summary.status).toBe(pill)
+    })
+
+    describe('the fiat headline of a call that moves several assets', () => {
+        const AUSDC_REF = { chainId: 'ethereum', assetId: '0xausdc' } as const
+        const callMoving = (...balanceChanges: BalanceChange[]) =>
+            recordOf(
+                {},
+                {
+                    kind: 'contract-call',
+                    icon: 'contract-call',
+                    direction: 'none',
+                    amount: undefined,
+                    balanceChanges,
+                },
+            )
+        const leg = (
+            assetRef: BalanceChange['assetRef'],
+            value: string,
+        ): BalanceChange => ({ assetRef, value: new Decimal(value) })
+
+        it('Given a supply of ETH, then the hero leads with the ETH it spent, and every leg stays listed', () => {
+            const { summary, amountRows } = layoutOf(
+                callMoving(
+                    leg(NATIVE_REF, '-3000000000000000'),
+                    leg(AUSDC_REF, '2999000'),
+                ),
+            )
+
+            expect(summary.amount).toBeUndefined()
+            expect(summary.headlineFiat?.asset).toBe(ETHER)
+            expect(summary.headlineFiat?.value.toString()).toBe('0.003')
+            expect(amountRows).toHaveLength(2)
+        })
+
+        it('Given no native leg, then it leads with the one token spent, read from the store', () => {
+            vi.mocked(useAssetsQuery).mockReturnValue({
+                data: new Map([
+                    [
+                        '0xusdc',
+                        { assetId: '0xusdc', unitName: 'USDC', decimals: 6 },
+                    ],
+                ]),
+                isPending: false,
+            } as unknown as ReturnType<typeof useAssetsQuery>)
+
+            const { summary } = layoutOf(
+                callMoving(
+                    leg(USDC_REF, '-2500000'),
+                    leg(AUSDC_REF, '2500000'),
+                ),
+            )
+
+            expect(summary.headlineFiat?.asset.unitName).toBe('USDC')
+            expect(summary.headlineFiat?.value.toString()).toBe('2.5')
+        })
+
+        it('Given two tokens spent and no native leg, then no single leg speaks for the call', () => {
+            const { summary } = layoutOf(
+                callMoving(leg(USDC_REF, '-1'), leg(AUSDC_REF, '-1')),
+            )
+
+            expect(summary.headlineFiat).toBeUndefined()
+        })
+
+        it('Given a plain transfer, then its own amount leads instead', () => {
+            expect(layoutOf(recordOf()).summary.headlineFiat).toBeUndefined()
+        })
+    })
+
+    describe('the contract a call went to', () => {
+        const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3'
+        const CALL = {
+            kind: 'contract-call',
+            title: { key: i18nKey('transactions.list_item.withdraw') },
+            direction: 'none',
+            icon: 'contract-call',
+            amount: undefined,
+        } as const
+
+        it('Given a call the account made to a contract Pera knows, then it is named', () => {
+            const { summary } = layoutOf(
+                recordOf({}, { ...CALL, counterparty: PERMIT2 }),
+            )
+
+            expect(summary.contract).toEqual({
+                address: PERMIT2,
+                name: 'Permit2',
+            })
+        })
+
+        it('Given a contract only the backend names, then its name is used', () => {
+            curatedName.current = 'Aave V3 Gateway'
+
+            const { summary } = layoutOf(recordOf({}, CALL))
+
+            expect(summary.contract).toEqual({
+                address: PEER,
+                name: 'Aave V3 Gateway',
+            })
+        })
+
+        it('Given an unknown contract, then its address stands alone', () => {
+            const { summary } = layoutOf(recordOf({}, CALL))
+
+            expect(summary.contract).toEqual({ address: PEER })
+        })
+
+        it("Given someone else's call, then its counterparty is no contract of the account's", () => {
+            const { summary } = layoutOf(recordOf({ initiator: PEER }, CALL))
+
+            expect(summary.contract).toBeUndefined()
+        })
+
+        it('Given the node read is still loading, then the read body will name the contract, so the summary holds it back', () => {
+            const { summary } = layoutOf(recordOf({}, CALL), undefined, true)
+
+            expect(summary.contract).toBeUndefined()
+        })
+
+        it('Given a read call, then its own section names the contract instead', () => {
+            const { summary } = layoutOf(
+                recordOf({}, CALL),
+                {} as EthereumTransactionPresentation,
+            )
+
+            expect(summary.contract).toBeUndefined()
+        })
     })
 
     it('Given a mined transfer, then it carries the id, block, time, parties and fee', () => {
@@ -126,6 +278,21 @@ describe('useEthereumRecordLayout', () => {
         expect(summary.fee?.value.toString()).toBe('0.000021')
         expect(summary.fee?.asset.unitName).toBe('ETH')
         expect(amountRows).toEqual([])
+    })
+
+    it('Given a listed token send the history names no signer for, then the detail names no sender', () => {
+        const { summary } = layoutOf(
+            recordOf(
+                { initiator: undefined },
+                {
+                    kind: 'token-transfer',
+                    amount: { assetRef: USDC_REF, value: new Decimal(0) },
+                },
+            ),
+        )
+
+        expect(summary.from).toBeUndefined()
+        expect(summary.to).toBe(PEER)
     })
 
     it("Given a transfer of ETH, then the hero's amount is the ETH sent, unsigned", () => {
@@ -246,6 +413,24 @@ describe('useEthereumRecordLayout', () => {
         expect(assetLabel).toBeUndefined()
     })
 
+    it('Given a swap through a dApp the history names, then the hero names its project with its logo', () => {
+        const { summary } = layoutOf(
+            recordOf(
+                {},
+                {
+                    kind: 'swap',
+                    projectName: 'Uniswap',
+                    projectLogoUrl: 'https://pera.test/uniswap.png',
+                },
+            ),
+        )
+
+        expect(summary).toMatchObject({
+            projectName: 'Uniswap',
+            projectLogoUrl: 'https://pera.test/uniswap.png',
+        })
+    })
+
     it('Given a summary that names no asset, then there is no asset label', () => {
         expect(layoutOf(recordOf()).assetLabel).toBeUndefined()
     })
@@ -262,6 +447,11 @@ describe('useEthereumRecordLayout', () => {
 
         expect(summary.amount).toBeUndefined()
         expect(amountRows).toEqual(legs)
+        expect(summary.isNetworkOnLegs).toBe(true)
+    })
+
+    it('Given anything but a swap, then the network leads the facts', () => {
+        expect(layoutOf(recordOf()).summary.isNetworkOnLegs).toBe(false)
     })
 
     it('Given an approval, then its amount is listed rather than led with', () => {
@@ -360,6 +550,104 @@ describe('useEthereumRecordLayout', () => {
         },
     )
 
+    describe('an NFT send the node read explains', () => {
+        const NFT_ID = '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D/4908'
+        const nftRecord = () =>
+            recordOf(
+                {},
+                {
+                    kind: 'nft-transfer',
+                    amount: {
+                        assetRef: { chainId: SCOPE.chainId, assetId: NFT_ID },
+                        value: new Decimal(1),
+                    },
+                },
+            )
+        const readOf = (
+            fields: Partial<EthereumTransactionPresentation>,
+        ): EthereumTransactionPresentation =>
+            ({
+                titleKey: 'transactions.list_item.send',
+                iconName: 'send',
+                standardCall: null,
+                isTransfer: true,
+                isAmountLoading: false,
+                view: { nft: { assetId: NFT_ID.toLowerCase() } },
+                ...fields,
+            }) as unknown as EthereumTransactionPresentation
+
+        it('Given the read shows the NFT and its amount, then its leg is not listed again', () => {
+            const { amountRows } = layoutOf(
+                nftRecord(),
+                readOf({
+                    amount: {
+                        asset: { assetId: NFT_ID, decimals: 0 },
+                        value: new Decimal(1),
+                    } as EthereumTransactionPresentation['amount'],
+                }),
+            )
+
+            expect(amountRows).toEqual([])
+        })
+
+        it('Given a read from calldata alone whose NFT is still loading, then its leg is already left out', () => {
+            const { amountRows } = layoutOf(
+                nftRecord(),
+                readOf({
+                    view: {} as EthereumTransactionPresentation['view'],
+                    isAmountLoading: true,
+                    standardCall: {
+                        kind: 'nft-transfer',
+                        contract: '0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d',
+                        from: ME,
+                        to: PEER,
+                        items: [{ tokenId: '4908', amount: new Decimal(1) }],
+                        asset: null,
+                    },
+                }),
+            )
+
+            expect(amountRows).toEqual([])
+        })
+
+        it('Given the read has no amount to show, then the leg stays', () => {
+            const { amountRows } = layoutOf(nftRecord(), readOf({}))
+
+            expect(amountRows).toHaveLength(1)
+            expect(amountRows[0]?.value.toString()).toBe('-1')
+        })
+    })
+
+    it("Given a read token transfer, then the history's leg stays, since a fee-taking token can move a different balance than the call says", () => {
+        const leg = {
+            assetRef: USDC_REF,
+            value: new Decimal(-5),
+        }
+        const { amountRows } = layoutOf(
+            recordOf(
+                {},
+                {
+                    kind: 'token-transfer',
+                    balanceChanges: [leg],
+                },
+            ),
+            {
+                titleKey: 'transactions.list_item.send',
+                iconName: 'send',
+                standardCall: null,
+                isTransfer: true,
+                isAmountLoading: false,
+                view: {},
+                amount: {
+                    asset: { assetId: USDC_REF.assetId, decimals: 6 },
+                    value: new Decimal(5),
+                },
+            } as unknown as EthereumTransactionPresentation,
+        )
+
+        expect(amountRows).toEqual([leg])
+    })
+
     it("Given a token whose asset the store hasn't answered for, then the hero holds its place and no raw leg shows yet", () => {
         vi.mocked(useAssetsQuery).mockReturnValue({
             data: new Map(),
@@ -428,10 +716,16 @@ describe('useEthereumRecordLayout', () => {
         expect(summary.timestamp).toBeUndefined()
     })
 
-    const presentationOf = (titleKey: string) =>
+    const presentationOf = (
+        titleKey: string,
+        standardCall?: Partial<
+            NonNullable<EthereumTransactionPresentation['standardCall']>
+        >,
+    ) =>
         ({
             titleKey,
             iconName: 'read-icon',
+            standardCall: standardCall ?? null,
         }) as unknown as EthereumTransactionPresentation
 
     const titledRecord = (key: string, isActionUnknown?: boolean) =>
@@ -458,6 +752,29 @@ describe('useEthereumRecordLayout', () => {
         const { summary } = layoutOf(
             titledRecord('transactions.list_item.approve_asset'),
             presentationOf('transactions.list_item.revoke_approval'),
+        )
+
+        expect(summary.title).toBe('transactions.list_item.revoke_approval')
+    })
+
+    it('Given a row that took an NFT approval of token #0 for a revocation and a read that finds the NFT, then the hero says approval', () => {
+        const { summary } = layoutOf(
+            titledRecord('transactions.list_item.revoke_approval'),
+            presentationOf('transactions.list_item.approval', {
+                kind: 'nft-approval',
+                isRevocation: false,
+            }),
+        )
+
+        expect(summary.title).toBe('transactions.list_item.approval')
+    })
+
+    it("Given a revocation row and a read that can't place the token, then the hero keeps revoke", () => {
+        const { summary } = layoutOf(
+            titledRecord('transactions.list_item.revoke_approval'),
+            presentationOf('transactions.list_item.approval', {
+                kind: 'token-approval',
+            }),
         )
 
         expect(summary.title).toBe('transactions.list_item.revoke_approval')
@@ -501,5 +818,134 @@ describe('useEthereumRecordLayout', () => {
         )
 
         expect(summary.title).toBe('transactions.list_item.supply')
+    })
+
+    describe('a send the account did not sign', () => {
+        const tokenSend = (overrides: Partial<TransactionRecord> = {}) =>
+            recordOf(overrides, {
+                kind: 'token-transfer',
+                amount: { assetRef: USDC_REF, value: new Decimal(1_000_000) },
+                counterparty: PEER,
+            })
+
+        it.each([
+            ['another initiator', { initiator: PEER }],
+            [
+                'a signer the history does not name',
+                { initiator: undefined, isSignedElsewhere: true },
+            ],
+        ])(
+            'Given an outgoing record with %s, then the hero reads as a send by approval',
+            (_label, overrides) => {
+                const { summary } = layoutOf(tokenSend(overrides))
+
+                expect(summary.title).toBe(
+                    'transactions.list_item.send_by_approval',
+                )
+            },
+        )
+
+        it('Given an own send, then the hero keeps its own title', () => {
+            const { summary } = layoutOf(tokenSend())
+
+            expect(summary.title).toBe('transactions.list_item.send')
+        })
+
+        it('Given a send another address signed that moved nothing, then the hero reads as spoofed, as its row does', () => {
+            const zero = recordOf(
+                { initiator: PEER },
+                {
+                    kind: 'token-transfer',
+                    amount: { assetRef: USDC_REF, value: new Decimal(0) },
+                    counterparty: PEER,
+                },
+            )
+
+            expect(layoutOf(zero).summary.title).toBe(
+                'transactions.list_item.spoofed_send',
+            )
+        })
+
+        it('Given a record that names no sender and a read that does, then the read names the sender', () => {
+            const sender = '0x00000000000000000000000000000000000000cc'
+            const presentation = {
+                titleKey: 'transactions.list_item.send',
+                iconName: 'read-icon',
+                standardCall: null,
+                view: { from: sender },
+            } as unknown as EthereumTransactionPresentation
+
+            const { summary } = layoutOf(
+                tokenSend({ initiator: undefined, isSignedElsewhere: true }),
+                presentation,
+            )
+
+            expect(summary.from).toBe(sender)
+        })
+    })
+
+    describe('assetContract', () => {
+        it('Given a token transfer, then the contract is named', () => {
+            const { assetContract } = layoutOf(
+                recordOf(
+                    {},
+                    {
+                        kind: 'token-transfer',
+                        amount: { assetRef: USDC_REF, value: new Decimal(1) },
+                    },
+                ),
+            )
+
+            expect(assetContract).toBe('0xusdc')
+        })
+
+        it('Given a transfer of the native coin, then no contract is named', () => {
+            expect(layoutOf(recordOf()).assetContract).toBeUndefined()
+        })
+    })
+
+    describe('the hero leads with', () => {
+        it('a transfer leads with the asset it moved', () => {
+            const { summary } = layoutOf(recordOf())
+
+            expect(
+                summary.leadingAssets?.map(lead => lead.asset.assetId),
+            ).toEqual([NATIVE_REF.assetId])
+        })
+
+        it('a swap leads with what it paid, then what it returned', () => {
+            const swap = recordOf(
+                {},
+                {
+                    kind: 'swap',
+                    amount: undefined,
+                    direction: 'none',
+                    balanceChanges: [
+                        { assetRef: NATIVE_REF, value: new Decimal(-1) },
+                        { assetRef: USDC_REF, value: new Decimal(2) },
+                    ],
+                },
+            )
+
+            expect(
+                layoutOf(swap).summary.leadingAssets?.map(
+                    lead => lead.asset.assetId,
+                ),
+            ).toEqual([NATIVE_REF.assetId, USDC_REF.assetId])
+        })
+
+        it('a contract call leads with nothing, leaving the chain to lead', () => {
+            const call = recordOf(
+                {},
+                {
+                    kind: 'contract-call',
+                    amount: undefined,
+                    direction: 'none',
+                    balanceChanges: [],
+                },
+            )
+
+            expect(layoutOf(call).summary.leadingAssets).toEqual([])
+        })
     })
 })

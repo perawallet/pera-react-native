@@ -27,7 +27,7 @@ import { useLanguage } from '@hooks/useLanguage'
 
 const HIDEABLE_FILTERS = { hideNfts: true }
 // What the asset list reads while "Show suspicious assets" is off.
-const LISTED_FILTERS = { hideNfts: true, hideSuspicious: true }
+const LISTED_FILTERS = { hideNfts: true, hideUnapproved: true }
 const NO_KEYS: ReadonlySet<string> = new Set()
 
 const rowKey = ({ scope, assetId }: AccountHoldingsLiteRow): string =>
@@ -63,8 +63,8 @@ export const useHideTokensScreen = (): UseHideTokensScreenResult => {
     const showSuspicious = useAssetPreferencesStore(
         state => state.showSuspicious,
     )
-    // Suspicious and zero-balance tokens are as hideable as any; NFTs are not,
-    // as the collectibles gallery never reads the hidden set.
+    // Suspicious and zero-balance tokens are as hideable as any. NFTs are hidden
+    // from their detail screen and listed again from the gallery's filter.
     const { holdings, isPending: isHoldingsPending } = useAccountAssetsQuery(
         sources,
         { sortMode: 'alphabeticalAsc', filters: HIDEABLE_FILTERS },

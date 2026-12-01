@@ -102,6 +102,23 @@ describe('titleKeyOf', () => {
         ).toBe('transactions.list_item.wrap')
     })
 
+    it('titles a bridge', () => {
+        expect(
+            titleKeyOf(
+                view({
+                    action: {
+                        kind: 'bridge',
+                        asset: { kind: 'native' },
+                        amount: new Decimal(1),
+                        destinationChainId: 8453,
+                    },
+                }),
+                null,
+                { kind: 'bridge', amount, destinationName: 'Base' },
+            ),
+        ).toBe('transactions.list_item.bridge')
+    })
+
     it('titles a liquidity add and removal', () => {
         expect(
             titleKeyOf(
@@ -133,6 +150,13 @@ describe('titleKeyOf', () => {
                 { kind: 'remove-liquidity', tokenId: '7', isClosing: false },
             ),
         ).toBe('transactions.list_item.remove_liquidity')
+        expect(
+            titleKeyOf(
+                view({ action: { kind: 'collect-fees', tokenId: '7' } }),
+                null,
+                { kind: 'collect-fees', tokenId: '7' },
+            ),
+        ).toBe('transactions.list_item.collect_fees')
     })
 
     it('lets an approval win over an action', () => {
@@ -169,6 +193,13 @@ describe('iconNameOf', () => {
                 isEntireBalance: false,
             } as EthereumContractActionPresentation),
         ).toBe('fund')
+        expect(
+            iconNameOf(view(), null, {
+                kind: 'bridge',
+                amount,
+                destinationName: 'Base',
+            }),
+        ).toBe('outflow')
     })
 
     it('uses the approval icon for an approval, even with an action', () => {

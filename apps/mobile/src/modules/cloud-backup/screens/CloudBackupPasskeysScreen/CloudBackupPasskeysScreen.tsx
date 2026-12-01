@@ -12,7 +12,7 @@
 
 import { Fragment } from 'react'
 import { PWScreen, PWView } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
 import { useLanguage } from '@hooks/useLanguage'
 import { BackupReviewCard } from '../../components/BackupReviewCard'
@@ -44,8 +44,9 @@ export const CloudBackupPasskeysScreen = () => {
     if (passkeys.length === 0 && availableFromBackupCount === 0) {
         return (
             <PWScreen testID='cloud_backup_passkeys_screen'>
-                <EmptyView
-                    icon='person-key'
+                <EmptyState
+                    visual='passkeys'
+                    placement='screen'
                     title={t(
                         hasUnsupportedPasskeys
                             ? 'cloud_backup.passkeys.unsupported_title'
@@ -57,7 +58,6 @@ export const CloudBackupPasskeysScreen = () => {
                             : 'cloud_backup.passkeys.empty_body',
                     )}
                     isLoading={isLoading}
-                    shouldTruncateBody={false}
                 />
             </PWScreen>
         )

@@ -48,6 +48,7 @@ import { logger } from '@perawallet/wallet-core-shared'
 import { capabilityState } from '@test-utils/capability-mock'
 import { registerLegacyAddressCodec } from '@test-utils/chain-fixtures'
 import { addressCodecs } from '@perawallet/wallet-core-chain-contract'
+import { useSwapsStore } from '@perawallet/wallet-core-swaps'
 
 const { mockNavigate, mockDispatch, mockGetCurrentRoute } = vi.hoisted(() => ({
     mockNavigate: vi.fn(),
@@ -395,7 +396,12 @@ const {
     mockSendFundsReset: vi.fn(),
 }))
 
+const { mockIsSheetOpen } = vi.hoisted(() => ({
+    mockIsSheetOpen: vi.fn(() => false),
+}))
+
 vi.mock('@modules/bottom-sheet', () => ({
+    isRegisteredBottomSheetOpen: mockIsSheetOpen,
     useBottomSheetStore: () => ({
         requestByType: mockRequestByType,
     }),
@@ -409,7 +415,7 @@ vi.mock('@modules/bottom-sheet', () => ({
 
 const { mockShowSignRequest, mockIsPeraCardEnabled, mockIsGiftCardsEnabled } =
     vi.hoisted(() => ({
-        mockShowSignRequest: vi.fn(),
+        mockShowSignRequest: vi.fn(() => true),
         mockIsPeraCardEnabled: vi.fn(() => true),
         mockIsGiftCardsEnabled: vi.fn(() => true),
     }))
@@ -1702,6 +1708,132 @@ describe('useDeepLink', () => {
         expect(mockOpenPassphraseBackup).toHaveBeenCalledWith(true)
     })
 
+    describe('TRANSACTION_DETAIL deeplink', () => {
+        const STORED_ADDRESS = '0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359'
+        const HASH = `0x${'ab'.repeat(32)}`
+        const link = (address = STORED_ADDRESS) => ({
+            type: DeeplinkType.TRANSACTION_DETAIL,
+            target: { chainId: 'ethereum', networkId: 'mainnet' },
+            address,
+            transactionId: HASH,
+            assetRef: { chainId: 'ethereum', assetId: '0xusdc' },
+        })
+        const open = async (
+            parsed: unknown,
+            source: 'deeplink' | 'notification' = 'notification',
+        ) => {
+            ;(parseDeeplink as Mock).mockReturnValue(parsed)
+            const onError = vi.fn()
+            const { result } = renderHook(() => useDeepLink())
+            await act(async () => {
+                await result.current.handleDeepLink(
+                    'perawallet://app/asset-detail',
+                    false,
+                    source,
+                    onError,
+                )
+            })
+            return { onError }
+        }
+
+        beforeEach(() => {
+            accountsState.accounts = [
+                {
+                    id: 'eth-account',
+                    chains: { ethereum: { address: STORED_ADDRESS } },
+                },
+            ]
+        })
+
+        it("selects the wallet's account and opens the transaction from its stored address", async () => {
+            const { onError } = await open(link())
+
+            expect(onError).not.toHaveBeenCalled()
+            expect(accountsState.setSelectedAccountId).toHaveBeenCalledWith(
+                'eth-account',
+            )
+            expect(vi.mocked(StackActions.push)).toHaveBeenCalledTimes(1)
+            expect(vi.mocked(StackActions.push)).toHaveBeenCalledWith(
+                'TransactionDetails',
+                {
+                    scope: { chainId: 'ethereum', networkId: 'mainnet' },
+                    transactionId: HASH,
+                    accountAddress: STORED_ADDRESS,
+                },
+            )
+            expect(mockDispatch).toHaveBeenCalledTimes(1)
+            expect(mockNavigate).not.toHaveBeenCalled()
+        })
+
+        it('replaces the current screen when asked to', async () => {
+            ;(parseDeeplink as Mock).mockReturnValue(link())
+            const { result } = renderHook(() => useDeepLink())
+
+            await act(async () => {
+                await result.current.handleDeepLink(
+                    'perawallet://app/asset-detail',
+                    true,
+                    'notification',
+                )
+            })
+
+            expect(vi.mocked(StackActions.replace)).toHaveBeenCalledWith(
+                'TransactionDetails',
+                expect.objectContaining({ transactionId: HASH }),
+            )
+            expect(vi.mocked(StackActions.push)).not.toHaveBeenCalled()
+            expect(mockNavigate).not.toHaveBeenCalled()
+        })
+
+        it('opens the asset detail when the address is not in the wallet', async () => {
+            await open(link('0x0000000000000000000000000000000000000001'))
+
+            expect(accountsState.setSelectedAccountId).not.toHaveBeenCalled()
+            expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
+                screen: 'Home',
+                params: {
+                    screen: 'AssetDetails',
+                    params: { assetId: '0xusdc', chainId: 'ethereum' },
+                },
+            })
+        })
+
+        it("opens the chain's native asset detail when the link names no token", async () => {
+            await open({
+                ...link('0x0000000000000000000000000000000000000001'),
+                assetRef: undefined,
+            })
+
+            expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
+                screen: 'Home',
+                params: {
+                    screen: 'AssetDetails',
+                    params: { assetId: '0', chainId: 'ethereum' },
+                },
+            })
+        })
+
+        it('opens the asset detail when the chain reads no history', async () => {
+            capabilityState.turnOff('history')
+
+            await open(link())
+
+            expect(mockNavigate).toHaveBeenCalledWith(
+                'TabBar',
+                expect.objectContaining({
+                    params: expect.objectContaining({
+                        screen: 'AssetDetails',
+                        params: { assetId: '0xusdc', chainId: 'ethereum' },
+                    }),
+                }),
+            )
+            expect(mockNavigate).not.toHaveBeenCalledWith(
+                'TransactionDetails',
+                expect.anything(),
+            )
+        })
+    })
+
     it('should handle INTERNAL_BROWSER deeplink', async () => {
         ;(parseDeeplink as Mock).mockReturnValue({
             type: DeeplinkType.INTERNAL_BROWSER,
@@ -2061,7 +2193,7 @@ describe('useDeepLink', () => {
         })
     })
 
-    it("selects the link's account before opening the swap", async () => {
+    it("selects the link's account and puts Swap on it before opening the swap", async () => {
         const linked = {
             id: 'linked',
             custody: { kind: 'local', seed: null },
@@ -2088,6 +2220,9 @@ describe('useDeepLink', () => {
         expect(accountsState.setSelectedAccountId).toHaveBeenCalledWith(
             'linked',
         )
+        expect(
+            vi.mocked(useSwapsStore)(state => state.setAccountId),
+        ).toHaveBeenCalledWith('linked')
         expect(mockNavigate).toHaveBeenCalledWith('TabBar', {
             screen: 'Swap',
             params: {
@@ -2394,33 +2529,42 @@ describe('useDeepLink', () => {
         })
     })
 
-    it('should handle ASSET_INBOX deeplink', async () => {
-        ;(parseDeeplink as Mock).mockReturnValue({
-            type: DeeplinkType.ASSET_INBOX,
-            address: 'addr1',
-            target: { chainId: 'algorand' },
-        })
-        const { result } = renderHook(() => useDeepLink())
+    it('opens the inbox of the account an ASSET_INBOX link names, and nothing for an address outside the wallet', async () => {
+        accountsState.accounts = [
+            {
+                id: 'linked',
+                custody: { kind: 'local', seed: null },
+                chains: { algorand: { address: 'addr1' } },
+            } as never,
+        ]
+        const open = async (address: string) => {
+            ;(parseDeeplink as Mock).mockReturnValue({
+                type: DeeplinkType.ASSET_INBOX,
+                address,
+                target: { chainId: 'algorand' },
+            })
+            const { result } = renderHook(() => useDeepLink())
+            await act(async () => {
+                await result.current.handleDeepLink(
+                    'perawallet://app/asset-inbox',
+                    false,
+                    'deeplink',
+                )
+            })
+        }
 
-        await act(async () => {
-            await result.current.handleDeepLink(
-                'perawallet://app/asset-inbox',
-                false,
-                'deeplink',
-            )
-        })
-
+        await open('addr1')
         expect(mockNavigate).toHaveBeenCalledWith('Messages', {
             screen: 'AssetTransferRequests',
-            params: {
-                item: {
-                    address: 'addr1',
-                    inboxAddress: 'addr1',
-                    requestCount: 1,
-                },
-                scope: { chainId: 'algorand', networkId: 'mainnet' },
-            },
+            params: { accountId: 'linked' },
         })
+
+        mockNavigate.mockClear()
+        await open('stranger')
+        expect(mockNavigate).not.toHaveBeenCalledWith(
+            'Messages',
+            expect.anything(),
+        )
     })
 
     it('navigates to Pera Card for a CARDS deeplink when enabled', async () => {
@@ -2566,6 +2710,29 @@ describe('useDeepLink', () => {
         })
 
         expect(mockShowSignRequest).toHaveBeenCalledWith('req-123')
+        expect(mockInfoToast).not.toHaveBeenCalled()
+    })
+
+    it('tells the user to finish their draft when a SIGN_REQUEST deeplink arrives over one', async () => {
+        mockShowSignRequest.mockReturnValueOnce(false)
+        ;(parseDeeplink as Mock).mockReturnValue({
+            type: DeeplinkType.SIGN_REQUEST,
+            signRequestId: 'req-123',
+        })
+        const { result } = renderHook(() => useDeepLink())
+
+        await act(async () => {
+            await result.current.handleDeepLink(
+                'perawallet://app/sign-request/?signRequestId=req-123',
+                false,
+                'deeplink',
+            )
+        })
+
+        expect(mockInfoToast).toHaveBeenCalledWith(
+            'multisig.pending_signatures.request_open_title',
+            'multisig.pending_signatures.request_open_body',
+        )
     })
 
     it('should open Bidali bottom sheet for SELL deeplink', async () => {
@@ -3174,6 +3341,7 @@ describe('useDeepLink', () => {
 
         afterEach(() => {
             deeplinkAdapters.reset()
+            mockIsSheetOpen.mockReturnValue(false)
         })
 
         const ethereumTransfer = {
@@ -3316,6 +3484,52 @@ describe('useDeepLink', () => {
                 expect.anything(),
                 expect.anything(),
             )
+        })
+
+        it('leaves an open Send on its sender: no picker, no chain enabled, no account switched', async () => {
+            mockIsSheetOpen.mockReturnValue(true)
+            mockEnableChain.mockResolvedValue({ id: 'hd-account' })
+            sendAccount.resolution = {
+                kind: 'picker',
+                accounts: [ETHEREUM_ACCOUNT, OTHER_ETHEREUM_ACCOUNT],
+            }
+            ;(parseDeeplink as Mock).mockReturnValue(ethereumTransfer)
+
+            const { onSuccess, onError } = await dispatch(
+                ethereumTransfer.sourceUrl,
+            )
+            await act(async () => {})
+
+            expect(mockIsSheetOpen).toHaveBeenCalledWith('send-funds')
+            expect(sendAccount.pick).not.toHaveBeenCalled()
+            expect(mockEnableChain).not.toHaveBeenCalled()
+            expect(accountsState.setSelectedAccountId).not.toHaveBeenCalled()
+            expect(mockSendFundsReset).not.toHaveBeenCalled()
+            expect(mockRequestByType).not.toHaveBeenCalled()
+            expect(onSuccess).toHaveBeenCalledTimes(1)
+            expect(onError).not.toHaveBeenCalled()
+        })
+
+        it('keeps the sender of a Send opened while the account picker was up', async () => {
+            let pickSender: (account: unknown) => void = () => undefined
+            sendAccount.pick.mockReturnValue(
+                new Promise(resolve => {
+                    pickSender = resolve
+                }),
+            )
+            sendAccount.resolution = {
+                kind: 'picker',
+                accounts: [ETHEREUM_ACCOUNT, OTHER_ETHEREUM_ACCOUNT],
+            }
+            ;(parseDeeplink as Mock).mockReturnValue(ethereumTransfer)
+
+            await dispatch(ethereumTransfer.sourceUrl)
+            mockIsSheetOpen.mockReturnValue(true)
+            await act(async () => pickSender(OTHER_ETHEREUM_ACCOUNT))
+
+            expect(sendAccount.pick).toHaveBeenCalled()
+            expect(accountsState.setSelectedAccountId).not.toHaveBeenCalled()
+            expect(mockRequestByType).not.toHaveBeenCalled()
         })
 
         it('opens no send when the account picker is dismissed', async () => {

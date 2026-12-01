@@ -24,6 +24,8 @@ export type ValueChangeLineProps = {
     absolute: Decimal
     percentage: Decimal
     currency: string
+    /** Muted text after the change, naming what it measures. */
+    label?: string
     testID?: string
 }
 
@@ -38,6 +40,7 @@ export const ValueChangeLine = ({
     absolute,
     percentage,
     currency,
+    label,
     testID,
 }: ValueChangeLineProps) => {
     const styles = useStyles()
@@ -48,6 +51,8 @@ export const ValueChangeLine = ({
     const direction = directionOf(absolute)
     const sign = SIGN_BY_DIRECTION[direction]
     const style = styles[direction]
+    // A zero percentage beside a non-zero change means the start was zero, which has no percentage.
+    const hasPercentage = direction === 'flat' || !percentage.isZero()
 
     return (
         <PWText
@@ -57,9 +62,9 @@ export const ValueChangeLine = ({
             truncate
         >
             {sign}
-            {formatCurrency(absolute.abs(), 2, currency, undefined, true)} (
-            {sign}
-            {formatPercentage(percentage.abs())})
+            {formatCurrency(absolute.abs(), 2, currency, undefined, true)}
+            {hasPercentage && ` (${sign}${formatPercentage(percentage.abs())})`}
+            {label && <PWText style={styles.label}>{` · ${label}`}</PWText>}
         </PWText>
     )
 }

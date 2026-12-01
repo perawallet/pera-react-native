@@ -21,11 +21,15 @@ import type {
 } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { IconName } from '@components/core'
+import type { LeadingAsset } from '@components/TransactionLeadingIcon'
+import type { TransactionStatus } from '@components/TransactionStatusBadge'
 import type { SignRequestSource } from '@perawallet/wallet-core-signing'
 import type { TransactionHistoryItem } from '@perawallet/wallet-core-transactions'
 
 export type ReviewBodyProps = {
     transaction: TransactionNative
+    /** The network the request was built for, which may not be the chain's selected one. */
+    scope: ChainScope
     source?: SignRequestSource
     /** Origin the platform observed (never dApp-asserted); gates the verified badge. */
     verifiedOrigin?: string
@@ -35,6 +39,7 @@ export type ReviewBodyProps = {
 
 export type DetailBodyProps = {
     transaction: TransactionNative
+    scope: ChainScope
     /** A transaction reachable from this one's body, such as an inner transaction. */
     onRelatedTransactionPress?: (transaction: TransactionNative) => void
 }
@@ -44,7 +49,7 @@ export type RecordDetailBodyProps = {
     record: TransactionRecord
 }
 
-export type TransactionDetailStatus = 'completed' | 'pending' | 'failed'
+export type TransactionDetailStatus = TransactionStatus
 
 export type TransactionDetailAmount = {
     asset: MinimalAsset
@@ -52,18 +57,33 @@ export type TransactionDetailAmount = {
     value: Decimal
 }
 
+export type TransactionDetailContract = {
+    address: string
+    /** Set when Pera knows the contract. */
+    name?: string
+}
+
 /** What every chain tells the shared detail layout; none of it names a chain. */
 export type TransactionDetailSummary = {
     scope: ChainScope
     iconName: IconName
+    /** Leads the hero as in History: a send's or receive's asset, or a swap's from and to. Unset leads with the chain. */
+    leadingAssets?: LeadingAsset[]
     /** Already translated by the chain. */
     title: string
+    /** The project behind the contract dealt with, such as the dApp a swap went through. */
+    projectName?: string
+    projectLogoUrl?: string
+    /** Each amount below names its own network, as a swap's legs do, so no single network row leads. */
+    isNetworkOnLegs?: boolean
     /** Unset before signing: a transaction not yet sent has no status to report. */
     status?: TransactionDetailStatus
     /** Unset when the transaction moves no single amount, or while the asset it moves is still being read. */
     amount?: TransactionDetailAmount
     /** The asset the amount is in is still being read, so the hero holds its place. */
     isAmountLoading?: boolean
+    /** Without an `amount`, one leg of a call that moves several assets, shown in the hero as fiat alone; the rows below carry every leg. */
+    headlineFiat?: TransactionDetailAmount
     /** Unset before signing, or when no explorer can open the id. */
     transactionId?: string
     /** Unix ms. */
@@ -73,6 +93,8 @@ export type TransactionDetailSummary = {
     from?: string
     /** Unset without a single recipient, such as an application or contract call. */
     to?: string
+    /** The contract a call went to; unset where another section of the screen already names it. */
+    contract?: TransactionDetailContract
     /** In the native asset. Unset when the chain's history or signing flow gave none. */
     fee?: TransactionDetailAmount
     /** `fee` is the most the transaction can be charged, not what it paid. */
@@ -83,6 +105,7 @@ export type TransactionDetailSummary = {
 
 export type PreviewRowProps = {
     transaction: TransactionNative
+    scope: ChainScope
     /** Shown in the request for the group's sake; another party signs it. */
     isExternal?: boolean
     onPress?: () => void

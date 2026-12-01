@@ -357,7 +357,8 @@ describe('useSettingsDeveloperNodeSettingsScreen', () => {
                 networkId: 'sepolia',
             })
             expect(request.options).toEqual({
-                size: 'modal',
+                size: 'auto',
+                enablePanDownToClose: true,
                 autoCreateContainer: false,
             })
         })

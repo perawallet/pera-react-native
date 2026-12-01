@@ -15,8 +15,8 @@ import { PWText, PWView } from '@components/core'
 import { TitledExpandablePanel } from '@components/ExpandablePanel/TitledExpandablePanel'
 import { useStyles as useSharedStyles } from '@components/ConnectionApproval/styles'
 import { useLanguage } from '@hooks/useLanguage'
+import { ChainLabel } from '@modules/chain-ui/icon'
 import type { RequestedNetwork } from '../useConnectionApprovalView'
-import { RequestedNetworkChip } from '../RequestedNetworkChip'
 import { RequestedNetworkListItem } from '../RequestedNetworkListItem'
 import { useRequestedNetworksPanel } from './useRequestedNetworksPanel'
 import { useStyles } from './styles'
@@ -61,9 +61,12 @@ export const RequestedNetworksPanel = ({
                     </PWText>
                     <PWView style={styles.chips}>
                         {collapsedNetworks.map(network => (
-                            <RequestedNetworkChip
+                            <ChainLabel
                                 key={network.chainId}
-                                network={network}
+                                chainId={network.chainId}
+                                label={network.name}
+                                isTestnet={network.isTestnet}
+                                testID={`wc_requested_network_${network.chainId}`}
                             />
                         ))}
                         {hiddenNetworkCount > 0 && (

@@ -12,6 +12,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryKeyValueStorage } from '@perawallet/wallet-extension-platform/test-utils'
+import {
+    accountGrantedAt,
+    type Connection,
+} from '@perawallet/wallet-extension-connections'
 import { memoryStore } from '@perawallet/wallet-core-connections/testing'
 import {
     ConnectionsError,
@@ -769,37 +773,72 @@ describe('a request’s answer', () => {
         chainId: ETH_MAINNET,
     }
 
+    const GENERIC = 'An error occurred during signing'
+
     it.each([
-        ['a user rejection', new DappRequestRejectedError(), 4001],
+        [
+            'a user rejection',
+            new DappRequestRejectedError(),
+            4001,
+            'User rejected',
+        ],
         [
             'an unauthorized account',
             new ConnectionsError('unauthorized-account', 'not held'),
             4100,
+            GENERIC,
         ],
         [
             'an invalid payload',
             new ConnectionsError('invalid-payload', 'bad params'),
             -32_602,
+            GENERIC,
         ],
-        ['a plain failure', new Error('node down'), JSON_RPC_SERVER_ERROR],
+        [
+            'a plain failure',
+            new Error('node down'),
+            JSON_RPC_SERVER_ERROR,
+            GENERIC,
+        ],
         [
             'a refusal in the chain’s own code',
             new DappRequestCodedError(5720, 'Duplicate id'),
             5720,
+            'Duplicate id',
         ],
-    ])('sends eip155 %s as its code', async (_, error, code) => {
-        const { walletKit, message } = await delivered(ETH_SEND)
+        [
+            'an internal error with a numeric wire code',
+            Object.assign(new Error('RPC unavailable'), { wireCode: 5720 }),
+            5720,
+            GENERIC,
+        ],
+    ])('sends eip155 %s as its code', async (_, error, code, message) => {
+        const { walletKit, message: request } = await delivered(ETH_SEND)
 
-        await message.reject(error)
+        await request.reject(error)
 
         expect(walletKit.respondSessionRequest).toHaveBeenCalledWith({
             topic: TOPIC,
             response: {
                 id: REQUEST_ID,
                 jsonrpc: '2.0',
-                error: { code, message: error.message },
+                error: { code, message },
             },
         })
+    })
+
+    it('never relays a node error’s URL to the dApp', async () => {
+        const { walletKit, message } = await delivered(ETH_SEND)
+        const nodeUrl = 'https://eth.example/v2/secret-provider-key'
+
+        await message.reject(
+            new Error(
+                `[evm:rpc] HTTP request failed.\n\nURL: ${nodeUrl}\nRequest body: {}`,
+            ),
+        )
+
+        const [[{ response }]] = walletKit.respondSessionRequest.mock.calls
+        expect(JSON.stringify(response)).not.toContain(nodeUrl)
     })
 
     it('sends the result the chain’s toWireResult makes', async () => {
@@ -1156,6 +1195,97 @@ describe('wallet_switchEthereumChain', () => {
         })
     })
 
+    describe('with signability', () => {
+        const OTHER_ETH = '0x4444444444444444444444444444444444444444'
+        const signable = new Set<string>()
+
+        const lackingMainnetFor = async () => {
+            const walletKit = createFakeWalletKit({
+                [TOPIC]: liveSession(TOPIC, {
+                    chains: [ETH_SEPOLIA],
+                    accounts: [
+                        `${ETH_SEPOLIA}:${ETH}`,
+                        `${ETH_SEPOLIA}:${OTHER_ETH}`,
+                    ],
+                }),
+            })
+            const opened = await open(
+                [
+                    recordFor(TOPIC, {
+                        accounts: [ADDRESS, ETH, OTHER_ETH],
+                        chains: [MAINNET_CHAIN_ID, ETH_SEPOLIA],
+                    }),
+                ],
+                walletKit,
+                {
+                    canSignWith: (chainId, address) =>
+                        chainId === 'ethereum' && signable.has(address),
+                },
+            )
+            await switchRequest(opened, SWITCH_TO_MAINNET_FROM_SEPOLIA)
+            return opened
+        }
+
+        beforeEach(() => {
+            signable.clear()
+        })
+
+        it('refuses adding a network no session account can sign on with 4100, without asking the user', async () => {
+            const { walletKit, store, context } = await lackingMainnetFor()
+
+            expect(context.onMessage).not.toHaveBeenCalled()
+            expect(walletKit.updateSession).not.toHaveBeenCalled()
+            expect(walletKit.respondSessionRequest).toHaveBeenCalledWith({
+                topic: TOPIC,
+                response: {
+                    id: REQUEST_ID,
+                    jsonrpc: '2.0',
+                    error: expect.objectContaining({
+                        code: EIP_1193['unauthorized-account'],
+                    }),
+                },
+            })
+            const [stored] = await store.list()
+            expect(stored.metadata?.chains).toEqual([
+                MAINNET_CHAIN_ID,
+                ETH_SEPOLIA,
+            ])
+        })
+
+        it('adds the network with only the session accounts that can sign on it', async () => {
+            signable.add(ETH)
+            const { walletKit, context } = await lackingMainnetFor()
+            const [message] = context.onMessage.mock.calls[0] as [
+                Extract<InboundMessage, { kind: 'request' }>,
+            ]
+
+            await message.respond({ type: 'switch-network' })
+
+            const { namespaces } = walletKit.updateSession.mock.calls[0][0]
+            expect(namespaces.eip155.accounts).toEqual([
+                `${ETH_SEPOLIA}:${ETH}`,
+                `${ETH_SEPOLIA}:${OTHER_ETH}`,
+                `${ETH_MAINNET}:${ETH}`,
+            ])
+        })
+
+        it('throws rather than adding the network when no account can sign on it by approval', async () => {
+            signable.add(ETH)
+            const { walletKit, context } = await lackingMainnetFor()
+            const [message] = context.onMessage.mock.calls[0] as [
+                Extract<InboundMessage, { kind: 'request' }>,
+            ]
+            signable.clear()
+
+            await expect(
+                message.respond({ type: 'switch-network' }),
+            ).rejects.toMatchObject({ code: 'unauthorized-account' })
+
+            expect(walletKit.updateSession).not.toHaveBeenCalled()
+            expect(walletKit.respondSessionRequest).not.toHaveBeenCalled()
+        })
+    })
+
     it('refuses wallet_addEthereumChain as an unsupported method', async () => {
         const opened = await live()
 
@@ -1334,6 +1464,17 @@ describe('notify', () => {
         })
     })
 
+    it('leaves a session’s accounts alone when the app locks', async () => {
+        const { handler, walletKit } = await withSessions(
+            { [TOPIC]: liveSession() },
+            [recordFor(TOPIC)],
+        )
+
+        await handler.notify?.(TOPIC, { type: 'lock-changed', isLocked: true })
+
+        expect(walletKit.emitSessionEvent).not.toHaveBeenCalled()
+    })
+
     it('never tells a session about an account it does not hold', async () => {
         const { handler, walletKit } = await withSessions(
             { [TOPIC]: liveSession() },
@@ -1417,6 +1558,55 @@ describe('changeAccount', () => {
         signable.clear()
         signable.add(NEW_ETH)
         signable.add(ETH)
+    })
+
+    it('keeps an older session switched to an account re-imported after its removal', async () => {
+        // NEW_ETH was removed at 10, after this session (createdAt 1) began.
+        const removedAt: Record<string, number> = {
+            [NEW_ETH.toLowerCase()]: 10,
+        }
+        const isRevoked = (
+            connection: Pick<
+                Connection,
+                'accounts' | 'createdAt' | 'accountsGrantedAt'
+            >,
+        ): boolean =>
+            connection.accounts.some(address => {
+                const cutoff = removedAt[address.toLowerCase()]
+                return (
+                    cutoff !== undefined &&
+                    accountGrantedAt(connection, address) <= cutoff
+                )
+            })
+        const walletKit = createFakeWalletKit({
+            [TOPIC]: liveSession(TOPIC, BOTH_ETHEREUM_NETWORKS),
+        })
+        const { handler, store, context } = await open(
+            [
+                recordFor(TOPIC, {
+                    accounts: [ADDRESS, ETH],
+                    chains: [MAINNET_CHAIN_ID, ETH_MAINNET, ETH_SEPOLIA],
+                }),
+            ],
+            walletKit,
+            {
+                canSignWith: (chainId, address) =>
+                    chainId === 'ethereum' && signable.has(address),
+                shouldRevokeForAccountRemoval: isRevoked,
+            },
+        )
+
+        await handler.changeAccount?.(TOPIC, 'ethereum', NEW_ETH)
+        walletKit.emit('session_request', makeRequest())
+        await flush()
+
+        const [stored] = await store.list()
+        expect(stored.createdAt).toBe(1)
+        expect(isRevoked(stored)).toBe(false)
+        expect(context.onMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ connectionId: TOPIC }),
+        )
+        expect((await handler.restore()).map(({ id }) => id)).toEqual([TOPIC])
     })
 
     it('narrows the eip155 namespace to the new address on every chain it holds', async () => {

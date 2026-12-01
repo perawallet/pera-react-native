@@ -61,6 +61,7 @@ export const algorandCollectibleDetailsDisplay: CollectibleDetailsDisplay = {
     creatorLabelKey: i18nKey('asset_details.collectible.creator'),
     hasTotalSupply: true,
     explorerLabelKey: i18nKey('asset_details.collectible.explorer'),
+    isIdentityLinked: true,
 }
 
 export const algorandChainUi: ChainUi = {
@@ -87,6 +88,7 @@ export const algorandChainUi: ChainUi = {
         Form: AlgorandCustomNodeForm,
     },
     familyLabel: i18nKey('chain_families.algorand'),
+    addressCopiedTitle: i18nKey('common.address_copied.algorand'),
     passphraseCompatibilityKey: i18nKey(
         'view_passphrase.compatibility.algorand',
     ),
@@ -109,6 +111,8 @@ export const algorandChainUi: ChainUi = {
     swapAssetSearchPlaceholder: i18nKey(
         'swap.asset_selection.search_placeholder',
     ),
+    // The web app's Project Verification form, which takes Algorand projects only.
+    discoverApplyUrl: 'https://explorer.perawallet.app/project-verification/',
     wrongNetworkAddress: {
         titleKey: i18nKey('address_entry.wrong_network.title.algorand'),
         bodyKey: i18nKey('address_entry.wrong_network.body.algorand'),

@@ -83,10 +83,10 @@ export {
     type FetchMoreTransactionsParams,
 } from './history-adapter'
 export {
+    getMinedTransactionHistory,
     getPendingTransactionRecords,
-    getTransactionHistoryWithPending,
+    mergePendingRecords,
     type GetPendingTransactionRecordsParams,
-    type HistoryPageWithPending,
 } from './pending-history'
 export * from './utils'
 
@@ -107,6 +107,9 @@ export { fetchAndPersistTransactions } from './sync/transaction-syncer'
 // Export CSV export functionality
 export {
     fetchTransactionsCsv,
+    buildCsvQueryParams,
+    countCsvRows,
+    generateFilename,
     CsvExportError,
     CSV_MIME_TYPE,
     DEFAULT_CSV_FILENAME,
@@ -125,6 +128,7 @@ export {
     NonZeroBalanceError,
     CreatorCannotOptOutError,
     AssetFrozenError,
+    FeeAboveShownError,
     TransactionNotReplaceableError,
     NonceGapFilledError,
     TransactionDetailNotFoundError,

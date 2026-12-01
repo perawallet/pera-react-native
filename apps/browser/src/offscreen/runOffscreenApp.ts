@@ -17,6 +17,7 @@ import { startDatabaseHost } from '@perawallet/wallet-extension-platform-chrome'
 import {
     broadcastConnectionsEvent,
     createChromeDappTransport,
+    createOffscreenLockState,
     onConnectionsControlMessage,
     onLocalStorageKeyChanged,
     sendConnectionApprovalRequest,
@@ -52,12 +53,15 @@ import type {
 import {
     bootConnections,
     createConnectionRegistry,
+    isConnectionRevokedForAccountRemoval,
+    waitForAccountsHydration,
+    watchLockNotices,
     watchWalletNotices,
 } from '@perawallet/wallet-core-connections'
 import {
+    clearLegacyDappPermissions,
     createDappConnectionHandler,
     createEip1193ConnectionHandler,
-    importLegacyDappPermissions,
     type SiteWarningLevel,
 } from '@perawallet/wallet-core-dapp'
 import {
@@ -73,6 +77,7 @@ import {
 import { queryClient } from '@providers/queryClient'
 import { startConnectionsHost } from './connections/connectionsHost'
 import { createDatabaseRecovery } from './databaseRecovery'
+import { startOffscreenKvAuth } from './kvAuth'
 import { createWorkerExecutor } from './worker-executor'
 
 const OFFSCREEN_POLL_INTERVAL_MS = 30_000
@@ -142,6 +147,12 @@ export const runOffscreenApp = async ({
     await seedNativeAssets(getDatabase())
     host.setReady()
 
+    // Created before anything reads the network store's records: they are
+    // sealed under a key that exists only while the vault is unlocked, so what
+    // the store loads, and what sync and the dApp handlers see, depends on it.
+    const lockState = createOffscreenLockState()
+    await startOffscreenKvAuth(lockState)
+
     // chrome.storage here is the SW-proxied shim (offscreen docs have none), and
     // apps/mobile compiles without chrome ambient types, so the raw onChanged
     // listener lives in browser-runtime.
@@ -180,6 +191,8 @@ export const runOffscreenApp = async ({
             chainId: ALGORAND_CHAIN_ID,
             getNetworkId,
             sessionKeys,
+            restoreWhen: waitForAccountsHydration,
+            shouldRevokeForAccountRemoval: isConnectionRevokedForAccountRemoval,
         }),
     )
     registry.register(
@@ -191,6 +204,7 @@ export const runOffscreenApp = async ({
                 getCustomNetworkConfig()?.genesisHash,
             getAccounts: () => signingAccountAddressesOn(ALGORAND_CHAIN_ID),
             siteWarningOf,
+            isWalletLocked: lockState.isLocked,
         }),
     )
     registry.register(
@@ -202,6 +216,7 @@ export const runOffscreenApp = async ({
                 provider.chains.capabilities(chainId).dappConnect,
             getAccounts: signingAccountAddressesOn,
             siteWarningOf,
+            isWalletLocked: lockState.isLocked,
         }),
     )
     const connectionsHost = startConnectionsHost({
@@ -221,9 +236,7 @@ export const runOffscreenApp = async ({
         store,
         keystoreReady: Promise.resolve(),
         importLegacy: async () => {
-            // bootConnections only catches at this boundary, so one legacy
-            // importer that keeps throwing would strand the other's records
-            // unmigrated on this boot and every later one.
+            // A failing WalletConnect import must not strand old dApp storage.
             try {
                 await importLegacyConnections({ storage, store, sessionKeys })
             } catch (error) {
@@ -231,15 +244,13 @@ export const runOffscreenApp = async ({
                     error,
                 })
             }
-            await importLegacyDappPermissions({
-                area: chrome.storage.local,
-                store,
-            })
+            await clearLegacyDappPermissions(chrome.storage.local)
         },
     })
     onConnectionsControlMessage(connectionsHost.handleControlMessage)
     // Baselines are taken here, after boot, so nothing restored is announced.
     watchWalletNotices(registry)
+    watchLockNotices(registry, await lockState.ready, lockState.subscribe)
 
     logger.info('[offscreen] connections host started')
 }

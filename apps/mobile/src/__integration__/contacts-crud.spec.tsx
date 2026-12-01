@@ -85,7 +85,7 @@ const ContactsListPlaceholder = () => null
 // same `handleSubmit(save)` through a body button so the edit-save path is
 // reachable end-to-end.
 const EditContactHost = () => {
-    const { control, handleSubmit, errors, isValid, save } =
+    const { control, handleSubmit, errors, isValid, save, onPickImage } =
         useEditContactForm()
 
     return (
@@ -94,6 +94,7 @@ const EditContactHost = () => {
                 control={control}
                 nameLabel='name'
                 nameError={errors.name?.message}
+                onPickImage={() => void onPickImage()}
             />
             <PWButton
                 title='save'

@@ -40,6 +40,12 @@ export const filterQuotesByPaymentMethod = (
         ? quotes
         : quotes.filter(quote => quote.paymentMethod.id === paymentMethodId)
 
+/** Whether the router would refuse an order for the quote as expired. */
+export const isRampQuoteExpired = (
+    quote: RampQuote,
+    nowMs: number = Date.now(),
+): boolean => quote.expiresAt !== null && nowMs >= quote.expiresAt
+
 /** Quotes sorted by destination amount, highest (best offer) first. */
 export const sortQuotesByDestinationDesc = (quotes: RampQuote[]): RampQuote[] =>
     [...quotes].sort((a, b) =>
@@ -60,9 +66,9 @@ const pricePerUnit = (
     value: Nullable<Decimal>,
     amount: Decimal,
 ): Nullable<Decimal> =>
-    value === null || amount.isZero() ? null : value.div(amount)
+    value?.isFinite() && value.gt(0) && amount.gt(0) ? value.div(amount) : null
 
-/** USD per display unit of each side, from the quote's own USD values; null when a value is missing or its amount is zero. */
+/** USD per display unit of each side, from its own positive quote valuation. */
 export const quoteUsdPrices = (
     quote: Nullable<RampQuote>,
 ): { source: Nullable<Decimal>; destination: Nullable<Decimal> } => ({

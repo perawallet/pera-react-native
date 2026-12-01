@@ -158,6 +158,19 @@ Wait Clear Of Startup Prompts
     END
     Fail    Startup prompts kept coming back.
 
+Dismiss Startup Prompts
+    [Documentation]    One probe for any startup prompt, then a tap on each one that is up. Unlike Wait
+    ...                Clear Of Startup Prompts it does not wait out their arrival, so a polling loop can
+    ...                call it every round. Returns whether any was up.
+    ${any}=    Run Keyword And Return Status    Page Should Contain Element    ${STARTUP_PROMPT_ANY}
+    IF    not ${any}    RETURN    ${False}
+    # A focused field's keyboard can cover a sheet prompt's buttons, and a tap there types instead.
+    Dismiss Keyboard
+    FOR    ${id}    IN    @{STARTUP_PROMPT_IDS}
+        Tap If Present    tid=${id}
+    END
+    RETURN    ${True}
+
 Load Fixture
     [Documentation]    Requires a build bundled with E2E_FIXTURES=1; any other build ignores the link.
     [Arguments]    ${name}
@@ -350,27 +363,7 @@ Wait Until Settled
     [Documentation]    Waits for an element to stop moving. A sheet's buttons exist while it still
     ...                slides in, and a tap at their moving position lands on the backdrop and closes it.
     [Arguments]    ${locator}
-    Wait Until Page Contains Element    ${locator}    timeout=15s
-    ${last}=    Element Bounds    ${locator}
-    ${stable}=    Set Variable    ${0}
-    FOR    ${i}    IN RANGE    30
-        Sleep    0.15s
-        ${now}=    Element Bounds    ${locator}
-        IF    $now == $last
-            ${stable}=    Evaluate    $stable + 1
-            IF    $stable >= 3    RETURN
-        ELSE
-            ${stable}=    Set Variable    ${0}
-        END
-        ${last}=    Set Variable    ${now}
-    END
-    Fail    ${locator} did not stop moving or resizing.
-
-Element Bounds
-    [Arguments]    ${locator}
-    ${element}=    Get Webelement    ${locator}
-    ${bounds}=    Evaluate    $element.rect
-    RETURN    ${bounds}
+    AppiumLibrary.Wait Until Element Settles    ${locator}
 
 Tap If Present
     [Arguments]    ${locator}
@@ -453,10 +446,13 @@ Switch Should Be
     Wait Until Page Contains Element    ${state}    timeout=10s
 
 Scroll Until Tappable
-    [Documentation]    Swipes up until the element's centre, where a tap lands, is inside the window.
-    ...                A row below the fold can be in the tree and report itself displayed, and
+    [Documentation]    Scrolls until the element's centre, where a tap lands, is inside the window.
+    ...                A row past the fold can be in the tree and report itself displayed, and
     ...                tapping it there lands on whatever is at its off-screen coordinates instead.
-    [Arguments]    ${locator}
+    ...                It scrolls toward wherever the element sits; ${toward} (end or start) only
+    ...                picks the way while the element is out of the tree, as Android lists only
+    ...                what is on screen.
+    [Arguments]    ${locator}    ${toward}=end
     ${height}=    Get Window Height
     ${width}=    Get Window Width
     FOR    ${i}    IN RANGE    6
@@ -471,8 +467,13 @@ Scroll Until Tappable
                 ${visible}=    Call Method    ${element}    is_displayed
                 IF    ${visible}    RETURN
             END
+            ${toward}=    Set Variable If    $y <= $height * 0.1    start    end
         END
-        Swipe By Percent    50    75    50    35    duration=600ms
+        IF    $toward == 'start'
+            Swipe By Percent    50    35    50    75    duration=600ms
+        ELSE
+            Swipe By Percent    50    75    50    35    duration=600ms
+        END
     END
     Fail    ${locator} never scrolled into view.
 
@@ -482,6 +483,10 @@ Displayed Value
     ...                that rather than assert against the id.
     [Arguments]    ${test_id}
     ${text}=    Get Text    tid=${test_id}
+    # A row container reads empty on Android; its value sits in the text nodes it draws.
+    IF    not $text.strip()
+        ${text}=    Text Under    tid=${test_id}
+    END
     Skip If    $text.strip() == $test_id
     ...    App gap: PWText passes its testID through getTestProps (apps/mobile/src/components/core/PWText/PWText.tsx), which makes it the iOS accessibility label, so ${test_id}'s value cannot be read.
     RETURN    ${text}
@@ -506,18 +511,8 @@ Displayed Number Should Be At Least
     RETURN    ${value}
 
 Text Under
-    [Documentation]    The text a container renders, gathered from its child text nodes. Reading a
-    ...                container directly gives back an empty string on Android.
+    [Documentation]    The text a container renders; PeraAppiumLibrary.text_under says how it is read.
     [Arguments]    ${locator}
-    # Resolve the container through Appium first so tid= and XPath both work.
-    ${container}=    Get Webelement    ${locator}
-    ${nodes}=    Call Method    ${container}    find_elements    xpath
-    ...    .//*[string-length(@text) > 0 or string-length(@label) > 0 or string-length(@name) > 0]
-    @{parts}=    Create List
-    FOR    ${node}    IN    @{nodes}
-        ${text}=    Get Text    ${node}
-        ${seen}=    Evaluate    $text in $parts
-        IF    $text and not ${seen}    Append To List    ${parts}    ${text}
-    END
-    RETURN    ${{ ' '.join($parts) }}
+    ${text}=    AppiumLibrary.Text Under    ${locator}
+    RETURN    ${text}
 

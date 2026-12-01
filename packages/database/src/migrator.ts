@@ -42,6 +42,12 @@ export type MigrationRecovery = {
 
 export type RunMigrationsOptions = {
     recovery?: MigrationRecovery
+    /**
+     * Called once, before the first pending migration, when the database
+     * already holds data from an earlier version. Never on a fresh install,
+     * where every migration runs against empty tables.
+     */
+    onUpgradeStart?: () => void
 }
 
 const applyMigration = async (
@@ -106,7 +112,7 @@ const drainConnection = async (
 export const runMigrations = async (
     db: Database,
     migrations: MigrationConfig,
-    { recovery }: RunMigrationsOptions = {},
+    { recovery, onUpgradeStart }: RunMigrationsOptions = {},
 ): Promise<void> => {
     await db.run(sql`
         CREATE TABLE IF NOT EXISTS __drizzle_migrations (
@@ -123,13 +129,12 @@ export const runMigrations = async (
 
     const appliedSet = new Set(applied.map(row => row.tag))
 
-    const tags = Object.keys(migrations).sort()
+    const pending = Object.keys(migrations)
+        .sort()
+        .filter(tag => !appliedSet.has(tag))
+    if (appliedSet.size > 0 && pending.length > 0) onUpgradeStart?.()
 
-    for (const tag of tags) {
-        if (appliedSet.has(tag)) {
-            continue
-        }
-
+    for (const tag of pending) {
         try {
             await applyMigration(db, tag, migrations[tag])
         } catch (error) {

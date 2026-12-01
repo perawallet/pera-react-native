@@ -10,14 +10,8 @@
  limitations under the License
  */
 
-import {
-    PWButton,
-    PWFlatList,
-    PWScreen,
-    PWTouchableIcon,
-    PWView,
-} from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { PWFlatList, PWScreen, PWTouchableIcon, PWView } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { SearchInput } from '@components/SearchInput'
 import { useLanguage } from '@hooks/useLanguage'
 import { useNavigationHeader } from '@hooks/useNavigationHeader'
@@ -53,18 +47,16 @@ export const ContactListScreen = () => {
 
     if (isEmpty) {
         return (
-            <EmptyView
-                icon='contacts'
+            <EmptyState
+                visual='contacts'
+                placement='screen'
                 title={t('contacts.list.no_contacts_title')}
                 body={t('contacts.list.no_contacts_body')}
-                button={
-                    <PWButton
-                        title={t('contacts.list.add_contact')}
-                        onPress={goToAddContact}
-                        variant='primary'
-                        testID='contacts_empty_add_button'
-                    />
-                }
+                action={{
+                    label: t('contacts.list.add_contact'),
+                    onPress: goToAddContact,
+                    testID: 'contacts_empty_add_button',
+                }}
             />
         )
     }
@@ -87,7 +79,9 @@ export const ContactListScreen = () => {
                 keyExtractor={keyExtractor}
                 renderItem={renderItem}
                 ListEmptyComponent={
-                    <EmptyView
+                    <EmptyState
+                        visual='contacts'
+                        placement='screen'
                         title={t('contacts.list.no_matching_title')}
                         body={t('contacts.list.no_matching_body')}
                     />

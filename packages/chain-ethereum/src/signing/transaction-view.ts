@@ -40,8 +40,8 @@ export type EthereumPricedView = {
     hasHighFee?: true
     /**
      * Wei. What the transaction is expected to cost at request time, at the
-     * tier its tip reaches; display-only, and absent when the request carried
-     * no estimate.
+     * tier its tip reaches, with any OP-stack surcharge; display-only, and
+     * absent when the request carried no estimate.
      */
     feeEstimate?: { preset: FeePreset; amount: Decimal }
     /**
@@ -50,7 +50,10 @@ export type EthereumPricedView = {
      * contract's own text.
      */
     revertedEstimate?: { reason?: string }
-    /** Wei. `maxFee` is `gas * maxFeePerGas`, the most the signature authorises. */
+    /**
+     * Wei. `maxFee` is `gas * maxFeePerGas`, the most the signature authorises,
+     * plus an OP-stack surcharge with the headroom the Send quote gives it.
+     */
     fee: {
         maxFeePerGas: Decimal
         maxPriorityFeePerGas: Decimal
@@ -64,11 +67,26 @@ export type EthereumPricedView = {
  */
 export type EthereumPreviewView = { isPreview: true }
 
+/**
+ * Wei per gas. The nonce, gas limit and per-gas prices the node reports for a
+ * mined transaction: a type-2 one caps its fees, an older one names a single
+ * gas price.
+ */
+export type EthereumOnChainPricing = {
+    nonce: number
+    gas: bigint
+    maxFeePerGas?: Decimal
+    maxPriorityFeePerGas?: Decimal
+    gasPrice?: Decimal
+}
+
 /** A transaction already on chain, read for a detail screen: nothing was signed from it. */
 export type EthereumMinedView = {
     isMined: true
     /** Wei the transaction cost in gas, whoever paid it; absent when the history gave none. */
     feePaid?: Decimal
+    /** Absent when the transaction wasn't read from the node. */
+    onChain?: EthereumOnChainPricing
 }
 
 type EthereumTransactionViewBase = {
@@ -118,6 +136,12 @@ type EthereumTransactionViewBase = {
     knownContract?: EvmContractLabel
     /** Only with an `approve` or `increase-allowance` `call` whose spender is in the registry. */
     knownSpender?: KnownSpender
+    /**
+     * Only with an `approve` `call` whose token the local asset store holds as
+     * an NFT and not as a fungible token: the NFT asset id it grants, so its
+     * value is a token id, not an allowance.
+     */
+    nftApproval?: string
     /** Only with `knownContract`: what the calldata proves the call does. */
     action?: EvmContractAction
 }
@@ -214,6 +238,7 @@ const KNOWN_CONTRACT_KINDS: readonly unknown[] = [
     'aave-v3-adapter',
     'uniswap-v3-position-manager',
     'uniswap-v4-position-manager',
+    'across-spoke-pool',
 ]
 
 const isKnownContract = (value: unknown): boolean =>
@@ -287,9 +312,17 @@ const isContractAction = (value: unknown): boolean => {
         case 'borrow':
         case 'repay': {
             return (
-                isAddressValue(value.asset) &&
+                isActionAsset(value.asset) &&
                 Decimal.isDecimal(value.amount) &&
                 typeof value.isEntireBalance === 'boolean'
+            )
+        }
+        case 'bridge': {
+            return (
+                isActionAsset(value.asset) &&
+                Decimal.isDecimal(value.amount) &&
+                Number.isSafeInteger(value.destinationChainId) &&
+                (value.destinationChainId as number) > 0
             )
         }
         case 'add-liquidity': {
@@ -304,6 +337,9 @@ const isContractAction = (value: unknown): boolean => {
             return (
                 isDigits(value.tokenId) && typeof value.isClosing === 'boolean'
             )
+        }
+        case 'collect-fees': {
+            return isDigits(value.tokenId)
         }
         default: {
             return false
@@ -326,6 +362,17 @@ const isFeeEstimate = (value: unknown): boolean =>
     FEE_PRESETS.some(preset => preset === value.preset) &&
     Decimal.isDecimal(value.amount)
 
+const isOptionalDecimal = (value: unknown): boolean =>
+    value === undefined || Decimal.isDecimal(value)
+
+const isOnChainPricing = (value: unknown): boolean =>
+    isRecord(value) &&
+    typeof value.nonce === 'number' &&
+    typeof value.gas === 'bigint' &&
+    isOptionalDecimal(value.maxFeePerGas) &&
+    isOptionalDecimal(value.maxPriorityFeePerGas) &&
+    isOptionalDecimal(value.gasPrice)
+
 const isView = (value: unknown): value is EthereumTransactionView =>
     isRecord(value) &&
     typeof value.kind === 'string' &&
@@ -337,8 +384,8 @@ const isView = (value: unknown): value is EthereumTransactionView =>
     isOptional(value.selector, isHexValue) &&
     (value.isPreview === true ||
         (value.isMined === true &&
-            (value.feePaid === undefined ||
-                Decimal.isDecimal(value.feePaid))) ||
+            (value.feePaid === undefined || Decimal.isDecimal(value.feePaid)) &&
+            (value.onChain === undefined || isOnChainPricing(value.onChain))) ||
         ((value.isPreview === undefined || value.isPreview === false) &&
             typeof value.nonce === 'number' &&
             typeof value.gas === 'bigint' &&
@@ -358,6 +405,11 @@ const isView = (value: unknown): value is EthereumTransactionView =>
     (value.knownSpender === undefined ||
         (value.kind === 'contract-call' &&
             isKnownSpender(value.knownSpender))) &&
+    (value.nftApproval === undefined ||
+        (value.kind === 'contract-call' &&
+            typeof value.nftApproval === 'string' &&
+            isRecord(value.call) &&
+            value.call.kind === 'approve')) &&
     (value.action === undefined ||
         (value.kind === 'contract-call' &&
             value.knownContract !== undefined &&

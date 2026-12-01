@@ -12,7 +12,29 @@
 
 export { getDebitedAddress, isOutgoingFor } from './direction'
 export { isFeePaidByAccount } from './fee'
+export { isRecordInAssetHistory } from './assetHistory'
+export {
+    isSentByOtherSigner,
+    recordSignerOf,
+    type IsSentByOtherSignerInput,
+} from './signer'
+export { historyTypeOf, type TransactionHistoryType } from './historyType'
 export {
     replacementNotNeededNotice,
     transactionStatusNotice,
 } from './statusNotice'
+export {
+    readSwapLeg,
+    summarizeSwapLeg,
+    swapLegOf,
+    swapLegRoleOf,
+    withoutListedSwapPayouts,
+    withoutListedSwapPayoutsBy,
+    type ResolveSwapAssetRef,
+    type SwapLegResponse,
+} from './swapLegs'
+export {
+    isAssetInboxResolutionBlocked,
+    shouldUseAssetInboxFunds,
+    type AssetInboxResolution,
+} from './assetInboxResolution'

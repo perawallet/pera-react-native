@@ -238,6 +238,52 @@ describe('Flow: the account options sheet lists the account on each network', ()
         ).toBeTruthy()
     })
 
+    it('reveals the Ethereum HD seed when a Base watch account holds the same address', async () => {
+        const hd = await seedHdAccount()
+        const address = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+        const ethereumOnly: WalletAccount = {
+            ...hd,
+            chains: {
+                ethereum: {
+                    address,
+                    keyPairId: chainAccountOf(hd, 'algorand')?.keyPairId,
+                },
+            },
+        }
+        const watchOnBase: WalletAccount = {
+            ...ethereumOnly,
+            id: 'watch-on-base',
+            custody: { kind: 'watch' },
+            chains: { base: { address } },
+        }
+        useAccountsStore.getState().setAccounts([watchOnBase, ethereumOnly])
+
+        render(<AccountOptionsHost account={ethereumOnly} />)
+
+        fireEvent.click(
+            await screen.findByTestId('account_option_view-passphrase'),
+        )
+        await screen.findByTestId('passphrase_acknowledge_bottom_sheet_reveal')
+        for (let i = 0; i < 4; i++) {
+            fireEvent.click(
+                screen.getByTestId(
+                    `passphrase_acknowledge_bottom_sheet_row_${i}`,
+                ),
+            )
+        }
+        fireEvent.click(
+            screen.getByTestId('passphrase_acknowledge_bottom_sheet_reveal'),
+        )
+
+        expect(
+            await screen.findByTestId(
+                'view_passphrase_bottom_sheet_grid',
+                {},
+                { timeout: SLOW_WAIT_TIMEOUT_MS },
+            ),
+        ).toBeTruthy()
+    })
+
     it('Given an Algorand watch account, then it offers no passphrase, no rekey section and no Ethereum to add', async () => {
         const watch: WalletAccount = {
             id: 'watch',
@@ -364,5 +410,36 @@ describe('Flow: the account options sheet lists the account on each network', ()
                 ALGO25_TEST_ADDRESS,
             ),
         )
+    })
+
+    it('Given an account imported from an Ethereum private key, when the user opens its options and starts removing it, then it reads as a private-key account and the warning is about the private key', async () => {
+        const account: WalletAccount = {
+            id: 'eth-private-key',
+            name: 'Imported key',
+            custody: { kind: 'local', seed: null },
+            chains: {
+                ethereum: {
+                    address: '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed',
+                    keyPairId: 'eth-private-key-pair',
+                },
+            },
+        }
+        useAccountsStore.getState().setAccounts([account])
+
+        render(<AccountOptionsHost account={account} />)
+
+        const typeLabel = await screen.findByTestId('account_type_label')
+        expect(typeLabel.textContent).toBe('account_info.type_private_key')
+
+        fireEvent.click(screen.getByTestId('account_option_remove-account'))
+
+        expect(
+            await screen.findByText(
+                'account_options.backup_warning_private_key_message',
+            ),
+        ).toBeTruthy()
+        expect(
+            screen.queryByText('account_options.backup_warning_message'),
+        ).toBeNull()
     })
 })

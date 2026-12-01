@@ -14,7 +14,9 @@ be stale or half-migrated.
 `packages/connections` owns the runtime. A `ConnectionHandler` (`src/handler.ts`) is one protocol
 managing N connections; the `ConnectionRegistry` (`src/registry.ts`) owns the handlers, validates
 every inbound payload before a subscriber can see it, and reconciles the store from each handler's
-`restore()` on boot. Handlers emit protocol-neutral `WalletOperation`s and declare the chain each
+`restore()` on boot. The WalletConnect handlers also end a long-idle session there
+(`IDLE_SESSION_TIMEOUT_MS` in `packages/walletconnect/src/shared/idleSession.ts`), since v1 sessions never
+expire and each holds a bridge socket. Handlers emit protocol-neutral `WalletOperation`s and declare the chain each
 message belongs to. That chain's dApp request adapter (`src/dappRequest.ts`) validates the
 transaction payload and supplies the signing hook, and can build a send-transaction itself. A namespace
 maps the chain-neutral `DappRequestFailure` to its own wire codes, and the handler sends its defaults
@@ -99,8 +101,10 @@ addresses before approving, because any extension page can send on the control s
   (`packages/connections/src/boot.ts`), and mounts the proposal queue, error toasts and signing
   adapter.
 - Extension offscreen: `apps/browser/src/offscreen/runOffscreenApp.ts` registers the WalletConnect
-  v1 and `dapp` handlers, runs both legacy importers, does the same boot and starts
-  `connectionsHost.ts`, which holds pending proposals and requests while the service worker collects
+  v1 and `dapp` handlers, imports legacy WalletConnect sessions, clears the legacy dApp grant blob
+  without importing it (a leftover blob can hold grants the user has since revoked, so clearing it
+  keeps them from being imported again; a site without a current grant asks again), does the same
+  boot and starts `connectionsHost.ts`, which holds pending proposals and requests while the service worker collects
   the user's decision.
 - Extension UI: `useConnectionsProvider.web.ts` builds the remote client, constructs the `dapp`
   handler over the no-op transport so its descriptors are answered locally, and mirrors the store
@@ -135,7 +139,8 @@ too, and nothing is signed once it is off. Only EVM chains honour `messageSignin
 declares it but no Algorand signing path reads it, so overriding it for `algorand` changes nothing.
 
 The app's `watchWalletNotices` feeds `ConnectionRegistry.notify` with each chain's network and
-account changes, and v2 emits `chainChanged` and `accountsChanged` only for a chain whose support
+account changes, and `watchLockNotices` with the wallet's lock and unlock, which only the injected
+providers act on. v2 emits `chainChanged` and `accountsChanged` only for a chain whose support
 declares `sessionEvents`. `chainChanged` goes only to a session that already holds the new network.
 
 A dApp's switch request (`wallet_switchEthereumChain`) never moves the wallet's selection. The target
@@ -146,6 +151,10 @@ chain's selected network is refused. The selected network is answered at once if
 since approval was consent to it; otherwise the user is asked before it is added to the session.
 Either way a session that listed `chainChanged` is then sent it for the target, best effort: the
 switch is answered whether or not the event is delivered.
+
+A watch-asset request names only a contract: the dApp's symbol, decimals and image are dropped at the
+chain's route, and the sheet shows what the chain and Pera report for it. Approving adds the token
+to the first account the connection reports; a contract Pera can't read as a token answers invalid-params.
 
 ## The `dapp` handler
 

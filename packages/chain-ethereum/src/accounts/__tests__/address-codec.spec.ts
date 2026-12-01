@@ -55,11 +55,30 @@ for (const chain of EVM_TEST_CHAINS) {
             '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
             '0x5aae00000000000000000000000000000000eaed',
         ],
+        nearMissPair: [
+            '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
+            `0x5aa${'0'.repeat(34)}aed`,
+        ],
         invalid: [
             '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD',
             '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeA',
             '5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
             '0x' + 'g'.repeat(40),
+            'EV37KES2XMAYPUQ5YT5T62RUC5LHNKERPH5QCAJFQF3735U7SE6BU5UQWM',
+        ],
+        malformed: [
+            '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD',
+            '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAe',
+            '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAedd',
+            '0x' + 'g'.repeat(40),
+        ],
+        partial: ['0x1234', '0x5aAeb6053F'],
+        notAddressShaped: [
+            '0x',
+            '0x123',
+            'vitalik.eth',
+            '0xabc.base.eth',
+            'My main account',
             'EV37KES2XMAYPUQ5YT5T62RUC5LHNKERPH5QCAJFQF3735U7SE6BU5UQWM',
         ],
         foreignUri:
@@ -134,6 +153,12 @@ describe('truncate', () => {
         expect(codec.truncate(HARDHAT_ADDRESS)).toBe('0xf39F...2266')
     })
 
+    it('checksums a lowercase address, as a backend sends it, before shortening it', () => {
+        expect(codec.truncate(HARDHAT_ADDRESS.toLowerCase())).toBe(
+            '0xf39F...2266',
+        )
+    })
+
     it('leaves a string already that short as it is', () => {
         expect(codec.truncate('0x1234abcd')).toBe('0x1234abcd')
     })
@@ -163,6 +188,28 @@ describe('resembles', () => {
             ),
         ).toBe(false)
     })
+
+    it('takes an address one character short of each shown end for a look-alike, in either case', () => {
+        const nearMiss = `0xf39${'0'.repeat(34)}266`
+
+        expect(codec.resembles(HARDHAT_ADDRESS, nearMiss)).toBe(true)
+        expect(codec.resembles(nearMiss, HARDHAT_ADDRESS)).toBe(true)
+        expect(codec.resembles(HARDHAT_ADDRESS, nearMiss.toUpperCase())).toBe(
+            true,
+        )
+    })
+
+    it.each([
+        ['only 0xf3 at the head', `0xf3${'0'.repeat(35)}266`],
+        ['only the last two characters', `0xf39${'0'.repeat(35)}66`],
+    ])(
+        'does not take an address sharing %s for a look-alike',
+        (_label, other) => {
+            expect(other).toHaveLength(HARDHAT_ADDRESS.length)
+
+            expect(codec.resembles(HARDHAT_ADDRESS, other)).toBe(false)
+        },
+    )
 })
 
 describe('toPaymentUri', () => {

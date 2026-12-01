@@ -13,7 +13,7 @@
 import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { PWIcon, PWLoadingIndicator, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { ChainIcon } from '@modules/chain-ui'
+import { ChainLabel } from '@modules/chain-ui/icon'
 import type { ScanNetwork, ScanNetworkStatus } from '../useSearchAccountsScreen'
 import { useStyles } from './styles'
 
@@ -38,8 +38,12 @@ export const ScanNetworkRow = ({ network }: ScanNetworkRowProps) => {
             style={styles.row}
             testID={`scan_network_${network.chainId}`}
         >
-            <ChainIcon chainId={network.chainId} />
-            <PWText style={styles.name}>{network.name}</PWText>
+            <ChainLabel
+                chainId={network.chainId}
+                label={network.name}
+                isLabelProminent
+                style={styles.name}
+            />
             <PWView style={styles.status}>
                 {isFailed && (
                     <PWIcon

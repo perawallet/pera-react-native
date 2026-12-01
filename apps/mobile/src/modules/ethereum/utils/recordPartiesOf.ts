@@ -11,6 +11,7 @@
  */
 
 import type { TransactionRecord } from '@perawallet/wallet-core-chain-contract'
+import { recordSignerOf } from '@perawallet/wallet-core-transactions'
 import type { Optional } from '@perawallet/wallet-core-shared'
 
 export type RecordParties = {
@@ -38,8 +39,6 @@ export const recordPartiesOf = (
         (!!initiator && counterparty?.toLowerCase() === initiator.toLowerCase())
 
     if (isInbound) return { from: counterparty, to: own }
-    return {
-        from: initiator ?? (direction === 'out' ? own : undefined),
-        to: counterparty,
-    }
+    // An unsettled send is the wallet's own, a dApp call with no direction too.
+    return { from: recordSignerOf(record, ownAddress), to: counterparty }
 }

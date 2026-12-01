@@ -57,7 +57,7 @@ const ENABLED = [
     'contractDecoding',
     'cloudBackup',
     'discover',
-    'tokenApprovals',
+    'csvExport',
 ]
 
 describe('ethereumModule', () => {
@@ -110,10 +110,14 @@ describe.each(EVM_TEST_CHAINS)('the $row.id module', chain => {
             'notifications',
             'assetFavorites',
             'priceAlerts',
-            'csvExport',
         ] as const) {
             expect(module.supportedCapabilities).not.toContain(capability)
         }
+    })
+
+    it('turns the CSV export on by default, since it reads the history on the device', () => {
+        expect(module.capabilityDefaults.csvExport).toBe(true)
+        expect(module.supportedCapabilities).toContain('csvExport')
     })
 
     it('declares its own pinning kill switch, off until remote config turns it on', () => {

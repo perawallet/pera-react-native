@@ -21,6 +21,24 @@ import type {
     NetworkId,
 } from '@perawallet/wallet-core-chain-contract'
 
+/** A pay amount (display units of `assetId`) for the form that mounts on `chainId` after a flip. */
+export type SwapFlippedPayAmount = {
+    chainId: ChainId
+    assetId: string
+    amount: Decimal
+}
+
+export type SwapCrossChainFlip = {
+    /** The old receive chain, which the flipped swap pays from. */
+    sourceChainId: ChainId
+    fromAsset: string
+    toAsset: string
+    /** The old swap scope, where the flipped swap pays out. */
+    toAssetScope: ChainScope
+    /** Display units of `fromAsset`; null carries nothing. */
+    payAmount: Nullable<Decimal>
+}
+
 export type SwapsState = BaseStoreState & {
     /** null until the user picks one: the chain's native asset. */
     fromAsset: Nullable<string>
@@ -28,29 +46,43 @@ export type SwapsState = BaseStoreState & {
     toAsset: Nullable<string>
     /** Where `toAsset` lives; null means the swap scope. */
     toAssetScope: Nullable<ChainScope>
-    /** The account receiving a cross-chain swap; null picks the default. */
-    receivingAccountId: Nullable<string>
     /** The chain the user chose to pay from; null picks the default. */
     sourceChainId: Nullable<ChainId>
     /**
+     * The account Swap pays from, kept apart from the app-wide selection so a
+     * pick inside Swap never moves Home; null follows the selected account.
+     */
+    accountId: Nullable<string>
+    /**
      * The account a pick made the pair for, so switching to that account keeps
      * the pair instead of resetting it; null when the pair follows whichever
-     * account is selected.
+     * account Swap is on.
      */
     pairAccountId: Nullable<string>
     slippage: Nullable<string>
     isLocalCurrencyInput: boolean
+    /** Handed to the form that remounts on the flipped chain; never persisted. */
+    flippedPayAmount: Nullable<SwapFlippedPayAmount>
     setFromAsset: (fromAsset: string) => void
     setToAsset: (toAsset: string, toAssetScope?: Nullable<ChainScope>) => void
-    setReceivingAccountId: (id: Nullable<string>) => void
-    /** Clears the pair and the receiving account: they belong to the old chain. */
+    setAccountId: (accountId: Nullable<string>) => void
+    /** Clears the pair: it belongs to the old chain. */
     setSourceChainId: (chainId: Nullable<ChainId>) => void
-    /** Pays with `fromAsset` on `chainId`; clears the receive side and receiving account: they belong to the old chain. */
+    /** Pays with `fromAsset` on `chainId`; clears the receive side and any carried flip amount: they belong to the old chain. */
     setSourceAsset: (chainId: ChainId, fromAsset: string) => void
     /** Pays with `fromAsset` on `chainId` from `accountId`, receiving `toAsset` when given, else the default. */
     setAccountPair: (pair: SwapAccountPair) => void
+    /** Reverses a cross-chain pair in one write: the swap moves to the receive chain. */
+    flipAcrossChains: (flip: SwapCrossChainFlip) => void
+    /** Hands the carried amount to the form on its chain and asset, once; any other form leaves it in place. */
+    takeFlippedPayAmount: (
+        chainId: ChainId,
+        assetId: string,
+    ) => Nullable<Decimal>
     setSlippage: (slippage: Nullable<string>) => void
     setIsLocalCurrencyInput: (value: boolean) => void
+    /** Restores the default pair, keeping the account and the user's settings. */
+    resetAssetPair: () => void
 }
 
 export type SwapAccountPair = {
@@ -121,6 +153,9 @@ export interface SwapQuote {
     quoteId: string
     request: SwapQuoteRequest
     provider: SwapProvider
+    /** Null when the router has no name for `provider`; fall back to the id. */
+    providerDisplayName: Nullable<string>
+    providerIconUrl: Nullable<string>
     routeKind: SwapRouteKind
     assetIn: SwapAsset
     assetOut: SwapAsset
@@ -214,7 +249,12 @@ export interface SwapAccountAddress {
     address: string
 }
 
-export type SwapAccountAddressWithId = SwapAccountAddress & {
+export type SwapAccountAddressOnDevice = SwapAccountAddress & {
+    /** Whether device registration sends this address, so the router's history can name it. */
+    isOnDevice: boolean
+}
+
+export type SwapAccountAddressWithId = SwapAccountAddressOnDevice & {
     accountId: string
 }
 
@@ -237,6 +277,14 @@ export interface SwapTrackedOrder {
     createdAt: number
     /** Epoch ms of the last status change. */
     checkedAt: number
+    /** The order's transactions as the router last listed them; absent on orders tracked before it was kept. */
+    transactions?: SwapTrackedTransaction[]
+}
+
+export interface SwapTrackedTransaction {
+    txHash: string
+    /** The router's role for it, such as `deposit` or `payout`. */
+    role: string
 }
 
 export type SwapTrackingState = BaseStoreState & {
@@ -246,6 +294,7 @@ export type SwapTrackingState = BaseStoreState & {
         orderId: string,
         status: SwapStatus,
         checkedAt: number,
+        transactions?: SwapTrackedTransaction[],
     ) => void
     removeOrder: (orderId: string) => void
     pruneSettledOrders: (now: number) => void

@@ -30,6 +30,8 @@ export type UsePortfolioChangeParams = {
     isEnabled: boolean
     /** The scrubbed point's value, in the preferred currency; unset while nothing is scrubbed. */
     selectedValue?: Maybe<Decimal>
+    /** The headline total, in the preferred currency: the change runs to it. */
+    currentValue?: Nullable<Decimal>
 }
 
 export type UsePortfolioChangeResult = {
@@ -49,6 +51,7 @@ export const usePortfolioChange = ({
     isChartShown,
     isEnabled,
     selectedValue,
+    currentValue,
 }: UsePortfolioChangeParams): UsePortfolioChangeResult => {
     const changePeriod: HistoryPeriod = isChartShown ? chartPeriod : 'one-day'
 
@@ -59,6 +62,7 @@ export const usePortfolioChange = ({
             scope,
             isEnabled,
             selectedValue,
+            currentValue ?? null,
         )
 
     // A new period has no cached history until it loads, and dropping the line

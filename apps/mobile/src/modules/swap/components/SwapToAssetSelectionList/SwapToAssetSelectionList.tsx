@@ -19,10 +19,13 @@ import {
 } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { scopeOfSwapAsset } from '@perawallet/wallet-core-swaps'
-import { PWButton } from '@components/core'
+import { PWButton, PWText } from '@components/core'
+import { useLanguage } from '@hooks/useLanguage'
+import { EmptyState } from '@components/EmptyState'
 import { EmptyView } from '@components/EmptyView'
 import { FilterSelection } from '@components/FilterSelection'
 import { AssetSelectionList } from '@modules/assets'
+import { useChainNetworkLabel } from '@modules/chain-ui/icon'
 import { scopedAssetKey } from '@utils/scopedAssetKey'
 import {
     useSwapToAssetSelectionList,
@@ -57,6 +60,8 @@ export const SwapToAssetSelectionList = ({
     inBottomSheet,
 }: SwapToAssetSelectionListProps) => {
     const styles = useStyles()
+    const { t } = useLanguage()
+    const networkLabelOf = useChainNetworkLabel()
     const {
         items,
         searchFilter,
@@ -67,6 +72,8 @@ export const SwapToAssetSelectionList = ({
         handleSelectChain,
         isChainShown,
         isLoading,
+        isLoadError,
+        handleRetry,
         handleEndReached,
         handleAssetSelected,
         searchPlaceholder,
@@ -91,6 +98,15 @@ export const SwapToAssetSelectionList = ({
                     balance={item.balance}
                     scope={scopeOfSwapAsset(ref)}
                     isChainShown={isChainShown}
+                    footer={
+                        <PWText
+                            style={styles.networkLabel}
+                            numberOfLines={1}
+                            testID={`swap-asset-network-${ref.chainId}`}
+                        >
+                            {networkLabelOf(ref.chainId)}
+                        </PWText>
+                    }
                     onPress={() => handleAssetSelected(item)}
                     style={styles.item}
                     testID={
@@ -101,26 +117,43 @@ export const SwapToAssetSelectionList = ({
                 />
             )
         },
-        [handleAssetSelected, isChainShown, scope, styles],
+        [handleAssetSelected, isChainShown, networkLabelOf, scope, styles],
     )
 
     const renderEmptyView = () => {
         if (crossNetworkEmptyState) {
             return (
-                <EmptyView
+                <EmptyState
+                    visual='search'
+                    placement={inBottomSheet ? 'sheet' : 'screen'}
                     title={crossNetworkEmptyState.title}
                     body={crossNetworkEmptyState.body}
-                    shouldTruncateBody={false}
                     testID='swap_to_cross_network_empty'
+                    action={
+                        crossNetworkEmptyState.actionLabel
+                            ? {
+                                  label: crossNetworkEmptyState.actionLabel,
+                                  onPress: handleSwapOnSelectedNetwork,
+                                  testID: 'swap_to_switch_network_button',
+                              }
+                            : undefined
+                    }
+                />
+            )
+        }
+        if (isLoadError) {
+            return (
+                <EmptyView
+                    title={t('errors.general.title')}
+                    body={t('errors.general.body')}
+                    testID='swap_to_load_error'
                     button={
-                        crossNetworkEmptyState.actionLabel ? (
-                            <PWButton
-                                variant='primary'
-                                title={crossNetworkEmptyState.actionLabel}
-                                onPress={handleSwapOnSelectedNetwork}
-                                testID='swap_to_switch_network_button'
-                            />
-                        ) : undefined
+                        <PWButton
+                            variant='primary'
+                            title={t('common.retry.label')}
+                            onPress={handleRetry}
+                            testID='swap_to_retry_button'
+                        />
                     }
                 />
             )
@@ -129,7 +162,9 @@ export const SwapToAssetSelectionList = ({
             return undefined
         }
         return (
-            <EmptyView
+            <EmptyState
+                visual='search'
+                placement={inBottomSheet ? 'sheet' : 'screen'}
                 title={emptyResultTitle}
                 body={
                     debouncedSearchFilter

@@ -215,6 +215,10 @@
                 "name": "react-native",
                 "importNames": ["ActivityIndicator"],
                 "message": "Use PWLoadingIndicator from @components/core."
+              },
+              {
+                "name": "react-native-vision-camera-barcode-scanner",
+                "message": "Only QRScannerView/QRCameraScanner.tsx (Android) may import this. The package is not linked on iOS and creates its native object at import time, so an import that reaches iOS throws on device."
               }
             ],
             "patterns": [
@@ -226,6 +230,13 @@
           }
         ],
         "pera/decimal-construction": "error"
+      }
+    },
+    {
+      "files": ["src/**/*.{ts,tsx}"],
+      "excludeFiles": ["src/**/__tests__/**", "src/**/__integration__/**", "src/**/*.spec.{ts,tsx}", "src/**/*.test.{ts,tsx}", "src/**/*.web.{ts,tsx}"],
+      "rules": {
+        "pera/no-native-modal-presentation": "error"
       }
     },
     {
@@ -254,6 +265,10 @@
                 "name": "react-native",
                 "importNames": ["ActivityIndicator"],
                 "message": "Use PWLoadingIndicator from @components/core."
+              },
+              {
+                "name": "react-native-vision-camera-barcode-scanner",
+                "message": "Only QRScannerView/QRCameraScanner.tsx (Android) may import this. The package is not linked on iOS and creates its native object at import time, so an import that reaches iOS throws on device."
               },
               {
                 "name": "@tanstack/react-query",
@@ -297,6 +312,10 @@
                 "name": "react-native",
                 "importNames": ["ActivityIndicator"],
                 "message": "Use PWLoadingIndicator from @components/core."
+              },
+              {
+                "name": "react-native-vision-camera-barcode-scanner",
+                "message": "Only QRScannerView/QRCameraScanner.tsx (Android) may import this. The package is not linked on iOS and creates its native object at import time, so an import that reaches iOS throws on device."
               }
             ]
           }
@@ -311,7 +330,7 @@
     {
       "files": ["src/**"],
       "excludeFiles": ["src/**/__tests__/**", "src/**/__mocks__/**", "src/**/test-utils/**", "src/**/__integration__/**", "src/**/*.spec.{ts,tsx}", "src/**/*.test.{ts,tsx}"],
-      "rules": { "pera/sensitive-input-props": "error", "pera/no-display-string-identity": "error", "pera/fetch-has-deadline": "error" }
+      "rules": { "pera/sensitive-input-props": "error", "pera/no-input-label-style": "error", "pera/no-display-string-identity": "error", "pera/fetch-has-deadline": "error" }
     },
     {
       "files": ["src/**"],

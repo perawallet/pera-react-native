@@ -16,11 +16,25 @@ import { createChainAdapterRegistry } from '../registry'
 
 export type ParsedPaymentUri = PaymentUriOpts & { address: string }
 
+/**
+ * How input reads as a chain's address, valid or not. `partial` starts like
+ * one, far enough in to be a deliberate attempt; `complete` is at or near full
+ * length, so a paste or typo gone wrong rather than a search in progress;
+ * `none` is a name or any other search term.
+ */
+export type AddressShape = 'none' | 'partial' | 'complete'
+
 // Synchronous throughout: validation runs in render paths and needs no I/O.
 export interface AddressCodec {
     readonly chainId: ChainId
     fromPublicKey(publicKey: Uint8Array, opts: DeriveOpts): string
     isValid(address: string, networkId?: NetworkId): boolean
+    /**
+     * Lets a search field call a malformed address invalid rather than a name
+     * with no match. `complete` for every valid address; `none` for anything a
+     * name or account search could mean.
+     */
+    addressShape(input: string): AddressShape
     /** Only defined for input that passes `isValid`. */
     normalize(address: string): string
     /**
@@ -31,8 +45,11 @@ export interface AddressCodec {
     /** A short display form, as shown for an account with no name. */
     truncate(address: string): string
     /**
-     * Two different addresses a person would take for the same one, because
-     * their `truncate` forms read alike. Address poisoning relies on this.
+     * Two different addresses a person would take for the same one. Address
+     * poisoning relies on this. Every chain follows one rule: they share every
+     * character of each end their `truncate` form shows, except the innermost
+     * one, since a reader compares the ends at a glance and a poisoner missing
+     * one character beside the ellipsis still passes.
      * Only defined for input that passes `isValid`.
      */
     resembles(a: string, b: string): boolean
@@ -42,3 +59,9 @@ export interface AddressCodec {
 
 export const addressCodecs =
     createChainAdapterRegistry<AddressCodec>('addressCodec')
+
+/** The chain's short display form, or the address as given on a chain with no codec. */
+export const truncateAddressOn = (chainId: ChainId, address: string): string =>
+    addressCodecs.has(chainId)
+        ? addressCodecs.get(chainId).truncate(address)
+        : address

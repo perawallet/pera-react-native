@@ -14,9 +14,8 @@ import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
     versionText: {
-        color: theme.colors.textGrayLighter,
+        color: theme.colors.textGray,
         paddingTop: theme.spacing.sm,
-        paddingBottom: theme.spacing.xxl,
         textAlign: 'center',
         width: '100%',
     },

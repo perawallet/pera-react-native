@@ -40,8 +40,13 @@ export type UseSwapPairsInfiniteQueryResult = {
     isLoading: boolean
     /** True once a fetch completed; false while loading, disabled or failed, when `assets` is `[]` without meaning "no pairs". */
     isSuccess: boolean
+    /** The first page failed; a failed later page keeps the loaded rows and is not an error here. */
+    isError: boolean
+    /** A request is in flight, including a retry of a failed first page (which leaves `isLoading` false). */
+    isFetching: boolean
     hasNextPage: boolean
     fetchNextPage: () => void
+    refetch: () => void
 }
 
 const isOnAnyScope = (asset: SwapAsset, scopeKeys: Set<string>): boolean =>
@@ -80,10 +85,19 @@ const fetchVisiblePage = async (
     cursor: Optional<string>,
 ): Promise<SwapPairsPage> => {
     const scopeKeys = new Set(scopes.map(toScopeKey))
+    // The router lists every network in one order, so a network late in it never reaches the first pages.
+    // Only a cross-network list is narrowed: the same-network list keeps the unsearched request it has always used.
+    const counterpartScope =
+        scopes.length === 1 &&
+        !q &&
+        toScopeKey(scopes[0]) !== toScopeKey(anchor)
+            ? scopes[0]
+            : undefined
     let page = await fetchSwapPairs({
         anchor,
         direction: 'source',
         q,
+        counterpartScope,
         cursor,
         limit: PAGE_SIZE,
     })
@@ -98,6 +112,7 @@ const fetchVisiblePage = async (
             anchor,
             direction: 'source',
             q,
+            counterpartScope,
             cursor: page.next,
             limit: PAGE_SIZE,
         })
@@ -158,9 +173,12 @@ export const useSwapPairsInfiniteQuery = ({
         assets,
         isLoading: query.isLoading,
         isSuccess: query.isSuccess,
+        isError: query.isError && !query.data?.pages.length,
+        isFetching: query.isFetching,
         hasNextPage,
         // A list fires onEndReached repeatedly; without this a second call
         // would cancel the page already loading.
         fetchNextPage: () => void fetchNextPage({ cancelRefetch: false }),
+        refetch: () => void query.refetch(),
     }
 }

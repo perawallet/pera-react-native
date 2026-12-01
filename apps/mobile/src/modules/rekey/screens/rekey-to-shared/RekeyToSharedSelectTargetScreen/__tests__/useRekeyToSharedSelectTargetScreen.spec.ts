@@ -27,6 +27,21 @@ vi.mock('@hooks/useAppNavigation', () => ({
     }),
 }))
 
+const mockOpenAddAccountFlow = vi.fn()
+vi.mock('@modules/onboarding', () => ({
+    useOpenAddAccountFlow: () => ({
+        openAddAccountFlow: mockOpenAddAccountFlow,
+    }),
+}))
+
+const RETURN_TO = {
+    name: 'RekeyToShared',
+    params: {
+        screen: 'RekeyToSharedSelectTarget',
+        params: { sourceAddress: 'SRC' },
+    },
+}
+
 vi.mock('@react-navigation/native', () => ({
     useRoute: () => ({
         params: { sourceAddress: 'SRC' },
@@ -109,5 +124,23 @@ describe('useRekeyToSharedSelectTargetScreen', () => {
                 targetAddress: 'A',
             },
         })
+    })
+
+    it('handleCreateSharedAccount opens the account options on the chain', () => {
+        const { result } = renderHook(() =>
+            useRekeyToSharedSelectTargetScreen(),
+        )
+
+        act(() => {
+            result.current.handleCreateSharedAccount()
+        })
+
+        expect(mockOpenAddAccountFlow).toHaveBeenCalledWith(
+            {
+                screen: 'AddAccountOptions',
+                params: { chainId: 'algorand' },
+            },
+            RETURN_TO,
+        )
     })
 })

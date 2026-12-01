@@ -25,6 +25,7 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { SearchInput } from '@components/SearchInput'
+import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { OnrampSourceRow } from './OnrampSourceRow'
 import {
@@ -129,14 +130,12 @@ export const OnrampSourceSelectionContent = () => {
                         )}
 
                         {isEmpty ? (
-                            <PWView style={styles.centered}>
-                                <PWText
-                                    variant='body'
-                                    style={styles.emptyText}
-                                >
-                                    {t('onramp.source_selection.empty')}
-                                </PWText>
-                            </PWView>
+                            <EmptyState
+                                visual='assets'
+                                placement='sheet'
+                                title={t('onramp.source_selection.empty')}
+                                body={t('onramp.source_selection.empty_body')}
+                            />
                         ) : (
                             <>
                                 {showFiat && fiatTokens.length > 0 && (

@@ -11,4 +11,8 @@
  */
 
 export { EmptyView } from './EmptyView'
-export type { EmptyViewProps } from './EmptyView'
+export type {
+    EmptyViewProps,
+    EmptyViewPlacement,
+    EmptyViewIllustration,
+} from './EmptyView'

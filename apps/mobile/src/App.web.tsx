@@ -10,21 +10,17 @@
  limitations under the License
  */
 
-/* oxlint-disable react-native/no-inline-styles, react-native/no-color-literals -- minimal pre-hydration bootstrap shell */
-
 import React, { useEffect, useState } from 'react'
-// oxlint-disable-next-line no-restricted-imports -- pre-hydration boot screen;
-// must not import @components/core (store-bearing graph) before hydration.
-// lanekeep-ignore-next-line pera/no-primitive-rn-components reason: temporary bootstrap; real shell loaded dynamically after hydration
-import { Text, View } from 'react-native'
 import {
     getSurface,
     hydratePlatform,
+    installOffscreenManifestShim,
     installOffscreenStorageShim,
 } from '@perawallet/wallet-extension-platform-chrome/bootstrap'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { OffscreenStatus } from './app-root/OffscreenStatus'
 import { RootBoundary } from './app-root/RootBoundary'
+import { StartupMark } from './components/StartupMark'
 
 type ShellComponent = React.ComponentType
 
@@ -41,16 +37,17 @@ const registerTransports = async (): Promise<void> => {
 
 export const App = (): React.JSX.Element => {
     const [Shell, setShell] = useState<Nullable<ShellComponent>>(null)
-    const [error, setError] = useState<Nullable<string>>(null)
+    const [bootstrapFailed, setBootstrapFailed] = useState(false)
 
     useEffect(() => {
         const bootstrap = async (): Promise<void> => {
             const isOffscreen = getSurface() === 'offscreen'
             if (isOffscreen) {
-                // Offscreen documents expose only chrome.runtime — install
-                // the SW-proxied chrome.storage shim BEFORE any hydrator
-                // reads chrome.storage.local.
+                // Offscreen documents get only part of chrome.runtime: no
+                // chrome.storage and no getManifest. Both shims go in BEFORE
+                // any hydrator reads storage or the manifest.
                 installOffscreenStorageShim()
+                await installOffscreenManifestShim()
             }
             await hydratePlatform()
 
@@ -81,24 +78,31 @@ export const App = (): React.JSX.Element => {
             // BOOT-ORDER CONTRACT: Zustand persist stores read getProvider().keyValueStorage
             // at module evaluation, which throws before hydrate() resolves. Everything
             // that transitively imports a store MUST stay behind this dynamic import.
-            const [mod, { initRuntime }] = await Promise.all([
+            const [mod, { initRuntime }, kvAuthKey] = await Promise.all([
                 import('./AppShell.web'),
                 import('./bootstrap/preReact.web'),
+                import('./bootstrap/kvAuthKey.web'),
             ])
             initRuntime()
+            // Before the shell mounts, so its first reads of the network
+            // records already verify. The watcher goes first so a lock or
+            // unlock between the two is not missed.
+            kvAuthKey.watchSessionKvAuthKey()
+            await kvAuthKey.applySessionKvAuthKey()
             await registerTransports()
             setShell(() => mod.AppShell)
         }
         bootstrap().catch((err: unknown) => {
+            const surface = getSurface()
+            console.error(`[pera] ${surface} bootstrap failed:`, err)
             // A dead offscreen document is worse than none: `hasDocument()` keeps
             // returning true so nothing ever recreates it and the database stays
             // unreachable until a manual reload. Closing lets `ensure-offscreen` rebuild it.
-            if (getSurface() === 'offscreen') {
-                console.error('[pera] offscreen bootstrap failed:', err)
+            if (surface === 'offscreen') {
                 window.close()
                 return
             }
-            setError(`bootstrap failed: ${String(err)}`)
+            setBootstrapFailed(true)
         })
     }, [])
 
@@ -108,13 +112,17 @@ export const App = (): React.JSX.Element => {
                 <Shell />
             </RootBoundary>
         )
-    return (
-        <View
-            style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
-        >
-            <Text testID='bootstrap-status'>
-                {error ?? 'hydrating platform…'}
-            </Text>
-        </View>
-    )
+    if (bootstrapFailed)
+        return (
+            <div
+                className='pera-bootstrap'
+                role='alert'
+            >
+                {/* oxlint-disable-next-line pera/no-hardcoded-ui-strings -- bootstrap errors render before i18n can load */}
+                Pera Wallet failed to start. Reopen the extension to try again.
+            </div>
+        )
+    if (getSurface() === 'offscreen') return <></>
+
+    return <StartupMark />
 }

@@ -25,7 +25,12 @@ import {
     encodeFunctionData,
     encodeFunctionResult,
     erc20Abi,
+    getAddress,
+    hexToBytes,
+    isAddressEqual,
+    keccak256,
     numberToHex,
+    parseTransaction,
     serializeTransaction,
 } from 'viem'
 import type { Address, Hex } from 'viem'
@@ -57,9 +62,19 @@ import {
     TOKEN,
 } from '../../connect/callBatch/__tests__/harness'
 import { testChainContext } from '../../__tests__/context'
-import { ETHEREUM, evmScopeOf } from '../../__tests__/evm-chains'
+import {
+    BASE,
+    eip155IdOf,
+    ETHEREUM,
+    evmScopeOf,
+} from '../../__tests__/evm-chains'
 import { readEvmTransaction } from '../../signing/adapter'
-import { waitForEvmReceipt } from '../../transfer/submission'
+import { OP_STACK_ORACLE_ADDRESS } from '../../transfer/__tests__/op-stack-oracle'
+import { VIEM_TRANSFER_NONCE_0 } from '../../signing/__tests__/fixtures'
+import {
+    submitAndRecordEthereumTransactions,
+    waitForEvmReceipt,
+} from '../../transfer/submission'
 import { executeEvmSwap } from '../execute-evm-swap'
 
 vi.mock('@perawallet/wallet-core-signing', async importOriginal => {
@@ -77,6 +92,9 @@ vi.mock('../../transfer/submission', async importOriginal => {
     return {
         ...actual,
         waitForEvmReceipt: vi.fn(actual.waitForEvmReceipt),
+        submitAndRecordEthereumTransactions: vi.fn(
+            actual.submitAndRecordEthereumTransactions,
+        ),
     }
 })
 
@@ -108,7 +126,16 @@ const APPROVE_TX = encodeCall(
         args: [ROUTER, AMOUNT],
     }),
 )
-const SWAP_TX = encodeCall(ROUTER, '0x5ae401dc')
+const SWAP_TX = encodeCall(ROUTER, '0x3593564c')
+const STRANGER = '0x00000000000000000000000000000000000000aa' as Address
+const TRANSFER_DATA = encodeFunctionData({
+    abi: erc20Abi,
+    functionName: 'transfer',
+    args: [STRANGER, AMOUNT],
+})
+const DEPOSIT_TX = encodeCall(TOKEN, TRANSFER_DATA)
+// A transfer called on another contract: the denylist refuses it.
+const REFUSED_TX = encodeCall(ROUTER, TRANSFER_DATA)
 
 const orderOf = (transactions: string[]): SwapOrder => ({
     orderId: 'order-1',
@@ -128,6 +155,8 @@ const orderOf = (transactions: string[]): SwapOrder => ({
 const quoteOf = (assetId: string = TOKEN): SwapQuote =>
     ({
         quoteId: 'quote-1',
+        assetIn: { unitName: 'TKN' },
+        assetOut: { unitName: 'ETH' },
         fetchedAt: Date.now(),
         expiresAt: null,
         request: {
@@ -184,8 +213,7 @@ const contextOf = (
 const run = (
     context: SwapExecutionContext,
     input: ExecuteSwapParams = inputOf(),
-    routeContracts: readonly Address[] = [ROUTER],
-) => executeEvmSwap({ ctx, chain: ETHEREUM, routeContracts, input, context })
+) => executeEvmSwap({ ctx, chain: ETHEREUM, input, context })
 
 const allowance = (amount: bigint): Hex =>
     encodeFunctionResult({
@@ -323,9 +351,9 @@ describe('executeEvmSwap', () => {
 
     it('signs nothing the validator refuses, and cancels the order', async () => {
         fakeNode({ balance: RICH })
-        const context = contextOf(orderOf([SWAP_TX]))
+        const context = contextOf(orderOf([REFUSED_TX]))
 
-        const result = await run(context, inputOf(), [TOKEN])
+        const result = await run(context, inputOf())
 
         expect(result).toEqual({
             kind: 'failed',
@@ -334,19 +362,6 @@ describe('executeEvmSwap', () => {
         expect(context.addSignRequest).not.toHaveBeenCalled()
         await flushCancelReport()
         expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
-    })
-
-    it('creates no order while the route declares no contracts', async () => {
-        const context = contextOf(orderOf([SWAP_TX]))
-
-        const result = await run(context, inputOf(), [])
-
-        expect(result).toEqual({
-            kind: 'failed',
-            failure: { phase: 'prepare', reason: 'quote-mismatch' },
-        })
-        expect(context.createOrder).not.toHaveBeenCalled()
-        expect(context.reportOrder).not.toHaveBeenCalled()
     })
 
     it('refuses unreadable bytes the same way', async () => {
@@ -372,7 +387,11 @@ describe('executeEvmSwap', () => {
         const result = await run(context)
 
         expect(result).toMatchObject({
-            failure: { phase: 'submission', reason: 'reverted' },
+            failure: {
+                phase: 'submission',
+                reason: 'reverted',
+                step: 'approval',
+            },
         })
         expect(node.sentCount()).toBe(1)
         await flushCancelReport()
@@ -389,6 +408,29 @@ describe('executeEvmSwap', () => {
         const result = await run(context)
 
         expect(result).toEqual({ kind: 'user-rejected' })
+        expect(node.sentCount()).toBe(0)
+        await flushCancelReport()
+        expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
+    })
+
+    it('stamps a failed approval signature with the approval step', async () => {
+        const node = fakeNode({ balance: RICH })
+        const context = contextOf(
+            orderOf([APPROVE_TX, SWAP_TX]),
+            request =>
+                request.error?.(new Error('device failed')) ??
+                Promise.resolve(),
+        )
+
+        const result = await run(context)
+
+        expect(result).toMatchObject({
+            failure: {
+                phase: 'signing',
+                reason: 'signing-failed',
+                step: 'approval',
+            },
+        })
         expect(node.sentCount()).toBe(0)
         await flushCancelReport()
         expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
@@ -427,6 +469,56 @@ describe('executeEvmSwap', () => {
         expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
     })
 
+    it('sends no swap whose order has expired when it needs no approval', async () => {
+        const node = fakeNode({ balance: RICH, callResult: allowance(AMOUNT) })
+        const context = contextOf({
+            ...orderOf([APPROVE_TX, SWAP_TX]),
+            expiresAt: Date.now() - 1,
+        })
+
+        const result = await run(context)
+
+        expect(result).toEqual({ kind: 'stale-quote' })
+        expect(context.signed).toEqual([])
+        expect(node.sentCount()).toBe(0)
+        await flushCancelReport()
+        expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
+    })
+
+    it('sends no swap whose order expires while it is being signed', async () => {
+        const node = fakeNode({ balance: RICH, callResult: allowance(AMOUNT) })
+        const order = {
+            ...orderOf([APPROVE_TX, SWAP_TX]),
+            expiresAt: Date.now() + 60_000,
+        }
+        const context = contextOf(order, async request => {
+            order.expiresAt = Date.now() - 1
+            await signs(request)
+        })
+
+        const result = await run(context)
+
+        expect(result).toEqual({ kind: 'stale-quote' })
+        expect(context.signed.map(tx => tx.summary?.kind)).toEqual(['swap'])
+        expect(node.sentCount()).toBe(0)
+        expect(context.onOrderSubmitting).not.toHaveBeenCalled()
+        await flushCancelReport()
+        expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
+    })
+
+    it('sends a swap whose order is still live once signed', async () => {
+        const node = fakeNode({ balance: RICH, callResult: allowance(AMOUNT) })
+        const context = contextOf({
+            ...orderOf([APPROVE_TX, SWAP_TX]),
+            expiresAt: Date.now() + 60_000,
+        })
+
+        const result = await run(context)
+
+        expect(result.kind).toBe('success')
+        expect(node.sentCount()).toBe(1)
+    })
+
     it('cancels when the swap is rejected after the approval landed', async () => {
         const node = fakeNode({ balance: RICH })
         const context = contextOf(
@@ -456,7 +548,11 @@ describe('executeEvmSwap', () => {
         const result = await run(context)
 
         expect(result).toMatchObject({
-            failure: { phase: 'prepare', reason: 'prepare-failed' },
+            failure: {
+                phase: 'prepare',
+                reason: 'prepare-failed',
+                step: 'swap',
+            },
         })
         await flushCancelReport()
         expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
@@ -469,13 +565,31 @@ describe('executeEvmSwap', () => {
         const result = await run(context)
 
         expect(result).toMatchObject({
-            failure: { phase: 'submission', reason: 'reverted' },
+            failure: { phase: 'submission', reason: 'reverted', step: 'swap' },
         })
         expect(context.reportOrder).toHaveBeenCalledWith(
             expect.objectContaining({
                 report: expect.objectContaining({ status: 'sent' }),
             }),
         )
+    })
+
+    it('stamps a swap submission failure with the swap step', async () => {
+        fakeNode({ balance: RICH })
+        vi.mocked(submitAndRecordEthereumTransactions).mockRejectedValueOnce(
+            new Error('node unreachable'),
+        )
+        const context = contextOf(orderOf([SWAP_TX]))
+
+        const result = await run(context)
+
+        expect(result).toMatchObject({
+            failure: {
+                phase: 'submission',
+                reason: 'submission-failed',
+                step: 'swap',
+            },
+        })
     })
 
     it('succeeds when the receipt does not arrive in time', async () => {
@@ -530,7 +644,7 @@ describe('executeEvmSwap', () => {
         expect(result).toEqual({ kind: 'verifying-previous' })
     })
 
-    it('stops before the order when the balance cannot pay', async () => {
+    it('refuses at the exact cost, before signing, when the balance cannot pay', async () => {
         fakeNode({ balance: '0x0', callResult: allowance(0n) })
         const context = contextOf(orderOf([SWAP_TX]))
 
@@ -544,9 +658,25 @@ describe('executeEvmSwap', () => {
                 phase: 'prepare',
                 reason: 'insufficient-native-balance',
                 chainId: 'ethereum',
+                step: 'swap',
             },
         })
-        expect(context.createOrder).not.toHaveBeenCalled()
+        expect(context.addSignRequest).not.toHaveBeenCalled()
+        await flushCancelReport()
+        expect(context.reportOrder).toHaveBeenCalledWith(CANCELLED)
+    })
+
+    it('orders a swap the ceiling estimate says the account cannot pay', async () => {
+        // Enough for a deposit's exact cost, short of the 400k-gas ceiling.
+        fakeNode({ balance: numberToHex(10n ** 15n) })
+        const context = contextOf(orderOf([DEPOSIT_TX]))
+
+        const result = await run(
+            context,
+            inputOf({ account: {} as ExecuteSwapParams['account'] }),
+        )
+
+        expect(result.kind).toBe('success')
     })
 
     it('cancels an order when the user leaves before signing', async () => {
@@ -589,7 +719,122 @@ describe('executeEvmSwap', () => {
 
         await run(context)
 
-        expect(context.onOrderSubmitting).toHaveBeenCalledWith('order-1')
+        expect(context.onOrderSubmitting).toHaveBeenCalledWith('order-1', {
+            isPaidOutLater: false,
+        })
         expect(context.onOrderRejected).not.toHaveBeenCalled()
+    })
+
+    it('sends a token deposit alone, to the deposit address, paid out later', async () => {
+        const node = fakeNode({ balance: RICH })
+        const context = contextOf(orderOf([DEPOSIT_TX]))
+
+        const result = await run(context)
+
+        const [depositHash] = [...node.sent.keys()]
+        expect(result).toEqual({
+            kind: 'success',
+            orderId: 'order-1',
+            txIds: [depositHash],
+            isPaidOutLater: true,
+        })
+        expect(context.signed.map(tx => tx.summary?.counterparty)).toEqual([
+            getAddress(STRANGER),
+        ])
+        expect(context.onOrderSubmitting).toHaveBeenCalledWith('order-1', {
+            isPaidOutLater: true,
+        })
+    })
+    it('runs the same approval then swap on Base, signed and sent for Base', async () => {
+        const baseScope = evmScopeOf(BASE)
+        const baseId = eip155IdOf(BASE)
+        const baseUsdc = getAddress(
+            '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+        )
+        const baseCall = (to: Address, data: Hex) =>
+            serializeTransaction({
+                type: 'eip1559',
+                chainId: baseId,
+                to,
+                data,
+                nonce: ROUTER_NONCE,
+                gas: 1n,
+                maxFeePerGas: 1n,
+                maxPriorityFeePerGas: 1n,
+            })
+        const approve = baseCall(
+            baseUsdc,
+            encodeFunctionData({
+                abi: erc20Abi,
+                functionName: 'approve',
+                args: [ROUTER, AMOUNT],
+            }),
+        )
+        const { r, s: sValue } = parseTransaction(VIEM_TRANSFER_NONCE_0)
+        const node = fakeNode({
+            balance: RICH,
+            callResult: params => {
+                const { to } = params[0] as { to: Address }
+                return isAddressEqual(to, OP_STACK_ORACLE_ADDRESS)
+                    ? numberToHex(1_000n, { size: 32 })
+                    : '0x'
+            },
+        })
+        const context = contextOf(
+            {
+                ...orderOf([approve, baseCall(ROUTER, '0x3593564c')]),
+                steps: [
+                    {
+                        kind: 'sign-transactions',
+                        scope: baseScope,
+                        purpose: 'swap',
+                        transactions: [approve, baseCall(ROUTER, '0x3593564c')],
+                        presignedTransactions: null,
+                    },
+                ],
+            },
+            async request => {
+                const [unsigned] = request.txs as UnsignedTransaction[]
+                const { transaction } = readEvmTransaction(unsigned, BASE)
+                const bytes = serializeTransaction(
+                    { ...transaction, type: 'eip1559' },
+                    { r: r as Hex, s: sValue as Hex, yParity: 0 },
+                )
+                await request.approve?.([
+                    {
+                        scope: unsigned.scope,
+                        id: keccak256(bytes),
+                        bytes: hexToBytes(bytes),
+                    },
+                ])
+            },
+        )
+        const quote = {
+            ...quoteOf(baseUsdc),
+            request: {
+                ...quoteOf(baseUsdc).request,
+                sourceAsset: { ...baseScope, assetId: baseUsdc },
+                destinationAsset: {
+                    ...baseScope,
+                    assetId: BASE.nativeAsset.assetId,
+                },
+            },
+        } as SwapQuote
+
+        const result = await executeEvmSwap({
+            ctx: testChainContext({ chain: BASE }),
+            chain: BASE,
+            input: inputOf({ quote }),
+            context: { ...context, scope: baseScope },
+        })
+
+        expect(result.kind).toBe('success')
+        expect(
+            [...node.sent.values()].map(raw => parseTransaction(raw).chainId),
+        ).toEqual([baseId, baseId])
+        expect(context.signed.map(tx => tx.scope)).toEqual([
+            baseScope,
+            baseScope,
+        ])
     })
 })

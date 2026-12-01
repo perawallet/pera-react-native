@@ -371,7 +371,7 @@ describe('useSettingsWalletConnectDetailsScreen — connected accounts', () => {
         )
         return result.current.connectedAccounts.map(row => ({
             id: (row.account as unknown as MockAccount).id,
-            labels: row.networks.map(({ label, tone }) => [label, tone]),
+            labels: row.networks.map(({ label }) => label),
         }))
     }
 
@@ -393,13 +393,10 @@ describe('useSettingsWalletConnectDetailsScreen — connected accounts', () => {
         )
 
         expect(rows).toEqual([
-            { id: 'algo-only', labels: [['MainNet', 'mainnet']] },
+            { id: 'algo-only', labels: ['MainNet'] },
             {
                 id: 'both',
-                labels: [
-                    ['Mainnet', 'mainnet'],
-                    ['Sepolia', 'testnet'],
-                ],
+                labels: ['Mainnet', 'Sepolia'],
             },
         ])
     })
@@ -419,10 +416,7 @@ describe('useSettingsWalletConnectDetailsScreen — connected accounts', () => {
         expect(rows).toEqual([
             {
                 id: 'both',
-                labels: [
-                    ['MainNet', 'mainnet'],
-                    ['Sepolia', 'testnet'],
-                ],
+                labels: ['MainNet', 'Sepolia'],
             },
         ])
     })
@@ -443,9 +437,7 @@ describe('useSettingsWalletConnectDetailsScreen — connected accounts', () => {
             [algorandOnly],
         )
 
-        expect(rows).toEqual([
-            { id: 'algo-only', labels: [['BetaNet', 'other']] },
-        ])
+        expect(rows).toEqual([{ id: 'algo-only', labels: ['BetaNet'] }])
     })
 
     it('shows an account on the chain it was found on, and names each network with its chain', () => {

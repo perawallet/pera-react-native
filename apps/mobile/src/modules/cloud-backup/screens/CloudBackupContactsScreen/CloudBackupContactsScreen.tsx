@@ -12,7 +12,7 @@
 
 import { Fragment } from 'react'
 import { PWScreen, PWView } from '@components/core'
-import { EmptyView } from '@components/EmptyView'
+import { EmptyState } from '@components/EmptyState'
 import { ListItemDivider } from '@components/ListItemDivider'
 import { useLanguage } from '@hooks/useLanguage'
 import { BackupReviewCard } from '../../components/BackupReviewCard'
@@ -38,11 +38,11 @@ export const CloudBackupContactsScreen = () => {
     if (contacts.length === 0 && availableFromBackupCount === 0) {
         return (
             <PWScreen testID='cloud_backup_contacts_screen'>
-                <EmptyView
-                    icon='person'
+                <EmptyState
+                    visual='contacts'
+                    placement='screen'
                     title={t('cloud_backup.contacts.empty_title')}
                     body={t('cloud_backup.contacts.empty_body')}
-                    shouldTruncateBody={false}
                 />
             </PWScreen>
         )

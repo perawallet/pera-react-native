@@ -11,7 +11,9 @@
  */
 
 import { Decimal } from 'decimal.js'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { PortfolioHistoryPoint } from './chain-adapter'
+import type { PortfolioValueHistoryItem } from './models'
 
 /**
  * The fiat sum of several chains' histories, each oldest first. Chains sample
@@ -52,4 +54,16 @@ export const sumPortfolioHistories = (
             return total.plus(points[cursors[index]].usdValue)
         }, new Decimal(0)),
     }))
+}
+
+/** Ends the series on the total the app shows, stamped now: the backend serves only past, final points and leaves "now" to the app. */
+export const withCurrentValue = (
+    points: PortfolioValueHistoryItem[],
+    currentValue: Nullable<Decimal>,
+    now: Date,
+): PortfolioValueHistoryItem[] => {
+    const last = points.at(-1)
+    // An empty series is the chart's own empty state, not a one-point line.
+    if (currentValue === null || !last || last.datetime >= now) return points
+    return [...points, { datetime: now, preferredValue: currentValue }]
 }

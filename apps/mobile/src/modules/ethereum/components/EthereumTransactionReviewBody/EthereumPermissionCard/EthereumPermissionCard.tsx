@@ -10,35 +10,26 @@
  limitations under the License
  */
 
-import type { TFunction } from 'i18next'
 import {
-    addressCodecs,
+    truncateAddressOn,
     type ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import { PWIcon, PWText, PWView } from '@components/core'
 import { AssetAmount } from '@components/AssetAmount'
 import { AssetIcon } from '@components/AssetIcon'
 import { useLanguage } from '@hooks/useLanguage'
-import type { EthereumPermission } from '../ethereumPermissions'
+import {
+    grantLabelOf,
+    permissionSymbolOf,
+    type EthereumPermission,
+} from '../ethereumPermissions'
 import { useStyles } from './styles'
 
-// What a permission covers, when it is not a plain amount.
-const grantLabelOf = (
-    permission: EthereumPermission,
-    symbol: string,
-    t: TFunction,
-): string => {
-    const { grant } = permission
-    if (grant.kind === 'token') {
-        return t('signing.review.permission_token', {
-            collection: symbol,
-            tokenId: grant.tokenId,
-        })
-    }
-    if (grant.kind !== 'unlimited') return symbol
-    return permission.isCollectionWide
-        ? t('signing.review.permission_collection', { collection: symbol })
-        : t('signing.review.permission_unlimited', { symbol })
+const spenderKeyOf = (grant: EthereumPermission['grant']) => {
+    if (grant.kind === 'revoke') return 'signing.review.permission_revoke'
+    return grant.kind === 'amount' && grant.isIncrease
+        ? 'signing.review.permission_increase'
+        : 'signing.review.permission_spender'
 }
 
 export type EthereumPermissionCardProps = {
@@ -56,9 +47,7 @@ export const EthereumPermissionCard = ({
     const styles = useStyles()
     const { t } = useLanguage()
     const shortAddress = (address: string) =>
-        addressCodecs.has(scope.chainId)
-            ? addressCodecs.get(scope.chainId).truncate(address)
-            : address
+        truncateAddressOn(scope.chainId, address)
 
     return (
         <PWView
@@ -74,12 +63,10 @@ export const EthereumPermissionCard = ({
             {permissions.map(permission => {
                 const spender =
                     permission.spenderName ?? shortAddress(permission.spender)
-                const symbol =
-                    permission.asset?.unitName ??
-                    permission.collectionName ??
-                    shortAddress(permission.contract)
+                const symbol = permissionSymbolOf(permission, shortAddress)
                 const { grant } = permission
                 const isUnlimited = grant.kind === 'unlimited'
+                const isIncrease = grant.kind === 'amount' && !!grant.isIncrease
                 return (
                     <PWView
                         key={permission.key}
@@ -107,12 +94,7 @@ export const EthereumPermissionCard = ({
                                         style={styles.spender}
                                         numberOfLines={1}
                                     >
-                                        {t(
-                                            grant.kind === 'revoke'
-                                                ? 'signing.review.permission_revoke'
-                                                : 'signing.review.permission_spender',
-                                            { spender },
-                                        )}
+                                        {t(spenderKeyOf(grant), { spender })}
                                     </PWText>
                                     {!!permission.spenderName && (
                                         <PWIcon
@@ -167,6 +149,25 @@ export const EthereumPermissionCard = ({
                                             ? 'signing.review.permission_collection_note'
                                             : 'signing.review.permission_unlimited_note',
                                         { symbol },
+                                    )}
+                                </PWText>
+                            </PWView>
+                        )}
+                        {isIncrease && (
+                            <PWView
+                                style={styles.unlimitedNote}
+                                testID='ethereum_review_permission_increase'
+                            >
+                                <PWIcon
+                                    name='warning'
+                                    size='sm'
+                                    variant='warning'
+                                    style={styles.unlimitedIcon}
+                                />
+                                <PWText style={styles.unlimitedText}>
+                                    {t(
+                                        'signing.review.permission_increase_note',
+                                        { spender },
                                     )}
                                 </PWText>
                             </PWView>

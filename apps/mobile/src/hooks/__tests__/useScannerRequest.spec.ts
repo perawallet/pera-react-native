@@ -57,6 +57,14 @@ describe('useScannerRequest', () => {
         expect(open).toHaveBeenCalledTimes(2)
     })
 
+    it('leaves the request for another screen when given no opener', () => {
+        useScannerRequestStore.getState().requestScanner()
+
+        renderHook(() => useScannerRequest(undefined))
+
+        expect(useScannerRequestStore.getState().isRequested).toBe(true)
+    })
+
     it('does nothing without a request', () => {
         const open = vi.fn()
 

@@ -43,9 +43,6 @@ export const useStyles = makeStyles(theme => {
             minWidth: 0,
             flexShrink: 1,
         },
-        primaryCurrency: {
-            color: theme.colors.textMain,
-        },
         chartContainer: {
             gap: theme.spacing.md,
             marginBottom: theme.spacing.md,

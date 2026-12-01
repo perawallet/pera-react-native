@@ -19,16 +19,22 @@ import { useAssetsQuery, useNativeAsset } from '@perawallet/wallet-core-assets'
 import {
     i18nKey,
     type BalanceChange,
-    type I18nKey,
     type TransactionRecord,
     type TransactionSummary,
 } from '@perawallet/wallet-core-chain-contract'
+import {
+    knownEvmContractLabelOf,
+    toEvmNftAssetId,
+} from '@perawallet/wallet-core-chain-ethereum'
 import {
     baseUnitsToDisplayUnits,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
-import { isFeePaidByAccount } from '@perawallet/wallet-core-transactions'
+import {
+    isFeePaidByAccount,
+    recordSignerOf,
+} from '@perawallet/wallet-core-transactions'
 import { transactionIconName } from '@components/TransactionIcon'
 import { useLanguage } from '@hooks/useLanguage'
 import {
@@ -37,14 +43,22 @@ import {
     type TransactionDetailStatus,
     type TransactionDetailSummary,
 } from '@modules/signing'
-import { useResolvedSummaryTitle } from '@modules/transactions'
+import {
+    assessHistoryEntry,
+    leadingAssetsOf,
+    useResolvedSummaryTitle,
+    visibleAssetIdsOf,
+} from '@modules/transactions'
 import { isEvmTransactionHash } from '../utils/isEvmTransactionHash'
+import { callTargetOf } from '../utils/callTargetOf'
+import { headlineFiatOf, headlineLegOf } from '../utils/headlineLegOf'
 import { recordAmountsOf } from '../utils/recordAmountsOf'
 import { recordPartiesOf } from '../utils/recordPartiesOf'
 import {
     CONTRACT_CALL_TITLE_KEY,
     REVOKE_APPROVAL_TITLE_KEY,
 } from '../utils/recordTitleKeys'
+import { useEthereumContractLabel } from './useEthereumContractLabel'
 import type { EthereumTransactionPresentation } from './useEthereumTransactionPresentation'
 
 export type UseEthereumRecordLayoutResult = {
@@ -53,6 +67,8 @@ export type UseEthereumRecordLayoutResult = {
     amountRows: BalanceChange[]
     /** What the history names the asset moved, such as an NFT's collection and token id; the call's own read says it itself. */
     assetLabel?: string
+    /** The token contract of a single non-native transfer, so a lookalike symbol can be told from the asset itself. */
+    assetContract?: string
 }
 
 const STATUS: Record<TransactionRecord['status'], TransactionDetailStatus> = {
@@ -76,18 +92,45 @@ const RECIPIENT_KINDS: readonly TransactionRecord['summary']['kind'][] = [
     'nft-transfer',
 ]
 
-// The row's title stands unless the node read knows more: a revocation, or
-// an action for a call the history named none for.
+// Known from the calldata before the NFT's own record loads, so its leg doesn't flash in meanwhile.
+const readNftAssetIdOf = ({
+    view,
+    standardCall,
+}: EthereumTransactionPresentation): Optional<string> => {
+    if (view.nft) return view.nft.assetId
+    if (standardCall?.kind !== 'nft-transfer') return undefined
+    const [only, ...rest] = standardCall.items
+    if (!only || rest.length > 0) return undefined
+    try {
+        return toEvmNftAssetId(standardCall.contract, only.tokenId)
+    } catch {
+        return undefined
+    }
+}
+
+// The row's title stands unless the node read knows more: a revocation, an
+// NFT grant of token #0 the row took for a revocation, or an action for a call
+// the history named none for. Only a found NFT overrides a revoke: a read that
+// can't place the token, or hasn't yet, says approval of a real ERC-20 revoke.
 const isReadTitleBetter = (
     row: TransactionSummary,
-    readKey: I18nKey,
+    { titleKey, standardCall }: EthereumTransactionPresentation,
 ): boolean =>
-    readKey === REVOKE_APPROVAL_TITLE_KEY ||
-    (!!row.isActionUnknown && readKey !== CONTRACT_CALL_TITLE_KEY)
+    titleKey === REVOKE_APPROVAL_TITLE_KEY ||
+    (row.title.key === REVOKE_APPROVAL_TITLE_KEY &&
+        standardCall?.kind === 'nft-approval' &&
+        !standardCall.isRevocation) ||
+    (!!row.isActionUnknown && titleKey !== CONTRACT_CALL_TITLE_KEY)
+
+export type UseEthereumRecordLayoutOptions = {
+    /** The node read is still loading, and a read call names its contract in its own section. */
+    isReadPending?: boolean
+}
 
 export const useEthereumRecordLayout = (
     record: TransactionRecord,
     presentation?: Nullable<EthereumTransactionPresentation>,
+    { isReadPending = false }: UseEthereumRecordLayoutOptions = {},
 ): UseEthereumRecordLayoutResult => {
     const { t } = useLanguage()
     const heroTitle = useTransactionHeroTitle()
@@ -104,11 +147,41 @@ export const useEthereumRecordLayout = (
         !recordSummary.balanceChanges
             ? recordSummary.amount
             : undefined
+    const contractAddress = isReadPending
+        ? undefined
+        : callTargetOf(record, ownAddress, presentation)
+    const bundledContract = useMemo(
+        () =>
+            contractAddress
+                ? knownEvmContractLabelOf(scope, contractAddress)
+                : undefined,
+        [scope, contractAddress],
+    )
+    const contractLabel = useEthereumContractLabel(
+        scope,
+        contractAddress,
+        bundledContract,
+        !!contractAddress,
+    )
+
     // From the local store only, as the list row does: a page that makes no
     // node read of its own must not trigger one by naming a token.
+    const headlineLeg = leading
+        ? undefined
+        : headlineLegOf(recordSummary.balanceChanges, nativeAsset.assetId)
+    const headlineAssetId = headlineLeg?.assetRef.assetId
+    const heroAssetIds = useMemo(
+        () => [
+            ...new Set([
+                ...visibleAssetIdsOf(recordSummary),
+                ...(headlineAssetId ? [headlineAssetId] : []),
+            ]),
+        ],
+        [recordSummary, headlineAssetId],
+    )
     const { data: storedAssets, isPending: isAssetsPending } = useAssetsQuery(
         scope,
-        leading ? [leading.assetRef.assetId] : [],
+        heroAssetIds,
     )
 
     return useMemo(() => {
@@ -137,24 +210,66 @@ export const useEthereumRecordLayout = (
             }
         }
 
+        const headlineFiat = headlineFiatOf(
+            headlineLeg,
+            nativeAsset,
+            storedAssets,
+        )
+
+        // The same reading the history row titles it with, so the two never disagree.
+        const { titleKey } = assessHistoryEntry({
+            summary: recordSummary,
+            signer: recordSignerOf(record, ownAddress),
+            isSignedElsewhere: record.isSignedElsewhere,
+            accountAddress: ownAddress,
+            chainId: scope.chainId,
+            // The detail's own notice covers poisoning; the title stays the summary's.
+            isSuspectedPoisoning: false,
+            storedAssets,
+        })
+
+        const title =
+            presentation && isReadTitleBetter(recordSummary, presentation)
+                ? { key: presentation.titleKey }
+                : summaryTitle
+
         // Pending only while the store has not answered; a miss is settled and falls back to the raw leg.
         const isAmountLoading = !!leading && !amount && isAssetsPending
+
+        // A read NFT transfer already shows the NFT and its amount, so its leg isn't listed again.
+        // Only NFTs: a token's leg is the balance actually moved, which a fee-taking token can make differ from the call.
+        const readNftAssetId =
+            presentation?.isTransfer &&
+            (presentation.amount || presentation.isAmountLoading)
+                ? readNftAssetIdOf(presentation)
+                : undefined
+        const isShownByRead = (leg: BalanceChange) =>
+            !!readNftAssetId &&
+            leg.assetRef.assetId.toLowerCase() === readNftAssetId.toLowerCase()
+        // Keyed off what the hero resolved, so a leg it couldn't name still shows.
+        const amountRows =
+            amount || isAmountLoading
+                ? []
+                : recordAmountsOf(recordSummary).filter(
+                      leg => !isShownByRead(leg),
+                  )
 
         return {
             summary: {
                 scope,
+                leadingAssets: leadingAssetsOf(recordSummary, storedAssets),
                 iconName:
                     presentation?.iconName ??
                     transactionIconName(recordSummary.icon),
-                title: heroTitle(
-                    presentation &&
-                        isReadTitleBetter(recordSummary, presentation.titleKey)
-                        ? { key: presentation.titleKey }
-                        : summaryTitle,
-                ),
+                title: heroTitle(titleKey ? { key: titleKey } : title),
+                projectName: recordSummary.projectName,
+                projectLogoUrl: recordSummary.projectLogoUrl,
+                isNetworkOnLegs:
+                    recordSummary.kind === 'swap' && amountRows.length > 0,
                 status: STATUS[record.status],
                 amount,
                 isAmountLoading,
+                headlineFiat,
                 transactionId: isEvmTransactionHash(record.id)
                     ? record.id
                     : undefined,
@@ -166,9 +281,15 @@ export const useEthereumRecordLayout = (
                               labelKey: i18nKey('transactions.common.block'),
                               number: record.blockNumber.toString(),
                           },
-                from: parties.from,
+                from: parties.from ?? presentation?.view.from,
                 to: RECIPIENT_KINDS.includes(recordSummary.kind)
                     ? parties.to
+                    : undefined,
+                contract: contractAddress
+                    ? {
+                          address: contractAddress,
+                          ...(contractLabel && { name: contractLabel.name }),
+                      }
                     : undefined,
                 fee:
                     record.fee && isFeePaidByAccount(record, ownAddress)
@@ -182,15 +303,19 @@ export const useEthereumRecordLayout = (
                         : undefined,
                 isFeeMaximum: record.isFeeMaximum,
             },
-            // Keyed off what the hero resolved, so a leg it couldn't name still shows.
-            amountRows:
-                amount || isAmountLoading ? [] : recordAmountsOf(recordSummary),
+            amountRows,
             assetLabel:
                 recordSummary.kind === 'nft-transfer' && recordSummary.subtitle
                     ? t(
                           recordSummary.subtitle.key,
                           recordSummary.subtitle.params,
                       )
+                    : undefined,
+            assetContract:
+                recordSummary.kind === 'token-transfer' &&
+                leading &&
+                leading.assetRef.assetId !== nativeAsset.assetId
+                    ? leading.assetRef.assetId
                     : undefined,
         }
     }, [
@@ -199,6 +324,7 @@ export const useEthereumRecordLayout = (
         scope,
         ownAddress,
         leading,
+        headlineLeg,
         nativeAsset,
         storedAssets,
         isAssetsPending,
@@ -206,5 +332,7 @@ export const useEthereumRecordLayout = (
         summaryTitle,
         heroTitle,
         t,
+        contractAddress,
+        contractLabel,
     ])
 }

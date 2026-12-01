@@ -49,6 +49,8 @@ const HOUR = 3600
 
 const ALGORAND: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 const ETHEREUM: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
+const BASE: ChainScope = { chainId: 'base', networkId: 'mainnet' }
+const BSC: ChainScope = { chainId: 'bsc', networkId: 'mainnet' }
 
 const algoAt = (id: string, seconds: number) =>
     ({ id, roundTime: seconds }) as TransactionHistoryItem
@@ -74,6 +76,8 @@ const feed = (
     isLoadFailed: false,
     isLoadUnavailable: false,
     isLoadIntegrityBlocked: false,
+    isRefreshFailed: false,
+    isRefreshUnavailable: false,
     hasNextPage: false,
     isSearchPaused: false,
     isRetrying: false,
@@ -86,6 +90,91 @@ const entryKeys = (rows: TransactionListRow[]) =>
     rows.filter(row => row.kind !== 'header').map(row => row.key)
 
 describe('mergeHistoryFeeds', () => {
+    describe('a cross-chain swap', () => {
+        const source = {
+            ...ethAt('0xSOURCE', JAN_1 + HOUR),
+            swapLeg: { orderId: 'o1', role: 'source' },
+        } as TransactionRecord
+        const payout = (swapLeg?: TransactionRecord['swapLeg']) =>
+            ({
+                id: '0xPAYOUT',
+                scope: BASE,
+                timestamp: (JAN_1 + 2 * HOUR) * 1000,
+                ...(swapLeg && { swapLeg }),
+            }) as TransactionRecord
+
+        it('lists only its source row once the backend links the payout on the other network', () => {
+            const merged = mergeHistoryFeeds([
+                feed(ETHEREUM, buildRecordListRows([source])),
+                feed(
+                    BASE,
+                    buildRecordListRows([
+                        payout({ orderId: 'o1', role: 'payout' }),
+                    ]),
+                ),
+            ])
+
+            expect(entryKeys(merged.rows)).toEqual(['0xSOURCE'])
+        })
+
+        it('drops a payout the backend has not linked yet when the tracked order names its hash', () => {
+            const merged = mergeHistoryFeeds(
+                [
+                    feed(ETHEREUM, buildRecordListRows([ethAt('0xSOURCE')])),
+                    feed(BASE, buildRecordListRows([payout()])),
+                ],
+                new Map([
+                    ['0xsource', { orderId: 'o1', role: 'source' }],
+                    ['0xpayout', { orderId: 'o1', role: 'payout' }],
+                ]),
+            )
+
+            expect(entryKeys(merged.rows)).toEqual(['0xSOURCE'])
+        })
+
+        it('lists only the swap from a network read for it, without paging or failing on its behalf', () => {
+            const merged = mergeHistoryFeeds(
+                [
+                    feed(BASE, buildRecordListRows([payout()])),
+                    feed(
+                        ETHEREUM,
+                        buildRecordListRows([
+                            source,
+                            ethAt('0xOTHER', JAN_1 + 3 * HOUR),
+                        ]),
+                        {
+                            onlySwapOrderIds: new Set(['o1']),
+                            hasNextPage: true,
+                            isError: true,
+                            isRefreshFailed: true,
+                        },
+                    ),
+                ],
+                new Map([['0xpayout', { orderId: 'o1', role: 'payout' }]]),
+            )
+
+            expect(entryKeys(merged.rows)).toEqual(['0xSOURCE'])
+            expect(merged.scopeByTransactionId.get('0xSOURCE')).toEqual(
+                ETHEREUM,
+            )
+            expect(merged.hasNextPage).toBe(false)
+            expect(merged.failedChainIds).toEqual([])
+        })
+
+        it('keeps the payout where its source is not listed', () => {
+            const merged = mergeHistoryFeeds([
+                feed(
+                    BASE,
+                    buildRecordListRows([
+                        payout({ orderId: 'o1', role: 'payout' }),
+                    ]),
+                ),
+            ])
+
+            expect(entryKeys(merged.rows)).toEqual(['0xPAYOUT'])
+        })
+    })
+
     it('interleaves every network newest first, each row naming its network', () => {
         const merged = mergeHistoryFeeds([
             feed(
@@ -108,7 +197,13 @@ describe('mergeHistoryFeeds', () => {
         expect(merged.rows.filter(row => row.kind === 'header')).toHaveLength(1)
         expect(
             merged.rows.flatMap(row =>
-                row.kind === 'header' ? [] : [row.networkChainId],
+                row.kind === 'header'
+                    ? []
+                    : [
+                          row.kind === 'record'
+                              ? row.record.scope.chainId
+                              : row.scope.chainId,
+                      ],
             ),
         ).toEqual(['algorand', 'ethereum', 'algorand'])
         expect(merged.transactionCount).toBe(3)
@@ -271,6 +366,116 @@ describe('mergeHistoryFeeds', () => {
         expect(merged.transactionCount).toBe(0)
         expect(merged.hasNextPage).toBe(false)
         expect(merged.isFetched).toBe(true)
+    })
+
+    it('names a network that failed with only its own sends listed, apart from one with no history service', () => {
+        const unavailable = mergeHistoryFeeds([
+            feed(
+                ALGORAND,
+                buildTransactionListRows([algoAt('algo', JAN_1)], ALGORAND),
+            ),
+            feed(ETHEREUM, buildRecordListRows([ethAt('sent', JAN_1 + HOUR)]), {
+                isError: true,
+                isRefreshFailed: true,
+                isRefreshUnavailable: true,
+            }),
+        ])
+        const retryable = mergeHistoryFeeds([
+            feed(ALGORAND, [], { isError: true, isLoadFailed: true }),
+            feed(ETHEREUM, buildRecordListRows([ethAt('sent', JAN_1 + HOUR)]), {
+                isError: true,
+                isRefreshFailed: true,
+                isRefreshUnavailable: true,
+            }),
+        ])
+
+        expect(entryKeys(unavailable.rows)).toEqual(['sent', 'algo'])
+        expect(unavailable.isLoadFailed).toBe(false)
+        expect(unavailable.failedChainIds).toEqual([])
+        expect(unavailable.unavailableChainIds).toEqual(['ethereum'])
+        expect(unavailable.isRefreshFailed).toBe(false)
+        expect(unavailable.failedFeeds).toEqual([])
+        expect(retryable.failedChainIds).toEqual(['algorand'])
+        expect(retryable.unavailableChainIds).toEqual(['ethereum'])
+        expect(retryable.failedNetworkNames).toHaveLength(1)
+        expect(retryable.unavailableNetworkNames).toHaveLength(1)
+        expect(retryable.failedFeeds).toEqual([0])
+    })
+
+    it('names an unsupported network apart from a failed one and retries only the failed one', () => {
+        const merged = mergeHistoryFeeds([
+            feed(ETHEREUM, buildRecordListRows([ethAt('eth', JAN_1 + HOUR)])),
+            feed(BASE, [], {
+                isError: true,
+                isLoadFailed: true,
+                isLoadUnavailable: true,
+            }),
+            feed(BSC, [], { isError: true, isLoadFailed: true }),
+        ])
+
+        expect(merged.failedChainIds).toEqual(['bsc'])
+        expect(merged.unavailableChainIds).toEqual(['base'])
+        expect(merged.failedFeeds).toEqual([2])
+        expect(merged.isLoadFailed).toBe(false)
+    })
+
+    it('keeps a network named as failed while it is retried', () => {
+        const merged = mergeHistoryFeeds([
+            feed(ETHEREUM, buildRecordListRows([ethAt('eth', JAN_1)])),
+            feed(BSC, [], {
+                isError: true,
+                isLoadFailed: true,
+                isRetrying: true,
+            }),
+        ])
+
+        expect(merged.failedChainIds).toEqual(['bsc'])
+        expect(merged.isRetrying).toBe(true)
+    })
+
+    it('fails the load when every network failed, naming only the unsupported one apart', () => {
+        const merged = mergeHistoryFeeds([
+            feed(BASE, [], {
+                isError: true,
+                isLoadFailed: true,
+                isLoadUnavailable: true,
+            }),
+            feed(BSC, [], { isError: true, isLoadFailed: true }),
+        ])
+
+        expect(merged.isLoadFailed).toBe(true)
+        expect(merged.isLoadUnavailable).toBe(false)
+        expect(merged.failedChainIds).toEqual([])
+        expect(merged.unavailableChainIds).toEqual(['base'])
+        expect(merged.failedFeeds).toEqual([1])
+    })
+
+    it('names nothing when every network is unsupported', () => {
+        const unsupported = {
+            isError: true,
+            isLoadFailed: true,
+            isLoadUnavailable: true,
+        }
+        const merged = mergeHistoryFeeds([
+            feed(BASE, [], unsupported),
+            feed(BSC, [], unsupported),
+        ])
+
+        expect(merged.isLoadUnavailable).toBe(true)
+        expect(merged.failedChainIds).toEqual([])
+        expect(merged.unavailableChainIds).toEqual([])
+        expect(merged.failedFeeds).toEqual([])
+    })
+
+    it('names no network when every one failed with nothing loaded', () => {
+        const merged = mergeHistoryFeeds([
+            feed(ALGORAND, [], { isError: true, isLoadFailed: true }),
+            feed(ETHEREUM, [], { isError: true, isLoadFailed: true }),
+        ])
+
+        expect(merged.isLoadFailed).toBe(true)
+        expect(merged.failedChainIds).toEqual([])
+        expect(merged.isRefreshFailed).toBe(false)
     })
 
     it('does not fail the load while another network has not reported yet', () => {

@@ -73,6 +73,7 @@ export const DEEPLINK_PAGE_POLICY: Record<DeeplinkType, DeeplinkPagePolicy> = {
     [DeeplinkType.INBOX]: 'origin-gated',
     [DeeplinkType.NOTIFICATIONS]: 'origin-gated',
     [DeeplinkType.PORTFOLIO]: 'origin-gated',
+    [DeeplinkType.TRANSACTION_DETAIL]: 'origin-gated',
     [DeeplinkType.ASSET_TRANSACTIONS]: 'origin-gated',
     [DeeplinkType.SWAP]: 'origin-gated',
     [DeeplinkType.BUY]: 'origin-gated',

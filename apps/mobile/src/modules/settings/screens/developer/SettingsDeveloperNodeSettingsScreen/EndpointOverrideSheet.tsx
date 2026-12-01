@@ -13,13 +13,13 @@
 import {
     PWButton,
     PWInput,
-    PWScrollView,
+    PWSheetLayout,
     PWText,
     PWView,
 } from '@components/core'
 import type { ChainId, NetworkId } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { useBottomSheetResult } from '@modules/bottom-sheet'
+import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { INVALID_ENDPOINT_MESSAGE_KEY } from './isValidEndpoint'
 import { useStyles } from './styles'
@@ -40,7 +40,7 @@ export const EndpointOverrideSheet = ({
     const styles = useStyles()
     const { t } = useLanguage()
     const sheet = useEndpointOverrideSheet({ chainId, networkId })
-    const { resolve, dismiss } = useBottomSheetResult<void>()
+    const { resolve } = useBottomSheetResult<void>()
 
     const errorMessage = (error: Optional<EndpointOverrideSheetError>) => {
         if (error === 'invalid-url') {
@@ -70,60 +70,67 @@ export const EndpointOverrideSheet = ({
     }
 
     return (
-        <PWScrollView
-            inBottomSheet
-            contentContainerStyle={styles.sheetContent}
+        <PWSheetLayout
             testID='endpoint_override_sheet'
-        >
-            <PWText variant='h3'>
-                {t('settings.developer.node_settings.endpoint_sheet_title', {
-                    network: sheet.networkName,
-                })}
-            </PWText>
-            {sheet.currentHost !== undefined && (
-                <PWText variant='caption'>
-                    {t('settings.developer.node_settings.endpoint_current', {
-                        host: sheet.currentHost,
-                    })}
-                </PWText>
-            )}
-
-            <PWInput
-                testID='endpoint_override_url_input'
-                label={t('settings.developer.node_settings.endpoint_url_label')}
-                value={sheet.url}
-                onChangeText={sheet.handleUrlChange}
-                errorMessage={errorMessage(sheet.error)}
-                autoCapitalize='none'
-                autoCorrect={false}
-                keyboardType='url'
-            />
-
-            <PWButton
-                testID='endpoint_override_save_button'
-                variant='primary'
-                title={t('settings.developer.node_settings.endpoint_save')}
-                onPress={() => void handleSaveAndClose()}
-                isLoading={sheet.isChecking}
-            />
-            <PWView style={styles.actionsRow}>
-                <PWButton
-                    testID='endpoint_override_cancel_button'
-                    variant='linkNeutral'
-                    title={t('settings.developer.node_settings.cancel')}
-                    onPress={dismiss}
+            header={
+                <SheetHeader
+                    title={t(
+                        'settings.developer.node_settings.endpoint_sheet_title',
+                        { network: sheet.networkName },
+                    )}
+                    showClose
+                    testID='endpoint_override_sheet_header'
                 />
-                {sheet.hasOverride && (
+            }
+            footer={
+                <PWView style={styles.sheetFooter}>
                     <PWButton
-                        testID='endpoint_override_reset_button'
-                        variant='linkNeutral'
+                        testID='endpoint_override_save_button'
+                        variant='primary'
                         title={t(
-                            'settings.developer.node_settings.endpoint_reset',
+                            'settings.developer.node_settings.endpoint_save',
                         )}
-                        onPress={handleResetAndClose}
+                        onPress={() => void handleSaveAndClose()}
+                        isLoading={sheet.isChecking}
                     />
+                    {sheet.hasOverride && (
+                        <PWButton
+                            testID='endpoint_override_reset_button'
+                            variant='secondary'
+                            title={t(
+                                'settings.developer.node_settings.endpoint_reset',
+                            )}
+                            onPress={handleResetAndClose}
+                        />
+                    )}
+                </PWView>
+            }
+        >
+            <PWView style={styles.sheetBody}>
+                {sheet.currentHost !== undefined && (
+                    <PWText variant='caption'>
+                        {t(
+                            'settings.developer.node_settings.endpoint_current',
+                            {
+                                host: sheet.currentHost,
+                            },
+                        )}
+                    </PWText>
                 )}
+                <PWInput
+                    testID='endpoint_override_url_input'
+                    label={t(
+                        'settings.developer.node_settings.endpoint_url_label',
+                    )}
+                    value={sheet.url}
+                    onChangeText={sheet.handleUrlChange}
+                    errorMessage={errorMessage(sheet.error)}
+                    autoCapitalize='none'
+                    autoCorrect={false}
+                    keyboardType='url'
+                    isInBottomSheet
+                />
             </PWView>
-        </PWScrollView>
+        </PWSheetLayout>
     )
 }

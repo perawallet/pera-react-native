@@ -12,7 +12,7 @@
 
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { renderHook, act } from '@test-utils/render'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Decimal } from 'decimal.js'
 import type {
     ExecuteSwapResult,
@@ -23,8 +23,10 @@ import type {
 import {
     NoConnectionError,
     PeraNetworkError,
+    logger,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import { SwapDestinationChainError } from '@packages/swaps/src/errors'
 import {
     useSwapExecution,
     type SwapExecutionOutcome,
@@ -33,17 +35,33 @@ import {
 const mockT = vi.fn((key: string) => key)
 const mockExecuteSwap = vi.fn()
 const mockResetMutation = vi.fn()
+const mockCreateQuotes = vi.fn()
 
 // The pipeline itself (preflights, group plans, signing, submission) is the
 // swaps package's `executeSwap`, covered by its own spec. This hook only maps
 // its results onto status and localized copy.
-vi.mock('@perawallet/wallet-core-swaps', () => ({
+vi.mock('@perawallet/wallet-core-swaps', async () => ({
     SwapAccountUnsupportedError: class SwapAccountUnsupportedError extends Error {},
     SwapCosignUnsupportedError: class SwapCosignUnsupportedError extends Error {},
     useExecuteSwapMutation: () => ({
         mutateAsync: mockExecuteSwap,
         reset: mockResetMutation,
     }),
+    useCreateQuotesMutation: () => ({ mutateAsync: mockCreateQuotes }),
+    // Pure helpers, imported by path so the factory stays free of the package's
+    // hooks and stores.
+    ...(await vi.importActual<
+        typeof import('@packages/swaps/src/utils/quoteFreshness')
+    >('@packages/swaps/src/utils/quoteFreshness')),
+    ...(await vi.importActual<
+        typeof import('@packages/swaps/src/utils/routerErrors')
+    >('@packages/swaps/src/utils/routerErrors')),
+    ...(await vi.importActual<
+        typeof import('@packages/swaps/src/execution/failureStep')
+    >('@packages/swaps/src/execution/failureStep')),
+    ...(await vi.importActual<typeof import('@packages/swaps/src/errors')>(
+        '@packages/swaps/src/errors',
+    )),
 }))
 
 vi.mock('@perawallet/wallet-core-signing', () => ({
@@ -113,8 +131,17 @@ vi.mock('@hooks/useLanguage', () => ({
     }),
 }))
 
-const makeQuote = (quoteId: string): SwapQuote =>
-    ({ quoteId }) as unknown as SwapQuote
+const makeQuote = (quoteId: string, overrides: Partial<SwapQuote> = {}) =>
+    ({
+        quoteId,
+        provider: 'xo',
+        request: { sourceAddress: 'SENDER' },
+        amountOut: new Decimal('1000'),
+        minimumAmountOut: new Decimal('990'),
+        fetchedAt: Date.now(),
+        expiresAt: null,
+        ...overrides,
+    }) as unknown as SwapQuote
 
 const resolveWith = (result: ExecuteSwapResult) =>
     mockExecuteSwap.mockResolvedValue(result)
@@ -152,9 +179,17 @@ const holdExecution = () => {
 const nodeError = Object.assign(new Error('node'), { code: 'node_error' })
 
 describe('useSwapExecution', () => {
+    // Only Date is frozen: two quotes with one id compare equal, and a slow
+    // worker can't age a fixture into the re-quote margin mid-file.
     beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] })
         vi.clearAllMocks()
+        mockCreateQuotes.mockResolvedValue([])
         resolveWith({ kind: 'success', orderId: '1', txIds: ['tx-1'] })
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
     })
 
     it('starts with idle status', () => {
@@ -188,7 +223,7 @@ describe('useSwapExecution', () => {
             const outcome = await run(async () => true, result.current)
 
             expect(mockExecuteSwap).toHaveBeenCalledOnce()
-            expect(outcome).toEqual({ kind: 'success' })
+            expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
         })
 
         it('creates no order when the user declines', async () => {
@@ -201,16 +236,33 @@ describe('useSwapExecution', () => {
             expect(result.current.status).toBe('idle')
         })
 
-        it('creates no order when the sheet closed meanwhile', async () => {
+        it('waits for destination preparation before closing a cancelled swap', async () => {
             const { result } = renderHook(() => useSwapExecution())
 
             const outcome = await run(async () => {
-                result.current.cancel()
+                expect(result.current.cancel()).toBe(false)
                 return true
             }, result.current)
 
             expect(mockExecuteSwap).not.toHaveBeenCalled()
             expect(outcome).toEqual({ kind: 'cancelled' })
+        })
+
+        it('logs a preparation error that lands after cancel and ends cancelled', async () => {
+            const warn = vi.spyOn(logger, 'warn')
+            const thrown = new Error('opt-in unknown')
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(async () => {
+                result.current.cancel()
+                throw thrown
+            }, result.current)
+
+            expect(outcome).toEqual({ kind: 'cancelled' })
+            expect(warn).toHaveBeenCalledWith(
+                'Swap destination preparation failed after cancel',
+                expect.objectContaining({ error: thrown }),
+            )
         })
 
         it('fails in the prepare phase when it throws, with no order', async () => {
@@ -224,6 +276,51 @@ describe('useSwapExecution', () => {
             expect(outcome).toMatchObject({ kind: 'error', phase: 'prepare' })
             expect(result.current.status).toBe('error')
         })
+
+        it('names the network in the prepare error when it cannot be enabled', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(async () => {
+                throw new SwapDestinationChainError('ethereum')
+            }, result.current)
+
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(outcome).toMatchObject({
+                kind: 'error',
+                phase: 'prepare',
+                message: 'swap.execution.enable_network_failed_body',
+            })
+        })
+
+        it.each([
+            [
+                'a sponsor refusal',
+                new PeraNetworkError('client', { status: 400 }),
+            ],
+            [
+                'a sponsor outage',
+                new PeraNetworkError('server', { status: 503 }),
+            ],
+        ])(
+            'never blames the swap provider for %s while readying it',
+            async (_label, error) => {
+                const { result } = renderHook(() => useSwapExecution())
+
+                const outcome = await run(async () => {
+                    throw error
+                }, result.current)
+
+                expect(mockExecuteSwap).not.toHaveBeenCalled()
+                expect(outcome).toMatchObject({
+                    kind: 'error',
+                    phase: 'prepare',
+                    title: 'swap.execution.failed_title.prepare',
+                })
+                expect(outcome).not.toMatchObject({
+                    message: expect.stringMatching(/provider/),
+                })
+            },
+        )
     })
 
     it('runs the quote with localized signing copy', async () => {
@@ -252,7 +349,7 @@ describe('useSwapExecution', () => {
 
         const outcome = await executeOnce(result.current.execute)
 
-        expect(outcome).toEqual({ kind: 'success' })
+        expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
         expect(result.current.status).toBe('success')
         expect(result.current.txIds).toEqual(['group-1-id', 'group-2-id'])
     })
@@ -381,7 +478,6 @@ describe('useSwapExecution', () => {
             outcomePromise = result.current.execute(makeQuote('quote-1'))
         })
 
-        // `isCancellable` in the confirmation sheet is `status === 'preparing'`.
         for (const phase of [
             'preparing',
             'signing',
@@ -415,7 +511,7 @@ describe('useSwapExecution', () => {
         expect(held.variables()?.isCancelled()).toBe(false)
 
         act(() => {
-            result.current.cancel()
+            expect(result.current.cancel()).toBe(true)
         })
         expect(held.variables()?.isCancelled()).toBe(true)
 
@@ -428,6 +524,28 @@ describe('useSwapExecution', () => {
         expect(outcome).toEqual({ kind: 'cancelled' })
         expect(result.current.status).toBe('idle')
         expect(result.current.error).toBeNull()
+    })
+
+    it('refuses cancellation as soon as signing starts, before React updates', async () => {
+        const held = holdExecution()
+        const { result } = renderHook(() => useSwapExecution())
+
+        let pending: Optional<Promise<SwapExecutionOutcome>>
+        act(() => {
+            pending = result.current.execute(makeQuote('quote-1'))
+        })
+        expect(result.current.status).toBe('preparing')
+
+        act(() => {
+            held.variables()?.onProgress('signing')
+            expect(result.current.cancel()).toBe(false)
+        })
+        expect(held.variables()?.isCancelled()).toBe(false)
+
+        await act(async () => {
+            held.release({ kind: 'success', orderId: '1', txIds: [] })
+            await pending
+        })
     })
 
     it('clears a previous cancel request on the next execute', async () => {
@@ -479,13 +597,11 @@ describe('useSwapExecution', () => {
 
         const outcome = await executeOnce(result.current.execute)
 
-        // Same keys the send path resolves, so the toast is titled "Asset
-        // frozen" rather than the generic swap headline.
         expect(outcome).toEqual({
             kind: 'error',
             phase: 'prepare',
             message: 'errors.transaction.asset_frozen.body',
-            title: 'errors.transaction.asset_frozen.title',
+            title: 'swap.execution.failed_title.prepare',
         })
         expect(result.current.status).toBe('error')
         expect(result.current.error).toEqual({
@@ -509,16 +625,12 @@ describe('useSwapExecution', () => {
             kind: 'error',
             phase: 'prepare',
             message: 'swap.execution.insufficient_native_body',
-            title: 'swap.execution.insufficient_native_title',
+            title: 'swap.execution.failed_title.prepare',
         })
         // The 5_000 µALGO shortfall reaches the copy in display units.
         expect(mockT).toHaveBeenCalledWith(
             'swap.execution.insufficient_native_body',
             { amount: '0.005', symbol: 'ALGO' },
-        )
-        expect(mockT).toHaveBeenCalledWith(
-            'swap.execution.insufficient_native_title',
-            { symbol: 'ALGO' },
         )
         expect(result.current.status).toBe('error')
     })
@@ -556,7 +668,7 @@ describe('useSwapExecution', () => {
             kind: 'error',
             phase: 'prepare',
             message: 'errors.general.body',
-            title: 'errors.general.title',
+            title: 'swap.execution.failed_title.prepare',
         })
         expect(result.current.status).toBe('error')
         expect(result.current.error).toEqual({
@@ -566,21 +678,29 @@ describe('useSwapExecution', () => {
     })
 
     it.each([
-        ['4xx', new PeraNetworkError('client', { status: 400 })],
-        ['5xx', new PeraNetworkError('server', { status: 502 })],
+        ['an uncoded 4xx', new PeraNetworkError('client', { status: 400 })],
+        [
+            'a declined order',
+            new PeraNetworkError('client', {
+                status: 422,
+                backendCode: 'order_rejected',
+            }),
+        ],
     ])(
-        'points a backend prepare %s at another provider under the swap headline',
+        'points %s at another provider when there is one',
         async (_label, error) => {
             failWith({ phase: 'prepare', reason: 'prepare-failed', error })
-            const { result } = renderHook(() => useSwapExecution())
+            const { result } = renderHook(() =>
+                useSwapExecution({ canChooseProvider: true }),
+            )
 
             const outcome = await executeOnce(result.current.execute)
 
-            // No title: the caller falls back to swap.execution.error_title.
             expect(outcome).toEqual({
                 kind: 'error',
                 phase: 'prepare',
                 message: 'swap.execution.provider_failed_body',
+                title: 'swap.execution.failed_title.prepare',
             })
             expect(result.current.error).toEqual({
                 phase: 'prepare',
@@ -588,6 +708,42 @@ describe('useSwapExecution', () => {
             })
         },
     )
+
+    it.each([
+        [
+            'an uncoded 5xx',
+            new PeraNetworkError('server', { status: 502 }),
+            'swap.execution.provider_unavailable_body',
+        ],
+        [
+            'a rate-limited upstream',
+            new PeraNetworkError('client', {
+                status: 429,
+                backendCode: 'upstream_rate_limited',
+            }),
+            'swap.execution.provider_unavailable_body',
+        ],
+        [
+            'an order the balance cannot cover',
+            new PeraNetworkError('client', {
+                status: 422,
+                backendCode: 'insufficient_balance',
+            }),
+            'swap.execution.order_insufficient_balance_body',
+        ],
+    ])('names what to do about %s', async (_label, error, message) => {
+        failWith({ phase: 'prepare', reason: 'prepare-failed', error })
+        const { result } = renderHook(() => useSwapExecution())
+
+        const outcome = await executeOnce(result.current.execute)
+
+        expect(outcome).toEqual({
+            kind: 'error',
+            phase: 'prepare',
+            message,
+            title: 'swap.execution.failed_title.prepare',
+        })
+    })
 
     it('keeps the timeout copy for a prepare that never got an answer', async () => {
         failWith({
@@ -603,7 +759,7 @@ describe('useSwapExecution', () => {
             kind: 'error',
             phase: 'prepare',
             message: 'errors.network.timeout.body',
-            title: 'errors.network.timeout.title',
+            title: 'swap.execution.failed_title.prepare',
         })
     })
 
@@ -639,8 +795,12 @@ describe('useSwapExecution', () => {
         })
     })
 
-    it('shows generic localized copy for a signing failure', async () => {
-        failWith({ phase: 'signing', reason: 'signing-failed' })
+    it('says a signing failure sent nothing, under the failing step', async () => {
+        failWith({
+            phase: 'signing',
+            reason: 'signing-failed',
+            step: 'approval',
+        })
         const { result } = renderHook(() => useSwapExecution())
 
         const outcome = await executeOnce(result.current.execute)
@@ -648,12 +808,13 @@ describe('useSwapExecution', () => {
         expect(outcome).toEqual({
             kind: 'error',
             phase: 'signing',
-            message: 'swap.execution.error_body',
+            message: 'swap.execution.signing_failed_body',
+            title: 'swap.execution.failed_title.approval',
         })
         expect(result.current.status).toBe('error')
         expect(result.current.error).toEqual({
             phase: 'signing',
-            message: 'swap.execution.error_body',
+            message: 'swap.execution.signing_failed_body',
         })
     })
 
@@ -667,11 +828,11 @@ describe('useSwapExecution', () => {
 
         const outcome = await executeOnce(result.current.execute)
 
-        // Must not collapse into the generic `swap.execution.error_body`.
         expect(outcome).toEqual({
             kind: 'error',
             phase: 'signing',
             message: 'swap.execution.quantum_fee_unsupported',
+            title: 'swap.execution.failed_title.swap',
         })
         expect(result.current.error?.message).toBe(
             'swap.execution.quantum_fee_unsupported',
@@ -691,9 +852,7 @@ describe('useSwapExecution', () => {
         expect(outcome?.kind).toBe('error')
         if (outcome?.kind === 'error') {
             expect(outcome.phase).toBe('submission')
-            // The toast headline must match the body instead of the caller
-            // always rendering a hardcoded "Swap Failed".
-            expect(outcome.title).toBe('errors.general.title')
+            expect(outcome.title).toBe('swap.execution.failed_title.swap')
         }
         expect(result.current.status).toBe('error')
         expect(result.current.error?.phase).toBe('submission')
@@ -729,27 +888,181 @@ describe('useSwapExecution', () => {
         }
     })
 
-    it.each([
-        [
-            { phase: 'prepare', reason: 'no-signable-steps' } as const,
-            'swap.execution.error_body',
-        ],
-        [
-            { phase: 'prepare', reason: 'unsupported-steps' } as const,
-            'swap.execution.error_body',
-        ],
-        [
-            { phase: 'prepare', reason: 'quote-mismatch' } as const,
-            'swap.execution.error_body',
-        ],
-    ])('maps %o to its untitled message', async (failure, message) => {
-        failWith(failure)
+    it('names the swap step for a reverted swap and the approval step for a reverted approval', async () => {
         const { result } = renderHook(() => useSwapExecution())
+
+        failWith({
+            phase: 'submission',
+            reason: 'reverted',
+            error: new Error('reverted'),
+            step: 'approval',
+        })
+        const approval = await executeOnce(result.current.execute)
+        failWith({
+            phase: 'submission',
+            reason: 'reverted',
+            error: new Error('reverted'),
+            step: 'swap',
+        })
+        const swap = await executeOnce(result.current.execute)
+
+        expect(approval).toMatchObject({
+            title: 'swap.execution.failed_title.approval',
+        })
+        expect(swap).toMatchObject({
+            title: 'swap.execution.failed_title.swap',
+        })
+    })
+
+    it('never points a declined order at another provider when the quote had only one', async () => {
+        failWith({
+            phase: 'prepare',
+            reason: 'prepare-failed',
+            error: new PeraNetworkError('client', { status: 400 }),
+        })
+        const { result } = renderHook(() =>
+            useSwapExecution({ canChooseProvider: false }),
+        )
 
         const outcome = await executeOnce(result.current.execute)
 
-        expect(outcome).toEqual({ kind: 'error', phase: 'prepare', message })
-        expect(result.current.error).toEqual({ phase: 'prepare', message })
+        expect(outcome).toMatchObject({
+            message: 'swap.execution.provider_failed_single_body',
+        })
+    })
+
+    it.each([
+        [
+            { phase: 'prepare', reason: 'no-signable-steps' } as const,
+            true,
+            'swap.execution.unsupported_order_body',
+        ],
+        [
+            { phase: 'prepare', reason: 'unsupported-steps' } as const,
+            true,
+            'swap.execution.unsupported_order_body',
+        ],
+        [
+            { phase: 'prepare', reason: 'quote-mismatch' } as const,
+            true,
+            'swap.execution.quote_mismatch_body',
+        ],
+        [
+            { phase: 'prepare', reason: 'unsupported-steps' } as const,
+            false,
+            'swap.execution.unsupported_order_single_body',
+        ],
+        [
+            { phase: 'prepare', reason: 'quote-mismatch' } as const,
+            false,
+            'swap.execution.quote_mismatch_single_body',
+        ],
+    ])(
+        'maps %o (provider choice: %s) to its message',
+        async (failure, canChooseProvider, message) => {
+            failWith(failure)
+            const { result } = renderHook(() =>
+                useSwapExecution({ canChooseProvider }),
+            )
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'error',
+                phase: 'prepare',
+                message,
+                title: 'swap.execution.failed_title.prepare',
+            })
+            expect(result.current.error).toEqual({ phase: 'prepare', message })
+        },
+    )
+
+    describe('re-pricing a quote that is about to lapse', () => {
+        const nearlyExpired = () =>
+            makeQuote('quote-old', { fetchedAt: Date.now() - 50_000 })
+        const offer = (quoteId: string, overrides: Partial<SwapQuote> = {}) =>
+            makeQuote(quoteId, { fetchedAt: Date.now(), ...overrides })
+
+        const run = async (
+            current: {
+                execute: ReturnType<typeof useSwapExecution>['execute']
+            },
+            quote: SwapQuote,
+        ) => {
+            let outcome: Optional<SwapExecutionOutcome>
+            await act(async () => {
+                outcome = await current.execute(quote)
+            })
+            return outcome
+        }
+
+        it("runs the same provider's fresh offer when its floor holds", async () => {
+            const fresh = offer('quote-new')
+            mockCreateQuotes.mockResolvedValue([fresh])
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(result.current, nearlyExpired())
+
+            expect(mockCreateQuotes).toHaveBeenCalledWith(
+                nearlyExpired().request,
+            )
+            expect(mockExecuteSwap).toHaveBeenCalledWith(
+                expect.objectContaining({ quote: fresh }),
+            )
+            expect(outcome).toEqual({ kind: 'success', isPaidOutLater: false })
+        })
+
+        it('does not re-quote a quote with life left', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            await run(
+                result.current,
+                makeQuote('quote-1', { fetchedAt: Date.now() - 30_000 }),
+            )
+
+            expect(mockCreateQuotes).not.toHaveBeenCalled()
+            expect(mockExecuteSwap).toHaveBeenCalledOnce()
+        })
+
+        it('asks for a fresh confirm when the new floor is below the confirmed one', async () => {
+            mockCreateQuotes.mockResolvedValue([
+                offer('quote-new', {
+                    amountOut: new Decimal('1100'),
+                    minimumAmountOut: new Decimal('980'),
+                }),
+            ])
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(result.current, nearlyExpired())
+
+            expect(outcome).toEqual({ kind: 'stale-quote' })
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(result.current.status).toBe('idle')
+        })
+
+        it('asks for a fresh confirm when the re-quote fails', async () => {
+            mockCreateQuotes.mockRejectedValue(new Error('offline'))
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(result.current, nearlyExpired())
+
+            expect(outcome).toEqual({ kind: 'stale-quote' })
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+        })
+
+        it('abandons the swap when the sheet closes during the re-quote', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+            mockCreateQuotes.mockImplementation(async () => {
+                result.current.cancel()
+                return [offer('quote-new')]
+            })
+
+            const outcome = await run(result.current, nearlyExpired())
+
+            expect(outcome).toEqual({ kind: 'cancelled' })
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(result.current.status).toBe('idle')
+        })
     })
 
     it('clears the previous error when a new execution starts', async () => {
@@ -772,24 +1085,62 @@ describe('useSwapExecution', () => {
         })
     })
 
-    it('leaves status on the last phase when the execution throws', async () => {
+    it('exits preparation with a visible error when execution throws', async () => {
+        const warn = vi.spyOn(logger, 'warn')
+        const thrown = new Error('decode failed')
         mockExecuteSwap.mockImplementationOnce(
             async (vars: ExecuteSwapVariables) => {
                 vars.onProgress('preparing')
-                throw new Error('decode failed')
+                throw thrown
             },
         )
         const { result } = renderHook(() => useSwapExecution())
 
-        await act(async () => {
-            await expect(
-                result.current.execute(makeQuote('quote-throw')),
-            ).rejects.toThrow('decode failed')
-        })
+        const outcome = await executeOnce(result.current.execute)
 
-        expect(result.current.status).toBe('preparing')
-        expect(result.current.error).toBeNull()
+        expect(warn).toHaveBeenCalledWith(
+            'Swap execution stopped with an error',
+            expect.objectContaining({ phase: 'prepare', error: thrown }),
+        )
+
+        expect(outcome).toEqual({
+            kind: 'error',
+            phase: 'prepare',
+            message: 'errors.general.body',
+            title: 'swap.execution.failed_title.prepare',
+        })
+        expect(result.current.status).toBe('error')
+        expect(result.current.error).toEqual({
+            phase: 'prepare',
+            message: 'errors.general.body',
+        })
     })
+
+    it.each([
+        ['submitting', 'submission'],
+        ['updating-status', 'status-update'],
+    ] as const)(
+        'keeps the swap outcome uncertain when execution throws during %s',
+        async (progress, phase) => {
+            mockExecuteSwap.mockImplementationOnce(
+                async (vars: ExecuteSwapVariables) => {
+                    vars.onProgress(progress)
+                    throw new Error('execution interrupted')
+                },
+            )
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await executeOnce(result.current.execute)
+
+            expect(outcome).toEqual({
+                kind: 'error',
+                phase,
+                message: 'errors.submission.unknown_outcome.body',
+                title: 'errors.submission.unknown_outcome.title',
+            })
+            expect(result.current.status).toBe('error')
+        },
+    )
 
     it('reports a swap the account cannot run as an error, not a rejection', async () => {
         const { SwapAccountUnsupportedError } =
@@ -800,7 +1151,11 @@ describe('useSwapExecution', () => {
         const outcome = await executeOnce(result.current.execute)
 
         expect(outcome).toEqual(
-            expect.objectContaining({ kind: 'error', phase: 'prepare' }),
+            expect.objectContaining({
+                kind: 'error',
+                phase: 'prepare',
+                title: 'swap.execution.failed_title.prepare',
+            }),
         )
         expect(result.current.status).toBe('error')
         expect(mockTxError).toHaveBeenCalledTimes(1)

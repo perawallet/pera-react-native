@@ -20,6 +20,13 @@ import {
     type PWBottomSheetSize,
 } from '../PWBottomSheet'
 import { Text } from 'react-native'
+import { PWSheetSizeContext } from '../sheetSizeContext'
+import { LockOverlayProvider } from '@hooks/useIsLockOverlayVisible'
+import { useIsInHiddenContainer } from '@hooks/useIsAnimationVisible'
+
+const HiddenProbe = () => (
+    <Text>{useIsInHiddenContainer() ? 'hidden' : 'shown'}</Text>
+)
 
 // The shared mock's NotifierWrapper takes no ref; this one hands out a stable
 // handle per wrapper, as the real class-based NotifierRoot does.
@@ -97,7 +104,11 @@ vi.mock('@gorhom/bottom-sheet', async () => {
         BottomSheetScrollView: ({ children, ...props }: any) =>
             React.createElement('div', { ...props }, children),
         BottomSheetView: ({ children, ...props }: any) =>
-            React.createElement('div', { ...props }, children),
+            React.createElement(
+                'div',
+                { ...props, 'data-testid': 'bottom-sheet-view' },
+                children,
+            ),
         BottomSheetFlatList: ({ data, renderItem, ...props }: any) =>
             React.createElement(
                 'div',
@@ -151,6 +162,30 @@ describe('PWBottomSheet', () => {
         )
 
         expect(screen.getByText('Sheet Content')).toBeTruthy()
+    })
+
+    // The real sheet renders in a portal that drops the owner's contexts, so it
+    // hands the owner's visibility to its content itself.
+    it('marks its content hidden while its owner is hidden', () => {
+        render(
+            <LockOverlayProvider value={true}>
+                <PWBottomSheet isVisible={true}>
+                    <HiddenProbe />
+                </PWBottomSheet>
+            </LockOverlayProvider>,
+        )
+
+        expect(screen.getByText('hidden')).toBeTruthy()
+    })
+
+    it('marks its content shown while its owner is visible', () => {
+        render(
+            <PWBottomSheet isVisible={true}>
+                <HiddenProbe />
+            </PWBottomSheet>,
+        )
+
+        expect(screen.getByText('shown')).toBeTruthy()
     })
 
     it('does not show children when not visible', () => {
@@ -303,6 +338,16 @@ describe('PWBottomSheet', () => {
         expect(capturedProps.activeOffsetY).toEqual([-10, 10])
     })
 
+    it('gives up the content pan on a sideways drag so horizontal scrollers keep it', () => {
+        render(
+            <PWBottomSheet isVisible={true}>
+                <Text>Content</Text>
+            </PWBottomSheet>,
+        )
+
+        expect(capturedProps.failOffsetX).toEqual([-10, 10])
+    })
+
     it('lets an explicit enableContentPanningGesture opt-out pass through', () => {
         render(
             <PWBottomSheet
@@ -334,6 +379,33 @@ describe('PWBottomSheet', () => {
             })
         },
     )
+
+    it('lays the handle over the content when asked, and in the flow otherwise', () => {
+        const { rerender } = render(
+            <PWBottomSheet
+                isVisible={true}
+                enablePanDownToClose={true}
+                handleOverlaysContent
+            >
+                <Text>Content</Text>
+            </PWBottomSheet>,
+        )
+
+        expect(capturedProps.handleStyle).toEqual(
+            expect.objectContaining({ position: 'absolute', top: 0 }),
+        )
+
+        rerender(
+            <PWBottomSheet
+                isVisible={true}
+                enablePanDownToClose={true}
+            >
+                <Text>Content</Text>
+            </PWBottomSheet>,
+        )
+
+        expect(capturedProps.handleStyle).toBeUndefined()
+    })
 
     it('shows the drag-handle notch on non-full pan-down sheets', () => {
         render(
@@ -407,6 +479,52 @@ describe('PWBottomSheet', () => {
 
         expect(capturedProps.keyboardBehavior).toBe('interactive')
     })
+
+    it('tells its content its size', () => {
+        const SizeProbe = () => (
+            <Text>{`size:${React.useContext(PWSheetSizeContext)}`}</Text>
+        )
+        render(
+            <PWBottomSheet
+                isVisible={true}
+                size='auto'
+            >
+                <SizeProbe />
+            </PWBottomSheet>,
+        )
+
+        expect(screen.getByText('size:auto')).toBeTruthy()
+    })
+
+    it('measures auto sheets through the gorhom container', () => {
+        render(
+            <PWBottomSheet
+                isVisible={true}
+                size='auto'
+            >
+                <Text>Sheet Content</Text>
+            </PWBottomSheet>,
+        )
+
+        expect(screen.getByTestId('bottom-sheet-view')).toBeTruthy()
+    })
+
+    it.each<PWBottomSheetSize>(['modal', 'full'])(
+        'skips the content-sized gorhom container for %s sheets',
+        size => {
+            render(
+                <PWBottomSheet
+                    isVisible={true}
+                    size={size}
+                >
+                    <Text>Sheet Content</Text>
+                </PWBottomSheet>,
+            )
+
+            expect(screen.queryByTestId('bottom-sheet-view')).toBeNull()
+            expect(screen.getByText('Sheet Content')).toBeTruthy()
+        },
+    )
 
     it('renders children when autoCreateContainer is false', () => {
         render(

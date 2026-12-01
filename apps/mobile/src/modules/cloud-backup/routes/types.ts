@@ -17,6 +17,7 @@ export type CloudBackupStackParamList = {
     CloudBackupVerify: undefined
     CloudBackupStoreEncryptionKey: undefined
     CloudBackupOverview: undefined
+    CloudBackupConfirmCredentials: undefined
     CloudBackupAccounts: undefined
     CloudBackupAccountsReview: undefined
     CloudBackupContacts: undefined
@@ -26,4 +27,5 @@ export type CloudBackupStackParamList = {
     CloudBackupRestorePassphrase: undefined
     CloudBackupRestoreScan: undefined
     CloudBackupRestoreEncryptionKey: undefined
+    CloudBackupRestoreSelectAccounts: undefined
 }

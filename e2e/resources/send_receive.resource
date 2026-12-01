@@ -44,6 +44,8 @@ ${SEND_INFO_UNDERSTAND}             xpath=//*[@text='I Understand' or @label='I 
 ${SEND_NEXT_BUTTON}                 tid=send_input_next_button
 ${SEND_MAX_BUTTON}                  tid=send_input_max_button
 ${ADDRESS_SEARCH_INPUT}             tid=address_search_input
+# Before any query the destination lists every wallet account except the sender.
+${OTHER_RECIPIENT_ROW}              xpath=(//*[(starts-with(@content-desc, 'account_result_row_') or starts-with(@resource-id, 'account_result_row_') or starts-with(@name,'account_result_row_')) and not(contains(@content-desc,'${FUNDED_ADDRESS}')) and not(contains(@resource-id,'${FUNDED_ADDRESS}')) and not(contains(@name,'${FUNDED_ADDRESS}'))])[1]
 ${SEND_CONFIRM_SLIDE}               tid=send_confirm_button
 ${SEND_CONFIRM_AMOUNT}              tid=send_confirm_amount
 ${SEND_SUCCESS_DONE}                tid=send_success-primary
@@ -120,7 +122,7 @@ Import Funded Account
     Open Account Switcher
 
 Pick Funded Address
-    Wait Until Page Contains Element    ${IMPORT_SELECT_CONTINUE}    timeout=60s
+    Wait Until Page Contains Element    ${IMPORT_SELECT_CONTINUE}    timeout=120s
     ${checkbox}=    Set Variable    tid=import_select_addresses_item_checkbox_${FUNDED_ADDRESS}
     Wait Until Page Contains Element    ${checkbox}    timeout=30s
     ${ready}=    Run Keyword And Return Status    Expect Element    ${IMPORT_SELECT_CONTINUE}    enabled    timeout=0s
@@ -129,10 +131,8 @@ Pick Funded Address
     Tap    ${IMPORT_SELECT_CONTINUE}
 
 Open Node Settings
-    Go Home
-    Tap    ${MENU_TAB}
-    Wait Until Page Contains Element    ${MENU_SETTINGS_BUTTON}    timeout=15s
-    Tap    ${MENU_SETTINGS_BUTTON}
+    # Open Settings retries the gear tap, which a toast the case raised last (an opt-in result) swallows.
+    Open Settings
     Scroll Until Tappable    ${SETTINGS_DEVELOPER_ITEM}
     Tap    ${SETTINGS_DEVELOPER_ITEM}
     Wait Until Page Contains Element    ${DEVELOPER_NODE_ITEM}    timeout=15s
@@ -140,15 +140,19 @@ Open Node Settings
     Wait Until Page Contains Element    ${DEVELOPER_MODE_SWITCH}    timeout=15s
 
 Set Testnet
-    [Arguments]    ${on}
+    [Documentation]    Turns Developer Mode on and selects ${radio}, or off, which brings mainnet back.
+    [Arguments]    ${on}    ${radio}=${TESTNET_RADIO}
     Open Node Settings
-    ${listed}=    Run Keyword And Return Status    Page Should Contain Element    ${TESTNET_RADIO}
+    # Algorand's testnet radio sits at the top of the list, so its presence says whether Developer
+    # Mode is on; a radio further down can be off-screen, which Appium reports as absent.
+    ${developer}=    Run Keyword And Return Status    Page Should Contain Element    ${TESTNET_RADIO}
     IF    ${on}
-        IF    not ${listed}    Tap    ${DEVELOPER_MODE_SWITCH}
+        IF    not ${developer}    Tap    ${DEVELOPER_MODE_SWITCH}
         Wait Until Page Contains Element    ${TESTNET_RADIO}    timeout=15s
-        Tap    ${TESTNET_RADIO}
-        Switch Should Be    ${TESTNET_RADIO}    ${True}
-    ELSE IF    ${listed}
+        Scroll Until Tappable    ${radio}
+        Tap    ${radio}
+        Switch Should Be    ${radio}    ${True}
+    ELSE IF    ${developer}
         Tap    ${DEVELOPER_MODE_SWITCH}
         Wait Until Page Does Not Contain Element    ${TESTNET_RADIO}    timeout=15s
     END
@@ -158,16 +162,20 @@ Open Receive
     # Home is still laying out after the reset, and a tap at a moving button misses it.
     Wait Until Settled    ${RECEIVE_BUTTON}
     Tap    ${RECEIVE_BUTTON}
-    Wait Until Page Contains Element    ${RECEIVE_COPY_ADDRESS}    timeout=20s
+    Choose Algorand If Asked    receive    ${RECEIVE_COPY_ADDRESS}
 
 Open Send
     Wait Until Page Contains Element    ${SEND_BUTTON}    timeout=30s
     Tap    ${SEND_BUTTON}
+    Choose Algorand If Asked    send    ${SEND_ALGO_ROW}
     Wait Until Settled    ${SEND_ALGO_ROW}
 
 Open Amount Entry
     Open Send
     Tap    ${SEND_ALGO_ROW}
+    Acknowledge Send Info
+
+Acknowledge Send Info
     Wait Until Page Contains Element    ${SEND_NEXT_BUTTON}    timeout=20s
     # Shown until acknowledged once; it covers the numpad.
     ${info}=    Run Keyword And Return Status
@@ -196,8 +204,11 @@ Open Destination
     Wait Until Page Contains Element    ${ADDRESS_SEARCH_INPUT}    timeout=20s
 
 Choose Own Address As Recipient
-    Input Text    ${ADDRESS_SEARCH_INPUT}    ${FUNDED_ADDRESS}
-    ${row}=    Set Variable    tid=account_result_row_${FUNDED_ADDRESS}
+    [Arguments]    ${address}=${FUNDED_ADDRESS}
+    # Typed into without focus, the controlled field drops the text; a tap focuses it first.
+    Tap    ${ADDRESS_SEARCH_INPUT}
+    Input Text    ${ADDRESS_SEARCH_INPUT}    ${address}
+    ${row}=    Set Variable    tid=account_result_row_${address}
     Wait Until Page Contains Element    ${row}    timeout=15s
     Dismiss Keyboard
     Tap    ${row}

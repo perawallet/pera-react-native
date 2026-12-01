@@ -15,13 +15,16 @@ import {
     getAccountDisplayName,
     type WalletAccount,
     accountChainIdOf,
+    accountsChainAdapters,
     addressOn,
     authorityOf,
+    chainAccountOf,
     hasRecoverySeed,
     hasSigningKeys,
     isMultisigAccount,
     isDelegatedAccount,
     multisigParametersOf,
+    ownKeyChainIdOf,
     standaloneSecretOf,
     useAccountCapabilityScope,
     useAllAccounts,
@@ -33,6 +36,7 @@ import {
     useRemoveAccount,
     useUpdateAccount,
 } from '@perawallet/wallet-core-accounts'
+import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
 import {
     i18nKey,
     type ChainId,
@@ -41,9 +45,13 @@ import {
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
     useNotificationPreferences,
-    useNotificationsChainResolver,
+    useNotificationsAddressResolver,
 } from '@perawallet/wallet-core-messages'
-import { getBackupSyncManager } from '@perawallet/wallet-core-backup'
+import {
+    getBackupSyncManager,
+    useIsAccountCoveredByCloudBackup,
+    useRequiresMnemonicBackup,
+} from '@perawallet/wallet-core-backup'
 import { logger, toError, type Optional } from '@perawallet/wallet-core-shared'
 import type { SheetOption } from '@components/SheetOptionRow'
 import { useHaptics } from '@hooks/useHaptics'
@@ -54,13 +62,17 @@ import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useCapability } from '@hooks/useCapability'
 import { rekeyRequirementFor } from '@hooks/capabilityRequirements'
 import { useAccountNotificationToggle } from '@hooks/useAccountNotificationToggle'
+import { useBackupFlowLauncher } from '@modules/backup'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import {
     useRevealPrivateKeyFlow,
     useViewPassphraseFlow,
 } from '@modules/view-passphrase'
-import { useIsAccountBackedUp } from '@modules/cloud-backup'
-import { useIsCloudBackupAvailable } from '@hooks/useIsCloudBackupAvailable'
+import { useIsAccountInBackup } from '@modules/cloud-backup'
+import {
+    useIsCloudBackupAvailable,
+    useIsCloudBackupAvailableFor,
+} from '@hooks/useIsCloudBackupAvailable'
 import { ExportShareAccountContent } from '@modules/multisig'
 import {
     SharedAccountDetailsContent,
@@ -72,6 +84,7 @@ import {
     AccountOptionsEvent,
     AnalyticsMetadataKey,
 } from '@analytics'
+import { backupWarningCopyFor } from './backupWarningCopy'
 import { RenameAccountContent } from './RenameAccountContent'
 import {
     useAccountNetworks,
@@ -97,8 +110,11 @@ export type UseAccountOptionsResult = {
     /** Rename, notifications where the account's chain can notify it, remove, then the account's secret if it has one. */
     topActions: SheetOption[]
     sharedAccountOptions: SheetOption[]
+    /** Offered on a Cloud Backup-covered account that still has no written-down passphrase; never required. */
+    writeDownPassphraseOption: Optional<SheetOption>
     networks: UseAccountNetworksResult
-    isCloudBackupAvailable: boolean
+    /** The remove flow's backup warning, already translated. */
+    backupWarningMessage: string
     isRekeyed: boolean
     canUndoRekey: boolean
     authAccount: Optional<WalletAccount>
@@ -127,20 +143,27 @@ export const useAccountOptions = ({
         useAccountNotificationToggle()
     const accounts = useAllAccounts()
     const removeAccount = useRemoveAccount()
+    const recordRemovedAccount = useMigrationGateStore(
+        state => state.recordRemovedAccount,
+    )
     const updateAccount = useUpdateAccount()
     const navigation = useAppNavigation()
     const { request: requestBottomSheet } = useBottomSheet()
     const { openViewPassphraseFlow } = useViewPassphraseFlow()
     const { openRevealPrivateKeyFlow } = useRevealPrivateKeyFlow()
     const isCloudBackupAvailable = useIsCloudBackupAvailable()
+    const canCloudBackupAccount = useIsCloudBackupAvailableFor(account)
     const registeredChainIds = useRegisteredChainIds()
     const accountChainId = accountChainIdOf(account, registeredChainIds)
     const scope = useSelectedScope(accountChainId)
-    const notificationsChainOf = useNotificationsChainResolver()
-    const canToggleNotifications = notificationsChainOf(account) !== undefined
+    const notificationsAddress = useNotificationsAddressResolver()(account)
+    const canToggleNotifications = notificationsAddress !== undefined
     const sheetTitle = getAccountDisplayName(account, accountChainId)
     const address = addressOn(account, scope) ?? ''
-    const isBackedUp = useIsAccountBackedUp(address)
+    const isInBackup = useIsAccountInBackup(address)
+    const isCoveredByCloudBackup = useIsAccountCoveredByCloudBackup(account)
+    const requiresMnemonicBackup = useRequiresMnemonicBackup(account)
+    const launchBackupFlow = useBackupFlowLauncher()
 
     useMultisigDetailsBackfill(account, scope)
 
@@ -151,11 +174,22 @@ export const useAccountOptions = ({
         anyChain: 'multisig',
     })
     const isRekeyed = isDelegatedAccount(account, scope.chainId)
-    const canBackUpMnemonic = useCapability({
-        chain: { chainId: scope.chainId, capability: 'mnemonicBackup' },
-    })
+    // The phrase is the seed's, not a chain's: any chain the account still
+    // signs for with its own key makes it worth showing.
+    const canBackUpMnemonic = useCapability({ anyChain: 'mnemonicBackup' })
+    const passphraseChainId = ownKeyChainIdOf(account, registeredChainIds)
+    const passphraseAddress = passphraseChainId
+        ? chainAccountOf(account, passphraseChainId)?.address
+        : undefined
     const showPassphrase =
-        canBackUpMnemonic && !isRekeyed && hasRecoverySeed(account)
+        canBackUpMnemonic &&
+        hasRecoverySeed(account) &&
+        passphraseAddress !== undefined
+    // The chain supporting an Auth Account, not the remote switch on rekey
+    // entry points: the warning is about what can manage the account.
+    const canChainDelegate =
+        accountsChainAdapters.has(scope.chainId) &&
+        accountsChainAdapters.get(scope.chainId).authority !== undefined
     const canUndoRekey = canRekey && isRekeyed && canSign
     const privateKeyScope = useAccountCapabilityScope(account, 'privateKeys')
     const showPrivateKey =
@@ -174,11 +208,23 @@ export const useAccountOptions = ({
         trackEvent(AccountOptionsEvent.ViewPassphrase, {
             [AnalyticsMetadataKey.ChainId]: accountChainId,
         })
+        if (!passphraseAddress) return
         // Dismiss the options menu first so we don't end up with the menu
         // sheet stacked under the PIN/acknowledge/display sheets.
         onClose()
-        void openViewPassphraseFlow(address)
-    }, [onClose, openViewPassphraseFlow, address, accountChainId])
+        void openViewPassphraseFlow(passphraseAddress, account.id)
+    }, [
+        onClose,
+        openViewPassphraseFlow,
+        passphraseAddress,
+        account.id,
+        accountChainId,
+    ])
+
+    const handleWriteDownPassphrase = useCallback(() => {
+        onClose()
+        launchBackupFlow(account)
+    }, [onClose, launchBackupFlow, account])
 
     const handleViewPrivateKey = useCallback(() => {
         if (!privateKeyScope) return
@@ -281,27 +327,29 @@ export const useAccountOptions = ({
     ])
 
     const handleToggleNotifications = useCallback(() => {
-        const currentlyEnabled = isAccountEnabled(address)
+        if (notificationsAddress === undefined) return
+        const currentlyEnabled = isAccountEnabled(notificationsAddress)
         // The sheet closes at once so the interaction feels immediate; the
         // confirmation waits for the backend, because before this
         // toast fired for a request that was never sent.
         onClose()
-        void toggleAccountNotification(address, !currentlyEnabled).then(
-            succeeded => {
-                if (!succeeded) return
-                showToast({
-                    title: currentlyEnabled
-                        ? t('account_options.notifications_muted')
-                        : t('account_options.notifications_unmuted'),
-                    body: '',
-                    type: 'success',
-                })
-            },
-        )
+        void toggleAccountNotification(
+            notificationsAddress,
+            !currentlyEnabled,
+        ).then(succeeded => {
+            if (!succeeded) return
+            showToast({
+                title: currentlyEnabled
+                    ? t('account_options.notifications_muted')
+                    : t('account_options.notifications_unmuted'),
+                body: '',
+                type: 'success',
+            })
+        })
     }, [
         isAccountEnabled,
         toggleAccountNotification,
-        address,
+        notificationsAddress,
         showToast,
         t,
         onClose,
@@ -327,6 +375,7 @@ export const useAccountOptions = ({
 
     const performRemoveAccount = useCallback(() => {
         const hasOtherAccounts = accounts.length > 1
+        recordRemovedAccount(account)
         void removeAccount(account.id)
         showToast(
             {
@@ -340,7 +389,15 @@ export const useAccountOptions = ({
         if (hasOtherAccounts) {
             navigation.navigate('TabBar', { screen: 'Home' })
         }
-    }, [accounts, account.id, removeAccount, navigation, showToast, t])
+    }, [
+        accounts,
+        account,
+        recordRemovedAccount,
+        removeAccount,
+        navigation,
+        showToast,
+        t,
+    ])
 
     const [removeConfirmView, setRemoveConfirmView] =
         useState<RemoveConfirmView>('none')
@@ -377,7 +434,7 @@ export const useAccountOptions = ({
             onClose()
             return
         }
-        if (isCloudBackupAvailable && isBackedUp) {
+        if (isCloudBackupAvailable && isInBackup) {
             setRemoveConfirmView('cloud-backup-delete')
             return
         }
@@ -385,7 +442,7 @@ export const useAccountOptions = ({
     }, [
         blockedByRekeyedDependents,
         isCloudBackupAvailable,
-        isBackedUp,
+        isInBackup,
         onClose,
         finishRemove,
     ])
@@ -451,13 +508,15 @@ export const useAccountOptions = ({
         setRemoveConfirmView('none')
     }, [])
 
-    const notificationsEnabled = isAccountEnabled(address)
+    const notificationsEnabled = isAccountEnabled(notificationsAddress ?? '')
     // Mirrors NotificationSettingsList: disable the row instead of letting a
     // tap silently resolve `false` while a toggle for this address is
     // already in flight (docs/OFFLINE_PAUSED_STATE.md). Note this only
     // reflects toggles started by *this* hook instance — see the caveat on
     // `isTogglePending` in useAccountNotificationToggle.ts.
-    const isNotificationTogglePending = isTogglePending(address)
+    const isNotificationTogglePending = isTogglePending(
+        notificationsAddress ?? '',
+    )
 
     const networks = useAccountNetworks({ account, onClose, onShowAddress })
 
@@ -552,12 +611,46 @@ export const useAccountOptions = ({
         handleExportShareAccount,
     ])
 
+    const writeDownPassphraseOption = useMemo((): Optional<SheetOption> => {
+        if (
+            !showPassphrase ||
+            !isCoveredByCloudBackup ||
+            !requiresMnemonicBackup
+        ) {
+            return undefined
+        }
+        return {
+            id: 'write-down-passphrase',
+            icon: 'shield-check',
+            title: t('account_options.write_down_passphrase'),
+            subtitle: t('account_options.write_down_passphrase_subtitle'),
+            onPress: handleWriteDownPassphrase,
+        }
+    }, [
+        t,
+        showPassphrase,
+        isCoveredByCloudBackup,
+        requiresMnemonicBackup,
+        handleWriteDownPassphrase,
+    ])
+
+    const backupWarningCopy = backupWarningCopyFor({
+        isPrivateKey: standaloneSecretOf(account) === 'privateKey',
+        canHaveAuthAccount: canChainDelegate || isRekeyed,
+    })
+    const backupWarningMessage = t(
+        canCloudBackupAccount
+            ? backupWarningCopy.withCloudBackup
+            : backupWarningCopy.plain,
+    )
+
     return {
         sheetTitle,
         topActions,
         sharedAccountOptions,
+        writeDownPassphraseOption,
         networks,
-        isCloudBackupAvailable,
+        backupWarningMessage,
         isRekeyed,
         canUndoRekey,
         authAccount: authAccount ?? undefined,

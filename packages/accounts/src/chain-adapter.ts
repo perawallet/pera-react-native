@@ -130,6 +130,11 @@ export type LocalKeyKind = {
     isHd: boolean
     /** The first is the count an import entry opens when it names none. */
     mnemonicWordCounts: readonly number[]
+    /**
+     * Phrase lengths this chain's own wallets usually give out. An HD import of
+     * one of these lengths walks this chain first.
+     */
+    typicalWordCounts?: readonly number[]
     /** False: reachable only from its own import entry, never from a word count. */
     isAutoDetected: boolean
 }
@@ -191,11 +196,21 @@ export type HoldingBalanceHistoryPoint = {
     usdValue: Decimal
 }
 
-/** Stored holdings a read could not see; the syncer keeps their rows as they are. */
-export type UnrefreshedHoldings = {
+export type UnrefreshedHoldingsPart = {
     includes(assetId: string): boolean
     /** Why the read missed them. */
     error: unknown
+}
+
+/**
+ * Stored holdings a read could not see; the syncer keeps every row `includes`
+ * names as it is. Only the parts mark the account's view stale, split so a
+ * failed NFT read doesn't flag balances, nor a failed token read the gallery.
+ * A row outside both parts is kept quietly: a contract that fails every read.
+ */
+export type UnrefreshedHoldings = UnrefreshedHoldingsPart & {
+    fungibles?: UnrefreshedHoldingsPart
+    collectibles?: UnrefreshedHoldingsPart
 }
 
 /** One read of an account's balance, holdings and signer, as the syncer persists it. */
@@ -240,6 +255,8 @@ export type AccountStateReadHint = {
     addedTokenIds?: readonly string[]
     /** The syncer persists this read, so a chain may do work that only pays off for an account the wallet holds, such as discovering what it received. */
     isPersisted?: boolean
+    /** The user asked for this read (pull-to-refresh), so a chain may skip the backend's caches. */
+    isUserRefresh?: boolean
 }
 
 export type GetPublicKey = (params: HdIndex) => Promise<Uint8Array>
@@ -283,6 +300,15 @@ export type SingleKeyAccountOps = {
         scope: ChainScope,
         save: (minted: MintedAccount) => Promise<void>,
     ): Promise<WalletAccount | WalletAccount[]>
+    /**
+     * Whether the words decode as a `seed` phrase, checksum included. Asked
+     * only for this chain's non-HD kinds. Never throws.
+     */
+    isValidMnemonic(
+        seed: LocalKeySeed,
+        /** Wordlist indices; the caller zeroes them. */
+        mnemonicIndices: Uint16Array,
+    ): boolean
     /**
      * Two kinds can share a word count, so an import that detected `seed`
      * may have meant another. Returns the on-chain accounts the same words
@@ -358,7 +384,8 @@ export interface AccountsChainAdapter {
     /**
      * The most `fetchAccountState` calls a sync keeps in flight on one scope.
      * Absent: every address's read starts at once, for a chain that batches
-     * concurrent reads.
+     * concurrent reads. Bounds the reads only: the syncer applies their
+     * results a few at a time whatever this is.
      */
     readonly maxConcurrentStateReads?: number
     /**

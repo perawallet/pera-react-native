@@ -11,10 +11,9 @@
  */
 
 // @vitest-environment jsdom
-import React from 'react'
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderHook } from '@testing-library/react'
+import { QueryClient } from '@tanstack/react-query'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
@@ -24,6 +23,7 @@ import {
 } from '../../../__tests__/fakeKeystore'
 
 const keystore = createFakeKeystore()
+const mockCanBackUpMnemonic = vi.fn()
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const original =
@@ -38,13 +38,23 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
             setItem: async () => {},
             removeItem: async () => {},
         },
-        chains: { has: () => true },
+        chains: {
+            has: () => true,
+            get: () => ({
+                descriptor: { signing: { standaloneSecret: 'mnemonic' } },
+            }),
+            list: () => [{ id: 'algorand' }],
+            capabilities: () => ({ mnemonicBackup: mockCanBackUpMnemonic() }),
+        },
     }),
     getKeystoreStore: () => keystore.store,
 }))
 
 const fundedByAddress: Record<string, string[]> = {}
 const authorities = new Set<string>()
+const funding = { isPending: false }
+const addressOf = (account: WalletAccount) =>
+    account.chains.algorand?.address ?? ''
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const original =
         await importOriginal<
@@ -52,6 +62,17 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         >()
     return {
         ...original,
+        useFundedAccountIdsQuery: (candidates: WalletAccount[]) => ({
+            fundedAccountIds: candidates
+                .filter(account => fundedByAddress[addressOf(account)]?.length)
+                .map(({ id }) => id),
+            failedAccountIds: [],
+            isPending: funding.isPending,
+        }),
+        useAuthorityAccountIds: (candidates: WalletAccount[]) =>
+            candidates
+                .filter(account => authorities.has(addressOf(account)))
+                .map(({ id }) => id),
         accountFundedNetworksQueryOptions: ({
             address,
         }: {
@@ -60,14 +81,12 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
             queryKey: ['funded', address],
             queryFn: async () => fundedByAddress[address] ?? [],
         }),
-        useDelegationAuthorities: () => authorities,
-        delegationAuthoritiesOf: () => authorities,
-        useOtherRegisteredChainIds: () => [],
+        delegationAuthoritiesOf: (addresses: readonly string[]) =>
+            new Set(addresses.filter(address => authorities.has(address))),
         otherRegisteredChainIds: () => [],
     }
 })
 
-const mockCanBackUpMnemonic = vi.fn()
 vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => {
     const original =
         await importOriginal<
@@ -75,15 +94,18 @@ vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => {
         >()
     return {
         ...original,
-        useChainCapability: (...args: unknown[]) =>
-            mockCanBackUpMnemonic(...args),
-        getChainCapabilities: () => ({
-            mnemonicBackup: mockCanBackUpMnemonic(),
-        }),
+        useAnyEnabledChainHasCapability: () => mockCanBackUpMnemonic(),
     }
 })
 
-import { registerFakeBackupAdapter } from '../../../__tests__/fakeBackupAdapter'
+const coveredByCloudBackup = new Set<string>()
+vi.mock('../../../cloud/hooks/useIsAccountCoveredByCloudBackup', () => ({
+    useCloudBackupCoverCheck: () => (account: WalletAccount) =>
+        coveredByCloudBackup.has(account.id),
+    isAccountCoveredByCloudBackup: (account: WalletAccount) =>
+        coveredByCloudBackup.has(account.id),
+}))
+
 import { useMnemonicBackupStore } from '../../store'
 import {
     findAccountsNeedingMnemonicBackup,
@@ -94,6 +116,7 @@ const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
 
 const local = (address: string): WalletAccount => ({
     id: address,
+    name: address,
     custody: { kind: 'local', seed: null },
     chains: { algorand: { address, keyPairId: `kp-${address}` } },
 })
@@ -105,92 +128,83 @@ const keysFor = (addresses: string[]) =>
         fakeChildKey(`kp-${address}`, `seed-${address}`),
     ])
 
-const render = (accounts: WalletAccount[]) => {
-    const client = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-    })
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    )
-    return renderHook(() => useAccountsNeedingMnemonicBackup(accounts, SCOPE), {
-        wrapper,
-    })
+const reset = () => {
+    keystore.setKeys(keysFor(['A', 'B', 'C', 'D', 'E']))
+    useMnemonicBackupStore.getState().resetState()
+    for (const key of Object.keys(fundedByAddress)) {
+        delete fundedByAddress[key]
+    }
+    authorities.clear()
+    coveredByCloudBackup.clear()
+    funding.isPending = false
+    mockCanBackUpMnemonic.mockReset()
+    mockCanBackUpMnemonic.mockReturnValue(true)
+}
+
+// A funded, B unfunded, C funded but backed up, D delegated to, E funded but in a Cloud Backup.
+const arrangeWallet = () => {
+    fundedByAddress.A = ['mainnet']
+    fundedByAddress.C = ['testnet']
+    fundedByAddress.E = ['mainnet']
+    authorities.add('D')
+    coveredByCloudBackup.add('E')
+    useMnemonicBackupStore.getState().markBackedUp('kp-C')
+    return ['A', 'B', 'C', 'D', 'E'].map(local)
 }
 
 describe('useAccountsNeedingMnemonicBackup', () => {
-    beforeEach(() => {
-        keystore.setKeys(keysFor(['A', 'B', 'C', 'D']))
-        registerFakeBackupAdapter()
-        useMnemonicBackupStore.getState().resetState()
-        for (const key of Object.keys(fundedByAddress)) {
-            delete fundedByAddress[key]
-        }
-        authorities.clear()
-        mockCanBackUpMnemonic.mockReset()
-        mockCanBackUpMnemonic.mockReturnValue(true)
-    })
+    beforeEach(reset)
 
-    test('lists funded or delegated-to accounts not yet backed up, in order', async () => {
-        fundedByAddress.A = ['mainnet']
-        fundedByAddress.C = ['testnet']
-        authorities.add('D')
-        const accounts = [local('A'), local('B'), local('C'), local('D')]
-        act(() => useMnemonicBackupStore.getState().markBackedUp('kp-C'))
+    test('lists funded or delegated-to accounts with no backup, in order', () => {
+        const accounts = arrangeWallet()
 
-        const { result } = render(accounts)
+        const { result } = renderHook(() =>
+            useAccountsNeedingMnemonicBackup(accounts, SCOPE),
+        )
 
-        await waitFor(() => expect(result.current.isPending).toBe(false))
         expect(result.current.accounts.map(a => a.id)).toEqual(['A', 'D'])
     })
 
     test('is pending until funding is known', () => {
-        const { result } = render([local('A')])
+        funding.isPending = true
+
+        const { result } = renderHook(() =>
+            useAccountsNeedingMnemonicBackup([local('A')], SCOPE),
+        )
 
         expect(result.current.isPending).toBe(true)
         expect(result.current.accounts).toEqual([])
     })
 
-    test('lists nothing when the chain has mnemonic backup off', async () => {
+    test('lists nothing when no chain offers mnemonic backup', () => {
         fundedByAddress.A = ['mainnet']
         mockCanBackUpMnemonic.mockReturnValue(false)
 
-        const { result } = render([local('A')])
+        const { result } = renderHook(() =>
+            useAccountsNeedingMnemonicBackup([local('A')], SCOPE),
+        )
 
-        await waitFor(() => expect(result.current.isPending).toBe(false))
         expect(result.current.accounts).toEqual([])
     })
 })
 
 describe('findAccountsNeedingMnemonicBackup', () => {
-    beforeEach(() => {
-        keystore.setKeys(keysFor(['A', 'B', 'C', 'D']))
-        registerFakeBackupAdapter()
-        useMnemonicBackupStore.getState().resetState()
-        for (const key of Object.keys(fundedByAddress)) {
-            delete fundedByAddress[key]
-        }
-        authorities.clear()
-        mockCanBackUpMnemonic.mockReset()
-        mockCanBackUpMnemonic.mockReturnValue(true)
-    })
+    beforeEach(reset)
 
     // A cold start from the Backup widget lands before any funding is cached.
     test('waits for funding it has never read, then lists the same accounts as the hook', async () => {
-        fundedByAddress.A = ['mainnet']
-        fundedByAddress.C = ['testnet']
-        authorities.add('D')
-        useMnemonicBackupStore.getState().markBackedUp('kp-C')
+        const accounts = arrangeWallet()
 
         const needing = await findAccountsNeedingMnemonicBackup(
             new QueryClient(),
-            [local('A'), local('B'), local('C'), local('D')],
+            accounts,
             SCOPE,
         )
 
         expect(needing.map(account => account.id)).toEqual(['A', 'D'])
     })
 
-    test('lists nothing when the chain has mnemonic backup off', async () => {
+    test('lists nothing when no chain offers mnemonic backup', async () => {
         fundedByAddress.A = ['mainnet']
         mockCanBackUpMnemonic.mockReturnValue(false)
 

@@ -48,7 +48,18 @@ export const evmOperatorCandidate = (
     kind: 'operator',
     collection: '0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d',
     operator: '0x1E0049783F008A0085193E00003D00cd54003c71',
-    collection_name: 'Bored Ape Yacht Club',
+    ...overrides,
+})
+
+/** A (token, spender) pair the backend saw approved through Permit2. */
+export const evmPermit2Candidate = (
+    overrides: Partial<
+        Extract<ApprovalCandidateResponse, { kind: 'permit2' }>
+    > = {},
+): ApprovalCandidateResponse => ({
+    kind: 'permit2',
+    token: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+    spender: '0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af',
     ...overrides,
 })
 

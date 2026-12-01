@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { PWIcon, PWText, PWView } from '@components/core'
 import { AssetAmount } from '@components/AssetAmount'
@@ -19,6 +20,11 @@ import { useLanguage } from '@hooks/useLanguage'
 import type { BalanceImpactItem } from '../../BalanceImpactSummary'
 import { CollectibleRowText } from '../../BalanceImpactSummary/CollectibleRowText'
 import { FullBalanceRowText } from '../../BalanceImpactSummary/FullBalanceRowText'
+import {
+    NOTHING_RECEIVED,
+    emptyReceiveCopyOf,
+    type EmptyReceiveSide,
+} from '../emptyReceive'
 import { estimateOf } from './estimateOf'
 import { useStyles } from './styles'
 
@@ -26,16 +32,23 @@ export type WalletChangeRowProps = {
     label: string
     /** Unset when nothing moves on this side. */
     item?: Optional<BalanceImpactItem>
+    /** With no item: what the empty side says. */
+    emptyReceive?: EmptyReceiveSide
+    /** Where `item` is priced when it carries no price of its own. */
+    scope?: ChainScope
     testID?: string
 }
 
 export const WalletChangeRow = ({
     label,
     item,
+    emptyReceive = NOTHING_RECEIVED,
+    scope,
     testID,
 }: WalletChangeRowProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
+    const empty = emptyReceiveCopyOf(emptyReceive)
 
     const isPlainAmount = !!item && !item.isCollectible && !item.isFullBalance
 
@@ -54,7 +67,7 @@ export const WalletChangeRow = ({
             ) : (
                 <PWView style={styles.emptyIcon}>
                     <PWIcon
-                        name='minus'
+                        name={empty.iconName}
                         size='sm'
                         variant='secondary'
                     />
@@ -68,7 +81,16 @@ export const WalletChangeRow = ({
                         weight={600}
                         style={styles.amount}
                     >
-                        {t('signing.review.nothing')}
+                        {t(empty.title.key, empty.title.params)}
+                    </PWText>
+                )}
+                {!item && empty.captionKey && (
+                    <PWText
+                        variant='captionMedium'
+                        weight={400}
+                        style={styles.label}
+                    >
+                        {t(empty.captionKey)}
                     </PWText>
                 )}
                 {isPlainAmount && (
@@ -101,6 +123,7 @@ export const WalletChangeRow = ({
                     sourceAmount={item.amount}
                     sourceAssetId={item.assetId}
                     usdPrice={item.usdPrice}
+                    scope={scope}
                     variant='bodyLarge'
                     style={styles.fiat}
                 />

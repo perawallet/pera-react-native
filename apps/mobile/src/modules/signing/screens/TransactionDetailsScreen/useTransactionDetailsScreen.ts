@@ -38,8 +38,12 @@ import {
 } from '@perawallet/wallet-core-shared'
 import {
     summarizeHistoryItem,
+    TransactionDetailNotFoundError,
+    useCurrentOwnRecord,
+    useTransactionRecordByIdQuery,
     type SuspectedPoisoning,
 } from '@perawallet/wallet-core-transactions'
+import type { SwapPayoutRef } from '@perawallet/wallet-core-swaps'
 import {
     trackScreen,
     AnalyticsScreenName,
@@ -83,9 +87,11 @@ type UseTransactionDetailsScreenResult = {
     /** Only a history row carries a status, so a signing-flow transaction has none. */
     notice: Nullable<ChainNoticeContent>
     suspectedPoisoning: Optional<SuspectedPoisoning>
+    swapPayout: Optional<SwapPayoutRef>
     addressReuseGuard: AddressReuseGuard
     handleRelatedTransactionPress: (related: TransactionNative) => void
     handleRetry: () => void
+    handleClose: () => void
 }
 
 export const useTransactionDetailsScreen =
@@ -100,8 +106,10 @@ export const useTransactionDetailsScreen =
             groupId,
             isExternal,
             historyTransaction,
-            historyRecord,
+            historyRecord: paramRecord,
+            accountAddress,
             suspectedPoisoning,
+            swapPayout,
         } = route.params
         const addressReuseGuard = useSuspectedAddressReuseGuard({
             suspectedPoisoning,
@@ -132,21 +140,47 @@ export const useTransactionDetailsScreen =
             scope,
             transactionId: transactionId ?? '',
             historyTransaction,
-            isEnabled: !paramTransaction && !!transactionId && !historyRecord,
+            isEnabled: !paramTransaction && !!transactionId && !paramRecord,
         })
+
+        // A chain that renders only from a record has no fetch by id, so a link
+        // naming just the id finds the record in the account's history.
+        const isRecordLookup =
+            !!chainTransactionDetails?.RecordDetailBody &&
+            !chainUseTransactionDetail &&
+            !!transactionId &&
+            !!accountAddress &&
+            !paramTransaction &&
+            !historyTransaction &&
+            !paramRecord
+        const lookup = useTransactionRecordByIdQuery({
+            accountAddress: accountAddress ?? '',
+            scope,
+            transactionId: transactionId ?? '',
+            isEnabled: isRecordLookup,
+        })
+        const account = useSelectedAccount()
+        const address = account
+            ? (chainAccountOf(account, scope.chainId)?.address ?? '')
+            : ''
+        const currentRecord = useCurrentOwnRecord({
+            record: paramRecord,
+            scope,
+            accountAddress: address,
+        })
+        const historyRecord = currentRecord ?? lookup.data
 
         const { hasInternet } = useNetworkStatus()
         // The signing flow's in-memory object is authoritative (unsigned txns
         // have no on-chain id).
         const transaction = paramTransaction ?? detail.transaction
-
-        const account = useSelectedAccount()
-        const address = account
-            ? (chainAccountOf(account, scope.chainId)?.address ?? '')
-            : ''
         const notice = useMemo(() => {
-            if (historyRecord)
-                return chainNoticeOf(historyRecord.summary.notice)
+            // A record's body heads with its status badge, which shows pending itself.
+            if (historyRecord) {
+                return historyRecord.status === 'pending'
+                    ? null
+                    : chainNoticeOf(historyRecord.summary.notice)
+            }
             if (!historyTransaction) return null
             return chainNoticeOf(
                 summarizeHistoryItem(historyTransaction, address, scope.chainId)
@@ -170,6 +204,29 @@ export const useTransactionDetailsScreen =
             }
             if (transaction) {
                 return { kind: 'content', transaction }
+            }
+            if (isRecordLookup) {
+                if (lookup.isPaused || (lookup.isError && !hasInternet)) {
+                    return { kind: 'offline' }
+                }
+                if (lookup.isError) {
+                    return lookup.error instanceof
+                        TransactionDetailNotFoundError
+                        ? {
+                              kind: 'error',
+                              titleKey: i18nKey(
+                                  'transactions.record_detail.not_found.title',
+                              ),
+                              bodyKey: i18nKey(
+                                  'transactions.record_detail.not_found.body',
+                              ),
+                          }
+                        : {
+                              kind: 'error',
+                              ...getNetworkErrorMessageKeys(lookup.error),
+                          }
+                }
+                if (lookup.isLoading) return { kind: 'loading' }
             }
             // Offline wins over a stale error: a device that goes offline
             // carrying a prior error (e.g. `timeout`) must show the offline
@@ -200,6 +257,11 @@ export const useTransactionDetailsScreen =
             historyRecord,
             RecordDetailBody,
             transaction,
+            isRecordLookup,
+            lookup.isPaused,
+            lookup.isError,
+            lookup.error,
+            lookup.isLoading,
             detail.isError,
             detail.error,
             detail.isPaused,
@@ -219,6 +281,8 @@ export const useTransactionDetailsScreen =
             [navigation, scope, groupId],
         )
 
+        const refetchLookup = lookup.refetch
+        const refetchDetail = detail.refetch
         const handleRetry = useCallback(() => {
             // Offline: skip the doomed request (30 s timeout) — the offline
             // copy on screen already promises a refresh on reconnect. Matches
@@ -226,8 +290,12 @@ export const useTransactionDetailsScreen =
             if (!useNetworkStatusStore.getState().hasInternet) {
                 return
             }
-            void detail.refetch()
-        }, [detail])
+            void (isRecordLookup ? refetchLookup() : refetchDetail())
+        }, [refetchDetail, refetchLookup, isRecordLookup])
+
+        const handleClose = useCallback(() => {
+            navigation.goBack()
+        }, [navigation])
 
         return {
             renderState,
@@ -236,8 +304,10 @@ export const useTransactionDetailsScreen =
             isExternal: isExternal ?? false,
             notice,
             suspectedPoisoning,
+            swapPayout,
             addressReuseGuard,
             handleRelatedTransactionPress,
             handleRetry,
+            handleClose,
         }
     }

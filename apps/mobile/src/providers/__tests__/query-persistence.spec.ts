@@ -83,6 +83,25 @@ const suggestedParametersKey: QueryKey = [
 ]
 
 describe('shouldDehydrateQuery', () => {
+    it('keeps unsigned inbox send quotes off disk', () => {
+        expect(
+            shouldDehydrateQuery(
+                asQuery(
+                    [
+                        'asa-inbox',
+                        'send-summary',
+                        {
+                            sender: 'SENDER',
+                            receiver: 'RECEIVER',
+                            amount: '5000',
+                        },
+                    ],
+                    'success',
+                ),
+            ),
+        ).toBe(false)
+    })
+
     it('persists successful chart-history snapshots (the allowlist)', () => {
         expect(
             shouldDehydrateQuery(asQuery(balanceHistoryKey, 'success')),
@@ -283,6 +302,20 @@ describe('PERSISTED_CACHE_BUSTER', () => {
         const restored = await restore(persister)
 
         expect(restored.getQueryData(legacyKey)).toBeUndefined()
+        expect(persister.removeClient).toHaveBeenCalled()
+    })
+
+    it('discards address names persisted before they were checked against the chain', async () => {
+        const nameKey: QueryKey = [
+            'names',
+            'address',
+            { address: 'ADDR1', scope: MAINNET },
+        ]
+        const persister = persisterHolding('price-history-points', nameKey)
+
+        const restored = await restore(persister)
+
+        expect(restored.getQueryData(nameKey)).toBeUndefined()
         expect(persister.removeClient).toHaveBeenCalled()
     })
 

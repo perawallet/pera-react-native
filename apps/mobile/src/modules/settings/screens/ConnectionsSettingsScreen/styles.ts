@@ -12,15 +12,8 @@
 
 import { makeStyles } from '@rneui/themed'
 
-export const useStyles = makeStyles(theme => ({
+export const useStyles = makeStyles(() => ({
     listContainer: {
         flexGrow: 1,
-        paddingVertical: theme.spacing.xl,
-    },
-    emptyView: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: theme.colors.background,
     },
 }))

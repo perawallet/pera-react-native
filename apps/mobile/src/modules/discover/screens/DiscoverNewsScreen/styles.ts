@@ -13,9 +13,6 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
-    list: {
-        paddingVertical: theme.spacing.md,
-    },
     empty: {
         paddingVertical: theme.spacing.lg,
     },

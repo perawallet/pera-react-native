@@ -37,7 +37,12 @@ export {
     type EvmErrorParams,
     type EvmNftStandard,
 } from './blockchain'
-export { ETHEREUM_CHAIN_ID, EVM_CHAINS, evmChainOf } from './chains/table'
+export {
+    ETHEREUM_CHAIN_ID,
+    EVM_CHAINS,
+    evmChainOf,
+    evmChainOfEip155Id,
+} from './chains/table'
 export {
     useEvmContractAbiQuery,
     type UseEvmContractAbiQueryParams,
@@ -63,6 +68,9 @@ export {
     type UseEvmTransactionSimulationQueryResult,
 } from './simulation/hooks/useEvmTransactionSimulationQuery'
 export { simulationRequestOf } from './simulation/request'
+export { knownEvmContractLabelOf } from './signing/known-contract-label'
+export { hasEvmApprovalsService } from './approvals/service'
+export { spentFirst } from './history/spent-first'
 export type {
     EvmApprovalChange,
     EvmAssetChange,
@@ -71,7 +79,7 @@ export type {
 } from './simulation/types'
 export type { EvmChain, EvmChainRow, EvmFeeStrategy } from './chains/types'
 export { createEvmChainModule, ethereumModule, evmChainModules } from './module'
-export { spendApprovalOfCall } from './signing/allowance'
+export { spendApprovalOfCall, toAllowanceAmount } from './signing/allowance'
 export {
     contractActionTitleKeyOf,
     hidesUnknownContractNotice,
@@ -86,6 +94,7 @@ export type {
 } from './signing/contract-action-types'
 export type { EvmNftItem, EvmStandardCall } from './signing/standard-call-types'
 export { readEvmRecordNft, type EvmRecordNft } from './history/record-nft'
+export { readEvmRecordGas, type EvmRecordGas } from './history/record-gas'
 export { isEvmApprovalCall } from './signing/standard-calls'
 export {
     readEthereumNative,

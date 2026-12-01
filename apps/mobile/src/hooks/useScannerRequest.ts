@@ -12,7 +12,7 @@
 
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { registerStore } from '@perawallet/wallet-core-shared'
+import { registerStore, type Optional } from '@perawallet/wallet-core-shared'
 
 type ScannerRequestState = {
     isRequested: boolean
@@ -47,12 +47,15 @@ registerStore({
         }),
 })
 
-/** Opens the scanner for each pending request, including one made before mount. */
-export const useScannerRequest = (open: () => void): void => {
+/**
+ * Opens the scanner for each pending request, including one made before mount.
+ * Without `open` the request is left for the screen that does take it.
+ */
+export const useScannerRequest = (open: Optional<() => void>): void => {
     const isRequested = useScannerRequestStore(state => state.isRequested)
 
     useEffect(() => {
-        if (!isRequested) return
+        if (!isRequested || !open) return
         useScannerRequestStore.setState({ isRequested: false })
         open()
     }, [isRequested, open])

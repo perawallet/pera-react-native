@@ -15,4 +15,9 @@ export const name = '@perawallet/wallet-core-messages'
 export * from './api'
 export * from './hooks'
 export * from './models'
+export {
+    hasNameableAddress,
+    renderNotificationMessage,
+    type NotificationAddressNamer,
+} from './messageTemplate'
 export { useNotificationsStore } from './store'

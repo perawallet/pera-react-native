@@ -317,6 +317,36 @@ describe('useAppBootstrap', () => {
         expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
     })
 
+    it('bootstraps without waiting for a passkey autofill bootstrap that never settles', async () => {
+        mocks.runPasskeyAutofillBootstrap.mockReturnValue(new Promise(() => {}))
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(true)
+        expect(result.current.initError).toBeNull()
+    })
+
+    it('reports a data update while the database migrates an existing install', async () => {
+        mocks.initializeDatabase.mockImplementation(
+            (_database: unknown, options: { onUpgradeStart: () => void }) => {
+                options.onUpgradeStart()
+                return new Promise(() => {})
+            },
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0)
+        })
+
+        expect(result.current.isUpdatingData).toBe(true)
+        expect(result.current.bootstrapped).toBe(false)
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+    })
+
     it('sets initError when database initialization rejects', async () => {
         mocks.initializeDatabase.mockRejectedValue(new Error('db down'))
         const { result } = renderHook(() => useAppBootstrap())

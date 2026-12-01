@@ -43,6 +43,48 @@ beforeEach(() => {
 })
 
 describe('useNotificationsListQuery', () => {
+    it('reports hasNextPage while the last page carries a next cursor', async () => {
+        vi.mocked(fetchNotificationList).mockResolvedValue({
+            count: 0,
+            next: 'https://api.example.com/notifications/?cursor=abc',
+            previous: null,
+            results: [],
+        })
+
+        const { result } = renderHook(() => useNotificationsListQuery(), {
+            wrapper: createWrapper(),
+        })
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+        expect(result.current.hasNextPage).toBe(true)
+    })
+
+    it('reports no next page on the last page', async () => {
+        vi.mocked(fetchNotificationList).mockResolvedValue({
+            count: 0,
+            next: null,
+            previous: null,
+            results: [],
+        })
+
+        const { result } = renderHook(() => useNotificationsListQuery(), {
+            wrapper: createWrapper(),
+        })
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+        expect(result.current.hasNextPage).toBe(false)
+    })
+
+    it('reports no next page while the query is disabled', () => {
+        vi.mocked(useDeploymentDeviceID).mockReturnValueOnce(null)
+
+        const { result } = renderHook(() => useNotificationsListQuery(), {
+            wrapper: createWrapper(),
+        })
+
+        expect(result.current.hasNextPage).toBe(false)
+    })
+
     it('should fetch notifications list and map response', async () => {
         const mockDate = new Date('2023-01-01T00:00:00Z')
         const mockResponse = {
@@ -84,6 +126,8 @@ describe('useNotificationsListQuery', () => {
                 id: '1',
                 accountAddress: 'TESTADDR123',
                 message: 'Test Message',
+                messageTemplate: 'Test Message',
+                messageArguments: {},
                 url: 'perawallet://account-detail?address=TESTADDR123',
                 createdAt: mockDate,
                 icon: {
@@ -105,6 +149,7 @@ describe('useNotificationsListQuery', () => {
                     type: null,
                     account_address: null,
                     message: null,
+                    arguments: null,
                     url: null,
                     creation_datetime: '2023-01-01T00:00:00Z',
                     is_unread: null,
@@ -125,12 +170,49 @@ describe('useNotificationsListQuery', () => {
                 type: null,
                 accountAddress: null,
                 message: null,
+                messageTemplate: null,
+                messageArguments: {},
                 url: null,
                 createdAt: new Date('2023-01-01T00:00:00Z'),
                 isUnread: null,
                 icon: null,
             },
         ])
+    })
+
+    it('fills the template with the argument texts and keeps both', async () => {
+        const args = {
+            amount: { text: '1' },
+            sender: {
+                text: '0x7099…79c8',
+                address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8',
+            },
+        }
+        vi.mocked(fetchNotificationList).mockResolvedValue({
+            next: null,
+            previous: null,
+            results: [
+                {
+                    id: '6',
+                    type: 'evm-transfer-received',
+                    message: '{{amount}} ETH received from {{sender}}',
+                    arguments: args,
+                    creation_datetime: '2023-01-01T00:00:00Z',
+                },
+            ],
+        })
+
+        const { result } = renderHook(() => useNotificationsListQuery(), {
+            wrapper: createWrapper(),
+        })
+
+        await waitFor(() => expect(result.current.isPending).toBe(false))
+
+        expect(result.current.data[0]).toMatchObject({
+            message: '1 ETH received from 0x7099…79c8',
+            messageTemplate: '{{amount}} ETH received from {{sender}}',
+            messageArguments: args,
+        })
     })
 
     it('maps a response with no icon to icon: null', async () => {

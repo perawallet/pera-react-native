@@ -37,12 +37,10 @@ import {
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
 import {
-    AppError,
     type Maybe,
     type Nullable,
     type Optional,
     displayUnitsToBaseUnits,
-    isRetryableError,
     formatCurrency,
     ZERO_DECIMAL,
 } from '@perawallet/wallet-core-shared'
@@ -85,6 +83,7 @@ import type { SendFundsStackParamList } from '@modules/transactions/routes/send-
 import { useLanguage } from '@hooks/useLanguage'
 import { NeutralSendFeeSection } from './NeutralSendFeeSection'
 import { useSendTotal, type UseSendTotalResult } from './useSendTotal'
+import { feeErrorCopy } from '@modules/transactions/utils/feeErrorCopy'
 
 type useTransactionConfirmationScreenResult = {
     asset: Maybe<PeraAsset>
@@ -117,8 +116,8 @@ type useTransactionConfirmationScreenResult = {
     isRecipientInfoPending: boolean
     recipientSafety: UseRecipientSafetyResult
     isSigning: boolean
-    /** The amount plus its fee; set on a chain whose fee is checked against the native balance. */
-    total: Optional<UseSendTotalResult>
+    /** The amount plus its fee. */
+    total: UseSendTotalResult
     /** Set while the native balance can't cover the send at the selected preset's worst-case fee. */
     feeShortfall: Optional<{ title: string; body: string }>
     /** True while the fee coverage check still waits on the fee or the native balance. */
@@ -326,6 +325,8 @@ export const useTransactionConfirmationScreen =
             scope,
         })
 
+        const networkName = chainDisplayNameOf(scope.chainId) ?? scope.chainId
+
         // A node refuses a send its native balance can't cover at the selected
         // preset's worst-case fee, so check that before signing. Algorand's
         // amount step already sizes the send against its reserve and close-out.
@@ -339,7 +340,8 @@ export const useTransactionConfirmationScreen =
             ) {
                 return undefined
             }
-            const nativeNeeded = isNativeAssetId(selectedAssetId)
+            const isNativeSend = isNativeAssetId(selectedAssetId)
+            const nativeNeeded = isNativeSend
                 ? baseUnitAmount.plus(maxFeeAmount)
                 : maxFeeAmount
             // A MAX that re-sizes to nothing leaves the whole balance for the fee, which
@@ -367,9 +369,18 @@ export const useTransactionConfirmationScreen =
                 title: t('send_funds.confirmation.fee_shortfall.title', {
                     symbol: unitName,
                 }),
-                body: t('send_funds.confirmation.fee_shortfall.body', {
-                    fee: maxFeeLabel,
-                }),
+                body: isNativeSend
+                    ? t('send_funds.confirmation.fee_shortfall.body', {
+                          fee: maxFeeLabel,
+                      })
+                    : t(
+                          'send_funds.confirmation.fee_shortfall.body_non_native',
+                          {
+                              fee: maxFeeLabel,
+                              network: networkName,
+                              symbol: unitName,
+                          },
+                      ),
             }
         }, [
             isFeeCoverageChecked,
@@ -380,43 +391,22 @@ export const useTransactionConfirmationScreen =
             selectedAssetId,
             isNativeAssetId,
             nativeAsset,
+            networkName,
             t,
             currentLanguage,
         ])
 
         const isFeeCoveragePending =
-            isFeeCoverageChecked &&
-            (!maxFeeAmount || !nativeSpendable || !baseUnitAmount)
+            !maxFeeAmount ||
+            (isFeeCoverageChecked && (!nativeSpendable || !baseUnitAmount))
 
-        // An error that names its situation (a node refusing the send for its balance, a revert)
-        // shows its own copy; anything else reads as the network not answering.
         const feeError = useMemo((): Optional<FeeErrorNotice> => {
-            if (!isFeeCoverageChecked || !isFeeError) return undefined
-            const { titleKey, messageKey, params } =
-                feeEstimateError instanceof AppError
-                    ? feeEstimateError.metadata
-                    : {}
-            if (titleKey && messageKey) {
-                return {
-                    title: t(titleKey, params),
-                    body: t(messageKey, params),
-                    canRetry: isRetryableError(feeEstimateError),
-                    isRetrying: isFeeRetrying,
-                }
-            }
+            if (!isFeeError) return undefined
             return {
-                title: t('send_funds.confirmation.fee_unavailable.title'),
-                body: t('send_funds.confirmation.fee_unavailable.body'),
-                canRetry: true,
+                ...feeErrorCopy(feeEstimateError, t),
                 isRetrying: isFeeRetrying,
             }
-        }, [
-            isFeeCoverageChecked,
-            isFeeError,
-            feeEstimateError,
-            isFeeRetrying,
-            t,
-        ])
+        }, [isFeeError, feeEstimateError, isFeeRetrying, t])
 
         const sendTotal = useSendTotal({
             scope,
@@ -463,17 +453,7 @@ export const useTransactionConfirmationScreen =
                 return
             }
 
-            if (isFeeCoverageChecked) {
-                // The screen shows the shortfall or the fee error and disables Confirm.
-                if (
-                    !maxFeeAmount ||
-                    !nativeSpendable ||
-                    !baseUnitAmount ||
-                    feeShortfall
-                ) {
-                    return
-                }
-            }
+            if (isFeeCoveragePending || feeShortfall) return
 
             if (recipientWarning) {
                 errorToast(
@@ -492,7 +472,7 @@ export const useTransactionConfirmationScreen =
             }
 
             if (isMaxNativeSend) setAmount(reviewedAmount)
-            setConfirmedMaxFee(isFeeCoverageChecked ? maxFeeAmount : undefined)
+            setConfirmedMaxFee(maxFeeAmount)
             setIsSigning(true)
             navigation.navigate('TransactionProcessing')
         }
@@ -510,7 +490,7 @@ export const useTransactionConfirmationScreen =
         const title = assetLabel
             ? t('send_funds.confirmation.send_on_network', {
                   asset: assetLabel,
-                  network: chainDisplayNameOf(scope.chainId) ?? scope.chainId,
+                  network: networkName,
               })
             : undefined
 
@@ -543,7 +523,7 @@ export const useTransactionConfirmationScreen =
             isRecipientInfoPending,
             recipientSafety,
             isSigning,
-            total: isFeeCoverageChecked ? sendTotal : undefined,
+            total: sendTotal,
             feeShortfall,
             isFeeCoveragePending,
             feeError,

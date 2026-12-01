@@ -183,6 +183,13 @@ jobs:
         if: ${{ !cancelled() && steps.oxlint.outcome != 'skipped' }}
         run: pnpm run check:single-algosdk
 
+      # No pre-merge job launches the Android app, and a prebuilt Expo AAR
+      # compiled against a newer v2 runtime than expo-modules-core bundles
+      # builds fine and aborts on launch.
+      - name: Prebuilt Expo AARs match the bundled v2 runtime
+        if: ${{ !cancelled() && steps.oxlint.outcome != 'skipped' }}
+        run: pnpm run check:expo-aar-runtime
+
   # Blocking static analysis: unused code, circular dependencies, and code
   # duplication via fallow. Findings are surfaced in the job summary and fail
   # the PR (the step exits with fallow's status).
@@ -826,7 +833,7 @@ jobs:
           set -euo pipefail
           git ls-files -z '*.sh' | xargs -0 shellcheck --severity=error
 
-      # These cover tools/jira-sync.sh and tools/release/previous-release-tag.sh, which
+      # These cover tools/linear-sync.sh and tools/release/previous-release-tag.sh, which
       # only ever run unattended and write to a live tracker.
       - name: Shell script tests
         run: |
@@ -834,6 +841,16 @@ jobs:
           for suite in tools/__tests__/*.test.sh; do
             echo "── ${suite}"
             bash "${suite}"
+          done
+
+      # The Fastfile's lanes against recorded actions: the runner's Ruby and its
+      # bundled minitest, no fastlane gems.
+      - name: Fastlane lane tests
+        run: |
+          set -euo pipefail
+          for suite in tools/__tests__/*.test.rb; do
+            echo "── ${suite}"
+            ruby "${suite}"
           done
 
       # The shell harness above only exercises synthetic fixtures; this checks

@@ -72,6 +72,22 @@ describe('EmptyView', () => {
         expect(screen.queryByTestId('loading-view')).toBeNull()
     })
 
+    it('renders the illustration instead of the icon', () => {
+        render(
+            <EmptyView
+                body='Body'
+                icon='wallet'
+                illustration={{
+                    light: () => <div data-testid='art-light' />,
+                    dark: () => <div data-testid='art-dark' />,
+                }}
+            />,
+        )
+
+        expect(screen.getByTestId('art-light')).toBeTruthy()
+        expect(screen.queryByTestId('art-dark')).toBeNull()
+    })
+
     it('renders empty content when isLoading is false', () => {
         render(
             <EmptyView

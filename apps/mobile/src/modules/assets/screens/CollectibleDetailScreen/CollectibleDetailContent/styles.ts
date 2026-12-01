@@ -29,6 +29,11 @@ export const useStyles = makeStyles(theme => ({
     collectionName: {
         color: theme.colors.textGray,
     },
+    headerActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.spacing.lg,
+    },
     accountRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -59,7 +64,7 @@ export const useStyles = makeStyles(theme => ({
         marginVertical: theme.spacing.sm,
     },
     optOutNoticeText: {
-        color: theme.colors.textGrayLighter,
+        color: theme.colors.textGray,
         flexShrink: 1,
     },
 }))

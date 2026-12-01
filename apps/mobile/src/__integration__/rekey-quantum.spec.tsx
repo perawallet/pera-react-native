@@ -43,6 +43,7 @@ import { Notifier } from 'react-native-notifier'
 
 import { http, HttpResponse, server } from '@test-utils/msw-server'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
+import { setCapabilityOverrides } from '@test-utils/capability-overrides'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import { NestedNavigateRedirect } from '@test-utils/nestedNavigateRedirect'
 import {
@@ -341,6 +342,46 @@ describe('rekey quantum account', () => {
                 ),
             ).toBeTruthy()
         })
+    })
+
+    it('Given no Quantum account exists, when the user opens the rekey-to-quantum picker, then it offers to create one', async () => {
+        const { source } = await seedRekeyInAccounts()
+        useAccountsStore.getState().setAccounts([source])
+
+        renderWithNavigation(
+            RekeyToQuantumSelectTargetScreen,
+            'RekeyToQuantumSelectTarget',
+            {
+                initialParams: { sourceAddress: addressOf(source) },
+                additionalScreens: QUANTUM_REKEY_SCREENS,
+            },
+        )
+
+        expect(
+            await screen.findByText('rekey.to_quantum.select.empty_title'),
+        ).toBeTruthy()
+        expect(screen.getByText('rekey.to_quantum.select.empty')).toBeTruthy()
+        expect(screen.getByTestId('rekey_quantum_create_button')).toBeTruthy()
+    })
+
+    it('Given Quantum accounts are switched off, when the picker has no targets, then it explains the empty list without a create button', async () => {
+        setCapabilityOverrides({ quantumAccounts: false }, ALGORAND_CHAIN_ID)
+        const { source } = await seedRekeyInAccounts()
+        useAccountsStore.getState().setAccounts([source])
+
+        renderWithNavigation(
+            RekeyToQuantumSelectTargetScreen,
+            'RekeyToQuantumSelectTarget',
+            {
+                initialParams: { sourceAddress: addressOf(source) },
+                additionalScreens: QUANTUM_REKEY_SCREENS,
+            },
+        )
+
+        expect(
+            await screen.findByText('rekey.to_quantum.select.empty_title'),
+        ).toBeTruthy()
+        expect(screen.queryByTestId('rekey_quantum_create_button')).toBeNull()
     })
 
     it('When the user opens rekey-to-standard select-target, then the quantum account is not listed (the dedicated flow owns quantum targets)', async () => {

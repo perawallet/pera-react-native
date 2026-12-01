@@ -13,8 +13,13 @@
 import type {
     ChainId,
     ChainScope,
+    TransactionSwapLeg,
 } from '@perawallet/wallet-core-chain-contract'
-import type { SuspectedPoisoning } from '@perawallet/wallet-core-transactions'
+import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
+import {
+    withoutListedSwapPayoutsBy,
+    type SuspectedPoisoning,
+} from '@perawallet/wallet-core-transactions'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import {
     TRANSACTION_ROW_TYPES,
@@ -36,11 +41,19 @@ export type HistoryFeedSnapshot = {
     isLoadFailed: boolean
     isLoadUnavailable: boolean
     isLoadIntegrityBlocked: boolean
+    isRefreshFailed: boolean
+    isRefreshUnavailable: boolean
     hasNextPage: boolean
     isSearchPaused: boolean
     isRetrying: boolean
     isRefreshing: boolean
     suspectedPoisoningById: ReadonlyMap<string, SuspectedPoisoning>
+    /**
+     * Set on a network read only for the swaps it paid into the shown one: it
+     * lists those orders' source rows alone, never pages and never reports a
+     * failure, since the list isn't that network's history.
+     */
+    onlySwapOrderIds?: ReadonlySet<string>
 }
 
 export type MergedHistory = {
@@ -55,6 +68,8 @@ export type MergedHistory = {
     isLoadFailed: boolean
     isLoadUnavailable: boolean
     isLoadIntegrityBlocked: boolean
+    /** Some network failed while rows show; `failedChainIds` names it. */
+    isRefreshFailed: boolean
     hasNextPage: boolean
     isSearchPaused: boolean
     isRetrying: boolean
@@ -62,32 +77,74 @@ export type MergedHistory = {
     suspectedPoisoningById: ReadonlyMap<string, SuspectedPoisoning>
     /** Keyed by transaction id. */
     scopeByTransactionId: ReadonlyMap<string, ChainScope>
-    /** Networks that failed with nothing loaded, so none of their rows are in `rows`. */
+    /**
+     * Networks that failed with nothing loaded, or with only their own sends
+     * listed, and that a retry can clear. Empty when `isLoadFailed`: the full
+     * screen says it.
+     */
     failedChainIds: ChainId[]
+    /** `failedChainIds` by display name, for the failed-network notice. */
+    failedNetworkNames: string[]
+    /** Networks that failed for want of a history service. Empty when `isLoadUnavailable`. */
+    unavailableChainIds: ChainId[]
+    /** `unavailableChainIds` by display name. */
+    unavailableNetworkNames: string[]
     /** Indexes of the feeds whose next page decides what shows next. */
     blockingFeeds: number[]
     /** Indexes of the feeds whose search paused; Search Older resumes them. */
     pausedFeeds: number[]
-    /** Indexes of the feeds whose last read failed, a later page's included; Retry re-reads them. */
+    /** Indexes of the feeds whose last read failed, a later page's included, and that a retry can clear; Retry re-reads them. */
     failedFeeds: number[]
 }
 
+const isUnsupportedFeed = (feed: HistoryFeedSnapshot): boolean =>
+    feed.isLoadUnavailable || feed.isRefreshUnavailable
+
 const isEntryRow = (row: TransactionListRow): row is TransactionEntryRow =>
     row.kind !== TRANSACTION_ROW_TYPES.header
+
+/** Keyed by lowercase transaction id. */
+export type KnownSwapLegs = ReadonlyMap<string, TransactionSwapLeg>
 
 /**
  * Interleaves several networks' histories newest first. A feed with pages left
  * hides other feeds' rows older than its oldest loaded one, or its next page
  * would land above rows the user already scrolled past.
+ *
+ * A swap's payout is dropped while its source leg is listed, whichever network
+ * each is on, so the source row stands for the whole swap. `knownSwapLegs`
+ * names legs the history backend hasn't linked to their order yet.
  */
 export const mergeHistoryFeeds = (
-    feeds: readonly Optional<HistoryFeedSnapshot>[],
+    allFeeds: readonly Optional<HistoryFeedSnapshot>[],
+    knownSwapLegs?: KnownSwapLegs,
 ): MergedHistory => {
-    const entriesByFeed = feeds.map(feed =>
-        (feed?.rows ?? []).filter(isEntryRow).map(row => ({
-            ...row,
-            networkChainId: feed!.scope.chainId,
-        })),
+    const legOf = (row: TransactionEntryRow) =>
+        (row.kind === TRANSACTION_ROW_TYPES.record
+            ? row.record.swapLeg
+            : undefined) ?? knownSwapLegs?.get(row.key.toLowerCase())
+    const entriesByFeed = allFeeds.map(feed => {
+        const entries = (feed?.rows ?? []).filter(isEntryRow)
+        const orderIds = feed?.onlySwapOrderIds
+        if (!orderIds) return entries
+        return entries.filter(row => {
+            const leg = legOf(row)
+            return leg?.role === 'source' && orderIds.has(leg.orderId)
+        })
+    })
+    // A swaps-only feed lists rows, but its paging and failures aren't this list's.
+    const feeds = allFeeds.map(feed =>
+        feed?.onlySwapOrderIds
+            ? {
+                  ...feed,
+                  hasNextPage: false,
+                  isSearchPaused: false,
+                  isError: false,
+                  isLoadFailed: false,
+                  isRefreshFailed: false,
+                  isRetrying: false,
+              }
+            : feed,
     )
 
     // A feed that loaded nothing or paused holds nothing back. One whose later
@@ -114,34 +171,62 @@ export const mergeHistoryFeeds = (
         frontier !== null && frontier === cutoff ? [index] : [],
     )
 
-    const visible = entriesByFeed
-        .flat()
-        .filter(row => entryRowTimestampOf(row) >= cutoff)
+    const visible = withoutListedSwapPayoutsBy(
+        entriesByFeed.flat().filter(row => entryRowTimestampOf(row) >= cutoff),
+        legOf,
+    )
     const rows = buildMergedListRows(visible)
 
     const reported = feeds.filter(
         (feed): feed is HistoryFeedSnapshot => feed !== undefined,
     )
-    const failedFeeds = feeds.flatMap((feed, index) =>
+    const erroredFeeds = feeds.flatMap((feed, index) =>
         feed?.isError ? [index] : [],
+    )
+    const failedFeeds = erroredFeeds.filter(
+        index => !isUnsupportedFeed(feeds[index]!),
     )
     const pausedFeeds = feeds.flatMap((feed, index) =>
         feed?.isSearchPaused ? [index] : [],
     )
-    const failed = failedFeeds.map(index => feeds[index]!)
+    const failed = erroredFeeds.map(index => feeds[index]!)
     const loadFailed = failed.filter(feed => feed.isLoadFailed)
-    const isLoadFailed = feeds.length > 0 && loadFailed.length === feeds.length
+    const historyFeedCount = feeds.filter(
+        feed => !feed?.onlySwapOrderIds,
+    ).length
+    const isLoadFailed =
+        historyFeedCount > 0 && loadFailed.length === historyFeedCount
+    const isLoadUnavailable =
+        isLoadFailed && loadFailed.every(feed => feed.isLoadUnavailable)
+    const chainIdsOf = (list: HistoryFeedSnapshot[]): ChainId[] => [
+        ...new Set(list.map(feed => feed.scope.chainId)),
+    ]
+    const failedChainIds = isLoadFailed
+        ? []
+        : chainIdsOf(
+              failed.filter(
+                  feed =>
+                      !isUnsupportedFeed(feed) &&
+                      (feed.isLoadFailed || feed.isRefreshFailed),
+              ),
+          )
+    const unavailableChainIds = isLoadUnavailable
+        ? []
+        : chainIdsOf(failed.filter(isUnsupportedFeed))
+    const nameOf = (chainId: ChainId): string =>
+        chainDisplayNameOf(chainId) ?? chainId
 
     const scopeByTransactionId = new Map<string, ChainScope>()
     const suspectedPoisoningById = new Map<string, SuspectedPoisoning>()
-    for (const feed of reported) {
-        for (const row of feed.rows) {
-            if (isEntryRow(row)) scopeByTransactionId.set(row.key, feed.scope)
+    reported.forEach(feed => {
+        const index = feeds.indexOf(feed)
+        for (const row of entriesByFeed[index] ?? []) {
+            scopeByTransactionId.set(row.key, feed.scope)
         }
         for (const [id, suspected] of feed.suspectedPoisoningById) {
             suspectedPoisoningById.set(id, suspected)
         }
-    }
+    })
 
     return {
         rows,
@@ -154,8 +239,7 @@ export const mergeHistoryFeeds = (
         isError: failed.length > 0,
         error: failed[0]?.error ?? null,
         isLoadFailed,
-        isLoadUnavailable:
-            isLoadFailed && loadFailed.every(feed => feed.isLoadUnavailable),
+        isLoadUnavailable,
         isLoadIntegrityBlocked:
             isLoadFailed &&
             loadFailed.some(feed => feed.isLoadIntegrityBlocked),
@@ -165,9 +249,11 @@ export const mergeHistoryFeeds = (
         isRefreshing: reported.some(feed => feed.isRefreshing),
         suspectedPoisoningById,
         scopeByTransactionId,
-        failedChainIds: [
-            ...new Set(loadFailed.map(feed => feed.scope.chainId)),
-        ],
+        isRefreshFailed: failedChainIds.length > 0,
+        failedChainIds,
+        failedNetworkNames: failedChainIds.map(nameOf),
+        unavailableChainIds,
+        unavailableNetworkNames: unavailableChainIds.map(nameOf),
         blockingFeeds,
         pausedFeeds,
         failedFeeds,

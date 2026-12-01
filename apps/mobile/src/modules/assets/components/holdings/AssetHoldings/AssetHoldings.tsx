@@ -51,7 +51,7 @@ export const AssetHoldings = ({
         holdingAmount,
         tokenAmount,
         isPriced,
-        hasBalanceHistory,
+        hasChart,
         isChartShown,
         period,
         trendPeriod,
@@ -170,11 +170,12 @@ export const AssetHoldings = ({
                                     ? selectedPoint?.preferredValue
                                     : selectedPoint?.amount
                             }
+                            selectedAt={selectedPoint?.datetime}
                         />
                     </PWView>
                 </PWView>
 
-                {hasBalanceHistory && (
+                {hasChart && (
                     <ExpandablePanel isExpanded={isChartShown}>
                         <PWView style={styles.chartContainer}>
                             <AssetWealthChart
@@ -183,6 +184,7 @@ export const AssetHoldings = ({
                                 scope={scope}
                                 period={period}
                                 onSelectionChanged={setSelectedPoint}
+                                enabled={isChartShown}
                             />
                             <ChartPeriodSelection
                                 value={period}

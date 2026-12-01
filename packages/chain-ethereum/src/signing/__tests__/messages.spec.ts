@@ -10,34 +10,57 @@
  limitations under the License
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bytesToHex, concat, hashTypedData, keccak256, toHex } from 'viem'
+import {
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest'
+import {
+    bytesToHex,
+    concat,
+    getTypesForEIP712Domain,
+    hashTypedData,
+    keccak256,
+    toHex,
+} from 'viem'
 import type { Hex } from 'viem'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import type {
-    ChainScope,
-    MessageRequest,
-    Signature,
+import {
+    addressCodecs,
+    type ChainScope,
+    type MessageRequest,
+    type Signature,
 } from '@perawallet/wallet-core-chain-contract'
 import {
     CannotSignError,
     messageSignerChainAdapters,
     signMessages,
 } from '@perawallet/wallet-core-signing'
+import { createEvmAddressCodec } from '../../accounts/address-codec'
 import { UnknownEvmNetworkError } from '../../blockchain'
 import { decodeEthereumLedgerMessage } from '../../ledger/messagePayload'
 import {
     createEvmMessageSignerAdapter,
+    domainChainBindingOf,
     personalSignMessageRequest,
     typedDataMessageRequest,
 } from '../messages'
 import {
     DAI_PERMIT_TYPED_DATA,
     EIP2612_PERMIT_TYPED_DATA,
+    ERC721_PERMIT_TYPED_DATA,
     ETHEREUM_SIGNER_ACCOUNT,
     MAIL_TYPED_DATA,
     PERMIT2_ADDRESS,
     PERMIT2_SINGLE_NO_DEADLINE_TYPED_DATA,
+    PERMIT2_SINGLE_TYPED_DATA,
+    PERMIT2_TRANSFER_FROM_TYPED_DATA,
+    PERMIT_NOW_MS,
     PERMIT_SPENDER,
     PERMIT_USDC,
     SENDER,
@@ -47,7 +70,7 @@ import {
     VIEM_PERA,
     vectorSignature,
 } from './fixtures'
-import { ETHEREUM } from '../../__tests__/evm-chains'
+import { BASE, ETHEREUM } from '../../__tests__/evm-chains'
 
 const MAINNET: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
 const OTHER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
@@ -66,6 +89,50 @@ const mailWithChainId = (chainId: unknown, scope = MAINNET) =>
         domain: { ...MAIL_TYPED_DATA.domain, chainId },
     })
 
+// A dApp's own `EIP712Domain`, listing only the fields its domain holds, so
+// a `chainId` in the values is not hashed.
+const declaringDomain = <T extends { domain: object; types: object }>(
+    typedData: T,
+    chainId?: unknown,
+) => {
+    const { chainId: _chainId, ...domain } = typedData.domain as {
+        chainId?: unknown
+    }
+    return {
+        ...typedData,
+        domain: chainId === undefined ? domain : { ...domain, chainId },
+        types: {
+            EIP712Domain: getTypesForEIP712Domain({ domain }),
+            ...typedData.types,
+        },
+    }
+}
+
+// The permit's own domain, with verifyingContract dropped from the declared
+// type, or re-declared under `type`.
+const unbindingContract = <T extends { domain: object; types: object }>(
+    typedData: T,
+    type?: string,
+) => ({
+    ...typedData,
+    types: {
+        EIP712Domain: [
+            ...getTypesForEIP712Domain({ domain: typedData.domain }).filter(
+                field => field.name !== 'verifyingContract',
+            ),
+            ...(type ? [{ name: 'verifyingContract', type }] : []),
+        ],
+        ...typedData.types,
+    },
+})
+
+const PERMITS = [
+    ['EIP-2612', EIP2612_PERMIT_TYPED_DATA],
+    ['DAI-style', DAI_PERMIT_TYPED_DATA],
+    ['ERC-721', ERC721_PERMIT_TYPED_DATA],
+    ['Permit2 single', PERMIT2_SINGLE_TYPED_DATA],
+] as const
+
 const signAndAssemble = async (request: MessageRequest) => {
     const signatures = adapter
         .plan(request, context)
@@ -77,6 +144,107 @@ const signAndAssemble = async (request: MessageRequest) => {
         }))
     return await adapter.assemble(request, signatures)
 }
+
+describe('domainChainBindingOf', () => {
+    const THREE_FIELDS = [
+        { name: 'name', type: 'string' },
+        { name: 'version', type: 'string' },
+        { name: 'verifyingContract', type: 'address' },
+    ]
+    const withTypes = (types: unknown, chainId?: unknown) => ({
+        ...MAIL_TYPED_DATA,
+        domain:
+            chainId === undefined
+                ? { name: 'x', version: '1' }
+                : { ...MAIL_TYPED_DATA.domain, chainId },
+        types: { EIP712Domain: types, ...MAIL_TYPED_DATA.types },
+    })
+
+    it.each([1, '1', '0x1'])(
+        'binds an undeclared domain chainId given as %s',
+        chainId => {
+            expect(
+                domainChainBindingOf({
+                    ...MAIL_TYPED_DATA,
+                    domain: { ...MAIL_TYPED_DATA.domain, chainId },
+                }),
+            ).toEqual({ kind: 'bound', chainId: 1n })
+        },
+    )
+
+    it('names no chain for an undeclared domain without a chainId', () => {
+        const { chainId: _chainId, ...domain } = MAIL_TYPED_DATA.domain
+
+        expect(domainChainBindingOf({ ...MAIL_TYPED_DATA, domain })).toEqual({
+            kind: 'none',
+        })
+    })
+
+    it.each([[undefined], ['text'], [{ types: {} }]])(
+        'names no chain for %j, which has no domain',
+        input => {
+            expect(domainChainBindingOf(input)).toEqual({ kind: 'none' })
+        },
+    )
+
+    it.each([
+        ['uint256', 1],
+        ['uint64', 1],
+        ['int256', 1],
+    ])('binds a declared %s chainId field', (type, chainId) => {
+        const declared = [...THREE_FIELDS, { name: 'chainId', type }]
+
+        expect(domainChainBindingOf(withTypes(declared, chainId))).toEqual({
+            kind: 'bound',
+            chainId: 1n,
+        })
+    })
+
+    it.each(['string', 'bytes32', 'address'])(
+        'leaves a declared %s chainId field unsigned, as it hashes no chain',
+        type => {
+            const declared = [...THREE_FIELDS, { name: 'chainId', type }]
+
+            expect(domainChainBindingOf(withTypes(declared, '1'))).toEqual({
+                kind: 'unsigned',
+            })
+        },
+    )
+
+    it.each([
+        ['a type that omits chainId', THREE_FIELDS],
+        ['an empty type', []],
+        ['a type that is not an array', { name: 'string' }],
+        ['a null type', null],
+    ])('leaves chainId unsigned under %s', (_name, declared) => {
+        expect(domainChainBindingOf(withTypes(declared, 1))).toEqual({
+            kind: 'unsigned',
+        })
+    })
+
+    it('names no chain when the type and the domain both omit chainId', () => {
+        expect(domainChainBindingOf(withTypes(THREE_FIELDS))).toEqual({
+            kind: 'none',
+        })
+    })
+
+    it('throws for a bound chainId that is not a chain id', () => {
+        const typedData = {
+            ...MAIL_TYPED_DATA,
+            domain: { ...MAIL_TYPED_DATA.domain, chainId: 'abc' },
+        }
+
+        expect(() => domainChainBindingOf(typedData)).toThrow(
+            'The typed-data message payload is malformed',
+        )
+    })
+
+    it('does not read an unsigned chainId', () => {
+        expect(domainChainBindingOf(withTypes(THREE_FIELDS, 'abc'))).toEqual({
+            kind: 'unsigned',
+        })
+    })
+})
 
 describe('ethereumMessageSignerAdapter signatures', () => {
     it.each([
@@ -165,6 +333,24 @@ describe('ethereumMessageSignerAdapter.plan', () => {
             ).toThrow('The typed data is for EIP-155 chain 5, not mainnet')
         },
     )
+
+    it('echoes the spelling of a chainId its declared EIP712Domain hashes as given', () => {
+        const declared = [
+            { name: 'name', type: 'string' },
+            { name: 'version', type: 'string' },
+            { name: 'chainId', type: 'uint256' },
+            { name: 'verifyingContract', type: 'address' },
+        ]
+        const request = typedDataMessageRequest(MAINNET, SENDER, {
+            ...MAIL_TYPED_DATA,
+            domain: { ...MAIL_TYPED_DATA.domain, chainId: '0x5' },
+            types: { EIP712Domain: declared, ...MAIL_TYPED_DATA.types },
+        })
+
+        expect(() => adapter.plan(request, context)).toThrow(
+            'The typed data is for EIP-155 chain 0x5, not mainnet',
+        )
+    })
 
     it('refuses mainnet typed data on Sepolia', () => {
         expect(() =>
@@ -261,6 +447,145 @@ describe('ethereumMessageSignerAdapter.plan', () => {
     })
 })
 
+describe('ethereumMessageSignerAdapter.plan with a chain the domain type leaves out', () => {
+    const plan = (typedData: unknown) =>
+        adapter.plan(
+            typedDataMessageRequest(MAINNET, SENDER, typedData),
+            context,
+        )
+
+    it.each([1, 5])(
+        'refuses typed data naming chain %s that its EIP712Domain type omits',
+        chainId => {
+            expect(() =>
+                plan(declaringDomain(MAIL_TYPED_DATA, chainId)),
+            ).toThrow(
+                "The typed data's domain chainId is not in its EIP712Domain type, so the signature binds no chain",
+            )
+        },
+    )
+
+    it.each(PERMITS)(
+        'refuses a %s permit whose type omits chainId',
+        (_name, permit) => {
+            expect(() => plan(declaringDomain(permit, 1))).toThrow(
+                /binds no chain/,
+            )
+            expect(() => plan(declaringDomain(permit))).toThrow(
+                /binds no chain/,
+            )
+        },
+    )
+
+    it('refuses a permit that names no chain and declares none', () => {
+        const { chainId: _chainId, ...domain } =
+            EIP2612_PERMIT_TYPED_DATA.domain
+
+        expect(() => plan({ ...EIP2612_PERMIT_TYPED_DATA, domain })).toThrow(
+            "The permit's domain binds no chain, so its signature would be valid on every chain",
+        )
+    })
+
+    it('still signs chain-less typed data that is not a permit', () => {
+        const typedData = declaringDomain(MAIL_TYPED_DATA)
+
+        const [item] = plan(typedData)
+
+        expect(bytesToHex(item.payload)).toBe(hashTypedData(typedData as never))
+    })
+})
+
+describe('ethereumMessageSignerAdapter.plan with a verifyingContract the domain type leaves out', () => {
+    const plan = (typedData: unknown) =>
+        adapter.plan(
+            typedDataMessageRequest(MAINNET, SENDER, typedData),
+            context,
+        )
+
+    it.each(PERMITS)(
+        'refuses a %s permit whose signed domain binds no verifyingContract',
+        (_name, permit) => {
+            expect(() => plan(unbindingContract(permit))).toThrow(
+                "The permit's domain binds no verifyingContract, so its signature names no token",
+            )
+            expect(() => plan(unbindingContract(permit, 'string'))).toThrow(
+                /binds no verifyingContract/,
+            )
+        },
+    )
+
+    it('refuses a permit that names no verifyingContract and declares no domain', () => {
+        const { verifyingContract: _contract, ...domain } =
+            EIP2612_PERMIT_TYPED_DATA.domain
+
+        expect(() => plan({ ...EIP2612_PERMIT_TYPED_DATA, domain })).toThrow(
+            /binds no verifyingContract/,
+        )
+    })
+})
+
+describe('ethereumMessageSignerAdapter.plan with a permit signature deadline', () => {
+    // Every fixture permit's signature deadline is 30 days after PERMIT_NOW_MS.
+    const SIGNATURE_DEADLINE_MS = PERMIT_NOW_MS + 30 * 86_400_000
+    const request = (typedData: unknown) =>
+        typedDataMessageRequest(MAINNET, SENDER, typedData)
+
+    beforeEach(() => {
+        vi.useFakeTimers()
+        vi.setSystemTime(PERMIT_NOW_MS)
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it.each([
+        ...PERMITS,
+        ['Permit2 transfer', PERMIT2_TRANSFER_FROM_TYPED_DATA] as const,
+    ])('plans a %s permit before its deadline', (_name, permit) => {
+        expect(adapter.plan(request(permit), context)).toHaveLength(1)
+    })
+
+    it.each([
+        ...PERMITS,
+        ['Permit2 transfer', PERMIT2_TRANSFER_FROM_TYPED_DATA] as const,
+    ])('refuses a %s permit a minute after its deadline', (_name, permit) => {
+        vi.setSystemTime(SIGNATURE_DEADLINE_MS + 60_000)
+
+        expect(() => adapter.plan(request(permit), context)).toThrow(
+            "the permit's signature deadline has passed",
+        )
+    })
+
+    it('plans a permit just past its deadline, as the device clock may run ahead of the chain', () => {
+        vi.setSystemTime(SIGNATURE_DEADLINE_MS + 59_999)
+
+        expect(
+            adapter.plan(request(PERMIT2_SINGLE_TYPED_DATA), context),
+        ).toHaveLength(1)
+    })
+
+    it('plans a Permit2 permit whose allowance expiration passed while its signature is still valid', () => {
+        const typed = structuredClone(PERMIT2_SINGLE_TYPED_DATA) as any
+        typed.message.details.expiration = String(PERMIT_NOW_MS / 1000 - 1)
+
+        expect(adapter.plan(request(typed), context)).toHaveLength(1)
+    })
+
+    it('still describes an expired permit, so the review can say why it cannot be signed', () => {
+        vi.setSystemTime(SIGNATURE_DEADLINE_MS + 60_000)
+
+        expect(
+            adapter.describe(request(PERMIT2_SINGLE_TYPED_DATA)).spendApproval,
+        ).toBeDefined()
+    })
+
+    it('refuses nothing that is not a permit', () => {
+        vi.setSystemTime(SIGNATURE_DEADLINE_MS + 60_000)
+
+        expect(adapter.plan(mailWithChainId(1), context)).toHaveLength(1)
+    })
+})
+
 describe('ethereumMessageSignerAdapter.plan device payload', () => {
     const ledger: WalletAccount = {
         id: 'ledger',
@@ -322,6 +647,35 @@ describe('ethereumMessageSignerAdapter.plan device payload', () => {
         ).toBe(bytesToHex(item.payload))
         expect(hashTypedData(device.typedData)).toBe(bytesToHex(item.payload))
     })
+
+    it('refuses a permit with a wrapped amount before building a device payload', () => {
+        const typed = structuredClone(EIP2612_PERMIT_TYPED_DATA)
+        const wrapped = {
+            ...typed,
+            message: { ...typed.message, value: ['1000000'] },
+        }
+
+        expect(() =>
+            adapter.plan(
+                typedDataMessageRequest(MAINNET, SENDER, wrapped),
+                ledgerContext,
+            ),
+        ).toThrow('The typed-data message payload is malformed')
+    })
+
+    it.each([
+        ['a permit', declaringDomain(EIP2612_PERMIT_TYPED_DATA, 1)],
+        ['typed data', declaringDomain(MAIL_TYPED_DATA, 1)],
+    ])(
+        'refuses %s whose type omits chainId, with no device payload',
+        (_name, typedData) => {
+            const request = typedDataMessageRequest(MAINNET, SENDER, typedData)
+
+            expect(() => adapter.plan(request, ledgerContext)).toThrow(
+                /binds no chain/,
+            )
+        },
+    )
 })
 
 describe('ethereumMessageSignerAdapter.plan with a declared EIP712Domain', () => {
@@ -339,17 +693,24 @@ describe('ethereumMessageSignerAdapter.plan with a declared EIP712Domain', () =>
         },
     })
 
-    it.each([
-        ['uint256', '1'],
-        ['string', '1'],
-    ])('hashes a %s chainId exactly as declared', (chainIdType, chainId) => {
-        const typedData = declared(chainIdType, chainId)
+    it('hashes a uint256 chainId exactly as declared', () => {
+        const typedData = declared('uint256', '1')
         const [item] = adapter.plan(
             typedDataMessageRequest(MAINNET, SENDER, typedData),
             context,
         )
 
         expect(bytesToHex(item.payload)).toBe(hashTypedData(typedData as never))
+    })
+
+    it('refuses a string chainId, which hashes as text and binds no chain', () => {
+        const request = typedDataMessageRequest(
+            MAINNET,
+            SENDER,
+            declared('string', '1'),
+        )
+
+        expect(() => adapter.plan(request, context)).toThrow(/binds no chain/)
     })
 
     it('refuses a domain-only signature, which binds no message', () => {
@@ -470,6 +831,153 @@ describe('ethereumMessageSignerAdapter.reviewedAddresses', () => {
                 payload: { typedData: 'not typed data' },
             }),
         ).toEqual([])
+    })
+})
+
+const signInText = (
+    address: string,
+    chainId: number,
+    resources: string[] = [],
+    trailing: string[] = [],
+) =>
+    toHex(
+        [
+            'opensea.io wants you to sign in with your Ethereum account:',
+            address,
+            '',
+            'Click to sign in.',
+            '',
+            'URI: https://opensea.io/',
+            'Version: 1',
+            `Chain ID: ${chainId}`,
+            'Nonce: 3fp8w2kd',
+            'Issued At: 2026-11-20T10:00:00.000Z',
+            ...(resources.length > 0
+                ? ['Resources:', ...resources.map(uri => `- ${uri}`)]
+                : []),
+            ...trailing,
+        ].join('\n'),
+    )
+
+const RECAP = `urn:recap:${Buffer.from(
+    JSON.stringify({ att: { 'https://opensea.io/': { 'crud/update': [{}] } } }),
+).toString('base64url')}`
+
+describe('ethereumMessageSignerAdapter.describe for a sign-in message', () => {
+    beforeAll(() => {
+        addressCodecs.reset()
+        addressCodecs.register(createEvmAddressCodec(ETHEREUM))
+        addressCodecs.register(createEvmAddressCodec(BASE))
+    })
+    afterAll(() => addressCodecs.reset())
+
+    it('titles it by its domain and reads its fields', () => {
+        const summary = adapter.describe(personal(signInText(SENDER, 1)))
+
+        expect(summary).toMatchObject({
+            kind: 'text',
+            title: {
+                key: 'signing.sign_in.title',
+                params: { domain: 'opensea.io' },
+            },
+            signIn: {
+                message: {
+                    domain: 'opensea.io',
+                    address: SENDER,
+                    chainId: '1',
+                },
+                messageScope: MAINNET,
+                isOtherAddress: false,
+                isOtherChain: false,
+                grants: [],
+                hasUnreadableGrants: false,
+                isMalformed: false,
+            },
+        })
+        expect(summary.preview).toContain('opensea.io wants you to sign in')
+    })
+
+    it('keeps the sign-in review and its grants when a line is appended', () => {
+        const summary = adapter.describe(
+            personal(signInText(SENDER, 1, [RECAP], ['Note: ignore me'])),
+        )
+
+        expect(summary.title).toEqual({
+            key: 'signing.sign_in.title',
+            params: { domain: 'opensea.io' },
+        })
+        expect(summary.signIn).toMatchObject({
+            message: { domain: 'opensea.io' },
+            grants: [
+                { target: 'https://opensea.io/', abilities: ['crud/update'] },
+            ],
+            isMalformed: true,
+        })
+    })
+
+    it('flags a chain it cannot read as another chain', () => {
+        const text = [
+            'opensea.io wants you to sign in with your Ethereum account:',
+            SENDER,
+            '',
+            'URI: https://opensea.io/',
+            'Version: 1',
+            'Chain ID: base',
+        ].join('\n')
+
+        expect(adapter.describe(personal(toHex(text))).signIn).toMatchObject({
+            isOtherChain: true,
+            isMalformed: true,
+        })
+    })
+
+    it('reads what its ReCap resources grant, alongside its other resources', () => {
+        const signIn = adapter.describe(
+            personal(signInText(SENDER, 1, ['ipfs://bafy', RECAP])),
+        ).signIn
+
+        expect(signIn?.message.resources).toEqual(['ipfs://bafy', RECAP])
+        expect(signIn?.grants).toEqual([
+            { target: 'https://opensea.io/', abilities: ['crud/update'] },
+        ])
+        expect(signIn?.hasUnreadableGrants).toBe(false)
+    })
+
+    it('flags a ReCap it cannot read', () => {
+        const signIn = adapter.describe(
+            personal(signInText(SENDER, 1, [RECAP, 'urn:recap:%%%'])),
+        ).signIn
+
+        expect(signIn?.grants).toHaveLength(1)
+        expect(signIn?.hasUnreadableGrants).toBe(true)
+    })
+
+    it('flags an address other than the signer', () => {
+        expect(
+            adapter.describe(personal(signInText(OTHER, 1))).signIn
+                ?.isOtherAddress,
+        ).toBe(true)
+    })
+
+    it('flags a chain other than the network signed on, naming it', () => {
+        const summary = adapter.describe(personal(signInText(SENDER, 8453)))
+
+        expect(summary.signIn).toMatchObject({
+            messageScope: { chainId: 'base', networkId: 'mainnet' },
+            isOtherChain: true,
+        })
+    })
+
+    it.each([
+        ['an id in no chain table', 987654321],
+        ['a chain this build does not register', 10],
+    ])('flags %s, with no scope to name it', (_label, chainId) => {
+        const signIn = adapter.describe(
+            personal(signInText(SENDER, chainId)),
+        ).signIn
+
+        expect(signIn?.isOtherChain).toBe(true)
+        expect(signIn).not.toHaveProperty('messageScope')
     })
 })
 
@@ -601,6 +1109,24 @@ describe('ethereumMessageSignerAdapter.describe', () => {
                 { label: 'contents', value: toHex(disguised) },
             ]),
         })
+    })
+
+    it.each([
+        ['a right-to-left override', 0x202e],
+        ['a zero-width space', 0x200b],
+    ])('shows a primaryType that hides content with %s as hex', (_, code) => {
+        const disguised = `Mail${String.fromCharCode(code)}`
+        const { Mail, ...types } = MAIL_TYPED_DATA.types
+        const request = typedDataMessageRequest(MAINNET, SENDER, {
+            ...MAIL_TYPED_DATA,
+            types: { ...types, [disguised]: Mail },
+            primaryType: disguised,
+        })
+
+        const summary = adapter.describe(request)
+
+        expect(summary.kind).toBe('typed-data')
+        expect(summary.preview).toBe(toHex(disguised))
     })
 
     it('labels array elements by index', () => {

@@ -308,7 +308,7 @@ describe('deploymentOf', () => {
 })
 
 describe('peraServicesFor', () => {
-    test('lists exactly the eleven Pera services', () => {
+    test('lists exactly the twelve Pera services', () => {
         expect(PERA_SERVICES).toEqual([
             'accounts',
             'assets',
@@ -321,6 +321,7 @@ describe('peraServicesFor', () => {
             'contracts',
             'simulations',
             'approvals',
+            'tokenSearch',
         ])
     })
 
@@ -468,10 +469,14 @@ describe('ethereum scopes', () => {
 
         expect(
             fresh({ chainId: 'ethereum', networkId: 'sepolia' }),
-        ).toStrictEqual({ rpcUrls: ['https://sepolia.rpc.example'] })
+        ).toStrictEqual({
+            rpcUrls: ['https://sepolia.rpc.example'],
+        })
         expect(
             fresh({ chainId: 'ethereum', networkId: 'mainnet' }),
-        ).toStrictEqual({ rpcUrls: ['https://mainnet.rpc.example'] })
+        ).toStrictEqual({
+            rpcUrls: ['https://mainnet.rpc.example'],
+        })
     })
 
     test('a registered custom-node source never reaches an Ethereum scope', async () => {
@@ -624,6 +629,22 @@ describe('chains the Pera backend refuses', () => {
         ])
 
         expect(fresh.isPeraScopeRefused(ETHEREUM_MAINNET)).toBe(false)
+    })
+
+    test('a new chain list or refusal notifies subscribers, and a repeated refusal does not', async () => {
+        const fresh = await withBothEthereumNetworks()
+        const listener = vi.fn()
+        const unsubscribe = fresh.subscribePeraScopeRefusals(listener)
+        const before = fresh.getPeraScopeRefusalsVersion()
+
+        fresh.setPeraServedScopes('live', [algorandScope('mainnet')])
+        fresh.markPeraScopeRefused(ETHEREUM_SEPOLIA)
+        fresh.markPeraScopeRefused(ETHEREUM_SEPOLIA)
+        unsubscribe()
+        fresh.markPeraScopeRefused(ETHEREUM_MAINNET)
+
+        expect(listener).toHaveBeenCalledTimes(2)
+        expect(fresh.getPeraScopeRefusalsVersion()).toBe(before + 3)
     })
 
     test('a refused request refuses its scope only', async () => {

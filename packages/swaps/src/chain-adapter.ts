@@ -20,7 +20,6 @@ import {
     AppError,
     ErrorCategory,
     type Nullable,
-    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { submitSignedGroup } from '@perawallet/wallet-core-signing'
 import type {
@@ -28,7 +27,7 @@ import type {
     ExecuteSwapResult,
     SwapExecutionContext,
 } from './execution'
-import type { SwapHistoryItem, SwapQuote } from './models'
+import type { SwapQuote } from './models'
 
 /** What a swap costs on its source chain beyond the amount paid. */
 export type SwapSourceCost = {
@@ -41,7 +40,6 @@ export type SwapSourceCost = {
     expectedNetworkFee: Decimal
     /** Base units of the native asset the account is short by; null when it can pay. */
     shortfall: Nullable<Decimal>
-    needsSpendApproval: boolean
     nativeSymbol: string
     nativeDecimals: number
 }
@@ -67,12 +65,10 @@ export interface SwapChainAdapter {
         routerAssetId: string,
         scope: ChainScope,
     ): Nullable<string>
-    /** Base units of the native asset held back when the user swaps a share of it. */
-    maxAmountFeeReserve: Decimal
+    /** Base units of the native asset held back when the user swaps a share of it, priced on `scope`'s current fees. */
+    maxAmountFeeReserve(scope: ChainScope): Promise<Decimal>
     /** Base units of the native asset a first holding of an asset locks; zero where holdings lock nothing. */
     holdingReserve(scope: ChainScope): Decimal
-    /** Undefined when the item has nothing to link to or the network has no explorer. */
-    swapExplorerUrl(scope: ChainScope, item: SwapHistoryItem): Optional<string>
     /** Null for a chain with nothing to show before the order. */
     estimateSourceCost(params: {
         quote: SwapQuote
@@ -131,11 +127,6 @@ export const isSwapChain = (chainId: ChainId): boolean =>
 
 export const swapAdapterFor = (scope: ChainScope): SwapChainAdapter =>
     swapChainAdapters.get(scope.chainId)
-
-export const swapExplorerUrlFor = (
-    scope: ChainScope,
-    item: SwapHistoryItem,
-): Optional<string> => swapAdapterFor(scope).swapExplorerUrl(scope, item)
 
 /** Throws {@link SwapCosignUnsupportedError} when the chain can't finish a co-signed group. */
 export const submitCosignedSwapGroup = (

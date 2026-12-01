@@ -27,7 +27,13 @@ import type {
     ChainScope,
     TokenApproval,
 } from '@perawallet/wallet-core-chain-contract'
-import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import {
+    isConnectivityError,
+    isPeraNetworkError,
+    isPeraServiceUnavailableError,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import {
     useRevokeTokenApprovalMutation,
@@ -55,11 +61,16 @@ export type TokenApprovalItem = {
     amount: Nullable<Decimal>
 }
 
+export type TokenApprovalsLoadError = 'unavailable' | 'offline' | 'failed'
+
 export type UseTokenApprovalsScreenResult = {
     scope: ChainScope
     items: TokenApprovalItem[]
     isPending: boolean
-    isError: boolean
+    /** Pending while the backend sets up a newly watched account, which can take a minute. */
+    isPreparing: boolean
+    /** Null unless the list read failed; `unavailable` can't be fixed by retrying. */
+    loadError: Nullable<TokenApprovalsLoadError>
     /** A watch account's list is shown, but it holds no key to revoke with. */
     canRevoke: boolean
     revokingId: Nullable<string>
@@ -76,8 +87,33 @@ const displayAmountOf = (
     return asset ? toWholeUnits(base, asset) : base
 }
 
+const loadErrorOf = (
+    error: Nullable<Error>,
+): Nullable<TokenApprovalsLoadError> => {
+    if (!error) return null
+    if (isPeraServiceUnavailableError(error)) return 'unavailable'
+    if (
+        isPeraNetworkError(error) &&
+        error.backendCode === 'approvals_not_supported'
+    )
+        return 'unavailable'
+    // An empty account gets a 200, so a bare 404 means the endpoint isn't deployed; a coded one (invalid_cursor) is a real answer to retry.
+    if (
+        isPeraNetworkError(error) &&
+        error.status === 404 &&
+        error.backendCode === undefined
+    )
+        return 'unavailable'
+    if (isConnectivityError(error)) return 'offline'
+    return 'failed'
+}
+
+// The same token and spender can hold one allowance on the token and another in Permit2.
 const approvalIdOf = (approval: TokenApproval): string =>
-    `${approval.kind === 'allowance' ? approval.assetRef.assetId : approval.collection}:${approval.spender}`.toLowerCase()
+    (approval.kind === 'allowance'
+        ? `${approval.assetRef.assetId}:${approval.spender}:${approval.via?.contract ?? ''}`
+        : `${approval.collection}:${approval.spender}`
+    ).toLowerCase()
 
 export const useTokenApprovalsScreen = (): UseTokenApprovalsScreenResult => {
     const { t } = useLanguage()
@@ -155,7 +191,8 @@ export const useTokenApprovalsScreen = (): UseTokenApprovalsScreenResult => {
         scope,
         items,
         isPending: approvals.isPending,
-        isError: approvals.isError,
+        isPreparing: approvals.isPreparing,
+        loadError: loadErrorOf(approvals.error),
         canRevoke,
         revokingId: revokingApproval ? approvalIdOf(revokingApproval) : null,
         handleRevoke,

@@ -12,7 +12,10 @@
 
 import { type ReactNode } from 'react'
 import { type WalletAccount } from '@perawallet/wallet-core-accounts'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type {
+    ChainScope,
+    I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
 import { PWLoadingIndicator, PWView } from '@components/core'
 import { SearchableList } from '@components/SearchableList'
 import { useStyles } from './styles'
@@ -26,9 +29,12 @@ export type AddressSearchViewProps = {
     excludeAddress?: string
     /** Only accounts passing this predicate are offered. */
     accountFilter?: (account: WalletAccount) => boolean
+    /** Overrides the chain family's search hint for this picker. */
+    searchPlaceholderKey?: I18nKey
     showAllContactsWhenEmpty?: boolean
     inBottomSheet?: boolean
     showAccountBalance?: boolean
+    hideBackupBadge?: boolean
     showAddIcon?: boolean
     /** See {@link UseAddressSearchViewProps.showClipboardPaste}. */
     showClipboardPaste?: boolean
@@ -43,9 +49,11 @@ export const AddressSearchView = ({
     scope,
     excludeAddress,
     accountFilter,
+    searchPlaceholderKey,
     showAllContactsWhenEmpty,
     inBottomSheet,
     showAccountBalance = false,
+    hideBackupBadge = false,
     showAddIcon = false,
     showClipboardPaste = false,
     sendingAssetLabel,
@@ -58,13 +66,15 @@ export const AddressSearchView = ({
         matchingItems,
         hasResults,
         isNameSearchLoading,
-        wrongNetworkMessage,
+        emptyStateMessage,
+        searchNotice,
         searchPlaceholder,
         chainBadgeName,
     } = useAddressSearchView({
         scope,
         excludeAddress,
         accountFilter,
+        searchPlaceholderKey,
         showAllContactsWhenEmpty,
         showClipboardPaste,
         sendingAssetLabel,
@@ -77,14 +87,18 @@ export const AddressSearchView = ({
         renderSeparator,
         keyExtractor,
         emptyComponent,
+        searchAccessory,
     } = useAddressSearchList({
         scope,
         onSelected,
         setValue,
         chainBadgeName,
         showAccountBalance,
+        hideBackupBadge,
         showAddIcon,
-        wrongNetworkMessage,
+        emptyStateMessage,
+        searchNotice,
+        inBottomSheet,
     })
 
     // An excluded address (the send's own account) can leave nothing to list
@@ -112,6 +126,7 @@ export const AddressSearchView = ({
                 onSearchChange={setValue}
                 SearchInputComponent={SearchInput}
                 ListEmptyComponent={listEmptyComponent}
+                searchAccessory={searchAccessory}
                 ItemSeparatorComponent={renderSeparator}
                 style={styles.list}
             />

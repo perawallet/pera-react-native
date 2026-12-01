@@ -11,39 +11,54 @@
  */
 
 import { Fragment } from 'react'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { PWIcon, PWLoadingIndicator, PWText, PWView } from '@components/core'
 import { PreferredAmount } from '@components/PreferredAmount'
 import { useLanguage } from '@hooks/useLanguage'
 import type { BalanceImpactItem } from '../BalanceImpactSummary'
+import { NOTHING_RECEIVED, type EmptyReceiveSide } from './emptyReceive'
 import { WalletChangeRow } from './WalletChangeRow'
 import { useStyles } from './styles'
 import { useWalletChangesCard } from './useWalletChangesCard'
 
 export type WalletChangesCardProps = {
+    /** Where the rows' assets are priced; unset prices them on the home chain. */
+    scope?: ChainScope
     spend: readonly BalanceImpactItem[]
     receive: readonly BalanceImpactItem[]
     /** Shown in place of the rows while the changes are still being worked out. */
     isLoading?: boolean
+    /** What an empty receive side says; an empty spend side always reads as nothing. */
+    emptyReceive?: EmptyReceiveSide
 }
 
 export const WalletChangesCard = ({
+    scope,
     spend,
     receive,
     isLoading = false,
+    emptyReceive = NOTHING_RECEIVED,
 }: WalletChangesCardProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
     const { netChange, isNetNeutral } = useWalletChangesCard(spend, receive)
 
-    const sideOf = (
-        items: readonly BalanceImpactItem[],
-        label: string,
-        testID: string,
-    ) =>
+    const sideOf = ({
+        items,
+        label,
+        testID,
+        empty = NOTHING_RECEIVED,
+    }: {
+        items: readonly BalanceImpactItem[]
+        label: string
+        testID: string
+        empty?: EmptyReceiveSide
+    }) =>
         items.length === 0 ? (
             <WalletChangeRow
                 label={label}
-                testID={`${testID}_nothing`}
+                emptyReceive={empty}
+                testID={`${testID}_${empty.kind}`}
             />
         ) : (
             items.map(item => (
@@ -51,6 +66,7 @@ export const WalletChangesCard = ({
                     <WalletChangeRow
                         label={label}
                         item={item}
+                        scope={scope}
                         testID={`${testID}_${item.assetId}`}
                     />
                 </Fragment>
@@ -82,7 +98,11 @@ export const WalletChangesCard = ({
             >
                 {t('signing.review.changes_title')}
             </PWText>
-            {sideOf(spend, t('signing.review.you_send'), 'review_wallet_send')}
+            {sideOf({
+                items: spend,
+                label: t('signing.review.you_send'),
+                testID: 'review_wallet_send',
+            })}
             <PWView style={styles.arrow}>
                 <PWIcon
                     name='arrow-down'
@@ -90,11 +110,12 @@ export const WalletChangesCard = ({
                     variant='secondary'
                 />
             </PWView>
-            {sideOf(
-                receive,
-                t('signing.review.you_receive'),
-                'review_wallet_receive',
-            )}
+            {sideOf({
+                items: receive,
+                label: t('signing.review.you_receive'),
+                testID: 'review_wallet_receive',
+                empty: emptyReceive,
+            })}
             {netChange && (
                 <PWView
                     style={styles.net}

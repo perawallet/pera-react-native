@@ -151,7 +151,7 @@ const ACTIONS: EvmContractAction[] = [
     { kind: 'unwrap', amount: new Decimal(10) },
     {
         kind: 'supply',
-        asset: TOKEN,
+        asset: { kind: 'token', contract: TOKEN },
         amount: new Decimal(10),
         isEntireBalance: false,
     },
@@ -172,6 +172,13 @@ const ACTIONS: EvmContractAction[] = [
         position: { kind: 'existing', tokenId: '987654' },
     },
     { kind: 'remove-liquidity', tokenId: '987654', isClosing: true },
+    { kind: 'collect-fees', tokenId: '987654' },
+    {
+        kind: 'bridge',
+        asset: { kind: 'native' },
+        amount: new Decimal(10),
+        destinationChainId: 8453,
+    },
 ]
 
 const ACTION_VIEW: EthereumTransactionView = {
@@ -248,6 +255,23 @@ describe('the Ethereum transaction view', () => {
         ).toThrow('malformed')
     })
 
+    it.each([
+        ['zero', 0],
+        ['fractional', 1.5],
+        ['a string', '8453'],
+    ])('refuses a bridge view whose destination id is %s', (_, id) => {
+        const action = {
+            kind: 'bridge',
+            asset: { kind: 'native' },
+            amount: new Decimal(10),
+            destinationChainId: id,
+        } as unknown as EvmContractAction
+
+        expect(() =>
+            readEthereumNative(toEthereumNative({ ...ACTION_VIEW, action })),
+        ).toThrow('malformed')
+    })
+
     it('round-trips a known contract without an action', () => {
         const view = { ...ACTION_VIEW, action: undefined }
 
@@ -302,6 +326,18 @@ describe('the Ethereum transaction view', () => {
             { isMined: true as const, feePaid: new Decimal(21_000) },
         ],
         ['without a fee', { isMined: true as const }],
+        [
+            'with the pricing the node read',
+            {
+                isMined: true as const,
+                onChain: {
+                    nonce: 7,
+                    gas: 21_000n,
+                    maxFeePerGas: new Decimal(2_000_000_000),
+                    maxPriorityFeePerGas: new Decimal(1_000_000_000),
+                },
+            },
+        ],
     ])('round-trips a mined view %s', (_, mined) => {
         const view: EthereumTransactionView = {
             kind: 'contract-call',
@@ -356,6 +392,28 @@ describe('the Ethereum transaction view', () => {
                 data: '0x',
                 isMined: true,
                 feePaid: '21000',
+            },
+        ],
+        [
+            'a mined view whose pricing gas limit is not a bigint',
+            {
+                kind: 'transfer',
+                from: SENDER,
+                value: new Decimal(0),
+                data: '0x',
+                isMined: true,
+                onChain: { nonce: 7, gas: 21_000 },
+            },
+        ],
+        [
+            'a mined view whose gas price is not a Decimal',
+            {
+                kind: 'transfer',
+                from: SENDER,
+                value: new Decimal(0),
+                data: '0x',
+                isMined: true,
+                onChain: { nonce: 7, gas: 21_000n, gasPrice: '1' },
             },
         ],
         [
@@ -456,6 +514,13 @@ describe('the Ethereum transaction view', () => {
                     tokenId: '1',
                     isClosing: 'yes',
                 },
+            },
+        ],
+        [
+            'a fee collect whose token id is not a decimal',
+            {
+                ...ACTION_VIEW,
+                action: { kind: 'collect-fees', tokenId: '0x1' },
             },
         ],
         [

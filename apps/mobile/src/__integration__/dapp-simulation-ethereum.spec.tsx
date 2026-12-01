@@ -119,6 +119,8 @@ const ONE_MILLI_ETH = '0x38d7ea4c68000'
 const SWAP_DATA = `0x7ff36ab5${'00'.repeat(32)}`
 // approve(Permit2, max uint256)
 const APPROVE_MAX_DATA = `0x095ea7b3${'00'.repeat(12)}000000000022d473030f116ddee9f6b43ac78ba3${'ff'.repeat(32)}`
+// increaseAllowance(Permit2, 1,000 USDC)
+const INCREASE_1000_USDC_DATA = `0x39509351${'00'.repeat(12)}000000000022d473030f116ddee9f6b43ac78ba3${(1_000_000_000).toString(16).padStart(64, '0')}`
 // deposit()
 const WRAP_DATA = '0xd0e30db0'
 const V3_POSITION_MANAGER = '0xC36442b4a4522E871399CD717aBDD847Ab11FE88'
@@ -127,6 +129,26 @@ const ADD_LIQUIDITY_VALUE = '0x98cb8c528000'
 const ADD_LIQUIDITY_DATA =
     '0xac9650d800000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000001e0000000000000000000000000000000000000000000000000000000000000016488316456000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc200000000000000000000000000000000000000000000000000000000000001f4fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff2761a00000000000000000000000000000000000000000000000000000000000d89e600000000000000000000000000000000000000000000000000000000000566a9000000000000000000000000000000000000000000000000000098cb8c52800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266000000000000000000000000000000000000000000000000000000006b49d20000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000412210e8a00000000000000000000000000000000000000000000000000000000'
 
+const ACROSS_SPOKE_POOL = '0x5c7BCd6E7De5423a257D81B442095A1a6ced35C5'
+const word = (hex: string) => hex.replace('0x', '').padStart(64, '0')
+const ZERO_WORD = '00'.repeat(32)
+// depositV3(signer, signer, WETH, Base WETH, 0.001, 0.001, Base, no relayer, 0, 0, 0, no message) plus an integrator tag
+const ACROSS_DEPOSIT_TO_BASE_DATA = `0x7b939232${[
+    word(SENDER),
+    word(SENDER),
+    word(WETH),
+    word('0x4200000000000000000000000000000000000006'),
+    word(ONE_MILLI_ETH),
+    word(ONE_MILLI_ETH),
+    word('0x2105'),
+    ZERO_WORD,
+    ZERO_WORD,
+    ZERO_WORD,
+    ZERO_WORD,
+    word('0x180'),
+    ZERO_WORD,
+].join('')}1dc0de0041`
+
 const TRANSACTION_SLIDE = 'signing-confirm-slide'
 const CHANGES = 'review_wallet_changes'
 const CHANGES_LOADING = 'review_wallet_changes_loading'
@@ -134,6 +156,9 @@ const UNAVAILABLE = 'review_preview_unavailable'
 const FAILURE_WARNING = 'predicted_failure_warning'
 const FAILURE_ACKNOWLEDGE = 'review_warnings_acknowledge'
 const UNCHECKED_NOTICE = 'ethereum_contract_call_warning'
+const NOTHING_DETECTED_WARNING = 'ethereum_nothing_detected_warning'
+const NOTHING_BACK_WARNING = 'ethereum_nothing_back_warning'
+const BRIDGE_PAYOUT_WARNING = 'ethereum_bridge_payout_warning'
 
 const ETHEREUM_ACCOUNT = {
     id: 'eth-simulation',
@@ -193,6 +218,15 @@ const SWAP_SIMULATION = simulationSuccessResponse([
         standard: 'erc20',
         token_id: null,
         amount: '2282960',
+    },
+])
+
+const SPEND_ONLY_SIMULATION = simulationSuccessResponse([
+    {
+        asset_id: 'eip155:1/slip44:60',
+        standard: 'native',
+        token_id: null,
+        amount: '-1000000000000000',
     },
 ])
 
@@ -397,6 +431,39 @@ describe('Flow: a dApp asks to sign a call whose outcome the backend predicts', 
         ).toBeTruthy()
         expect(screen.queryByTestId(UNAVAILABLE)).toBeNull()
         expect(screen.queryByTestId(FAILURE_WARNING)).toBeNull()
+        expect(screen.queryByTestId(NOTHING_DETECTED_WARNING)).toBeNull()
+        await expectSlideEnabled()
+    })
+
+    it('Given a contract call that spends and whose simulation sees nothing come back, when it is reviewed, then the receive side reads not detected with a caution that claims only that', async () => {
+        await review(ROUTER, SWAP_DATA, SPEND_ONLY_SIMULATION, ONE_MILLI_ETH)
+
+        await waitFor(() =>
+            screen.getByTestId('review_wallet_receive_not-detected'),
+        )
+        expect(screen.getByTestId(NOTHING_DETECTED_WARNING)).toBeTruthy()
+        expect(screen.queryByTestId('review_wallet_receive_nothing')).toBeNull()
+        expect(screen.queryByTestId(NOTHING_BACK_WARNING)).toBeNull()
+        await expectSlideEnabled()
+    })
+
+    it('Given an Across deposit paying the signer on Base, when it is reviewed, then the receive side says it arrives on Base, with a caution that Pera cannot check the payout in place of one that nothing comes back', async () => {
+        await review(
+            ACROSS_SPOKE_POOL,
+            ACROSS_DEPOSIT_TO_BASE_DATA,
+            SPEND_ONLY_SIMULATION,
+            ONE_MILLI_ETH,
+        )
+
+        const receive = await waitFor(
+            () => screen.getByTestId('review_wallet_receive_other-network'),
+            { timeout: 15_000 },
+        )
+        expect(receive.textContent).toContain('signing.review.on_network')
+        expect(screen.getByTestId(BRIDGE_PAYOUT_WARNING)).toBeTruthy()
+        expect(screen.queryByTestId(NOTHING_DETECTED_WARNING)).toBeNull()
+        expect(screen.queryByTestId(NOTHING_BACK_WARNING)).toBeNull()
+        expect(screen.queryByTestId(UNCHECKED_NOTICE)).toBeNull()
         await expectSlideEnabled()
     })
 
@@ -512,6 +579,71 @@ describe('Flow: a dApp asks to sign a call whose outcome the backend predicts', 
         await expectSlideEnabled()
     })
 
+    describe('an increaseAllowance of 1,000 USDC on top of an existing 9,000', () => {
+        it('Given a simulation of the resulting 10,000 allowance, when it is reviewed, then the permission shows that total as the spend limit', async () => {
+            const simulation = simulationSuccessResponse(
+                [],
+                [
+                    {
+                        contract: USDC.toLowerCase(),
+                        spender: PERMIT2.toLowerCase(),
+                        token_id: null,
+                        collection_wide: false,
+                        allowance: '10000000000',
+                    },
+                ],
+            )
+
+            await review(USDC, INCREASE_1000_USDC_DATA, simulation)
+
+            await waitFor(
+                () =>
+                    expect(
+                        screen.getByTestId('ethereum_review_permission_amount')
+                            .textContent,
+                    ).toMatch(/10,000/),
+                { timeout: 15_000 },
+            )
+            expect(
+                screen.getByTestId('ethereum_review_permission').textContent,
+            ).toContain('signing.review.permission_spender')
+            expect(
+                screen.queryByTestId('ethereum_review_permission_increase'),
+            ).toBeNull()
+            expect(
+                screen.getAllByTestId('ethereum_review_permission'),
+            ).toHaveLength(1)
+        })
+
+        it("Given the backend can't simulate it, when it is reviewed, then the permission reads as an increase by 1,000 with a note that the total may be higher", async () => {
+            await review(USDC, INCREASE_1000_USDC_DATA, 503)
+
+            await waitFor(() => screen.getByTestId(UNAVAILABLE), {
+                timeout: 15_000,
+            })
+            const permission = await waitFor(() =>
+                screen.getByTestId('ethereum_review_permission'),
+            )
+            expect(permission.textContent).toContain(
+                'signing.review.permission_increase',
+            )
+            await waitFor(() =>
+                expect(
+                    screen.getByTestId('ethereum_review_permission_amount')
+                        .textContent,
+                ).toMatch(/1,000/),
+            )
+            expect(
+                screen.getByTestId('ethereum_review_permission_amount')
+                    .textContent,
+            ).not.toMatch(/10,000/)
+            expect(
+                screen.getByTestId('ethereum_review_permission_increase')
+                    .textContent,
+            ).toContain('signing.review.permission_increase_note')
+        })
+    })
+
     it('Given a call whose gas estimate reverts, when the dApp sends it, then it reaches review with the predicted failure and Confirm waits on an acknowledgement', async () => {
         await review(
             ROUTER,
@@ -614,13 +746,13 @@ describe('Flow: a dApp asks to sign a call whose outcome the backend predicts', 
         await expectSlideEnabled()
     })
 
-    it("Given a call Pera can name and a backend that can't simulate it, when it is reviewed, then it says it couldn't simulate and the user can still confirm", async () => {
+    it("Given a call Pera can name and a backend that can't simulate it, when it is reviewed, then it shows what the calldata moves, says it couldn't simulate the rest and the user can still confirm", async () => {
         await review(WETH, WRAP_DATA, 503, ONE_MILLI_ETH)
 
         await waitFor(() => screen.getByTestId(UNAVAILABLE), {
             timeout: 15_000,
         })
-        expect(screen.queryByTestId(CHANGES)).toBeNull()
+        expect(screen.getByTestId(CHANGES)).toBeTruthy()
         expect(screen.queryByTestId(UNCHECKED_NOTICE)).toBeNull()
         await expectSlideEnabled()
     })
@@ -651,11 +783,11 @@ describe('Flow: a dApp asks to sign a call whose outcome the backend predicts', 
 
         await review(ROUTER, SWAP_DATA, SWAP_SIMULATION, ONE_MILLI_ETH)
 
-        // A request would follow the first render within a tick or two.
-        await new Promise(resolve => setTimeout(resolve, 300))
+        await screen.findByTestId(UNAVAILABLE)
+        await expectSlideEnabled()
         expect(screen.getByTestId(UNCHECKED_NOTICE)).toBeTruthy()
+        expect(screen.queryByTestId(CHANGES_LOADING)).toBeNull()
         expect(screen.queryByTestId(CHANGES)).toBeNull()
-        expect(screen.getByTestId(UNAVAILABLE)).toBeTruthy()
         expect(simulationPathsRequested).toEqual([])
     })
 })

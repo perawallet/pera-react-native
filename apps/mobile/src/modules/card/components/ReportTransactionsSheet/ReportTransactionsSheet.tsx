@@ -16,10 +16,10 @@ import {
     PWCheckbox,
     PWSheetLayout,
     PWText,
-    PWTouchableOpacity,
     PWView,
 } from '@components/core'
 import { ListItemDivider } from '@components/ListItemDivider'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import { CardTransactionListItem } from '../CardTransactionListItem'
 import { useReportTransactionsSheet } from './useReportTransactionsSheet'
@@ -80,33 +80,30 @@ export const ReportTransactionsSheet = () => {
             </PWText>
 
             {!isLoading && transactions.length === 0 ? (
-                <PWText
-                    variant='body'
-                    weight={400}
-                    style={styles.subtitle}
-                >
-                    {t('peraCard.account.transactions_empty')}
-                </PWText>
+                <EmptyState
+                    visual='cardTransactions'
+                    placement='sheet'
+                    title={t('peraCard.account.transactions_empty_title')}
+                    body={t('peraCard.account.transactions_empty')}
+                />
             ) : (
                 transactions.map((transaction, index) => (
                     <Fragment key={transaction.id}>
                         {index > 0 ? <ListItemDivider /> : null}
-                        <PWTouchableOpacity
-                            style={styles.row}
+                        <PWCheckbox
+                            label={
+                                <PWView style={styles.rowItem}>
+                                    <CardTransactionListItem
+                                        transaction={transaction}
+                                    />
+                                </PWView>
+                            }
+                            isChecked={isSelected(transaction.id)}
                             onPress={() => onToggle(transaction.id)}
+                            style={styles.row}
                             testID={`card_report_tx_${transaction.id}`}
-                        >
-                            <PWCheckbox
-                                checked={isSelected(transaction.id)}
-                                onPress={() => onToggle(transaction.id)}
-                                testID={`card_report_tx_checkbox_${transaction.id}`}
-                            />
-                            <PWView style={styles.rowItem}>
-                                <CardTransactionListItem
-                                    transaction={transaction}
-                                />
-                            </PWView>
-                        </PWTouchableOpacity>
+                            boxTestID={`card_report_tx_checkbox_${transaction.id}`}
+                        />
                     </Fragment>
                 ))
             )}

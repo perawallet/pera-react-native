@@ -20,6 +20,7 @@ import {
     receivesUnaskedAssets,
     useAccountAssetsQuery,
     useAccountHoldingSources,
+    useCanSignOnAnyChain,
     useCanSignWith,
     useHiddenTokensStore,
     useHasAccountChainState,
@@ -95,6 +96,8 @@ type UseAccountAssetListResult = {
     convertFiat: AssetFiatConverter
     isReadOnly: boolean
     canManageAssets: boolean
+    /** Something signs for the account on any of its chains; the sheet offers every chain it's on. */
+    canAddAsset: boolean
     /** Some chain the account holds receives tokens unasked, so it can hide them. */
     canHideTokens: boolean
     /** The Manage sheet has something to offer: asset management on the account's chain, or hiding. */
@@ -245,7 +248,7 @@ export const useAccountAssetList = ({
             keepZeroNative: selectedChainId !== null,
             hideNfts: !displayNfts,
             hideZeroBalanceNfts: !effectiveDisplayOptedInNfts,
-            hideSuspicious: !showSuspicious,
+            hideUnapproved: !showSuspicious,
             // A token the user hid stays out whatever the switch above says.
             excludeHidden: true,
         }),
@@ -313,7 +316,8 @@ export const useAccountAssetList = ({
     // the FlashList re-population that follows (with the sticky search bar at
     // index 0) pushes the list past the header; keying off the sort alone missed
     // the reset entirely whenever the rows hadn't arrived yet.
-    const viewRequestKey = `${account.id}|${selectedChainId ?? ''}|${assetSortMode}`
+    // A network chip is left out: picking one keeps the chips where they are.
+    const viewRequestKey = `${account.id}|${assetSortMode}`
     const appliedViewRequestKeyRef = useRef(viewRequestKey)
     const hasRowsForRequest = holdings.length > 0 && !isPlaceholderData
 
@@ -341,6 +345,7 @@ export const useAccountAssetList = ({
     }, [viewRequestKey, hasRowsForRequest, account.id])
 
     const isReadOnly = !useCanSignWith(account, scope.chainId)
+    const canAddAsset = useCanSignOnAnyChain(account)
 
     const goToAssetScreen = useCallback(
         (item: AccountHoldingsLiteRow) => {
@@ -368,7 +373,7 @@ export const useAccountAssetList = ({
 
     const handleOptOut = useCallback(
         async (item: AccountHoldingsLiteRow) => {
-            const result = await requestBottomSheet<'confirm'>({
+            const maxFee = await requestBottomSheet<bigint>({
                 contents: (
                     <OptOutConfirmationContent
                         assetId={item.assetId}
@@ -382,7 +387,7 @@ export const useAccountAssetList = ({
                     autoCreateContainer: false,
                 },
             })
-            if (result !== 'confirm') return
+            if (maxFee === undefined) return
 
             const asset = assetFromHoldingLiteRow(item, scope.chainId)
             try {
@@ -390,6 +395,7 @@ export const useAccountAssetList = ({
                     sender: accountAddress,
                     assetId: BigInt(item.assetId),
                     creator: asset?.creator.address,
+                    maxFee,
                 })
                 showToast({
                     title: t('asset_opt_out.success'),
@@ -565,7 +571,8 @@ export const useAccountAssetList = ({
     const swipeActionOf = useCallback(
         (item: AccountHoldingsLiteRow): Nullable<AssetRowSwipeAction> => {
             if (canHideHolding(item.scope.chainId, item.assetId)) {
-                // The collectibles gallery never reads the hidden set.
+                // An NFT is hidden and unhidden from the gallery, whose filter
+                // lists it again; the swipe toast points at Hide Tokens.
                 const asset = assetFromHoldingLiteRow(item, item.scope.chainId)
                 return asset && isCollectible(asset) ? null : 'hide'
             }
@@ -612,6 +619,7 @@ export const useAccountAssetList = ({
         convertFiat,
         isReadOnly,
         canManageAssets,
+        canAddAsset,
         canHideTokens,
         canOpenManage,
         listRef,

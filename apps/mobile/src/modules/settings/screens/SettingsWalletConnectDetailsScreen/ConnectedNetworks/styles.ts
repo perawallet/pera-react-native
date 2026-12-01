@@ -11,36 +11,10 @@
  */
 
 import { makeStyles } from '@rneui/themed'
-import { getTypography } from '@theme/typography'
 
-export const useStyles = makeStyles(theme => {
-    const mainnetText = {
-        ...getTypography(theme, 'caption'),
-        color: theme.colors.positive,
-        textTransform: 'uppercase' as const,
-    }
-    const testnetText = {
-        ...getTypography(theme, 'caption'),
-        color: theme.colors.testnetBg,
-        textTransform: 'uppercase' as const,
-    }
-    const otherNetworkText = {
-        ...getTypography(theme, 'caption'),
-        color: theme.colors.textGray,
-        textTransform: 'uppercase' as const,
-    }
-    return {
-        networkContainer: {
-            alignItems: 'center',
-            gap: theme.spacing.xs,
-        },
-        networkItem: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.spacing.xs,
-        },
-        mainnetText,
-        testnetText,
-        otherNetworkText,
-    }
-})
+export const useStyles = makeStyles(theme => ({
+    networkContainer: {
+        alignItems: 'center',
+        gap: theme.spacing.xs,
+    },
+}))

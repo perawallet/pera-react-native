@@ -15,12 +15,21 @@ import { makeStyles } from '@rneui/themed'
 export const useStyles = makeStyles(theme => ({
     topActions: {
         flexDirection: 'row',
-        justifyContent: 'space-evenly',
+        gap: theme.spacing.md,
         paddingHorizontal: theme.spacing.xl,
         marginBottom: theme.spacing.lg,
     },
+    // Four columns at the default gap and padding are too narrow for two-word labels, so
+    // this trades edge padding for column width.
+    topActionsFour: {
+        gap: theme.spacing.sm,
+        paddingHorizontal: theme.spacing.sm,
+    },
     topAction: {
         flex: 1,
+    },
+    writeDownPassphraseOption: {
+        marginBottom: theme.spacing.lg,
     },
     accountInfoContainer: {
         paddingHorizontal: theme.spacing.xl,
@@ -33,7 +42,6 @@ export const useStyles = makeStyles(theme => ({
     networkList: {
         paddingHorizontal: theme.spacing.xl,
         gap: theme.spacing.sm,
-        marginBottom: theme.spacing.lg,
     },
     seeAllButton: {
         flexDirection: 'row',
@@ -57,6 +65,6 @@ export const useStyles = makeStyles(theme => ({
         borderRadius: theme.borderRadius.full,
     },
     sharedAccountOptions: {
-        marginBottom: theme.spacing.lg,
+        marginTop: theme.spacing.lg,
     },
 }))

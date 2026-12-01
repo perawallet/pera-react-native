@@ -22,31 +22,38 @@ import type {
 } from '../models'
 
 // EVM addresses compare case-insensitively, and the router may not keep the checksum casing.
-const accountKey = ({ scope, address }: SwapAccountAddress): string =>
+export const swapAccountKey = ({
+    scope,
+    address,
+}: SwapAccountAddress): string =>
     `${toScopeKey(scope)}|${address.toLowerCase()}`
 
 /**
- * The pairs one of `payers` paid for, each tagged with that account. A pair
- * refills a single chain's swap, so one with a leg on another chain is left
- * out, as is one its payer can no longer pay on.
+ * Source leg on the payer's network, destination on a network some payer is
+ * on. A cross-chain pair also needs `canBePaidOn` for its destination chain,
+ * since its output lands in the payer's own account there.
  */
 export const pairsPaidBy = (
     pairs: readonly SwapDistinctPairItem[],
     payers: readonly SwapAccountAddressWithId[],
     canPayOn: (accountId: string, chainId: ChainId) => boolean,
+    canBePaidOn: (accountId: string, chainId: ChainId) => boolean,
 ): SwapHistoryPair[] => {
-    const byKey = new Map(payers.map(payer => [accountKey(payer), payer]))
+    const byKey = new Map(payers.map(payer => [swapAccountKey(payer), payer]))
+    const payerScopeKeys = new Set(payers.map(payer => toScopeKey(payer.scope)))
     return pairs.flatMap(pair => {
         const payer = pair.sourceAccount
-            ? byKey.get(accountKey(pair.sourceAccount))
+            ? byKey.get(swapAccountKey(pair.sourceAccount))
             : undefined
         if (!payer) return []
-        const payKey = toScopeKey(payer.scope)
-        const isOnPayScope =
-            toScopeKey(pair.assetIn.ref) === payKey &&
-            toScopeKey(pair.assetOut.ref) === payKey
-        return isOnPayScope && canPayOn(payer.accountId, payer.scope.chainId)
-            ? [{ ...pair, accountId: payer.accountId }]
-            : []
+        const isCrossChain =
+            toScopeKey(pair.assetOut.ref) !== toScopeKey(payer.scope)
+        const isRestorable =
+            toScopeKey(pair.assetIn.ref) === toScopeKey(payer.scope) &&
+            payerScopeKeys.has(toScopeKey(pair.assetOut.ref)) &&
+            canPayOn(payer.accountId, payer.scope.chainId) &&
+            (!isCrossChain ||
+                canBePaidOn(payer.accountId, pair.assetOut.ref.chainId))
+        return isRestorable ? [{ ...pair, accountId: payer.accountId }] : []
     })
 }

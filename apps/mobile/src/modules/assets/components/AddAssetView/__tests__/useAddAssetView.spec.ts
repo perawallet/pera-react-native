@@ -63,8 +63,9 @@ const mockAccount = {
     },
 }
 
-const { mockGetSelectedAccount } = vi.hoisted(() => ({
+const { mockGetSelectedAccount, mockCanSign } = vi.hoisted(() => ({
     mockGetSelectedAccount: vi.fn((): unknown => mockAccount),
+    mockCanSign: { current: true },
 }))
 
 const { mockAddToken, mockRemoveToken, mockAddedTokens } = vi.hoisted(() => ({
@@ -94,6 +95,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         useAccountsStore: vi.fn((selector: (state: unknown) => unknown) =>
             selector({ getSelectedAccount: mockGetSelectedAccount }),
         ),
+        useCanSignWith: () => mockCanSign.current,
         // Unlike the real hook, keeps chains that aren't registered: the
         // offered chips must leave those out themselves.
         useAccountHoldingSources: (account: unknown) =>
@@ -264,6 +266,7 @@ describe('useAddAssetView', () => {
         vi.clearAllMocks()
         mockUseAssetSearch.mockReturnValue(defaultSearchResult)
         mockGetSelectedAccount.mockReturnValue(mockAccount)
+        mockCanSign.current = true
         mockAddedTokens.mockReturnValue([])
         setHasInternet(true)
     })
@@ -276,7 +279,7 @@ describe('useAddAssetView', () => {
 
     it('does not show an error toast when user cancels the signing overlay', async () => {
         mockOptIn.mockRejectedValueOnce(new UserRejectedSigningError())
-        mockRequestByType.mockResolvedValueOnce('confirm')
+        mockRequestByType.mockResolvedValueOnce(1000n)
 
         const { result } = renderHook(() =>
             useAddAssetView({ chainId: 'algorand' }),
@@ -295,7 +298,7 @@ describe('useAddAssetView', () => {
     it('shows an error toast when opt-in fails with a non-cancel error', async () => {
         const optInError = new Error('Network error')
         mockOptIn.mockRejectedValueOnce(optInError)
-        mockRequestByType.mockResolvedValueOnce('confirm')
+        mockRequestByType.mockResolvedValueOnce(1000n)
 
         const { result } = renderHook(() =>
             useAddAssetView({ chainId: 'algorand' }),
@@ -313,7 +316,7 @@ describe('useAddAssetView', () => {
 
     it('plays the success haptic with the success toast', async () => {
         mockOptIn.mockResolvedValueOnce({ txIds: ['tx-a', 'tx-b'] })
-        mockRequestByType.mockResolvedValueOnce('confirm')
+        mockRequestByType.mockResolvedValueOnce(1000n)
         const { result } = renderHook(() =>
             useAddAssetView({ chainId: 'algorand' }),
         )
@@ -331,7 +334,7 @@ describe('useAddAssetView', () => {
         mockOptIn
             .mockRejectedValueOnce(optInError)
             .mockRejectedValueOnce(new UserRejectedSigningError())
-        mockRequestByType.mockResolvedValue('confirm')
+        mockRequestByType.mockResolvedValue(1000n)
         const { result } = renderHook(() =>
             useAddAssetView({ chainId: 'algorand' }),
         )
@@ -713,9 +716,20 @@ describe('useAddAssetView', () => {
             expect(result.current.canAdd(onEthereum('0xToken'))).toBe(true)
         })
 
+        it("offers no opt-in on Algorand when nothing held signs there, but still adds Ethereum's tokens", () => {
+            registerEthereumChain()
+            mockCanSign.current = false
+            const { result } = renderHook(() =>
+                useAddAssetView({ chainId: null }),
+            )
+
+            expect(result.current.canAdd(onAlgorand('999'))).toBe(false)
+            expect(result.current.canAdd(onEthereum('0xToken'))).toBe(true)
+        })
+
         it('shows an asset as added only on the chain it was added on', async () => {
             registerEthereumChain()
-            mockRequestByType.mockResolvedValueOnce('confirm')
+            mockRequestByType.mockResolvedValueOnce(1000n)
             const { result } = renderHook(() =>
                 useAddAssetView({ chainId: null }),
             )

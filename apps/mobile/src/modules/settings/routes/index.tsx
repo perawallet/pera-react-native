@@ -22,6 +22,7 @@ import { SettingsSecurityScreen } from '@modules/security/routes'
 import { SettingsNotificationsScreen } from '@modules/settings/screens/SettingsNotificationsScreen/SettingsNotificationsScreen'
 import { SettingsPasskeyScreen } from '@modules/settings/screens/SettingsPasskeysScreen'
 import { SettingsCurrencyScreen } from '@modules/settings/screens/SettingsCurrencyScreen/SettingsCurrencyScreen'
+import { SettingsCurrencyOverviewScreen } from '@modules/settings/screens/SettingsCurrencyOverviewScreen'
 import { SettingsThemeScreen } from '@modules/settings/screens/SettingsThemeScreen/SettingsThemeScreen'
 import { SettingsLaunchScreen } from '@modules/settings/screens/SettingsLaunchScreen'
 import { SettingsAdvancedScreen } from '@modules/settings/screens/SettingsAdvancedScreen'
@@ -62,6 +63,7 @@ export type SettingsStackParamsList = {
     PasskeysSettings: undefined
     ConnectionsSettings: undefined
     CurrencySettings: undefined
+    MainCurrencySettings: undefined
     ThemeSettings: undefined
     AdvancedSettings: undefined
     LaunchSettings: undefined
@@ -160,6 +162,13 @@ export const SettingsStackNavigator = () => {
                 name='CurrencySettings'
                 options={{
                     title: 'screens.currency',
+                }}
+                component={SettingsCurrencyOverviewScreen}
+            />
+            <SettingsStack.Screen
+                name='MainCurrencySettings'
+                options={{
+                    title: 'settings.currency.title',
                 }}
                 component={SettingsCurrencyScreen}
             />

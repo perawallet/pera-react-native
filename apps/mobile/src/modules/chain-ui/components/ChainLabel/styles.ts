@@ -24,4 +24,10 @@ export const useStyles = makeStyles(theme => ({
         flexShrink: 1,
         color: theme.colors.textGray,
     },
+    prominentLabel: {
+        color: theme.colors.textMain,
+    },
+    testnetBadge: {
+        flexShrink: 0,
+    },
 }))

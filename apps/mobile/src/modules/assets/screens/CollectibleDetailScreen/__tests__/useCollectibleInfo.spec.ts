@@ -10,14 +10,14 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { Decimal } from 'decimal.js'
 import { useCollectibleInfo } from '../useCollectibleInfo'
 import type { PeraAsset } from '@perawallet/wallet-core-assets'
+import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
 
-const mockPushWebView = vi.fn()
-const mockOpenURL = vi.fn()
+const mockOpenExplorerUrl = vi.fn()
 const mockNavigate = vi.fn()
 const mockCopyToClipboard = vi.fn()
 
@@ -25,23 +25,8 @@ vi.mock('@hooks/useClipboard', () => ({
     useClipboard: () => ({ copyToClipboard: mockCopyToClipboard }),
 }))
 
-// Mutable capability map: mutate `mockCapabilities` per test to simulate the
-// native-shaped (inAppWebView: true) and web-shaped (false) route capability
-// maps without re-mocking.
-const { mockCapabilities } = vi.hoisted(() => ({
-    mockCapabilities: { inAppWebView: true },
-}))
-
-vi.mock('@routes/capabilities', () => ({
-    routeCapabilities: mockCapabilities,
-}))
-
-vi.mock('react-native', () => ({
-    Linking: { openURL: (...args: unknown[]) => mockOpenURL(...args) },
-}))
-
 vi.mock('@modules/webview', () => ({
-    useWebView: () => ({ pushWebView: mockPushWebView }),
+    openExplorerUrl: (url: string) => mockOpenExplorerUrl(url),
 }))
 
 vi.mock('@hooks/useAppNavigation', () => ({
@@ -57,8 +42,7 @@ vi.mock(
     }),
 )
 
-// Mutable for the same reason as `mockCapabilities`: a network with no
-// explorer (a custom one) needs to be reachable per-test.
+// Mutable so a network with no explorer (a custom one) is reachable per-test.
 const { mockExplorer, mockChainUi } = vi.hoisted(() => ({
     mockExplorer: { base: 'https://explorer.perawallet.app' },
     mockChainUi: { collectibleDetails: undefined as unknown },
@@ -95,12 +79,27 @@ vi.mock('@modules/chain-ui', () => ({
 }))
 
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
+const ETHEREUM_SCOPE = { chainId: 'ethereum', networkId: 'mainnet' } as const
+const CONTRACT = '0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D'
+
+// The shape `ethereumCollectibleDetailsDisplay` has (pinned in the Ethereum
+// chain-ui spec); the real one pulls React Native into this spec.
+const ethereumCollectibleDetailsDisplay = {
+    identityLabelKey: 'asset_details.collectible.token_id',
+    creatorLabelKey: 'asset_details.collectible.contract',
+    hasTotalSupply: false,
+    explorerLabelKey: null,
+    isIdentityLinked: false,
+    identityOf: (assetId: string) => assetId.split('/')[1] ?? assetId,
+    standardLabels: { erc721: 'ERC-721', erc1155: 'ERC-1155' },
+}
 
 const ALGORAND_DISPLAY = {
     identityLabelKey: 'asset_details.collectible.asset_id',
     creatorLabelKey: 'asset_details.collectible.creator',
     hasTotalSupply: true,
     explorerLabelKey: 'asset_details.collectible.explorer',
+    isIdentityLinked: true,
 }
 
 const makeAsset = (): PeraAsset =>
@@ -120,9 +119,12 @@ const makeAsset = (): PeraAsset =>
 describe('useCollectibleInfo', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        Object.assign(mockCapabilities, { inAppWebView: true })
         mockExplorer.base = 'https://explorer.perawallet.app'
         mockChainUi.collectibleDetails = ALGORAND_DISPLAY
+    })
+
+    afterEach(() => {
+        vi.mocked(truncateAlgorandAddress).mockImplementation(a => a)
     })
 
     describe('on a network with no explorer', () => {
@@ -144,70 +146,34 @@ describe('useCollectibleInfo', () => {
                 useCollectibleInfo(makeAsset(), SCOPE),
             )
 
-            result.current.onAssetIdPressed()
+            result.current.onAssetIdPressed?.()
 
             expect(mockNavigate).toHaveBeenCalled()
         })
     })
 
-    describe('on native (inAppWebView on)', () => {
-        it('pushes the creator address into the in-app webview', () => {
-            const { result } = renderHook(() =>
-                useCollectibleInfo(makeAsset(), SCOPE),
-            )
+    it('opens the creator address on the explorer in the system browser', () => {
+        const { result } = renderHook(() =>
+            useCollectibleInfo(makeAsset(), SCOPE),
+        )
 
-            result.current.onCreatorPressed?.()
+        result.current.onCreatorPressed?.()
 
-            expect(mockPushWebView).toHaveBeenCalledWith({
-                url: 'https://explorer.perawallet.app/address/CREATOR_ADDRESS',
-            })
-            expect(mockOpenURL).not.toHaveBeenCalled()
-        })
-
-        it('pushes the asset explorer URL into the in-app webview', () => {
-            const { result } = renderHook(() =>
-                useCollectibleInfo(makeAsset(), SCOPE),
-            )
-
-            result.current.onOpenExplorer?.()
-
-            expect(mockPushWebView).toHaveBeenCalledWith({
-                url: 'https://explorer.perawallet.app/asset/12345',
-            })
-            expect(mockOpenURL).not.toHaveBeenCalled()
-        })
+        expect(mockOpenExplorerUrl).toHaveBeenCalledWith(
+            'https://explorer.perawallet.app/address/CREATOR_ADDRESS',
+        )
     })
 
-    describe('on web (inAppWebView off)', () => {
-        beforeEach(() => {
-            Object.assign(mockCapabilities, { inAppWebView: false })
-        })
+    it('opens the asset explorer URL in the system browser', () => {
+        const { result } = renderHook(() =>
+            useCollectibleInfo(makeAsset(), SCOPE),
+        )
 
-        it('opens the creator address in a real browser tab instead of the in-app webview', () => {
-            const { result } = renderHook(() =>
-                useCollectibleInfo(makeAsset(), SCOPE),
-            )
+        result.current.onOpenExplorer?.()
 
-            result.current.onCreatorPressed?.()
-
-            expect(mockOpenURL).toHaveBeenCalledWith(
-                'https://explorer.perawallet.app/address/CREATOR_ADDRESS',
-            )
-            expect(mockPushWebView).not.toHaveBeenCalled()
-        })
-
-        it('opens the asset explorer URL in a real browser tab instead of the in-app webview', () => {
-            const { result } = renderHook(() =>
-                useCollectibleInfo(makeAsset(), SCOPE),
-            )
-
-            result.current.onOpenExplorer?.()
-
-            expect(mockOpenURL).toHaveBeenCalledWith(
-                'https://explorer.perawallet.app/asset/12345',
-            )
-            expect(mockPushWebView).not.toHaveBeenCalled()
-        })
+        expect(mockOpenExplorerUrl).toHaveBeenCalledWith(
+            'https://explorer.perawallet.app/asset/12345',
+        )
     })
 
     it('navigates to AssetDetails when the asset id row is pressed', () => {
@@ -215,7 +181,7 @@ describe('useCollectibleInfo', () => {
             useCollectibleInfo(makeAsset(), SCOPE),
         )
 
-        result.current.onAssetIdPressed()
+        result.current.onAssetIdPressed?.()
 
         expect(mockNavigate).toHaveBeenCalledWith('AssetDetails', {
             assetId: '12345',
@@ -272,13 +238,92 @@ describe('useCollectibleInfo', () => {
                 }),
             )
 
-            result.current.onAssetIdPressed()
+            result.current.onAssetIdPressed?.()
 
             expect(mockNavigate).toHaveBeenCalledWith('AssetDetails', {
                 assetId: '12345',
                 chainId: 'ethereum',
                 isCollectible: true,
             })
+        })
+    })
+
+    describe('identity row', () => {
+        it('shows the asset id and no standard row where the chain lists none', () => {
+            const { result } = renderHook(() =>
+                useCollectibleInfo(makeAsset(), SCOPE),
+            )
+
+            expect(result.current.identityDisplay).toBe('12345')
+            expect(result.current.standardLabel).toBeUndefined()
+            expect(result.current.onAssetIdPressed).toBeDefined()
+        })
+
+        it('shows only the token id of an Ethereum NFT, labelled with its standard, and does not link it', () => {
+            mockChainUi.collectibleDetails = ethereumCollectibleDetailsDisplay
+            const asset = {
+                ...makeAsset(),
+                assetId: `${CONTRACT}/42`,
+                peraMetadata: {
+                    isDeleted: false,
+                    verificationTier: 'verified',
+                    type: 'collectible',
+                    collectible: { standard: 'erc1155' },
+                },
+            } as PeraAsset
+            const { result } = renderHook(() =>
+                useCollectibleInfo(asset, ETHEREUM_SCOPE),
+            )
+
+            expect(result.current).toMatchObject({
+                identityLabelKey: 'asset_details.collectible.token_id',
+                identityDisplay: '42',
+                standardLabel: 'ERC-1155',
+            })
+            expect(result.current.onAssetIdPressed).toBeUndefined()
+        })
+
+        it('shortens a 78-digit token id on the row and copies it whole', () => {
+            mockChainUi.collectibleDetails = ethereumCollectibleDetailsDisplay
+            // The shared mock of the package returns its input unchanged.
+            vi.mocked(truncateAlgorandAddress).mockImplementation(
+                (address, max = 11) =>
+                    `${address.slice(0, max / 2)}...${address.slice(-max / 2)}`,
+            )
+            const tokenId = '9'.repeat(78)
+            const asset = {
+                ...makeAsset(),
+                assetId: `${CONTRACT}/${tokenId}`,
+            } as PeraAsset
+            const { result } = renderHook(() =>
+                useCollectibleInfo(asset, ETHEREUM_SCOPE),
+            )
+
+            result.current.onAssetIdLongPressed()
+
+            expect(result.current.identityDisplay).toBe(
+                `${'9'.repeat(10)}...${'9'.repeat(10)}`,
+            )
+            expect(mockCopyToClipboard).toHaveBeenCalledWith(tokenId)
+        })
+
+        it('shows no standard row for a standard the chain does not name', () => {
+            mockChainUi.collectibleDetails = ethereumCollectibleDetailsDisplay
+            const asset = {
+                ...makeAsset(),
+                assetId: `${CONTRACT}/1`,
+                peraMetadata: {
+                    isDeleted: false,
+                    verificationTier: 'verified',
+                    type: 'collectible',
+                    collectible: { standard: 'arc3' },
+                },
+            } as PeraAsset
+            const { result } = renderHook(() =>
+                useCollectibleInfo(asset, ETHEREUM_SCOPE),
+            )
+
+            expect(result.current.standardLabel).toBeUndefined()
         })
     })
 
@@ -291,8 +336,7 @@ describe('useCollectibleInfo', () => {
             result.current.onCreatorLongPressed()
 
             expect(mockCopyToClipboard).toHaveBeenCalledWith('CREATOR_ADDRESS')
-            expect(mockPushWebView).not.toHaveBeenCalled()
-            expect(mockOpenURL).not.toHaveBeenCalled()
+            expect(mockOpenExplorerUrl).not.toHaveBeenCalled()
         })
 
         it('copies the asset id without navigating', () => {

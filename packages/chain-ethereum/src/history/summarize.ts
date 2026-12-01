@@ -11,7 +11,7 @@
  */
 
 import { Decimal } from 'decimal.js'
-import { getAddress } from 'viem'
+import { getAddress, isAddress, size } from 'viem'
 import {
     type AssetDisplayHint,
     type BalanceChange,
@@ -33,7 +33,10 @@ import {
     toEvmNftAssetId,
 } from '../blockchain/utils/caip19'
 import type { EvmChain } from '../chains/types'
-import { findKnownEvmContract } from '../signing/known-contracts'
+import {
+    findKnownEvmContract,
+    type KnownEvmContract,
+} from '../signing/known-contracts'
 import {
     classifyEvmHistoryCall,
     historyActionSummary,
@@ -45,6 +48,7 @@ import type {
     EvmNftTransfer,
     EvmTokenTransfer,
 } from './api/schema'
+import { spentFirst } from './spent-first'
 
 const SEND = i18nKey('transactions.list_item.send')
 const RECEIVE = i18nKey('transactions.list_item.receive')
@@ -53,7 +57,9 @@ const CONTRACT_INTERACTION = i18nKey(
 )
 const NFT_SUBTITLE = i18nKey('transactions.list_item.nft_subtitle')
 const NFT_BATCH_SUBTITLE = i18nKey('transactions.list_item.nft_batch_subtitle')
-const INTERPRETED_TITLE = i18nKey('transactions.list_item.interpreted_title')
+const CONTRACT_CALL_NAMED = i18nKey(
+    'transactions.list_item.contract_call_named',
+)
 
 // A verified contract's function name; anything else the backend sends in
 // `method` is a raw selector, which says nothing a reader can use.
@@ -279,7 +285,7 @@ const balanceChangesOf = (
     const native = listed.has(chain.descriptor.nativeAsset.ref.assetId)
         ? undefined
         : nativeChangeOf(item, address, chain)
-    return [...(native ? [native] : []), ...impacts, ...missing]
+    return spentFirst([...(native ? [native] : []), ...impacts, ...missing])
 }
 
 const summarizeWithdrawal = (
@@ -495,6 +501,7 @@ const summarizeContractCall = (
     scope: ChainScope,
     chain: EvmChain,
     isDecoding: boolean,
+    nftApprovals: ReadonlySet<string>,
 ): TransactionSummary => {
     const sent = item.from !== null && areEqual(item.from, address)
     const other = sent ? item.to : item.from
@@ -518,6 +525,16 @@ const summarizeContractCall = (
     const action = classifyEvmHistoryCall({
         to,
         method: item.method,
+        ...(item.input !== null &&
+            size(item.input) > 0 && {
+                calldata: {
+                    from: getAddress(address),
+                    data: item.input,
+                    value: BigInt(item.value ?? '0'),
+                },
+            }),
+        eip155ChainId,
+        nftApprovals,
         changes,
         nftLegCount: item.nft_transfers.filter(
             leg => areEqual(leg.from, address) || areEqual(leg.to, address),
@@ -531,8 +548,12 @@ const summarizeContractCall = (
     return named ? { ...base, ...knownContractSubtitle(named) } : base
 }
 
+const NO_NFT_APPROVALS: ReadonlySet<string> = new Set()
+
 /**
- * Read from `address`'s side. An approval the account sent is named whatever
+ * Read from `address`'s side. `nftApprovals` holds the NFT asset ids the store
+ * knows an `approve` on the page grants, which its value alone can't tell from
+ * an allowance. An approval the account sent is named whatever
  * `isDecoding`; naming any other call needs it, and never alters the balances.
  */
 export const summarizeEthereumHistoryItem = (
@@ -541,6 +562,7 @@ export const summarizeEthereumHistoryItem = (
     scope: ChainScope,
     chain: EvmChain,
     isDecoding = false,
+    nftApprovals: ReadonlySet<string> = NO_NFT_APPROVALS,
 ): TransactionSummary => {
     const summary =
         item.kind === 'withdrawal'
@@ -548,7 +570,14 @@ export const summarizeEthereumHistoryItem = (
             : (summarizeNativeTransfer(item, address, chain) ??
               summarizeTokenTransfer(item, address, chain) ??
               summarizeNftTransfer(item, address, chain, isDecoding) ??
-              summarizeContractCall(item, address, scope, chain, isDecoding))
+              summarizeContractCall(
+                  item,
+                  address,
+                  scope,
+                  chain,
+                  isDecoding,
+                  nftApprovals,
+              ))
     const named =
         isDecoding &&
         summary.isActionUnknown &&
@@ -557,13 +586,35 @@ export const summarizeEthereumHistoryItem = (
             ? {
                   ...summary,
                   title: {
-                      key: INTERPRETED_TITLE,
-                      params: { title: item.method },
+                      key: CONTRACT_CALL_NAMED,
+                      params: { method: item.method },
                   },
               }
             : summary
+    // Naming a contract needs decoding, as for a call: the row then names the
+    // project behind a known counterparty instead of its address.
+    const counterpartyContract =
+        isDecoding &&
+        named.subtitle === undefined &&
+        named.counterparty !== undefined
+            ? knownContractAt(named.counterparty, scope, chain)
+            : undefined
+    const labelled = counterpartyContract
+        ? { ...named, ...knownContractSubtitle(counterpartyContract) }
+        : named
     const notice = transactionStatusNotice(
         item.status === 'success' ? 'confirmed' : 'failed',
     )
-    return notice ? { ...named, notice } : named
+    return notice ? { ...labelled, notice } : labelled
+}
+
+const knownContractAt = (
+    address: string,
+    scope: ChainScope,
+    chain: EvmChain,
+): Optional<KnownEvmContract> => {
+    const eip155ChainId = eip155ChainIdOfNetwork(chain, scope.networkId)
+    return eip155ChainId === undefined || !isAddress(address)
+        ? undefined
+        : findKnownEvmContract(eip155ChainId, address)
 }

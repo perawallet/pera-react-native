@@ -20,10 +20,8 @@ import { StakingScreen } from '@modules/staking'
 import { useIsNativeDiscover } from '@hooks/useIsNativeDiscover'
 import {
     DiscoverAllFavoritesScreen,
-    DiscoverAllFoldersScreen,
     DiscoverDappsScreen,
     DiscoverDetailScreen,
-    DiscoverFolderScreen,
     DiscoverNewsDetailScreen,
     DiscoverNewsScreen,
     DiscoverSearchScreen,
@@ -317,55 +315,23 @@ export const MainRoutes = () => {
                                 anyChain: 'discover',
                             }) && (
                                 <RootStack.Screen
-                                    name='DiscoverFolder'
+                                    name='DiscoverAllFavorites'
                                     options={headeredScreen(
                                         'discover.favorites.title',
                                     )}
                                     layout={fullScreenLayout}
-                                    component={DiscoverFolderScreen}
-                                />
-                            )}
-                        {isNativeDiscover &&
-                            isAllowed({
-                                platform: 'discoverTab',
-                                anyChain: 'discover',
-                            }) && (
-                                <RootStack.Screen
-                                    name='DiscoverAllFavorites'
-                                    options={headeredScreen(
-                                        'discover.favorites.all_favorites',
-                                    )}
-                                    layout={fullScreenLayout}
                                     component={DiscoverAllFavoritesScreen}
-                                />
-                            )}
-                        {isNativeDiscover &&
-                            isAllowed({
-                                platform: 'discoverTab',
-                                anyChain: 'discover',
-                            }) && (
-                                <RootStack.Screen
-                                    name='DiscoverAllFolders'
-                                    options={headeredScreen(
-                                        'discover.favorites.all_folders_title',
-                                    )}
-                                    layout={fullScreenLayout}
-                                    component={DiscoverAllFoldersScreen}
                                 />
                             )}
                         <RootStack.Screen
                             name='BannersCarouselModal'
                             component={BannersCarouselModalScreen}
                             options={{
-                                // Full-screen on both platforms. `modal` is an
-                                // iOS-only presentation — Android has no
-                                // page-sheet equivalent and renders it
-                                // full-screen anyway — so the same banner
-                                // looked like a sheet on one platform and a
-                                // takeover on the other, and different again
-                                // from the auto-open prompt, which is a
-                                // full-bleed overlay.
-                                presentation: 'fullScreenModal',
+                                // A full-screen card sliding up, not a native
+                                // modal: iOS presents a modal as its own view
+                                // controller above the AutoLockGuard's PIN
+                                // overlay, so it stayed tappable while locked.
+                                animation: 'slide_from_bottom',
                                 headerShown: false,
                             }}
                         />

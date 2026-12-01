@@ -18,7 +18,7 @@ export const useStyles = makeStyles(theme => ({
         alignItems: 'center',
         gap: theme.spacing.sm,
     },
-    name: {
+    label: {
         flex: 1,
     },
 }))

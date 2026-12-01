@@ -16,7 +16,9 @@ import type {
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import {
+    clearProvisionalSeed,
     handOffSecret,
+    markSeedProvisional,
     prepareHDMasterKey,
     useKMS,
 } from '@perawallet/wallet-core-kms'
@@ -26,6 +28,10 @@ import {
 } from '@perawallet/wallet-core-chain-shared'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { useHDImportSessionStore } from '../import-session'
+import {
+    discardUnclaimedImportSeed,
+    getPasskeyAnchorSeedIds,
+} from '../import-session/provisionalImportSeeds'
 import {
     discoverAccounts,
     discoverWalletCandidates,
@@ -39,6 +45,7 @@ import {
 } from '../chain-adapter'
 import type {
     ChainAccount,
+    HdIndexLimit,
     LocalAccount,
     WalletCandidates,
     WalletDiscoveryProgress,
@@ -64,6 +71,8 @@ export type UseHDImportSessionResult = {
         onProgress?: (progress: WalletDiscoveryProgress) => void
         /** An earlier search of this session, which a retry adds to. */
         previous?: WalletCandidates
+        /** The limits `previous` stopped at; each goes one more default limit past what it found. */
+        extendLimits?: readonly HdIndexLimit[]
     }) => Promise<WalletCandidates>
     commitImport: (params: {
         walletKeyId: string
@@ -76,26 +85,35 @@ export const useHDImportSession = (
     scope: ChainScope,
 ): UseHDImportSessionResult => {
     const { persistHDMasterKey, mintPasskeyMainKey, removeKeyAndChildren } =
-        useKMS()
+        useKMS({ getPasskeyAnchorSeedIds })
     const setAccounts = useAccountsStore(state => state.setAccounts)
+
+    // Not surfaced: a failed removal keeps the provisional mark, so the launch
+    // sweep (`sweepAbandonedImportSeeds`) retries it.
+    const discardSeed = useCallback(
+        (walletKeyId: string) =>
+            discardUnclaimedImportSeed(walletKeyId, removeKeyAndChildren).catch(
+                () => false,
+            ),
+        [removeKeyAndChildren],
+    )
 
     const prepareImport = useCallback(
         async ({ mnemonicIndices }: { mnemonicIndices?: Uint16Array }) => {
             const prepared = await prepareHDMasterKey({ mnemonicIndices })
             const previous = useHDImportSessionStore.getState().pending
             if (previous?.isSeedPersisted) {
-                void removeKeyAndChildren(previous.walletKeyId).catch(
-                    () => undefined,
-                )
+                void discardSeed(previous.walletKeyId)
             }
             useHDImportSessionStore.getState().start({
                 walletKeyId: prepared.keyId,
                 rootKey: handOffSecret(prepared.rootKey),
                 entropy: handOffSecret(prepared.entropy),
+                wordCount: mnemonicIndices?.length,
             })
             return { walletKeyId: prepared.keyId }
         },
-        [removeKeyAndChildren],
+        [discardSeed],
     )
 
     const discoverImportAccounts = useCallback(
@@ -104,20 +122,23 @@ export const useHDImportSession = (
             signal,
             onProgress,
             previous,
+            extendLimits,
         }: {
             walletKeyId: string
             signal?: AbortSignal
             onProgress?: (progress: WalletDiscoveryProgress) => void
             previous?: WalletCandidates
+            extendLimits?: readonly HdIndexLimit[]
         }): Promise<WalletCandidates> => {
             const pending = useHDImportSessionStore.getState().pending
             if (!pending || pending.walletKeyId !== walletKeyId) {
                 throw new HDImportSessionNotFoundError(walletKeyId)
             }
-            const chainIds = hdDiscoveryChains()
+            const chainIds = hdDiscoveryChains(pending.wordCount)
             let discovered: LocalAccount[]
             let failedChainIds: WalletCandidates['failedChainIds'] = []
             let isOriginFallback = false
+            let reachedLimits: HdIndexLimit[] = []
             if (chainIds.length > 1) {
                 const needsKeystore = chainIds.some(
                     chainId =>
@@ -129,6 +150,8 @@ export const useHDImportSession = (
                     // session's bytes are still needed. The passkey main key
                     // waits for commit: a seed the user never confirms must
                     // not anchor it, as an app kill here would leave it there.
+                    // Marked first, so a kill after the save leaves it found.
+                    await markSeedProvisional(pending.walletKeyId)
                     await persistHDMasterKey(
                         {
                             keyId: pending.walletKeyId,
@@ -143,9 +166,7 @@ export const useHDImportSession = (
                         useHDImportSessionStore.getState().pending
                             ?.walletKeyId !== pending.walletKeyId
                     ) {
-                        void removeKeyAndChildren(pending.walletKeyId).catch(
-                            () => undefined,
-                        )
+                        void discardSeed(pending.walletKeyId)
                         throw new HDImportSessionNotFoundError(walletKeyId)
                     }
                     useHDImportSessionStore
@@ -166,19 +187,26 @@ export const useHDImportSession = (
                             index,
                             derived,
                         ) !== undefined,
+                    // What an earlier search found keeps the gaps open, so a
+                    // deeper search carries on past it rather than stopping short.
+                    heldIndexes: previous?.isOriginFallback
+                        ? []
+                        : (previous?.accounts ?? []).flatMap(
+                              account => hdIndexOf(account) ?? [],
+                          ),
+                    extendLimits,
                 })
                 discovered = walked.accounts
                 failedChainIds = walked.failedChainIds
                 isOriginFallback = walked.isOriginFallback ?? false
+                reachedLimits = walked.reachedLimits ?? []
                 // A cancel mid-walk removed the seed while a derive was still
                 // writing children under it, so they are swept once it ends.
                 if (
                     useHDImportSessionStore.getState().pending?.walletKeyId !==
                     pending.walletKeyId
                 ) {
-                    void removeKeyAndChildren(pending.walletKeyId).catch(
-                        () => undefined,
-                    )
+                    void discardSeed(pending.walletKeyId)
                     throw new HDImportSessionNotFoundError(walletKeyId)
                 }
             } else {
@@ -197,10 +225,12 @@ export const useHDImportSession = (
                     accounts: discovered,
                     failedChainIds,
                     isOriginFallback,
+                    reachedLimits,
                 })
                 discovered = merged.accounts
                 failedChainIds = merged.failedChainIds
                 isOriginFallback = merged.isOriginFallback ?? false
+                reachedLimits = merged.reachedLimits ?? []
             }
             // Only the indexes the user can pick: one the wallet already holds
             // is shown disabled, and must not read as declined later.
@@ -213,9 +243,14 @@ export const useHDImportSession = (
                         : (hdIndexOf(account) ?? []),
                 ),
             )
-            return { accounts: discovered, failedChainIds, isOriginFallback }
+            return {
+                accounts: discovered,
+                failedChainIds,
+                isOriginFallback,
+                reachedLimits,
+            }
         },
-        [scope, persistHDMasterKey, removeKeyAndChildren],
+        [scope, persistHDMasterKey, discardSeed],
     )
 
     // NOTE: `persistHDMasterKey`'s identity is unstable across renders, so the
@@ -234,24 +269,33 @@ export const useHDImportSession = (
                 throw new HDImportSessionNotFoundError(walletKeyId)
             }
 
-            // A seed saved during discovery skipped its passkey main key. The
-            // save gets copies, as `persistHDMasterKey` zeroes what it is
-            // given: the walk below and a retry after a failed commit still
-            // read the session's bytes.
-            if (pending.isSeedPersisted) {
-                await mintPasskeyMainKey(pending.walletKeyId)
-            } else {
-                await persistHDMasterKey({
-                    keyId: pending.walletKeyId,
-                    rootKey: new Uint8Array(pending.rootKey),
-                    entropy: new Uint8Array(pending.entropy),
-                })
+            if (selectedAccounts.length === 0) {
+                useHDImportSessionStore.getState().resetState()
+                if (pending.isSeedPersisted) await discardSeed(walletKeyId)
+                return []
+            }
+
+            // Use copies because persisting zeroes the bytes it receives.
+            if (!pending.isSeedPersisted) {
+                await markSeedProvisional(pending.walletKeyId)
+                await persistHDMasterKey(
+                    {
+                        keyId: pending.walletKeyId,
+                        rootKey: new Uint8Array(pending.rootKey),
+                        entropy: new Uint8Array(pending.entropy),
+                    },
+                    { shouldMintPasskeyMainKey: false },
+                )
+                useHDImportSessionStore
+                    .getState()
+                    .markSeedPersisted(walletKeyId)
             }
 
             // A single discovery chain derives on the caller's scope, as before.
             const isMultiChain = hdDiscoveryChains().length > 1
+            let committed: LocalAccount[]
             try {
-                await Promise.all(
+                const derived = await Promise.allSettled(
                     selectedAccounts.map(async acc => {
                         const index = hdIndexOf(acc)
                         if (!index) {
@@ -285,29 +329,33 @@ export const useHDImportSession = (
                         }
                     }),
                 )
+                const failure = derived.find(
+                    result => result.status === 'rejected',
+                )
+                if (failure) throw failure.reason
+                committed = await Promise.all(
+                    selectedAccounts.map(withDefaultChains),
+                )
             } catch (e) {
-                // Roll back the seed + any successfully-derived children so
-                // the keystore doesn't end up with a half-imported wallet.
-                // Seed ids are deterministic, but partial state would still
-                // shadow a future retry's view of which children exist.
-                try {
-                    await removeKeyAndChildren(pending.walletKeyId)
-                    // A retry must save the seed again.
+                if (await discardSeed(walletKeyId)) {
                     useHDImportSessionStore
                         .getState()
-                        .markSeedRemoved(pending.walletKeyId)
-                } catch {
-                    // Best-effort cleanup; surface the original failure.
+                        .markSeedRemoved(walletKeyId)
                 }
                 throw e
             }
 
-            const committed = await Promise.all(
-                selectedAccounts.map(withDefaultChains),
-            )
+            if (
+                useHDImportSessionStore.getState().pending?.walletKeyId !==
+                walletKeyId
+            ) {
+                await discardSeed(walletKeyId)
+                throw new HDImportSessionNotFoundError(walletKeyId)
+            }
             const existing = useAccountsStore.getState().accounts
             const next = [...existing, ...committed]
             setAccounts(next)
+            clearProvisionalSeed(pending.walletKeyId)
             // The store named each account on the way in.
             const stored = useAccountsStore.getState().accounts
             const saved = committed.map(account => ({
@@ -337,13 +385,14 @@ export const useHDImportSession = (
                 })
 
             useHDImportSessionStore.getState().resetState()
+            await mintPasskeyMainKey(walletKeyId)
 
             return saved
         },
         [
             persistHDMasterKey,
             mintPasskeyMainKey,
-            removeKeyAndChildren,
+            discardSeed,
             scope,
             setAccounts,
         ],
@@ -353,11 +402,9 @@ export const useHDImportSession = (
         const pending = useHDImportSessionStore.getState().pending
         useHDImportSessionStore.getState().resetState()
         if (pending?.isSeedPersisted) {
-            void removeKeyAndChildren(pending.walletKeyId).catch(
-                () => undefined,
-            )
+            void discardSeed(pending.walletKeyId)
         }
-    }, [removeKeyAndChildren])
+    }, [discardSeed])
 
     return {
         prepareImport,

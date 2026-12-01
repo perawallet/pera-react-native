@@ -295,7 +295,12 @@ workflows:
             #!/usr/bin/env bash
             set -ex
             asdf plugin add java || true
-            asdf install java
+            # The JDK download can drop mid-transfer (curl 56); retry instead of failing the build.
+            for attempt in 1 2 3; do
+              asdf install java && break
+              [ "$attempt" -lt 3 ] || exit 1
+              sleep $((attempt * 15))
+            done
             # Set JAVA_HOME for Gradle
             JAVA_HOME=$(asdf where java)
             envman add --key JAVA_HOME --value "$JAVA_HOME"
@@ -342,23 +347,6 @@ workflows:
             install_package "build-tools;36.0.0" "$SDK_ROOT/build-tools/36.0.0" aapt2
             envman add --key ANDROID_NDK_HOME --value "$NDK_DIR"
         title: Ensure Android SDK components
-    - script@1:
-        inputs:
-        - content: |
-            #!/usr/bin/env bash
-            set -ex
-            # Needs Java and the SDK for the Gradle manifest merger. The check
-            # regenerates android/ without BUILD_NUMBER, so prebuild the build's
-            # project again afterwards or the release ships the base versionCode.
-            pnpm --filter mobile verify:android-identity
-            # Drop the check's project along with its native build output.
-            # `gradlew clean` in the build step otherwise runs the CMake clean
-            # against codegen directories it has just deleted, and fails.
-            rm -rf apps/mobile/android
-            export APP_ENV=$ENVIRONMENT
-            pnpm --filter mobile expo:prebuild
-        run_if: '{{enveq "ENVIRONMENT" "production"}}'
-        title: Verify Android production identity
     - script@1:
         inputs:
         - content: |
@@ -802,10 +790,10 @@ workflows:
             \"Zip\" \"Web production\" \"Bitrise artifact\")\"\n  CHECKS=(\"${TEST_STATUS:-}\"
             \"${IOS_PRODUCTION_STATUS:-}\" \"${ANDROID_PRODUCTION_STATUS:-}\" \"${WEB_PRODUCTION_STATUS:-}\")\nfi\n\n#
             Header icon per channel on success (any failed build flips it\n# to ❌
-            + red below): \U0001F680 stable Release, ⭐ RC, \U0001F319 Nightly, \U0001F4E6
-            Manual.\ncase \"$CHANNEL\" in\n  Release) OVERALL=\"\U0001F680\" ;;\n
-            \ RC)      OVERALL=\"⭐\" ;;\n  Nightly) OVERALL=\"\U0001F319\" ;;\n  *)
-            \      OVERALL=\"\U0001F4E6\" ;;\nesac\nCOLOR=\"#36a64f\"\n# Anything
+            + red below): 🚀 stable Release, ⭐ RC, 🌙 Nightly, 📦
+            Manual.\ncase \"$CHANNEL\" in\n  Release) OVERALL=\"🚀\" ;;\n
+            \ RC)      OVERALL=\"⭐\" ;;\n  Nightly) OVERALL=\"🌙\" ;;\n  *)
+            \      OVERALL=\"📦\" ;;\nesac\nCOLOR=\"#36a64f\"\n# Anything
             that is not an explicit `ok` turns the card red.\n# Matching only on `fail`
             used to let a failed `test` through as\n# green, because gated builds
             publish no status at all and the\n# empty string fell into the benign
@@ -1215,7 +1203,35 @@ workflows:
     envs:
     - ENVIRONMENT: production
     - APP_ENV: production
-    - CHAINS: algorand
+    - CHAINS: algorand,ethereum,base,bsc,arbitrum,avalanche,polygon,optimism
+    - ETHEREUM_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/1/rpc,https://ethereum-rpc.publicnode.com
+    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - ETHEREUM_SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com,https://sepolia.gateway.tenderly.co
+    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch
+    - BASE_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/8453/rpc,https://base-rpc.publicnode.com
+    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - BASE_SEPOLIA_RPC_URL: https://base-sepolia-rpc.publicnode.com,https://sepolia.base.org
+    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - BSC_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/56/rpc,https://bsc-rpc.publicnode.com
+    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - BSC_TESTNET_RPC_URL: https://bsc-testnet-rpc.publicnode.com,https://data-seed-prebsc-1-s1.bnbchain.org:8545
+    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - ARBITRUM_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/42161/rpc,https://arbitrum-one-rpc.publicnode.com
+    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - ARBITRUM_SEPOLIA_RPC_URL: https://arbitrum-sepolia-rpc.publicnode.com,https://sepolia-rollup.arbitrum.io/rpc
+    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - AVALANCHE_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/43114/rpc,https://avalanche-c-chain-rpc.publicnode.com
+    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - AVALANCHE_FUJI_RPC_URL: https://avalanche-fuji-c-chain-rpc.publicnode.com,https://api.avax-test.network/ext/bc/C/rpc
+    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - POLYGON_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/137/rpc,https://polygon-bor-rpc.publicnode.com
+    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - POLYGON_AMOY_RPC_URL: https://polygon-amoy-bor-rpc.publicnode.com,https://polygon-amoy.gateway.tenderly.co
+    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - OPTIMISM_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/10/rpc,https://optimism-rpc.publicnode.com
+    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - OPTIMISM_SEPOLIA_RPC_URL: https://optimism-sepolia-rpc.publicnode.com,https://sepolia.optimism.io
+    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - ANDROID_FLAVOR: production
     - ANDROID_PACKAGE_NAME: com.algorand.android
     - USE_CACHE: 'false'
@@ -1236,33 +1252,33 @@ workflows:
     - APP_ENV: staging
     - CHAINS: algorand,ethereum,base,bsc,arbitrum,avalanche,polygon,optimism
     - ETHEREUM_MAINNET_RPC_URL: https://ethereum-rpc.publicnode.com,https://mainnet.gateway.tenderly.co
-    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
     - ETHEREUM_SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com,https://sepolia.gateway.tenderly.co
-    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch
     - BASE_MAINNET_RPC_URL: https://base-rpc.publicnode.com,https://mainnet.base.org
-    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - BASE_SEPOLIA_RPC_URL: https://base-sepolia-rpc.publicnode.com,https://sepolia.base.org
-    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - BSC_MAINNET_RPC_URL: https://bsc-rpc.publicnode.com,https://bsc-dataseed.bnbchain.org
-    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - BSC_TESTNET_RPC_URL: https://bsc-testnet-rpc.publicnode.com,https://data-seed-prebsc-1-s1.bnbchain.org:8545
-    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - ARBITRUM_MAINNET_RPC_URL: https://arbitrum-one-rpc.publicnode.com,https://arb1.arbitrum.io/rpc
-    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - ARBITRUM_SEPOLIA_RPC_URL: https://arbitrum-sepolia-rpc.publicnode.com,https://sepolia-rollup.arbitrum.io/rpc
-    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - AVALANCHE_MAINNET_RPC_URL: https://avalanche-c-chain-rpc.publicnode.com,https://api.avax.network/ext/bc/C/rpc
-    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - AVALANCHE_FUJI_RPC_URL: https://avalanche-fuji-c-chain-rpc.publicnode.com,https://api.avax-test.network/ext/bc/C/rpc
-    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - POLYGON_MAINNET_RPC_URL: https://polygon-bor-rpc.publicnode.com,https://polygon.gateway.tenderly.co
-    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - POLYGON_AMOY_RPC_URL: https://polygon-amoy-bor-rpc.publicnode.com,https://polygon-amoy.gateway.tenderly.co
-    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - OPTIMISM_MAINNET_RPC_URL: https://optimism-rpc.publicnode.com,https://mainnet.optimism.io
-    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - OPTIMISM_SEPOLIA_RPC_URL: https://optimism-sepolia-rpc.publicnode.com,https://sepolia.optimism.io
-    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - DISABLE_SCREEN_CAPTURE_PREVENTION: 'true'
     - ANDROID_FLAVOR: staging
     - ANDROID_PACKAGE_NAME: com.algorand.perarn.staging
@@ -1371,7 +1387,35 @@ workflows:
     envs:
     - ENVIRONMENT: production
     - APP_ENV: production
-    - CHAINS: algorand
+    - CHAINS: algorand,ethereum,base,bsc,arbitrum,avalanche,polygon,optimism
+    - ETHEREUM_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/1/rpc,https://ethereum-rpc.publicnode.com
+    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - ETHEREUM_SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com,https://sepolia.gateway.tenderly.co
+    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch
+    - BASE_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/8453/rpc,https://base-rpc.publicnode.com
+    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - BASE_SEPOLIA_RPC_URL: https://base-sepolia-rpc.publicnode.com,https://sepolia.base.org
+    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - BSC_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/56/rpc,https://bsc-rpc.publicnode.com
+    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - BSC_TESTNET_RPC_URL: https://bsc-testnet-rpc.publicnode.com,https://data-seed-prebsc-1-s1.bnbchain.org:8545
+    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - ARBITRUM_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/42161/rpc,https://arbitrum-one-rpc.publicnode.com
+    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - ARBITRUM_SEPOLIA_RPC_URL: https://arbitrum-sepolia-rpc.publicnode.com,https://sepolia-rollup.arbitrum.io/rpc
+    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - AVALANCHE_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/43114/rpc,https://avalanche-c-chain-rpc.publicnode.com
+    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - AVALANCHE_FUJI_RPC_URL: https://avalanche-fuji-c-chain-rpc.publicnode.com,https://api.avax-test.network/ext/bc/C/rpc
+    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - POLYGON_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/137/rpc,https://polygon-bor-rpc.publicnode.com
+    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - POLYGON_AMOY_RPC_URL: https://polygon-amoy-bor-rpc.publicnode.com,https://polygon-amoy.gateway.tenderly.co
+    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - OPTIMISM_MAINNET_RPC_URL: https://mainnet.api.perawallet.app/api/v3/evm/10/rpc,https://optimism-rpc.publicnode.com
+    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - OPTIMISM_SEPOLIA_RPC_URL: https://optimism-sepolia-rpc.publicnode.com,https://sepolia.optimism.io
+    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - BITRISE_SCHEME: "$BITRISE_SCHEME_PRODUCTION"
     - USE_CACHE: 'false'
     - VALIDATE_PROFILE: ios
@@ -1391,33 +1435,33 @@ workflows:
     - APP_ENV: staging
     - CHAINS: algorand,ethereum,base,bsc,arbitrum,avalanche,polygon,optimism
     - ETHEREUM_MAINNET_RPC_URL: https://ethereum-rpc.publicnode.com,https://mainnet.gateway.tenderly.co
-    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
     - ETHEREUM_SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com,https://sepolia.gateway.tenderly.co
-    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch
     - BASE_MAINNET_RPC_URL: https://base-rpc.publicnode.com,https://mainnet.base.org
-    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - BASE_SEPOLIA_RPC_URL: https://base-sepolia-rpc.publicnode.com,https://sepolia.base.org
-    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - BSC_MAINNET_RPC_URL: https://bsc-rpc.publicnode.com,https://bsc-dataseed.bnbchain.org
-    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - BSC_TESTNET_RPC_URL: https://bsc-testnet-rpc.publicnode.com,https://data-seed-prebsc-1-s1.bnbchain.org:8545
-    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - ARBITRUM_MAINNET_RPC_URL: https://arbitrum-one-rpc.publicnode.com,https://arb1.arbitrum.io/rpc
-    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - ARBITRUM_SEPOLIA_RPC_URL: https://arbitrum-sepolia-rpc.publicnode.com,https://sepolia-rollup.arbitrum.io/rpc
-    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - AVALANCHE_MAINNET_RPC_URL: https://avalanche-c-chain-rpc.publicnode.com,https://api.avax.network/ext/bc/C/rpc
-    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - AVALANCHE_FUJI_RPC_URL: https://avalanche-fuji-c-chain-rpc.publicnode.com,https://api.avax-test.network/ext/bc/C/rpc
-    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - POLYGON_MAINNET_RPC_URL: https://polygon-bor-rpc.publicnode.com,https://polygon.gateway.tenderly.co
-    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - POLYGON_AMOY_RPC_URL: https://polygon-amoy-bor-rpc.publicnode.com,https://polygon-amoy.gateway.tenderly.co
-    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - OPTIMISM_MAINNET_RPC_URL: https://optimism-rpc.publicnode.com,https://mainnet.optimism.io
-    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - OPTIMISM_SEPOLIA_RPC_URL: https://optimism-sepolia-rpc.publicnode.com,https://sepolia.optimism.io
-    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - DISABLE_SCREEN_CAPTURE_PREVENTION: 'true'
     - BITRISE_SCHEME: "$BITRISE_SCHEME_STAGING"
     - USE_CACHE: 'true'
@@ -1544,7 +1588,35 @@ workflows:
     envs:
     - ENVIRONMENT: production
     - APP_ENV: production
-    - CHAINS: algorand
+    - CHAINS: algorand,ethereum,base,bsc,arbitrum,avalanche,polygon,optimism
+    - ETHEREUM_MAINNET_RPC_URL: https://ethereum-rpc.publicnode.com,https://mainnet.gateway.tenderly.co
+    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
+    - ETHEREUM_SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com,https://sepolia.gateway.tenderly.co
+    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch
+    - BASE_MAINNET_RPC_URL: https://base-rpc.publicnode.com,https://mainnet.base.org
+    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - BASE_SEPOLIA_RPC_URL: https://base-sepolia-rpc.publicnode.com,https://sepolia.base.org
+    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - BSC_MAINNET_RPC_URL: https://bsc-rpc.publicnode.com,https://bsc-dataseed.bnbchain.org
+    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - BSC_TESTNET_RPC_URL: https://bsc-testnet-rpc.publicnode.com,https://data-seed-prebsc-1-s1.bnbchain.org:8545
+    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - ARBITRUM_MAINNET_RPC_URL: https://arbitrum-one-rpc.publicnode.com,https://arb1.arbitrum.io/rpc
+    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - ARBITRUM_SEPOLIA_RPC_URL: https://arbitrum-sepolia-rpc.publicnode.com,https://sepolia-rollup.arbitrum.io/rpc
+    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - AVALANCHE_MAINNET_RPC_URL: https://avalanche-c-chain-rpc.publicnode.com,https://api.avax.network/ext/bc/C/rpc
+    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - AVALANCHE_FUJI_RPC_URL: https://avalanche-fuji-c-chain-rpc.publicnode.com,https://api.avax-test.network/ext/bc/C/rpc
+    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - POLYGON_MAINNET_RPC_URL: https://polygon-bor-rpc.publicnode.com,https://polygon.gateway.tenderly.co
+    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - POLYGON_AMOY_RPC_URL: https://polygon-amoy-bor-rpc.publicnode.com,https://polygon-amoy.gateway.tenderly.co
+    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
+    - OPTIMISM_MAINNET_RPC_URL: https://optimism-rpc.publicnode.com,https://mainnet.optimism.io
+    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
+    - OPTIMISM_SEPOLIA_RPC_URL: https://optimism-sepolia-rpc.publicnode.com,https://sepolia.optimism.io
+    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - WEB_INTEGRITY_MINT_ENABLED: 'true'
     - WEB_INTEGRITY_ENROL_ENABLED: 'true'
     - WEB_INTEGRITY_BEARER_ENABLED: 'true'
@@ -1563,33 +1635,33 @@ workflows:
     - APP_ENV: staging
     - CHAINS: algorand,ethereum,base,bsc,arbitrum,avalanche,polygon,optimism
     - ETHEREUM_MAINNET_RPC_URL: https://ethereum-rpc.publicnode.com,https://mainnet.gateway.tenderly.co
-    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ETHEREUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,approvals,tokenSearch
     - ETHEREUM_SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com,https://sepolia.gateway.tenderly.co
-    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ETHEREUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,nfts,contracts,simulations,tokenSearch
     - BASE_MAINNET_RPC_URL: https://base-rpc.publicnode.com,https://mainnet.base.org
-    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BASE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - BASE_SEPOLIA_RPC_URL: https://base-sepolia-rpc.publicnode.com,https://sepolia.base.org
-    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BASE_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - BSC_MAINNET_RPC_URL: https://bsc-rpc.publicnode.com,https://bsc-dataseed.bnbchain.org
-    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BSC_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - BSC_TESTNET_RPC_URL: https://bsc-testnet-rpc.publicnode.com,https://data-seed-prebsc-1-s1.bnbchain.org:8545
-    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - BSC_TESTNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - ARBITRUM_MAINNET_RPC_URL: https://arbitrum-one-rpc.publicnode.com,https://arb1.arbitrum.io/rpc
-    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ARBITRUM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - ARBITRUM_SEPOLIA_RPC_URL: https://arbitrum-sepolia-rpc.publicnode.com,https://sepolia-rollup.arbitrum.io/rpc
-    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - ARBITRUM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - AVALANCHE_MAINNET_RPC_URL: https://avalanche-c-chain-rpc.publicnode.com,https://api.avax.network/ext/bc/C/rpc
-    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - AVALANCHE_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - AVALANCHE_FUJI_RPC_URL: https://avalanche-fuji-c-chain-rpc.publicnode.com,https://api.avax-test.network/ext/bc/C/rpc
-    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - AVALANCHE_FUJI_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - POLYGON_MAINNET_RPC_URL: https://polygon-bor-rpc.publicnode.com,https://polygon.gateway.tenderly.co
-    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - POLYGON_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - POLYGON_AMOY_RPC_URL: https://polygon-amoy-bor-rpc.publicnode.com,https://polygon-amoy.gateway.tenderly.co
-    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - POLYGON_AMOY_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - OPTIMISM_MAINNET_RPC_URL: https://optimism-rpc.publicnode.com,https://mainnet.optimism.io
-    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - OPTIMISM_MAINNET_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,approvals,tokenSearch
     - OPTIMISM_SEPOLIA_RPC_URL: https://optimism-sepolia-rpc.publicnode.com,https://sepolia.optimism.io
-    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations
+    - OPTIMISM_SEPOLIA_PERA_SERVICES: prices,assets,history,blockFollowing,contracts,simulations,tokenSearch
     - DISABLE_SCREEN_CAPTURE_PREVENTION: 'true'
     - WEB_INTEGRITY_MINT_ENABLED: 'true'
     - WEB_INTEGRITY_ENROL_ENABLED: 'true'

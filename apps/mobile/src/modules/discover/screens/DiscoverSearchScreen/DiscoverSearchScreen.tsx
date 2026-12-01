@@ -12,6 +12,7 @@
 
 import type { ReactElement } from 'react'
 import {
+    PWBadge,
     PWButton,
     PWFlatList,
     PWIcon,
@@ -20,13 +21,18 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
+import type { Optional } from '@perawallet/wallet-core-shared'
 import { ChainNotice } from '@components/ChainNotice'
+import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { LoadingView } from '@components/LoadingView'
 import { SearchInput } from '@components/SearchInput'
 import { useLanguage } from '@hooks/useLanguage'
 import { AssetItemView } from '@modules/assets'
-import type { DisplayableAsset } from '@perawallet/wallet-core-assets'
+import {
+    PeraAssetVerificationTier,
+    type DisplayableAsset,
+} from '@perawallet/wallet-core-assets'
 import { DappRow } from '../../components/DappRow'
 import type { RecentSearch } from '../../store/useDiscoverRecentSearchesStore'
 import { dappHostOf } from '../../utils/normalizeDappUrl'
@@ -51,7 +57,7 @@ export const DiscoverSearchScreen = () => {
         onPress,
     }: {
         testID: string
-        icon: 'globe' | 'magnifying-glass'
+        icon: 'globe' | 'magnifying-glass' | 'chevron-down'
         title: string
         subtitle: string
         onPress: () => void
@@ -84,6 +90,29 @@ export const DiscoverSearchScreen = () => {
             </PWView>
         </PWTouchableOpacity>
     )
+
+    // A suspicious asset is marked at least as plainly as an unverified one.
+    const renderTierBadge = (
+        tier: Optional<string>,
+    ): Optional<ReactElement> => {
+        if (tier === PeraAssetVerificationTier.suspicious) {
+            return (
+                <PWBadge
+                    variant='alert'
+                    value={t('discover.search.suspicious')}
+                />
+            )
+        }
+        if (tier === PeraAssetVerificationTier.unverified) {
+            return (
+                <PWBadge
+                    variant='secondary'
+                    value={t('discover.search.unverified')}
+                />
+            )
+        }
+        return undefined
+    }
 
     const renderRecent = (
         recent: RecentSearch,
@@ -159,12 +188,13 @@ export const DiscoverSearchScreen = () => {
             }
             case 'noRecent': {
                 return (
-                    <PWText
-                        style={styles.emptyText}
+                    <EmptyState
+                        visual='search'
+                        placement='inline'
+                        title={t('discover.search.no_recent')}
+                        body={t('discover.search.no_recent_body')}
                         testID='discover_search_no_recent'
-                    >
-                        {t('discover.search.no_recent')}
-                    </PWText>
+                    />
                 )
             }
             case 'recent': {
@@ -217,9 +247,23 @@ export const DiscoverSearchScreen = () => {
                         asset={item.result.asset}
                         chainId={item.result.scope.chainId}
                         showChainBadge={search.showChains}
+                        // An unvetted asset can carry a known project's name, so it says what it is.
+                        titleAccessory={renderTierBadge(
+                            item.result.asset.peraMetadata?.verificationTier,
+                        )}
                         onPress={() => search.openAsset(item.result)}
+                        style={styles.assetRow}
                     />
                 )
+            }
+            case 'showUnvetted': {
+                return renderLinkRow({
+                    testID: 'discover_search_show_unvetted',
+                    icon: 'chevron-down',
+                    title: t('discover.search.show_unverified'),
+                    subtitle: item.preview,
+                    onPress: search.showUnvetted,
+                })
             }
             case 'incomplete': {
                 return (
@@ -253,12 +297,13 @@ export const DiscoverSearchScreen = () => {
             }
             case 'noResults': {
                 return (
-                    <PWText
-                        style={styles.emptyText}
+                    <EmptyState
+                        visual='search'
+                        placement='inline'
+                        title={t('discover.search.no_results')}
+                        body={t('discover.search.no_results_body')}
                         testID='discover_search_no_results'
-                    >
-                        {t('discover.search.no_results')}
-                    </PWText>
+                    />
                 )
             }
             case 'loading': {
@@ -302,8 +347,9 @@ export const DiscoverSearchScreen = () => {
             </PWView>
             {search.isTyping ? (
                 // Wrapped so the horizontal ScrollView keeps its content
-                // height instead of growing against the list below.
-                <PWView>
+                // height instead of growing against the list below; it runs
+                // to the screen's edges, so a chip is only cut where the screen ends.
+                <PWView style={styles.filtersBleed}>
                     <FilterSelection
                         options={search.filterOptions}
                         selectedValue={search.filter}
@@ -314,11 +360,16 @@ export const DiscoverSearchScreen = () => {
                 </PWView>
             ) : null}
             <PWFlatList
+                ref={search.listRef}
                 data={rows}
                 renderItem={renderRow}
                 keyExtractor={row => row.key}
+                onEndReached={search.loadMoreAssets}
                 // Rows differ in kind and carry their own spacing.
                 ItemSeparatorComponent={null}
+                // Results land above the rows already on screen; anchoring
+                // to those would scroll the first results out of view.
+                maintainVisibleContentPosition={{ disabled: true }}
                 style={styles.list}
                 contentContainerStyle={styles.contentContainer}
             />

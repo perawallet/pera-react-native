@@ -17,7 +17,9 @@ import {
     erc20Abi,
     erc721Abi,
     getAddress,
+    parseAbi,
     type Address,
+    type Hex,
 } from 'viem'
 import type {
     ChainContext,
@@ -28,6 +30,7 @@ import type {
 import {
     mapWithConcurrency,
     type Nullable,
+    type Optional,
 } from '@perawallet/wallet-core-shared'
 import { toRpcTransportError } from '../blockchain/errors/toRpcTransportError'
 import { eip155ChainIdOf } from '../blockchain/utils/caip19'
@@ -36,63 +39,124 @@ import { aggregate3, type Aggregate3Call } from '../blockchain/utils/erc20'
 import type { EvmChain } from '../chains/types'
 import { fetchEvmContractMetadata } from '../contracts/api/endpoints'
 import { toAllowanceAmount } from '../signing/allowance'
-import { knownSpenderOf } from '../signing/known-contracts'
+import { knownSpenderOf, PERMIT2_ADDRESS } from '../signing/known-contracts'
 import { fetchEvmApprovalCandidates } from './api/endpoints'
 import type { EvmApprovalCandidate } from './api/schema'
 
 const LABEL_LOOKUPS_IN_FLIGHT = 4
 
+const PERMIT2_ABI = parseAbi([
+    'function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)',
+])
+
+const PERMIT2_VIA = { contract: PERMIT2_ADDRESS, name: 'Permit2' }
+
 const callOf = (
     candidate: EvmApprovalCandidate,
     owner: Address,
-): Aggregate3Call =>
-    candidate.kind === 'allowance'
-        ? {
-              target: candidate.token,
-              allowFailure: true,
-              callData: encodeFunctionData({
-                  abi: erc20Abi,
-                  functionName: 'allowance',
-                  args: [owner, candidate.spender],
-              }),
-          }
-        : {
-              target: candidate.collection,
-              allowFailure: true,
-              callData: encodeFunctionData({
-                  abi: erc721Abi,
-                  functionName: 'isApprovedForAll',
-                  args: [owner, candidate.operator],
-              }),
-          }
+): Aggregate3Call => {
+    switch (candidate.kind) {
+        case 'allowance': {
+            return {
+                target: candidate.token,
+                allowFailure: true,
+                callData: encodeFunctionData({
+                    abi: erc20Abi,
+                    functionName: 'allowance',
+                    args: [owner, candidate.spender],
+                }),
+            }
+        }
+        case 'permit2': {
+            return {
+                target: PERMIT2_ADDRESS,
+                allowFailure: true,
+                callData: encodeFunctionData({
+                    abi: PERMIT2_ABI,
+                    functionName: 'allowance',
+                    args: [owner, candidate.token, candidate.spender],
+                }),
+            }
+        }
+        case 'operator': {
+            return {
+                target: candidate.collection,
+                allowFailure: true,
+                callData: encodeFunctionData({
+                    abi: erc721Abi,
+                    functionName: 'isApprovedForAll',
+                    args: [owner, candidate.operator],
+                }),
+            }
+        }
+    }
+}
 
-// The chain's own answer for one pair: the allowance, or whether the
+const nameCallOf = (collection: Address): Aggregate3Call => ({
+    target: collection,
+    allowFailure: true,
+    callData: encodeFunctionData({ abi: erc721Abi, functionName: 'name' }),
+})
+
+type CallResult = { success: boolean; returnData: Hex }
+
+// The chain's own answer for one pair: the allowance left, or whether the
 // operator is approved. Null when the call reverted or answered with nothing
 // readable (a target with no code "succeeds" with empty return data).
 const answerOf = (
     candidate: EvmApprovalCandidate,
-    result: { success: boolean; returnData: `0x${string}` },
+    result: CallResult,
+    nowSeconds: number,
 ): Nullable<bigint | boolean> => {
     if (!result.success) return null
     try {
-        return candidate.kind === 'allowance'
-            ? decodeFunctionResult({
-                  abi: erc20Abi,
-                  functionName: 'allowance',
-                  data: result.returnData,
-              })
-            : decodeFunctionResult({
-                  abi: erc721Abi,
-                  functionName: 'isApprovedForAll',
-                  data: result.returnData,
-              })
+        switch (candidate.kind) {
+            case 'allowance': {
+                return decodeFunctionResult({
+                    abi: erc20Abi,
+                    functionName: 'allowance',
+                    data: result.returnData,
+                })
+            }
+            case 'permit2': {
+                // Permit2 refuses to spend once `expiration` (seconds) has
+                // passed, so a lapsed allowance is no allowance.
+                const [amount, expiration] = decodeFunctionResult({
+                    abi: PERMIT2_ABI,
+                    functionName: 'allowance',
+                    data: result.returnData,
+                })
+                return expiration >= nowSeconds ? amount : 0n
+            }
+            case 'operator': {
+                return decodeFunctionResult({
+                    abi: erc721Abi,
+                    functionName: 'isApprovedForAll',
+                    data: result.returnData,
+                })
+            }
+        }
     } catch {
         return null
     }
 }
 
+const nameOf = (result: Optional<CallResult>): Optional<string> => {
+    if (!result?.success) return undefined
+    try {
+        const name = decodeFunctionResult({
+            abi: erc721Abi,
+            functionName: 'name',
+            data: result.returnData,
+        }).trim()
+        return name || undefined
+    } catch {
+        return undefined
+    }
+}
+
 const spenderOf = (candidate: EvmApprovalCandidate): Address =>
-    candidate.kind === 'allowance' ? candidate.spender : candidate.operator
+    candidate.kind === 'operator' ? candidate.operator : candidate.spender
 
 // Pera's curated name when the backend vouches for the contract, else the
 // bundled registry's, as a dApp review names it.
@@ -123,7 +187,8 @@ const labelSpenders = async (
  * The approvals `owner` has given that the chain says still stand. Each
  * backend candidate is re-read in Multicall3 `aggregate3` calls, since a
  * later `transferFrom` spends an allowance down without a log; a pair that
- * reads zero or false, reverts or answers nothing is dropped. A failed read
+ * reads zero or false, has expired in Permit2, reverts or answers nothing is
+ * dropped. A collection's name is its contract's own `name()`. A failed read
  * rejects, so a lapsed approval is never listed as live.
  */
 export const readEvmApprovals = async (
@@ -135,25 +200,37 @@ export const readEvmApprovals = async (
     const candidates = await fetchEvmApprovalCandidates(scope, chain, owner)
     if (candidates.length === 0) return []
     const holder = getAddress(owner)
+    const collections = [
+        ...new Set(
+            candidates.flatMap(candidate =>
+                candidate.kind === 'operator' ? [candidate.collection] : [],
+            ),
+        ),
+    ]
     const client = createEvmClient(scope, ctx, chain)
     let results
     try {
-        results = await aggregate3(
-            client,
-            candidates.map(candidate => callOf(candidate, holder)),
-        )
+        results = await aggregate3(client, [
+            ...candidates.map(candidate => callOf(candidate, holder)),
+            ...collections.map(nameCallOf),
+        ])
     } catch (error) {
         throw toRpcTransportError(error) ?? error
     }
+    const names = new Map(
+        collections.map((collection, index) => [
+            collection,
+            nameOf(results[candidates.length + index]),
+        ]),
+    )
+    const nowSeconds = Math.floor(Date.now() / 1000)
     const live: { candidate: EvmApprovalCandidate; amount?: Decimal }[] = []
     candidates.forEach((candidate, index) => {
-        const answer = answerOf(candidate, results[index]!)
-        if (candidate.kind === 'allowance') {
-            if (typeof answer === 'bigint' && answer > 0n) {
-                live.push({ candidate, amount: toAllowanceAmount(answer) })
-            }
-        } else if (answer === true) {
-            live.push({ candidate })
+        const answer = answerOf(candidate, results[index]!, nowSeconds)
+        if (candidate.kind === 'operator') {
+            if (answer === true) live.push({ candidate })
+        } else if (typeof answer === 'bigint' && answer > 0n) {
+            live.push({ candidate, amount: toAllowanceAmount(answer) })
         }
     })
     const labels = await labelSpenders(scope, chain, [
@@ -161,23 +238,23 @@ export const readEvmApprovals = async (
     ])
     return live.map(({ candidate, amount }): TokenApproval => {
         const knownSpender = labels.get(spenderOf(candidate))
-        if (candidate.kind === 'allowance') {
+        if (candidate.kind === 'operator') {
+            const collectionName = names.get(candidate.collection)
             return {
-                kind: 'allowance',
-                assetRef: { chainId: chain.row.id, assetId: candidate.token },
-                spender: candidate.spender,
-                ...(amount && { amount }),
+                kind: 'collection',
+                collection: candidate.collection,
+                ...(collectionName && { collectionName }),
+                spender: candidate.operator,
                 ...(knownSpender && { knownSpender }),
             }
         }
         return {
-            kind: 'collection',
-            collection: candidate.collection,
-            ...(candidate.collectionName && {
-                collectionName: candidate.collectionName,
-            }),
-            spender: candidate.operator,
+            kind: 'allowance',
+            assetRef: { chainId: chain.row.id, assetId: candidate.token },
+            spender: candidate.spender,
+            ...(amount && { amount }),
             ...(knownSpender && { knownSpender }),
+            ...(candidate.kind === 'permit2' && { via: PERMIT2_VIA }),
         }
     })
 }

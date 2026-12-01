@@ -91,6 +91,10 @@ const twoChainAccount: WalletAccount = {
 }
 
 const makeHolding = (assetId: string, scope = ALGORAND_MAINNET) => ({
+    address:
+        scope.chainId === ALGORAND_MAINNET.chainId
+            ? 'test-address'
+            : ETH_ADDRESS,
     scope,
     assetId,
     amount: new Decimal(0),
@@ -136,7 +140,7 @@ const { mockAssetsQuery, mockPreferences } = vi.hoisted(() => ({
 }))
 
 // Watch accounts sign nothing; a test flips this to reach the swipe rules.
-const mockCanSign = vi.hoisted(() => ({ current: false }))
+const mockCanSign = vi.hoisted(() => ({ current: false, anyChain: false }))
 
 vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     const actual =
@@ -146,6 +150,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
     return {
         ...actual,
         useCanSignWith: () => mockCanSign.current,
+        useCanSignOnAnyChain: () => mockCanSign.anyChain,
         useAccountAssetsQuery: vi.fn(() => ({
             holdings: mockAssetsQuery.holdings,
             isPending: mockAssetsQuery.isPending,
@@ -255,6 +260,7 @@ describe('useAccountAssetList', () => {
         mockPreferences.displayNfts = true
         mockPreferences.showSuspicious = false
         mockCanSign.current = false
+        mockCanSign.anyChain = false
         useHiddenTokensStore.getState().resetState()
         useHoldingsRefreshStore.getState().resetState()
         useAccountChainStateStore.getState().resetState()
@@ -352,6 +358,21 @@ describe('useAccountAssetList', () => {
             { address: ETH_ADDRESS, scope: ETHEREUM_MAINNET },
         ])
         expect(result.current.canManageAssets).toBe(false)
+    })
+
+    it('offers Add Asset while some chain the account is on signs, though its own chain does not', () => {
+        mockCanSign.anyChain = true
+
+        const { result, rerender } = renderHook(() =>
+            useAccountAssetList({ account: mockAccount, t: mockT }),
+        )
+        expect(result.current.isReadOnly).toBe(true)
+        expect(result.current.canAddAsset).toBe(true)
+
+        mockCanSign.anyChain = false
+        rerender()
+
+        expect(result.current.canAddAsset).toBe(false)
     })
 
     it("opens a holding's detail screen on the holding's own chain", () => {
@@ -679,7 +700,7 @@ describe('useAccountAssetList', () => {
             )
 
             expect(queriedFilters()).toEqual(
-                expect.objectContaining({ hideSuspicious: true }),
+                expect.objectContaining({ hideUnapproved: true }),
             )
         })
 
@@ -691,7 +712,7 @@ describe('useAccountAssetList', () => {
             )
 
             expect(queriedFilters()).toEqual(
-                expect.objectContaining({ hideSuspicious: false }),
+                expect.objectContaining({ hideUnapproved: false }),
             )
         })
     })
@@ -1022,7 +1043,7 @@ describe('useAccountAssetList', () => {
                 vi.mocked(useAccountAssetsQuery).mock.lastCall?.[1]?.filters,
             ).toEqual(
                 expect.objectContaining({
-                    hideSuspicious: false,
+                    hideUnapproved: false,
                     excludeHidden: true,
                 }),
             )
@@ -1070,7 +1091,7 @@ describe('useAccountAssetList', () => {
     })
 
     it('does not show an error toast when user cancels the signing overlay', async () => {
-        mockRequestBottomSheet.mockResolvedValueOnce('confirm')
+        mockRequestBottomSheet.mockResolvedValueOnce(1000n)
         mockOptOut.mockRejectedValueOnce(new UserRejectedSigningError())
 
         const { result } = renderHook(() =>
@@ -1085,7 +1106,7 @@ describe('useAccountAssetList', () => {
     })
 
     it('shows an error toast when opt-out fails with a non-cancel error', async () => {
-        mockRequestBottomSheet.mockResolvedValueOnce('confirm')
+        mockRequestBottomSheet.mockResolvedValueOnce(1000n)
         const optOutError = new Error('Network error')
         mockOptOut.mockRejectedValueOnce(optOutError)
 
@@ -1210,6 +1231,21 @@ describe('useAccountAssetList', () => {
             await flushFrame()
 
             expect(scrollToOffset).toHaveBeenCalledTimes(1)
+        })
+
+        it('keeps the scroll position when a network chip is picked', async () => {
+            registerEthereum()
+            const { result, rerender } = renderHook(() =>
+                useAccountAssetList({ account: twoChainAccount, t: mockT }),
+            )
+            const scrollToOffset = attachListRef(result)
+
+            act(() => result.current.setSelectedChainId('algorand'))
+            mockAssetsQuery.holdings = [makeHolding('456')]
+            rerender({})
+            await flushFrame()
+
+            expect(scrollToOffset).not.toHaveBeenCalled()
         })
 
         it('starts a switched-to account at the top without animating', async () => {

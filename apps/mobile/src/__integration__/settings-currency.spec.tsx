@@ -72,6 +72,30 @@ describe('Flow: Settings → Currency selection', () => {
         expect(screen.queryByTestId('settings_currency_item_algo')).toBeFalsy()
     })
 
+    it('Given the list is loaded, when the search matches nothing, then an empty state replaces the blank list', async () => {
+        renderWithNavigation(SettingsCurrencyScreen, 'SettingsCurrency')
+
+        await waitFor(() => screen.getByTestId('settings_currency_item_eur'))
+
+        fireEvent.change(screen.getByTestId('settings_currency_search_input'), {
+            target: { value: 'zzzz' },
+        })
+
+        expect(
+            await screen.findByTestId('settings_currency_empty'),
+        ).toBeTruthy()
+        expect(screen.queryByTestId('settings_currency_item_eur')).toBeFalsy()
+    })
+
+    it('Given the list has not loaded yet, when the screen mounts, then no empty state shows before anything is searched', async () => {
+        renderWithNavigation(SettingsCurrencyScreen, 'SettingsCurrency')
+
+        expect(screen.queryByTestId('settings_currency_empty')).toBeNull()
+
+        await waitFor(() => screen.getByTestId('settings_currency_item_eur'))
+        expect(screen.queryByTestId('settings_currency_empty')).toBeNull()
+    })
+
     it('Given a custom handler returning only JPY, when the screen mounts, then only JPY appears', async () => {
         // Per-test override of the default handler registered in beforeEach.
         server.use(mockListCurrencies({ response: JPY_ONLY }))

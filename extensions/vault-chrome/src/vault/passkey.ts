@@ -21,7 +21,21 @@ import {
 } from '../errors'
 import { PRF_BLOB_KEY, PRF_CRED_ID_KEY } from '../storage-keys'
 import { armAutoLock } from './autolock'
+import { runLegacyRecordMigration } from './kv-auth-key'
 import { clearFailedAttempts, getLockoutRemainingSeconds } from './lockout'
+import {
+    ALL_SALT_MARKS,
+    createMarkedSalt,
+    readSaltMarks,
+    type SaltMarks,
+} from './marked-salt'
+import {
+    isClosedByOtherBlob,
+    nextSaltMarks,
+    readOtherBlobState,
+    runLegacyKeystoreStep,
+    type UnlockOptions,
+} from './migration-window'
 import { hasRecentPasswordAuth } from './password-auth'
 import { putSessionMasterKey, requireSessionMasterKey } from './session'
 import { unwrapMasterKeyWithPassword } from './vault'
@@ -172,6 +186,33 @@ export const isPasskeyUnlockEnabled = async (): Promise<boolean> => {
     return typeof stored[PRF_BLOB_KEY] === 'string'
 }
 
+// The marked salt is the migration marker; see createMarkedSalt.
+const wrapWithPrfOutput = async (
+    prfOutput: BufferSource,
+    masterKey: Uint8Array,
+    prfEvalSalt: Uint8Array,
+    marks: SaltMarks,
+): Promise<WrappedMasterKeyPrfV1> => {
+    const hkdfSalt = createMarkedSalt(marks)
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const kek = await deriveKekFromPrf(prfOutput, hkdfSalt)
+    const ciphertext = new Uint8Array(
+        await crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv: iv as BufferSource },
+            kek,
+            masterKey as BufferSource,
+        ),
+    )
+    return {
+        version: 1,
+        kdf: 'HKDF-SHA256-PRF',
+        hkdfSalt: base64.encode(hkdfSalt),
+        iv: base64.encode(iv),
+        ciphertext: base64.encode(ciphertext),
+        prfEvalSalt: base64.encode(prfEvalSalt),
+    }
+}
+
 /**
  * Establishes a SECOND KEK path for the same master key — password unlock stays
  * valid and is the recovery path.
@@ -250,27 +291,18 @@ const wrapMasterKeyWithPasskey = async (
             throw new PasskeyPrfUnsupportedError()
         }
 
-        // Derive a KEK from the PRF output and wrap the master key.
-        const hkdfSalt = crypto.getRandomValues(new Uint8Array(16))
-        const iv = crypto.getRandomValues(new Uint8Array(12))
-        const kek = await deriveKekFromPrf(prfOutput, hkdfSalt)
-
-        const ciphertext = new Uint8Array(
-            await crypto.subtle.encrypt(
-                { name: 'AES-GCM', iv: iv as BufferSource },
-                kek,
-                masterKey as BufferSource,
-            ),
+        // Marks follow the password blob: enabling a passkey must not close a
+        // migration that has yet to succeed there. Without a readable one
+        // there is nothing to carry, so the windows close.
+        const passwordBlob = await readOtherBlobState('passkey')
+        const blob = await wrapWithPrfOutput(
+            prfOutput,
+            masterKey,
+            prfEvalSalt,
+            passwordBlob.status === 'read'
+                ? passwordBlob.marks
+                : ALL_SALT_MARKS,
         )
-
-        const blob: WrappedMasterKeyPrfV1 = {
-            version: 1,
-            kdf: 'HKDF-SHA256-PRF',
-            hkdfSalt: base64.encode(hkdfSalt),
-            iv: base64.encode(iv),
-            ciphertext: base64.encode(ciphertext),
-            prfEvalSalt: base64.encode(prfEvalSalt),
-        }
 
         // Fix: store rawId bytes (base64-encoded) not the base64url string id —
         // allowCredentials descriptors require the raw binary credential id.
@@ -316,13 +348,42 @@ export const enablePasskeyUnlockWithSession = async (): Promise<void> => {
     }
 }
 
+type UnwrappedPasskeyKey = {
+    masterKey: Uint8Array
+    marks: SaltMarks
+    /**
+     * Re-wraps under the same credential and `prfEvalSalt`, keyed by
+     * `marksKey`: one per set of marks that adds to the blob's own. Filled only
+     * when asked for.
+     */
+    markedPrfBlobs: Map<string, string>
+}
+
+const marksKey = (marks: SaltMarks): string =>
+    `${Number(marks.isKvSealed)}${Number(marks.isKeystoreResealed)}`
+
+const MARK_SETS: SaltMarks[] = [
+    { isKvSealed: true, isKeystoreResealed: false },
+    { isKvSealed: false, isKeystoreResealed: true },
+    { isKvSealed: true, isKeystoreResealed: true },
+]
+
+const addsToMarks = (candidate: SaltMarks, marks: SaltMarks): boolean =>
+    (candidate.isKvSealed || !marks.isKvSealed) &&
+    (candidate.isKeystoreResealed || !marks.isKeystoreResealed) &&
+    marksKey(candidate) !== marksKey(marks)
+
 /**
  * Honours the lockout, reads and validates the PRF blob, runs the assertion,
  * and unwraps the master key. Shared by `unlockWithPasskey` and `verifyPasskey`
  * so the two cannot drift on which failures count as corruption versus a bad
  * assertion. The caller owns zeroing the returned key.
  */
-const unwrapMasterKeyWithPasskey = async (): Promise<Uint8Array> => {
+const unwrapMasterKeyWithPasskey = async ({
+    shouldPrepareMarkedBlobs = false,
+}: {
+    shouldPrepareMarkedBlobs?: boolean
+} = {}): Promise<UnwrappedPasskeyKey> => {
     // Biometric/passkey auth must NOT bypass the password lockout — mirrors
     // useLockScreen.ts, which skips the biometric prompt entirely while
     // locked out.
@@ -378,8 +439,9 @@ const unwrapMasterKeyWithPasskey = async (): Promise<Uint8Array> => {
 
         const kek = await deriveKekFromPrf(prfOutput, hkdfSaltBytes)
 
+        let masterKey: Uint8Array
         try {
-            return new Uint8Array(
+            masterKey = new Uint8Array(
                 await crypto.subtle.decrypt(
                     { name: 'AES-GCM', iv: ivBytes as BufferSource },
                     kek,
@@ -390,6 +452,29 @@ const unwrapMasterKeyWithPasskey = async (): Promise<Uint8Array> => {
             // AES-GCM tag failure — wrong PRF output (tampered or wrong key).
             throw new PasskeyUnlockError()
         }
+        const marks = readSaltMarks(hkdfSaltBytes)
+        const markedPrfBlobs = new Map<string, string>()
+        if (!shouldPrepareMarkedBlobs) {
+            return { masterKey, marks, markedPrfBlobs }
+        }
+        // Built here because the PRF output, which can't be had again without
+        // another assertion, is zeroed on the way out.
+        try {
+            for (const candidate of MARK_SETS) {
+                if (!addsToMarks(candidate, marks)) continue
+                const blob = await wrapWithPrfOutput(
+                    prfOutput,
+                    masterKey,
+                    prfEvalSaltBytes,
+                    candidate,
+                )
+                markedPrfBlobs.set(marksKey(candidate), JSON.stringify(blob))
+            }
+            return { masterKey, marks, markedPrfBlobs }
+        } catch {
+            // Best-effort: the unlock stands, and the next one retries.
+            return { masterKey, marks, markedPrfBlobs: new Map() }
+        }
     } finally {
         // Zero PRF output bytes after KEK derivation.
         if (prfOutput !== null) {
@@ -399,12 +484,51 @@ const unwrapMasterKeyWithPasskey = async (): Promise<Uint8Array> => {
 }
 
 /** Ends in the same session state as `unlockVault`. */
-export const unlockWithPasskey = async (): Promise<void> => {
-    const masterKey = await unwrapMasterKeyWithPasskey()
+export const unlockWithPasskey = async (
+    options?: UnlockOptions,
+): Promise<void> => {
+    const { masterKey, marks, markedPrfBlobs } =
+        await unwrapMasterKeyWithPasskey({ shouldPrepareMarkedBlobs: true })
     try {
+        // Before the session key lands, so contexts reacting to the unlock
+        // already find sealed records and re-sealed keystore material. A
+        // window stays shut when its marked blob could not be prepared: the
+        // migration would rerun on every unlock without one.
+        const canMark = markedPrfBlobs.size > 0
+        const other = await readOtherBlobState('passkey')
+        const hasMigrated =
+            !canMark ||
+            marks.isKvSealed ||
+            isClosedByOtherBlob(other, 'isKvSealed')
+                ? false
+                : await runLegacyRecordMigration(masterKey, options)
+        const hasResealed = await runLegacyKeystoreStep({
+            masterKey,
+            marks,
+            other,
+            options,
+            canMark,
+        })
         await putSessionMasterKey(masterKey)
         await armAutoLock()
         await clearFailedAttempts()
+        const markedPrfBlob = markedPrfBlobs.get(
+            marksKey(
+                nextSaltMarks(marks, other, {
+                    isKvSealed: hasMigrated,
+                    isKeystoreResealed: hasResealed,
+                }),
+            ),
+        )
+        if (markedPrfBlob !== undefined) {
+            try {
+                await chrome.storage.local.set({
+                    [PRF_BLOB_KEY]: markedPrfBlob,
+                })
+            } catch {
+                // The next unlock retries; the unlock itself has succeeded.
+            }
+        }
     } finally {
         masterKey.fill(0)
     }
@@ -422,7 +546,7 @@ export const unlockWithPasskey = async (): Promise<void> => {
  * authenticator is touched.
  */
 export const verifyPasskey = async (): Promise<void> => {
-    const masterKey = await unwrapMasterKeyWithPasskey()
+    const { masterKey } = await unwrapMasterKeyWithPasskey()
     try {
         await clearFailedAttempts()
     } finally {

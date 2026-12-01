@@ -67,6 +67,20 @@ export const transactionQueryKeys = {
             { accountAddress, scope, ...filters },
         ] as const,
 
+    recordById: (
+        accountAddress: string,
+        scope: ChainScope,
+        transactionId: string,
+    ) =>
+        [
+            MODULE_PREFIX,
+            'record-by-id',
+            { accountAddress, scope, transactionId },
+        ] as const,
+
+    pendingRecords: (accountAddress: string, scope: ChainScope) =>
+        [MODULE_PREFIX, 'pending-records', { accountAddress, scope }] as const,
+
     detail: (scope: ChainScope, transactionId: string) =>
         [MODULE_PREFIX, 'detail', { scope, transactionId }] as const,
 
@@ -279,10 +293,16 @@ export const getAssetInboxRequestsQueryKey = (
 ) => [ASSET_INBOX_MODULE_PREFIX, 'requests', { address, scope }]
 
 export const getAssetInboxSendSummaryQueryKey = (
+    sender: string,
     receiver: string,
     assetId: string,
     scope: ChainScope,
-) => [ASSET_INBOX_MODULE_PREFIX, 'send-summary', { receiver, assetId, scope }]
+    amount?: bigint,
+) => [
+    ASSET_INBOX_MODULE_PREFIX,
+    'send-summary',
+    { sender, receiver, assetId, scope, amount: amount?.toString() },
+]
 
 export const isAssetInboxQuery = (query: Query): boolean =>
     query.queryKey.at(0) === ASSET_INBOX_MODULE_PREFIX

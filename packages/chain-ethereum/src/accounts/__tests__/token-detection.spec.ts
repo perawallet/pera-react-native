@@ -23,6 +23,7 @@ import { setupServer } from 'msw/node'
 import {
     encodeAbiParameters,
     encodeEventTopics,
+    erc1155Abi,
     erc20Abi,
     getAddress,
     type Hex,
@@ -31,18 +32,27 @@ import {
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     createHistoryScanBudget,
+    withinHistoryPageBudget,
     createTokenSightings,
     receivedTokenIdsOf,
     scanReceivedTokens,
+    sendsNftFrom,
+    TOKEN_SCAN_INTERVAL_MS,
     TOKEN_SCAN_MAX_PAGES,
 } from '../token-detection'
+import {
+    createFirstPageCache,
+    createHistoryPageBudget,
+    type FirstPageCache,
+    type HistoryPageBudget,
+} from '../../history/api/page-budget'
 import {
     evmHistoryItem,
     peraEvmHistoryHandlers,
 } from '../../history/api/msw-handlers'
 import type { EvmHistoryItemResponse } from '../../history/api/schema'
 import { TEST_PERA_URL } from '../../__tests__/context'
-import { ETHEREUM } from '../../__tests__/evm-chains'
+import { ETHEREUM, POLYGON } from '../../__tests__/evm-chains'
 
 vi.mock('@perawallet/wallet-core-config', async importOriginal =>
     (await import('../../__tests__/pera-backend')).withEthereumPeraBackend(
@@ -50,6 +60,22 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal =>
         ['history'],
     ),
 )
+
+const pageBudget = vi.hoisted(() => ({
+    override: undefined as HistoryPageBudget | undefined,
+    firstPages: undefined as FirstPageCache | undefined,
+}))
+vi.mock('../../history/api/page-budget', async importOriginal => {
+    const actual =
+        await importOriginal<typeof import('../../history/api/page-budget')>()
+    return {
+        ...actual,
+        sharedHistoryPageBudget: () =>
+            pageBudget.override ?? actual.sharedHistoryPageBudget(),
+        sharedFirstPageCache: () =>
+            pageBudget.firstPages ?? actual.sharedFirstPageCache(),
+    }
+})
 
 const SCOPE: ChainScope = { chainId: 'ethereum', networkId: 'mainnet' }
 const ME: Hex = '0x00000000000000000000000000000000000000aa'
@@ -103,7 +129,11 @@ const received = (
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+    server.resetHandlers()
+    pageBudget.override = undefined
+    pageBudget.firstPages = undefined
+})
 afterAll(() => server.close())
 
 const history = (pages: EvmHistoryItemResponse[][]) =>
@@ -144,6 +174,71 @@ describe('receivedTokenIdsOf', () => {
     })
 })
 
+describe('sendsNftFrom', () => {
+    const erc1155Log = (
+        eventName: 'TransferSingle' | 'TransferBatch',
+        from: Hex,
+    ): Log =>
+        ({
+            address: TSLAX.toLowerCase(),
+            topics: encodeEventTopics({
+                abi: erc1155Abi,
+                eventName,
+                args: { operator: from, from, to: OTHER },
+            }),
+            data:
+                eventName === 'TransferSingle'
+                    ? encodeAbiParameters(
+                          [{ type: 'uint256' }, { type: 'uint256' }],
+                          [1n, 1n],
+                      )
+                    : encodeAbiParameters(
+                          [{ type: 'uint256[]' }, { type: 'uint256[]' }],
+                          [[1n], [1n]],
+                      ),
+        }) as Log
+    const erc721SendLog = (from: Hex): Log =>
+        ({
+            ...transferLog(TSLAX, OTHER, 0n, true),
+            topics: [
+                ...encodeEventTopics({
+                    abi: erc20Abi,
+                    eventName: 'Transfer',
+                    args: { from, to: OTHER },
+                }),
+                `0x${'1'.padStart(64, '0')}`,
+            ],
+        }) as Log
+
+    it('finds an ERC-721 or ERC-1155 token leaving the address', () => {
+        expect(sendsNftFrom([erc721SendLog(ME)], ME)).toBe(true)
+        expect(sendsNftFrom([erc1155Log('TransferSingle', ME)], ME)).toBe(true)
+        expect(sendsNftFrom([erc1155Log('TransferBatch', ME)], ME)).toBe(true)
+    })
+
+    it('ignores ERC-20 transfers and NFTs another address sent', () => {
+        const erc20Send = {
+            ...transferLog(TSLAX, OTHER, 5n),
+            topics: encodeEventTopics({
+                abi: erc20Abi,
+                eventName: 'Transfer',
+                args: { from: ME, to: OTHER },
+            }),
+        } as Log
+
+        expect(
+            sendsNftFrom(
+                [
+                    erc20Send,
+                    erc721SendLog(OTHER),
+                    erc1155Log('TransferSingle', OTHER),
+                ],
+                ME,
+            ),
+        ).toBe(false)
+    })
+})
+
 describe('createTokenSightings', () => {
     it('keys by chain, network and address, ignoring the address case', () => {
         const sightings = createTokenSightings()
@@ -154,6 +249,27 @@ describe('createTokenSightings', () => {
         ])
         expect(sightings.of({ ...SCOPE, networkId: 'testnet' }, ME)).toEqual([])
         expect(sightings.of(SCOPE, OTHER)).toEqual([])
+    })
+})
+
+describe('withinHistoryPageBudget', () => {
+    it('refuses a scan page without spending the scan unit while the shared page budget is spent', () => {
+        let now = 0
+        const pages = createHistoryPageBudget(
+            () => 1,
+            1_000,
+            () => now,
+        )
+        const scans = createHistoryScanBudget(1, 60_000, () => now)
+        const budget = withinHistoryPageBudget(scans, pages)
+        pages.take()
+
+        const takenWhileSpent = budget.take()
+        now = 1_000
+        const takenAfterRenewal = budget.take()
+
+        expect(takenWhileSpent).toBe(false)
+        expect(takenAfterRenewal).toBe(true)
     })
 })
 
@@ -169,6 +285,45 @@ describe('createHistoryScanBudget', () => {
         ])
         now = 1_000
         expect(budget.take()).toBe(true)
+    })
+
+    it('serves every account in turn when more ask each interval than a window allows', () => {
+        let now = 0
+        const budget = createHistoryScanBudget(30, 10 * 60_000, () => now)
+        const keys = Array.from({ length: 31 }, (_, index) =>
+            index % 2 === 0
+                ? `ethereum/mainnet/${index}`
+                : `base/mainnet/${index}`,
+        )
+        const attemptedAt = new Map<string, number>()
+        const served = new Set<string>()
+
+        for (; now <= 30 * 60_000; now += 5 * 60_000) {
+            keys.forEach(key => {
+                const last = attemptedAt.get(key)
+                if (last !== undefined && now - last < TOKEN_SCAN_INTERVAL_MS) {
+                    return
+                }
+                attemptedAt.set(key, now)
+                if (budget.take(key)) served.add(key)
+            })
+        }
+
+        expect(served.size).toBe(keys.length)
+    })
+
+    it('holds the units left for a waiting account rather than another page of a running scan', () => {
+        let now = 0
+        const budget = createHistoryScanBudget(2, 1_000, () => now)
+
+        expect(budget.take('a')).toBe(true)
+        expect(budget.take()).toBe(true)
+        expect(budget.take('b')).toBe(false)
+        now = 1_000
+        expect(budget.take()).toBe(true)
+        expect(budget.take()).toBe(false)
+        expect(budget.take('a')).toBe(false)
+        expect(budget.take('b')).toBe(true)
     })
 })
 
@@ -195,6 +350,25 @@ describe('scanReceivedTokens', () => {
             scannedBlock: 30,
             resume: undefined,
         })
+    })
+
+    it("never finds Polygon's native-coin mirror 0x…1010 as a received token", async () => {
+        history([
+            [
+                received(30, '0x0000000000000000000000000000000000001010'),
+                received(29, TSLAX),
+            ],
+        ])
+
+        const scan = await scanReceivedTokens(
+            { chainId: 'polygon', networkId: 'amoy' },
+            POLYGON,
+            ME,
+            undefined,
+            openBudget(),
+        )
+
+        expect(scan.tokenIds).toEqual([getAddress(TSLAX)])
     })
 
     it("stops at the previous scan's block without reading older pages", async () => {
@@ -320,6 +494,32 @@ describe('scanReceivedTokens', () => {
             scannedBlock: 30,
             resume: undefined,
         })
+    })
+
+    it('cuts short, keeping what it found and where to carry on, when the shared page budget runs out before a page is sent', async () => {
+        history([
+            [received(30, TSLAX)],
+            [received(20, USDC)],
+            [received(5, ME)],
+        ])
+        pageBudget.firstPages = createFirstPageCache(60_000, () => 0)
+        pageBudget.override = createHistoryPageBudget(
+            () => 1,
+            60_000,
+            () => 0,
+        )
+
+        const scan = await scanReceivedTokens(
+            SCOPE,
+            ETHEREUM,
+            ME,
+            10,
+            openBudget(),
+        )
+
+        expect(scan.tokenIds).toEqual([getAddress(TSLAX)])
+        expect(scan.scannedBlock).toBeUndefined()
+        expect(scan.resume).toMatchObject({ ceiling: 30 })
     })
 
     it('rejects when a page fails', async () => {
