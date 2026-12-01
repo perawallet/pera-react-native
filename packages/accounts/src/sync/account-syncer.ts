@@ -23,6 +23,7 @@ import {
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
+    createConcurrencyLimit,
     isPeraServiceUnavailableError,
     logger,
     type Nullable,
@@ -41,6 +42,7 @@ import {
 import { invalidateAccountQueriesForAddresses } from '../hooks/querykeys'
 import {
     accountsChainAdapters,
+    type AccountStateSnapshot,
     type UnrefreshedHoldingsPart,
 } from '../chain-adapter'
 import {
@@ -70,6 +72,16 @@ const inFlight = new Map<
     string,
     { promise: Promise<AccountSyncResult>; isUserRefresh: boolean }
 >()
+
+// A chain that batches its reads lands every account's result together, on
+// every scope at once, and each one is several SQLite round trips and a
+// holdings diff on the JS thread. Applied two at a time across all scopes, so
+// touches are handled in between; reads themselves are never held here.
+//
+// Created on first use: specs across the repo mock the shared package without
+// this export, and a module-load call would fail their import.
+let applyLimit: Optional<ReturnType<typeof createConcurrencyLimit>>
+const getApplyLimit = () => (applyLimit ??= createConcurrencyLimit(2))
 
 export function fetchAndPersistAccount(
     address: string,
@@ -273,13 +285,7 @@ async function doFetchAndPersistAccount(
         readAddedTokenIds(address, scope),
     ])
 
-    const {
-        nativeBalanceBaseUnits,
-        chainState,
-        holdings,
-        observedRound,
-        unrefreshedHoldings,
-    } = await adapter
+    const snapshot = await adapter
         .fetchAccountState(address, scope, {
             priorChainState: prior?.chainData,
             addedTokenIds,
@@ -301,6 +307,24 @@ async function doFetchAndPersistAccount(
             throw error
         })
 
+    return getApplyLimit()(
+        () => applyAccountState(address, scope, prior, snapshot),
+        { isPriority: isUserRefresh },
+    )
+}
+
+async function applyAccountState(
+    address: string,
+    scope: ChainScope,
+    prior: Awaited<ReturnType<typeof getAccountChainStateRow>>,
+    {
+        nativeBalanceBaseUnits,
+        chainState,
+        holdings,
+        observedRound,
+        unrefreshedHoldings,
+    }: AccountStateSnapshot,
+): Promise<AccountSyncResult> {
     // ASA amount changes are caught by refreshAccountHoldings below; this
     // covers the native balance and everything in chainState (opt-in counts,
     // status, authority).

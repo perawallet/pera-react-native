@@ -33,7 +33,9 @@ import {
 import {
     logger,
     calculateBackoff,
+    deferToNextCycle,
     isBackoffDue,
+    mapWithConcurrency,
     isPeraNetworkError,
     nextBackoff,
     type Backoff,
@@ -53,6 +55,7 @@ import {
 } from '@perawallet/wallet-core-signing'
 import type { AssetSyncKind } from '../polling'
 import type { SyncServiceDeps } from '../models'
+import { useSyncCatchUpStore } from './catch-up-store'
 import { groupAddressesByScope, type ScopeAddresses } from './scope-groups'
 import {
     isRateLimitError,
@@ -97,6 +100,11 @@ const PRICE_RESYNC_INTERVAL_MS = 60 * 1000
 // A change signal can miss activity, and every "unchanged" answer would keep
 // the balance as it is indefinitely. A scope not read for this long is read anyway.
 export const MAX_UNREAD_SCOPE_MS = 5 * 60 * 1000
+// A forced pass (launch, return from background, MAX_UNREAD_SCOPE_MS) reads
+// every scope, and each scope's asset, price and history writes land on the
+// JS thread. All of them together starve touch handling; two leaves one slot
+// free when a scope hangs on its endpoint.
+const MAX_CONCURRENT_SCOPE_SYNCS = 2
 const CHART_REFRESH_INTERVAL_MS = 5 * 60 * 1000
 const CHANGED_CHART_REFRESH_INTERVAL_MS = 60 * 1000
 
@@ -440,14 +448,40 @@ export class SyncService {
                 if (!groupKeys.has(key)) this.scopeBackoffs.delete(key)
             }
 
-            // Concurrent, so one scope's timeout doesn't delay another's reads
-            // within this tick.
             const nowMs = Date.now()
             const due = groups.filter(({ scope }) =>
                 isBackoffDue(this.scopeBackoffs.get(toScopeKey(scope)), nowMs),
             )
-            const results = await Promise.allSettled(
-                due.map(group => this.syncScope(group)),
+            // Only a scope with no read this session: the periodic re-read of a
+            // scope already shown as current is not worth a spinner.
+            const catchingUp = new Set(
+                due
+                    .map(({ scope }) => toScopeKey(scope))
+                    .filter(key => !this.scopeReadAt.has(key)),
+            )
+            const publishCatchUp = () =>
+                useSyncCatchUpStore
+                    .getState()
+                    .setPendingScopeKeys([...catchingUp])
+            if (catchingUp.size > 0) publishCatchUp()
+            const results = await mapWithConcurrency(
+                due,
+                MAX_CONCURRENT_SCOPE_SYNCS,
+                async group => {
+                    // A pass over every scope outlasts the tick-start check,
+                    // so a scroll begun mid-pass holds the scopes still to
+                    // start. stop() and MAX_PAUSE_MS both end the wait.
+                    while (this.isPaused()) {
+                        await deferToNextCycle(PAUSE_RECHECK_MS)
+                    }
+                    try {
+                        return await this.syncScope(group)
+                    } finally {
+                        if (catchingUp.delete(toScopeKey(group.scope))) {
+                            publishCatchUp()
+                        }
+                    }
+                },
             )
             let failedCount = 0
             results.forEach((result, index) => {
@@ -480,6 +514,10 @@ export class SyncService {
                 MAX_BACKOFF_INTERVAL,
             )
         } finally {
+            // A tick that threw part-way must not leave the spinner on.
+            if (useSyncCatchUpStore.getState().pendingScopeKeys.length > 0) {
+                useSyncCatchUpStore.getState().setPendingScopeKeys([])
+            }
             this.syncInProgress = false
             this.scheduleNextTick()
         }

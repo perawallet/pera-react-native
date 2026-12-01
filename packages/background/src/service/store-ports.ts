@@ -26,13 +26,21 @@ const cursorFor = (scope: ChainScope) =>
 export const createSyncStorePorts = (): SyncStorePorts => ({
     // Walks the known chain ids rather than the record's keys: a key this
     // build doesn't know (a record from a newer build) has no scope to sync.
-    getAccountChainAddresses: () =>
-        useAccountsStore.getState().accounts.flatMap(account =>
-            CHAIN_IDS.flatMap((chainId): AccountChainAddress[] => {
-                const address = account.chains[chainId]?.address
-                return address === undefined ? [] : [{ chainId, address }]
-            }),
-        ),
+    getAccountChainAddresses: () => {
+        const { accounts, selectedAccountId } = useAccountsStore.getState()
+        const isSelected = (account: { id: string }) =>
+            Number(account.id === selectedAccountId)
+        // A pass reads and applies in this order a few accounts at a time, so
+        // the account on screen is current before the rest.
+        return [...accounts]
+            .sort((a, b) => isSelected(b) - isSelected(a))
+            .flatMap(account =>
+                CHAIN_IDS.flatMap((chainId): AccountChainAddress[] => {
+                    const address = account.chains[chainId]?.address
+                    return address === undefined ? [] : [{ chainId, address }]
+                }),
+            )
+    },
     getSelectedScope,
     // The persisted map can be partial, and an absent key must read as
     // never-synced (null), not as undefined — which `!== null` would treat

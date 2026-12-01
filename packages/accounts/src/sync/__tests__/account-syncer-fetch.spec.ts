@@ -263,6 +263,86 @@ describe('fetchAndPersistAccount', () => {
         )
     })
 
+    describe('applying results that land together', () => {
+        const heldUpserts = () => {
+            const releases: (() => void)[] = []
+            mockUpsertAccountChainState.mockImplementation(
+                () =>
+                    new Promise<void>(resolve => {
+                        releases.push(resolve)
+                    }),
+            )
+            return releases
+        }
+        const appliedAddresses = () =>
+            mockUpsertAccountChainState.mock.calls.map(
+                ([{ accountAddress }]) => accountAddress as string,
+            )
+        const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+
+        it('starts every read at once but applies only two results at a time', async () => {
+            const releases = heldUpserts()
+            const addresses = ['A', 'B', 'C', 'D', 'E', 'F']
+
+            const all = addresses.map(address =>
+                fetchAndPersistAccount(address, MAINNET_SCOPE),
+            )
+            await settle()
+
+            expect(fetchAccountState()).toHaveBeenCalledTimes(6)
+            expect(appliedAddresses()).toEqual(['A', 'B'])
+
+            releases[0]!()
+            await settle()
+
+            expect(appliedAddresses()).toEqual(['A', 'B', 'C'])
+
+            mockUpsertAccountChainState.mockResolvedValue(undefined)
+            releases.forEach(release => release())
+            await Promise.all(all)
+            expect(appliedAddresses()).toEqual(addresses)
+        })
+
+        it('applies a pull to refresh ahead of the routine results already waiting', async () => {
+            const releases = heldUpserts()
+            const routine = ['A', 'B', 'C', 'D'].map(address =>
+                fetchAndPersistAccount(address, MAINNET_SCOPE),
+            )
+            await settle()
+            const pulled = fetchAndPersistAccount('E', MAINNET_SCOPE, {
+                isUserRefresh: true,
+            })
+            await settle()
+
+            releases[0]!()
+            await settle()
+
+            expect(appliedAddresses()).toEqual(['A', 'B', 'E'])
+
+            mockUpsertAccountChainState.mockResolvedValue(undefined)
+            releases.forEach(release => release())
+            await Promise.all([...routine, pulled])
+        })
+
+        it('frees its place when applying a result fails', async () => {
+            mockUpsertAccountChainState.mockRejectedValueOnce(
+                new Error('db locked'),
+            )
+
+            const results = await Promise.allSettled(
+                ['A', 'B', 'C'].map(address =>
+                    fetchAndPersistAccount(address, MAINNET_SCOPE),
+                ),
+            )
+
+            expect(results.map(result => result.status)).toEqual([
+                'rejected',
+                'fulfilled',
+                'fulfilled',
+            ])
+        })
+    })
+
     it('queues one forced read after a routine read of the same account', async () => {
         const routineRead = Promise.withResolvers<AccountStateSnapshot>()
         const fetch = fetchAccountState().mockReturnValueOnce(
