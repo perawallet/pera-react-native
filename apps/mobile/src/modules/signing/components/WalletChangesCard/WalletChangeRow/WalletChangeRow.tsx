@@ -20,11 +20,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import type { BalanceImpactItem } from '../../BalanceImpactSummary'
 import { CollectibleRowText } from '../../BalanceImpactSummary/CollectibleRowText'
 import { FullBalanceRowText } from '../../BalanceImpactSummary/FullBalanceRowText'
-import {
-    NOTHING_RECEIVED,
-    emptyReceiveCopyOf,
-    type EmptyReceiveSide,
-} from '../emptyReceive'
+import { NOTHING, emptySideCopyOf, type EmptySide } from '../emptySide'
 import { estimateOf } from './estimateOf'
 import { useStyles } from './styles'
 
@@ -33,7 +29,7 @@ export type WalletChangeRowProps = {
     /** Unset when nothing moves on this side. */
     item?: Optional<BalanceImpactItem>
     /** With no item: what the empty side says. */
-    emptyReceive?: EmptyReceiveSide
+    empty?: EmptySide
     /** Where `item` is priced when it carries no price of its own. */
     scope?: ChainScope
     testID?: string
@@ -42,13 +38,13 @@ export type WalletChangeRowProps = {
 export const WalletChangeRow = ({
     label,
     item,
-    emptyReceive = NOTHING_RECEIVED,
+    empty: emptySide = NOTHING,
     scope,
     testID,
 }: WalletChangeRowProps) => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const empty = emptyReceiveCopyOf(emptyReceive)
+    const empty = emptySideCopyOf(emptySide)
 
     const isPlainAmount = !!item && !item.isCollectible && !item.isFullBalance
 

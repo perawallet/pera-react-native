@@ -46,6 +46,20 @@ const netOf = (spend: BalanceImpactItem[], receive: BalanceImpactItem[]) =>
     renderHook(() => useWalletChangesCard(spend, receive)).result.current
 
 describe('useWalletChangesCard', () => {
+    it('gives no net change when the rows are only part of what moves', () => {
+        mockRate.current = 2
+
+        const { netChange } = renderHook(() =>
+            useWalletChangesCard(
+                [itemOf('1', '100')],
+                [itemOf('1', '100')],
+                true,
+            ),
+        ).result.current
+
+        expect(netChange).toBeNull()
+    })
+
     it('gives received minus sent in the preferred currency', () => {
         mockRate.current = 2
 

@@ -2404,6 +2404,99 @@ describe('Flow: a v2 session spanning Algorand and Ethereum', () => {
                 expect(amounts.size).toBe(2)
             })
 
+            it('Given a batch of a verified token transfer and an approval, when it is queued, then the review bounds the whole batch fee and shows the transfer leaving the account', async () => {
+                const RECIPIENT = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
+                // The card trusts calldata only while decoding is on and the moved token is one Pera has verified.
+                setCapabilityOverrides(
+                    { dappConnect: true, contractDecoding: true },
+                    'ethereum',
+                )
+                await upsertAssets({
+                    items: [
+                        {
+                            ...nativeAssetFor('ethereum'),
+                            assetId: TOKEN,
+                            name: 'USD Coin',
+                            unitName: 'USDC',
+                            decimals: 6,
+                            peraMetadata: {
+                                isDeleted: false,
+                                verificationTier: 'verified',
+                                isFavorited: false,
+                                isPriceAlertEnabled: false,
+                            },
+                        },
+                    ],
+                    scope: { chainId: 'ethereum', networkId: 'mainnet' },
+                })
+                const walletKit = await settle()
+                renderSignReview()
+
+                sendCalls(walletKit, {
+                    calls: [
+                        {
+                            to: TOKEN,
+                            // transfer(RECIPIENT, 2.5 USDC)
+                            data: `0xa9059cbb${RECIPIENT.slice(2).toLowerCase().padStart(64, '0')}${(2_500_000).toString(16).padStart(64, '0')}`,
+                        },
+                        APPROVE,
+                    ],
+                })
+
+                await waitFor(
+                    () => {
+                        expect(
+                            screen.getAllByTestId('ethereum_batch_fee_max'),
+                        ).not.toHaveLength(0)
+                    },
+                    { timeout: 5000 },
+                )
+                expect(
+                    screen.queryByTestId('ethereum_batch_fee_unknown'),
+                ).toBeNull()
+                const [review] = pendingSignRequests() as unknown as {
+                    txs: { payload: { transaction: { gas: bigint } } }[]
+                    followingTxs: { payload: unknown }[]
+                }[]
+                const { gas, maxFeePerGas } = review.txs[0].payload
+                    .transaction as { gas: bigint; maxFeePerGas: bigint }
+                // The node estimates 21 000 for the approval, so it gets the 500 000 floor.
+                expect(review.followingTxs[0].payload).toMatchObject({
+                    gasCeiling: 500_000n,
+                    maxFeePerGasCeiling: maxFeePerGas * 2n,
+                })
+                expect(gas).toBeGreaterThan(0n)
+
+                await waitFor(() => {
+                    expect(
+                        screen.getAllByTestId(`review_wallet_send_${TOKEN}`),
+                    ).not.toHaveLength(0)
+                })
+                expect(
+                    screen.getAllByTestId('review_wallet_receive_nothing'),
+                ).not.toHaveLength(0)
+                expect(
+                    screen.queryByTestId('review_preview_unavailable'),
+                ).toBeNull()
+            })
+
+            it('Given an approve-then-swap batch whose swap Pera cannot read, when it is queued, then the review says the balance change cannot be worked out', async () => {
+                const walletKit = await settle()
+                renderSignReview()
+
+                sendCalls(walletKit)
+
+                await waitFor(
+                    () => {
+                        expect(
+                            screen.getAllByTestId('review_preview_unavailable'),
+                        ).not.toHaveLength(0)
+                    },
+                    { timeout: 5000 },
+                )
+                expect(screen.queryByTestId('review_wallet_changes')).toBeNull()
+            })
+
             it('Given a batch of one call, when it is reviewed and approved, then it lands and its status is 200 with one receipt', async () => {
                 const walletKit = await settle()
 

@@ -4010,6 +4010,7 @@
             "token_contract": "Token sözleşmesi: {{symbol}}",
             "unknown": "Bilinmiyor",
             "unknown_receive_body": "Pera bu uygulamadan ne alacağını belirleyemiyor",
+            "unknown_send_body": "Pera bu uygulamanın hesabından gönderdiği her şeyi belirleyemiyor",
             "unverified": "Doğrulanmamış",
             "you_receive": "Alacağın",
             "you_send": "Göndereceğin",
@@ -5437,6 +5438,7 @@
     },
     "ethereum": {
         "batch": {
+            "fee_unknown": "Pera bunu önceden hesaplayamıyor",
             "fee_when_reached": "Ücret, bu çağrının sırası geldiğinde tahmin edilir"
         },
         "contract_action": {

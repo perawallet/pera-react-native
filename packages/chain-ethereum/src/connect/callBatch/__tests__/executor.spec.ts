@@ -268,6 +268,54 @@ describe('call batch execution', () => {
         expect(callsStatusCodeOf(batch)).toBe(600)
     })
 
+    it('Given the swap needs more gas once reached than the cap its review showed, when it is reached, then the batch fails there and the swap is never signed', async () => {
+        // 65 000 at review caps the swap at the 500 000 floor; 500 000 pads to 600 000.
+        const node = fakeNode({ gasAfterFirstSend: '0x7a120' })
+        let signings = 0
+
+        await approve(undefined, {
+            ...deps,
+            signTransaction: async (tx, approval) => {
+                signings += 1
+                return deps.signTransaction!(tx, approval)
+            },
+        })
+        const batch = await settled()
+
+        expect(batch).toMatchObject({ outcome: 'failed', position: 1 })
+        expect(signings).toBe(0)
+        expect(node.sentCount()).toBe(1)
+    })
+
+    it('Given the swap could not be estimated at review, when it is reached needing more gas, then it is signed as before', async () => {
+        // The approval landing is what lets the swap estimate at all.
+        const node = fakeNode({
+            unestimable: ROUTER,
+            gasAfterFirstSend: '0x30d40',
+        })
+
+        const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {
+            batchId: 'batch-1',
+            from: SENDER,
+            calls: [APPROVE, SWAP],
+        })
+        await startEthereumCallBatch(
+            ctx,
+            ETHEREUM,
+            prepared,
+            await signAsSender(prepared.first),
+            APPROVAL,
+            deps,
+        )
+        const batch = await settled()
+
+        expect(prepared.request).toMatchObject({
+            gasCeilings: [undefined, undefined],
+        })
+        expect(batch).toMatchObject({ outcome: 'confirmed', position: 1 })
+        expect(node.sentCount()).toBe(2)
+    })
+
     it('Given an approved review, when its batch settles, then the approval is retired, and not before', async () => {
         fakeNode()
         vi.mocked(retireReviewApproval).mockClear()

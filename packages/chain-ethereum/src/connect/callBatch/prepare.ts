@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import type { PublicClient } from 'viem'
 import type {
     ChainContext,
     ChainScope,
@@ -19,19 +20,26 @@ import {
     DappRequestCodedError,
     type PreparedDappBatch,
 } from '@perawallet/wallet-core-connections'
-import { generateOrderedUniqueId } from '@perawallet/wallet-core-shared'
+import {
+    generateOrderedUniqueId,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { findTransactionBatch } from '@perawallet/wallet-core-signing'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { eip155ChainIdOf } from '../../blockchain/utils/caip19'
+import { createEvmClient } from '../../blockchain/utils/createEvmClient'
 import type { EvmChain } from '../../chains/types'
 import { readDecodedCallSummary } from '../../history/decoded-call-summary'
 import type { EthereumTransactionPayload } from '../../signing/adapter'
 import {
     BATCH_FEE_CEILING_MULTIPLIER,
+    BATCH_GAS_CEILING_MULTIPLIER,
     ethereumCallSummary,
 } from '../../signing/review'
+import { readEvmGas, readEvmSurcharge } from '../../transfer/fees'
 import {
     buildEthereumSendTransaction,
+    REVERTED_ESTIMATE_GAS,
     type EthereumSendTransactionRequest,
 } from '../sendTransaction'
 import { EIP5792_ERROR_CODE } from './codes'
@@ -42,6 +50,23 @@ export type PreparedEthereumCallBatch = EthereumCallBatchRequest & {
     batchId: string
     /** Wei per gas; see {@link EthereumTransactionPayload.maxFeePerGasCeiling}. */
     maxFeePerGasCeiling: bigint
+    /**
+     * Gas units, by position in `calls`; see
+     * {@link EthereumTransactionPayload.gasCeiling}. Unset for the first call,
+     * which is signed as the review priced it.
+     */
+    gasCeilings: Optional<bigint>[]
+}
+
+/**
+ * What a later call may cost once reached, as far as the review can tell:
+ * `surcharge` is wei, `gasCeiling` gas units.
+ */
+export type EthereumCallCeiling = {
+    gasCeiling: bigint
+    surcharge?: bigint
+    /** The OP-stack surcharge couldn't be read: the cap still holds, the fee has no figure. */
+    isSurchargeUnknown?: true
 }
 
 /**
@@ -54,6 +79,7 @@ export const previewEthereumCall = async (
     chain: EvmChain,
     call: EthereumSendTransactionRequest,
     maxFeePerGasCeiling: bigint,
+    ceiling?: EthereumCallCeiling,
 ): Promise<UnsignedTransaction> => {
     const payload: EthereumTransactionPayload = {
         from: call.from,
@@ -66,6 +92,9 @@ export const previewEthereumCall = async (
         },
         isPreview: true,
         maxFeePerGasCeiling,
+        ...(ceiling && { gasCeiling: ceiling.gasCeiling }),
+        ...(ceiling?.surcharge && { surcharge: ceiling.surcharge }),
+        ...(ceiling?.isSurchargeUnknown && { isSurchargeUnknown: true }),
     }
     return {
         scope,
@@ -78,6 +107,48 @@ export const previewEthereumCall = async (
             getProvider().chains.capabilities(chain.row.id).contractDecoding,
         ),
         chainData: { family: 'evm' },
+    }
+}
+
+/**
+ * Estimated before the batch runs, so a call that relies on an earlier one (a
+ * swap after its approval) usually reverts and gets no ceiling.
+ */
+const ceilingOfCall = async (
+    client: PublicClient,
+    scope: ChainScope,
+    chain: EvmChain,
+    call: EthereumSendTransactionRequest,
+    pricing: {
+        nonce: number
+        maxFeePerGas: bigint
+        maxPriorityFeePerGas: bigint
+    },
+): Promise<Optional<EthereumCallCeiling>> => {
+    const { from, to, value, data } = call
+    let gasCeiling: bigint
+    try {
+        const { gasLimit } = await readEvmGas(client, { from, to, value, data })
+        const scaled = gasLimit * BATCH_GAS_CEILING_MULTIPLIER
+        // A call cheap now but costly once earlier calls land must not be refused after they went out.
+        gasCeiling =
+            scaled > REVERTED_ESTIMATE_GAS ? scaled : REVERTED_ESTIMATE_GAS
+    } catch {
+        return undefined
+    }
+    try {
+        const surcharge = await readEvmSurcharge(client, chain, {
+            type: 'eip1559',
+            chainId: eip155ChainIdOf(scope, chain),
+            to,
+            value,
+            data,
+            gas: gasCeiling,
+            ...pricing,
+        })
+        return { gasCeiling, ...(surcharge > 0n && { surcharge }) }
+    } catch {
+        return { gasCeiling, isSurchargeUnknown: true }
     }
 }
 
@@ -106,25 +177,48 @@ export const prepareEthereumCallBatch = async (
     const scope = ctx.getScope()
     const [firstCall, ...following] = request.calls
     const first = await buildEthereumSendTransaction(ctx, chain, firstCall)
-    const { maxFeePerGas } = (first.payload as EthereumTransactionPayload)
-        .transaction
+    const {
+        maxFeePerGas,
+        maxPriorityFeePerGas = 0n,
+        nonce = 0,
+    } = (first.payload as EthereumTransactionPayload).transaction
     if (maxFeePerGas === undefined) {
         throw new Error('The first call was built without a max fee per gas')
     }
     const maxFeePerGasCeiling = maxFeePerGas * BATCH_FEE_CEILING_MULTIPLIER
     const batchId = request.batchId ?? generateOrderedUniqueId()
+    const client = createEvmClient(scope, ctx, chain)
+    const ceilings = await Promise.all(
+        following.map((call, index) =>
+            ceilingOfCall(client, scope, chain, call, {
+                nonce: nonce + index + 1,
+                maxFeePerGas: maxFeePerGasCeiling,
+                maxPriorityFeePerGas,
+            }),
+        ),
+    )
     return {
         batchId,
         first,
         following: await Promise.all(
-            following.map(call =>
-                previewEthereumCall(scope, chain, call, maxFeePerGasCeiling),
+            following.map((call, index) =>
+                previewEthereumCall(
+                    scope,
+                    chain,
+                    call,
+                    maxFeePerGasCeiling,
+                    ceilings[index],
+                ),
             ),
         ),
         request: {
             ...request,
             batchId,
             maxFeePerGasCeiling,
+            gasCeilings: [
+                undefined,
+                ...ceilings.map(ceiling => ceiling?.gasCeiling),
+            ],
         } satisfies PreparedEthereumCallBatch,
     }
 }

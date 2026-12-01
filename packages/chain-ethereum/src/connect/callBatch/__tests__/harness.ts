@@ -96,6 +96,10 @@ type NodeOptions = {
     isMining?: boolean
     /** The base fee per gas once a first call has been sent, as a spike. */
     baseFeeAfterFirstSend?: Hex
+    /** Every call's gas estimate; `0xfde8` (65 000) when absent. */
+    gas?: Hex
+    /** Every call's gas estimate once a first call has been sent, `unestimable` included, as state that call changed. */
+    gasAfterFirstSend?: Hex
     balance?: Hex
     /** Answers `eth_call`, such as an allowance read. */
     callResult?: Hex | ((params: readonly unknown[]) => Hex)
@@ -141,6 +145,8 @@ export const fakeNode = ({
     unestimable,
     isMining = true,
     baseFeeAfterFirstSend,
+    gas = '0xfde8',
+    gasAfterFirstSend,
     balance = '0x0',
     callResult = '0x',
     rpcUrls = [TEST_RPC_URL],
@@ -173,10 +179,13 @@ export const fakeNode = ({
                     },
                     eth_estimateGas: params => {
                         const [call] = params as [{ to?: Hex }]
+                        if (gasAfterFirstSend && sent.size > 0) {
+                            return gasAfterFirstSend
+                        }
                         return unestimable &&
                             call.to?.toLowerCase() === unestimable.toLowerCase()
                             ? new EvmRpcErrorFixture(3, 'execution reverted')
-                            : '0xfde8'
+                            : gas
                     },
                     eth_sendRawTransaction: params => {
                         const raw = params[0] as Hex

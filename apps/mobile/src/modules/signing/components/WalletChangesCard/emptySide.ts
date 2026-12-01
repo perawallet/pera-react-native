@@ -13,30 +13,32 @@
 import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { IconName } from '@components/core'
 
-/** What the receive side says when no item comes back. */
-export type EmptyReceiveSide =
+/** What a side says when it lists no item; only `unknown-send` is for the spend side. */
+export type EmptySide =
     /** Nothing comes back: a send, or a call Pera sees in full. */
     | { kind: 'nothing' }
     /** Something comes back whose amount Pera can't read. */
     | { kind: 'unknown' }
+    /** Something may leave the account that Pera can't read. */
+    | { kind: 'unknown-send' }
     /** Nothing seen on this network, and Pera can't see any other. */
     | { kind: 'not-detected' }
     /** Paid to the signer on another network. */
     | { kind: 'other-network'; networkName: string }
 
-export const NOTHING_RECEIVED: EmptyReceiveSide = { kind: 'nothing' }
+export const NOTHING: EmptySide = { kind: 'nothing' }
 
-export const RECEIVE_UNKNOWN: EmptyReceiveSide = { kind: 'unknown' }
+export const RECEIVE_UNKNOWN: EmptySide = { kind: 'unknown' }
 
-export type EmptyReceiveCopy = {
+export const SEND_UNKNOWN: EmptySide = { kind: 'unknown-send' }
+
+export type EmptySideCopy = {
     iconName: IconName
     title: { key: I18nKey; params?: { network: string } }
     captionKey?: I18nKey
 }
 
-export const emptyReceiveCopyOf = (
-    side: EmptyReceiveSide,
-): EmptyReceiveCopy => {
+export const emptySideCopyOf = (side: EmptySide): EmptySideCopy => {
     switch (side.kind) {
         case 'nothing': {
             return {
@@ -49,6 +51,13 @@ export const emptyReceiveCopyOf = (
                 iconName: 'question-mark',
                 title: { key: i18nKey('signing.review.unknown') },
                 captionKey: i18nKey('signing.review.unknown_receive_body'),
+            }
+        }
+        case 'unknown-send': {
+            return {
+                iconName: 'question-mark',
+                title: { key: i18nKey('signing.review.unknown') },
+                captionKey: i18nKey('signing.review.unknown_send_body'),
             }
         }
         case 'not-detected': {

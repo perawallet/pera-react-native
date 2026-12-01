@@ -20,17 +20,27 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 import { chainUiFor } from '@modules/chain-ui'
 import type { TotalFeeProps } from '@modules/signing/transactions/types'
 
-type UseTransactionListFooterResult = {
+type UseTransactionListChainSlotsResult = {
     TotalFee: Nullable<ComponentType<TotalFeeProps>>
+    BalanceChange: Nullable<ComponentType>
 }
 
-export const useTransactionListFooter = (): UseTransactionListFooterResult => {
-    const { currentRequest } = useSigningPipeline()
-    if (!currentRequest) {
-        return { TotalFee: null }
-    }
-    const { family } = getChainDescriptor(chainIdOfSignRequest(currentRequest))
-    return {
-        TotalFee: chainUiFor(family).transactionDetails?.TotalFee ?? null,
-    }
+const NO_SLOTS: UseTransactionListChainSlotsResult = {
+    TotalFee: null,
+    BalanceChange: null,
 }
+
+/** What the request's chain adds around a transaction list. */
+export const useTransactionListChainSlots =
+    (): UseTransactionListChainSlotsResult => {
+        const { currentRequest } = useSigningPipeline()
+        if (!currentRequest) return NO_SLOTS
+        const { family } = getChainDescriptor(
+            chainIdOfSignRequest(currentRequest),
+        )
+        const details = chainUiFor(family).transactionDetails
+        return {
+            TotalFee: details?.TotalFee ?? null,
+            BalanceChange: details?.BalanceChange ?? null,
+        }
+    }

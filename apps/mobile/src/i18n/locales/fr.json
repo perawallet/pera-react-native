@@ -4010,6 +4010,7 @@
             "token_contract": "Contrat du jeton {{symbol}}",
             "unknown": "Inconnu",
             "unknown_receive_body": "Pera ne peut pas savoir ce que vous recevez de cette app",
+            "unknown_send_body": "Pera ne peut pas savoir tout ce que cette app envoie depuis votre compte",
             "unverified": "Non vérifié",
             "you_receive": "Vous recevez",
             "you_send": "Vous envoyez",
@@ -5437,6 +5438,7 @@
     },
     "ethereum": {
         "batch": {
+            "fee_unknown": "Pera ne peut pas le calculer à l'avance",
             "fee_when_reached": "Frais estimés lorsque le tour de cet appel arrivera"
         },
         "contract_action": {

@@ -50,7 +50,8 @@ export {
 export {
     WalletChangesCard,
     RECEIVE_UNKNOWN,
-    type EmptyReceiveSide,
+    SEND_UNKNOWN,
+    type EmptySide,
 } from './components/WalletChangesCard'
 export { PreviewUnavailableCard } from './components/PreviewUnavailableCard'
 export { CautionCard } from './components/CautionCard'

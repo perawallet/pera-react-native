@@ -21,6 +21,7 @@ import type { SignRequestSource } from '@perawallet/wallet-core-signing'
 import { useTheme } from '@rneui/themed'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
+import { useTransactionListChainSlots } from './useTransactionListChainSlots'
 
 type TransactionListHeaderProps = {
     itemCount: number
@@ -41,6 +42,8 @@ export const TransactionListHeader = ({
     // renders nothing, so the layout doesn't show two dividers around an empty
     // gap. `hasSummary` is the same rule BalanceImpactSummary renders by.
     const { hasSummary } = useBalanceImpactSummary()
+    const { BalanceChange } = useTransactionListChainSlots()
+    const Summary = BalanceChange ?? (hasSummary ? BalanceImpactSummary : null)
 
     return (
         <>
@@ -63,10 +66,10 @@ export const TransactionListHeader = ({
 
             <PWDivider color={theme.colors.layerGray} />
 
-            {hasSummary && (
+            {!!Summary && (
                 <>
                     <PWView style={styles.balanceImpactContainer}>
-                        <BalanceImpactSummary />
+                        <Summary />
                     </PWView>
 
                     <PWDivider color={theme.colors.layerGray} />

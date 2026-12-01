@@ -112,11 +112,19 @@ const SELECTOR_SIZE = 4
 export const BATCH_FEE_CEILING_MULTIPLIER = 2n
 
 /**
+ * How far a batch call's gas may rise over its padded estimate at review
+ * before it is refused rather than signed: the calls before it change the
+ * state it runs against.
+ */
+export const BATCH_GAS_CEILING_MULTIPLIER = 2n
+
+/**
  * The built call goes where the approved review showed it going, from the same
- * account, with the same value and calldata, and costs no more per gas than the
- * review allowed; only the nonce, gas and fees it gained may differ. What was
- * shown is the pipeline's own record of the review: a preview with its fee
- * ceiling, or the first call as it was priced then.
+ * account, with the same value and calldata, and costs no more per gas, nor
+ * uses more gas, than the review allowed; only the nonce, gas and fees it
+ * gained may differ. What was shown is the pipeline's own record of the
+ * review: a preview with its fee and gas ceilings, or the first call as it
+ * was priced then.
  */
 const matchesPreview = (
     transaction: UnsignedTransaction,
@@ -138,10 +146,12 @@ const matchesPreview = (
         }
         const ceiling = ceilingOf()
         const builtFee = built.transaction.maxFeePerGas
+        const gasCeiling = shown.isPreview ? shown.gasCeiling : undefined
         return (
             ceiling !== undefined &&
             builtFee !== undefined &&
             builtFee <= ceiling &&
+            (gasCeiling === undefined || built.transaction.gas <= gasCeiling) &&
             areEvmAddressesEqual(built.from, shown.from) &&
             typeof builtTo === 'string' &&
             typeof shownTo === 'string' &&
@@ -230,13 +240,19 @@ type Call = {
     data: Hex
     /** Absent on a batch preview, which is priced only once it is reached. */
     pricing?: Pricing
+    /** Wei. On a batch preview with a gas cap: the most it can cost once reached. */
+    previewMaxFee?: bigint
     /** A transaction already on chain: it carries what it cost, not what a signature commits to. */
     mined?: { feePaid?: Decimal; onChain?: EthereumOnChainPricing }
 }
 
 // As the Send quote prices its maximum: the surcharge isn't capped by the
 // signed gas fields and is priced again at inclusion, so it carries headroom.
-const maxFeeOf = ({ gas, maxFeePerGas, surcharge = 0n }: Pricing): bigint =>
+const maxFeeOf = ({
+    gas,
+    maxFeePerGas,
+    surcharge = 0n,
+}: Pick<Pricing, 'gas' | 'maxFeePerGas' | 'surcharge'>): bigint =>
     gas * maxFeePerGas + SURCHARGE_HEADROOM * surcharge
 
 // The fee shown is the most the signature authorises, so review needs a gas
@@ -254,6 +270,9 @@ const readCall = (
         feeEstimate,
         revertedEstimate,
         surcharge,
+        maxFeePerGasCeiling,
+        gasCeiling,
+        isSurchargeUnknown,
     } = readEvmReviewTransaction(unsigned, chain)
     if (context && toScopeKey(unsigned.scope) !== toScopeKey(context.scope)) {
         throw new Error(
@@ -294,6 +313,16 @@ const readCall = (
         to: to == null ? undefined : getAddress(to),
         value,
         data,
+        ...(isPreview &&
+            gasCeiling !== undefined &&
+            maxFeePerGasCeiling !== undefined &&
+            !isSurchargeUnknown && {
+                previewMaxFee: maxFeeOf({
+                    gas: gasCeiling,
+                    maxFeePerGas: maxFeePerGasCeiling,
+                    surcharge,
+                }),
+            }),
         ...(!isPreview && {
             pricing: {
                 nonce,
@@ -351,7 +380,12 @@ const pricingOf = (
             ...(call.mined.onChain && { onChain: call.mined.onChain }),
         }
     }
-    return { isPreview: true }
+    return {
+        isPreview: true,
+        ...(call.previewMaxFee !== undefined && {
+            maxFee: toDecimal(call.previewMaxFee),
+        }),
+    }
 }
 
 const viewOf = (

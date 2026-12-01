@@ -10,11 +10,11 @@
  limitations under the License
  */
 
-import type { EmptyReceiveSide } from '@modules/signing'
+import type { EmptySide } from '@modules/signing'
 import type { EthereumTransactionPresentation } from '../../hooks/useEthereumTransactionPresentation'
 
-const NOTHING: EmptyReceiveSide = { kind: 'nothing' }
-const NOT_DETECTED: EmptyReceiveSide = { kind: 'not-detected' }
+const NOTHING: EmptySide = { kind: 'nothing' }
+const NOT_DETECTED: EmptySide = { kind: 'not-detected' }
 
 /**
  * What an empty receive side says. Only a send is known to bring nothing back;
@@ -27,7 +27,7 @@ export const ethereumEmptyReceiveOf = ({
 }: Pick<
     EthereumTransactionPresentation,
     'isTransfer' | 'contractAction'
->): EmptyReceiveSide => {
+>): EmptySide => {
     if (isTransfer) return NOTHING
     if (contractAction?.kind === 'bridge') {
         return {

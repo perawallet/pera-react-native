@@ -11,26 +11,34 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { emptyReceiveCopyOf } from '../emptyReceive'
+import { emptySideCopyOf } from '../emptySide'
 
-describe('emptyReceiveCopyOf', () => {
+describe('emptySideCopyOf', () => {
     it('says nothing, with no caption', () => {
-        expect(emptyReceiveCopyOf({ kind: 'nothing' })).toEqual({
+        expect(emptySideCopyOf({ kind: 'nothing' })).toEqual({
             iconName: 'minus',
             title: { key: 'signing.review.nothing' },
         })
     })
 
     it('says it cannot tell, with its caption', () => {
-        expect(emptyReceiveCopyOf({ kind: 'unknown' })).toEqual({
+        expect(emptySideCopyOf({ kind: 'unknown' })).toEqual({
             iconName: 'question-mark',
             title: { key: 'signing.review.unknown' },
             captionKey: 'signing.review.unknown_receive_body',
         })
     })
 
+    it('says it cannot tell what is sent, with its own caption', () => {
+        expect(emptySideCopyOf({ kind: 'unknown-send' })).toEqual({
+            iconName: 'question-mark',
+            title: { key: 'signing.review.unknown' },
+            captionKey: 'signing.review.unknown_send_body',
+        })
+    })
+
     it('says not detected, and why', () => {
-        expect(emptyReceiveCopyOf({ kind: 'not-detected' })).toEqual({
+        expect(emptySideCopyOf({ kind: 'not-detected' })).toEqual({
             iconName: 'question-mark',
             title: { key: 'signing.review.not_detected' },
             captionKey: 'signing.review.not_detected_receive_body',
@@ -39,7 +47,7 @@ describe('emptyReceiveCopyOf', () => {
 
     it('names the other network', () => {
         expect(
-            emptyReceiveCopyOf({ kind: 'other-network', networkName: 'Base' }),
+            emptySideCopyOf({ kind: 'other-network', networkName: 'Base' }),
         ).toEqual({
             iconName: 'globe',
             title: {

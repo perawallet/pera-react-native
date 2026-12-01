@@ -4027,6 +4027,7 @@
             "token_contract": "Contrato do token {{symbol}}",
             "unknown": "Não dá para saber",
             "unknown_receive_body": "O Pera não consegue saber o que você recebe deste app",
+            "unknown_send_body": "O Pera não consegue saber tudo o que este app envia da sua conta",
             "unverified": "Não verificado",
             "you_receive": "Você recebe",
             "you_send": "Você envia",
@@ -5465,6 +5466,7 @@
     },
     "ethereum": {
         "batch": {
+            "fee_unknown": "O Pera não consegue calcular isso antecipadamente",
             "fee_when_reached": "Taxa estimada quando chegar a vez desta chamada"
         },
         "contract_action": {

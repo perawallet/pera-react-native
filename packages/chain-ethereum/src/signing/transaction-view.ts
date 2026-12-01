@@ -65,7 +65,15 @@ export type EthereumPricedView = {
  * A later transaction of a batch, reviewed before it can be priced: its nonce,
  * gas and fees are set only once the one before it has landed.
  */
-export type EthereumPreviewView = { isPreview: true }
+export type EthereumPreviewView = {
+    isPreview: true
+    /**
+     * Wei. The most the call can cost once reached: its gas cap at the batch's
+     * fee ceiling, plus any OP-stack surcharge with its headroom. Absent when
+     * its gas couldn't be estimated at review.
+     */
+    maxFee?: Decimal
+}
 
 /**
  * Wei per gas. The nonce, gas limit and per-gas prices the node reports for a
@@ -382,7 +390,7 @@ const isView = (value: unknown): value is EthereumTransactionView =>
     Decimal.isDecimal(value.value) &&
     isHexValue(value.data) &&
     isOptional(value.selector, isHexValue) &&
-    (value.isPreview === true ||
+    ((value.isPreview === true && isOptionalDecimal(value.maxFee)) ||
         (value.isMined === true &&
             (value.feePaid === undefined || Decimal.isDecimal(value.feePaid)) &&
             (value.onChain === undefined || isOnChainPricing(value.onChain))) ||
