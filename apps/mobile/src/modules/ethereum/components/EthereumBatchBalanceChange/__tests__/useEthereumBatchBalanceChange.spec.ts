@@ -34,6 +34,9 @@ const mockAssets = vi.hoisted(() => ({
     current: { data: new Map(), isFetched: true },
 }))
 const mockIsDecoding = vi.hoisted(() => ({ current: true }))
+const mockUseAssetPricesQuery = vi.hoisted(() =>
+    vi.fn(() => ({ data: new Map() })),
+)
 vi.mock('@perawallet/wallet-core-chain-shared', async importOriginal => ({
     ...(await importOriginal<object>()),
     useChainCapability: () => mockIsDecoding.current,
@@ -51,7 +54,7 @@ vi.mock('@perawallet/wallet-core-assets', async importOriginal => ({
     ...(await importOriginal<object>()),
     useNativeAsset: () => ETH,
     useAssetsQuery: () => mockAssets.current,
-    useAssetPricesQuery: () => ({ data: new Map() }),
+    useAssetPricesQuery: mockUseAssetPricesQuery,
 }))
 
 const call = (fields: object) => ({
@@ -161,6 +164,45 @@ describe('useEthereumBatchBalanceChange', () => {
                 amount: new Decimal('2.5'),
             }),
         ])
+    })
+
+    it('Given a transferFrom on a contract with no fungible record, when rendered, then only the native coin is priced', () => {
+        const NFT = '0x3333333333333333333333333333333333333333'
+        mockViews.current = [
+            call({
+                to: NFT,
+                call: {
+                    kind: 'transfer-from',
+                    contract: NFT,
+                    from: SIGNER,
+                    to: OTHER,
+                    value: new Decimal(7),
+                },
+            }),
+        ]
+        mockAssets.current = { data: new Map(), isFetched: true }
+
+        renderHook(() => useEthereumBatchBalanceChange())
+
+        expect(mockUseAssetPricesQuery).toHaveBeenLastCalledWith(
+            SCOPE,
+            [ETH.assetId],
+            true,
+            { fetchMissing: true },
+        )
+    })
+
+    it('Given a transfer of a known token, when rendered, then the token is priced beside the native coin', () => {
+        mockViews.current = [TRANSFER]
+
+        renderHook(() => useEthereumBatchBalanceChange())
+
+        expect(mockUseAssetPricesQuery).toHaveBeenLastCalledWith(
+            SCOPE,
+            [ETH.assetId, TOKEN],
+            true,
+            { fetchMissing: true },
+        )
     })
 
     it('Given a call no decoder reads, when rendered, then the change is incomplete and names the requesting site', () => {

@@ -105,6 +105,15 @@ type NodeOptions = {
     callResult?: Hex | ((params: readonly unknown[]) => Hex)
     /** Every endpoint serves the one ledger, as an extension's separate contexts each reach the same node. */
     rpcUrls?: readonly string[]
+    /**
+     * Answers `eth_simulateV1` with each call's gas used, by position, or
+     * `'failure'` for a call that reverts; unsupported when absent.
+     */
+    simulatedGas?: readonly (Hex | 'failure')[]
+    /** Each simulated call's `maxUsedGas`, by position; left out when absent. */
+    simulatedMaxUsedGas?: readonly Hex[]
+    /** The simulated block's gas limit; left out when absent. */
+    simulatedBlockGasLimit?: Hex
 }
 
 export type ReceiptHold = {
@@ -150,6 +159,9 @@ export const fakeNode = ({
     balance = '0x0',
     callResult = '0x',
     rpcUrls = [TEST_RPC_URL],
+    simulatedGas,
+    simulatedMaxUsedGas,
+    simulatedBlockGasLimit,
 }: NodeOptions = {}) => {
     const events: string[] = []
     const sent = new Map<Hex, Hex>()
@@ -161,6 +173,32 @@ export const fakeNode = ({
                 responses: {
                     eth_getBalance: balance,
                     eth_call: callResult,
+                    ...(simulatedGas && {
+                        eth_simulateV1: [
+                            {
+                                ...(simulatedBlockGasLimit && {
+                                    gasLimit: simulatedBlockGasLimit,
+                                }),
+                                calls: simulatedGas.map((gasUsed, position) => {
+                                    const maxUsedGas =
+                                        simulatedMaxUsedGas?.[position]
+                                    return {
+                                        status:
+                                            gasUsed === 'failure'
+                                                ? ('0x0' as const)
+                                                : ('0x1' as const),
+                                        gasUsed:
+                                            gasUsed === 'failure'
+                                                ? '0x5208'
+                                                : gasUsed,
+                                        ...(maxUsedGas && { maxUsedGas }),
+                                        returnData: '0x' as const,
+                                        logs: [] as [],
+                                    }
+                                }),
+                            },
+                        ],
+                    }),
                     eth_getTransactionCount: () =>
                         `0x${sent.size.toString(16)}`,
                     eth_feeHistory: () => {
