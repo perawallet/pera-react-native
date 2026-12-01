@@ -42,10 +42,12 @@ type UseQRViewScreenResult = {
     account: Optional<WalletAccount>
     /** The account's display name on its receive chain; '' when it has none. */
     accountName: string
-    /** The receive address in its chain's canonical form; '' when the account can't receive. */
+    /**
+     * The receive address in its chain's canonical form, and what the QR encodes; '' when the
+     * account can't receive. Bare, not a payment URI: exchanges and other wallets (Binance,
+     * Rabby) reject `ethereum:…@chainId` and `algorand://…` in an address field.
+     */
     address: string
-    /** What the QR encodes: the chain codec's payment URI for `address`; '' when the account can't receive. */
-    paymentUri: string
     /** The chain the QR is for; undefined when the account can't receive. */
     chainId: Optional<ChainId>
     /** Names the chain under the address; '' when the account can't receive. */
@@ -65,14 +67,12 @@ type UseQRViewScreenResult = {
 type ReceiveTarget = {
     accountName: string
     address: string
-    paymentUri: string
     chainId: Optional<ChainId>
 }
 
 const NO_RECEIVE_TARGET: ReceiveTarget = {
     accountName: '',
     address: '',
-    paymentUri: '',
     chainId: undefined,
 }
 
@@ -91,7 +91,6 @@ export const useQRViewScreen = (): UseQRViewScreenResult => {
     const {
         accountName,
         address,
-        paymentUri,
         chainId: qrChainId,
     } = useMemo((): ReceiveTarget => {
         if (!selectedAccount || !scope || !addressCodecs.has(scope.chainId)) {
@@ -103,17 +102,13 @@ export const useQRViewScreen = (): UseQRViewScreenResult => {
         if (!rawAddress || !codec.isValid(rawAddress, scope.networkId)) {
             return NO_RECEIVE_TARGET
         }
-        const normalized = codec.normalize(rawAddress)
         return {
             accountName: getAccountDisplayName(selectedAccount, scope.chainId),
-            address: normalized,
-            paymentUri: codec.toPaymentUri(normalized, {
-                networkId: scope.networkId,
-            }),
+            address: codec.normalize(rawAddress),
             chainId: scope.chainId,
         }
     }, [selectedAccount, scope])
-    const canReceive = paymentUri !== ''
+    const canReceive = address !== ''
 
     const receiveCaption = qrChainId
         ? t('receive_funds.qrview.receive_on', {
@@ -183,7 +178,6 @@ export const useQRViewScreen = (): UseQRViewScreenResult => {
         account: selectedAccount,
         accountName,
         address,
-        paymentUri,
         chainId: qrChainId,
         receiveCaption,
         canReceive,

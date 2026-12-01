@@ -125,8 +125,6 @@ const stubEthereumCodec = {
     chainId: 'ethereum',
     isValid: (address: string) => address.startsWith('0x'),
     normalize: (address: string) => address.toUpperCase(),
-    toPaymentUri: (address: string, opts?: { networkId?: string }) =>
-        `stub:${address}@${opts?.networkId}`,
 } as unknown as AddressCodec
 
 describe('useQRViewScreen', () => {
@@ -209,30 +207,26 @@ describe('useQRViewScreen', () => {
             'receive',
             'ethereum',
         )
-        expect(result.current.paymentUri).toBe('stub:0XABC@sepolia')
+        expect(result.current.address).toBe('0XABC')
     })
 
-    it('encodes an Algorand account through its chain codec', () => {
+    it('normalizes an Algorand account through its chain codec', () => {
         const { result } = renderHook(() => useQRViewScreen())
 
         expect(result.current.account).toEqual(algorandAccount)
         expect(result.current.accountName).toBe('Test Account')
         expect(result.current.address).toBe(ALGORAND_ADDRESS)
-        expect(result.current.paymentUri).toBe(
-            'algorand://CBLWUBRWCWNKZ2Y2Q5HFKN7XISNBVAN47422MZOKH5OGCZ3H5JYLTDPLOA',
-        )
         expect(result.current.canReceive).toBe(true)
         expect(result.current.chainId).toBe('algorand')
     })
 
-    it('encodes an account on another chain through that chain codec at its network', () => {
+    it('normalizes an account on another chain through that chain codec', () => {
         givenAccount(ethereumAccount, ETHEREUM_SCOPE)
 
         const { result } = renderHook(() => useQRViewScreen())
 
         expect(result.current.accountName).toBe('Ethereum Account')
         expect(result.current.address).toBe('0XABC')
-        expect(result.current.paymentUri).toBe('stub:0XABC@sepolia')
         expect(result.current.canReceive).toBe(true)
     })
 
@@ -266,7 +260,6 @@ describe('useQRViewScreen', () => {
         expect(result.current.canReceive).toBe(false)
         expect(result.current.accountName).toBe('')
         expect(result.current.address).toBe('')
-        expect(result.current.paymentUri).toBe('')
         expect(result.current.chainId).toBeUndefined()
         expect(result.current.receiveCaption).toBe('')
     })
@@ -311,7 +304,6 @@ describe('useQRViewScreen', () => {
 
         expect(result.current.canReceive).toBe(false)
         expect(result.current.address).toBe('')
-        expect(result.current.paymentUri).toBe('')
     })
 
     it('cannot receive when no codec is registered for the account chain', () => {
@@ -321,7 +313,6 @@ describe('useQRViewScreen', () => {
 
         expect(result.current.canReceive).toBe(false)
         expect(result.current.address).toBe('')
-        expect(result.current.paymentUri).toBe('')
     })
 
     it('cannot receive when the stored address fails its chain codec validation', () => {
@@ -337,7 +328,6 @@ describe('useQRViewScreen', () => {
 
         expect(result.current.canReceive).toBe(false)
         expect(result.current.address).toBe('')
-        expect(result.current.paymentUri).toBe('')
     })
 
     it('copies the normalized address to the clipboard', () => {

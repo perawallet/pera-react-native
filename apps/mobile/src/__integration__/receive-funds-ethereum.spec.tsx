@@ -87,13 +87,13 @@ describe('Flow: Receive funds on Ethereum', () => {
         useAccountsStore.getState().setAccounts([])
     })
 
-    it('Given an Ethereum account, when the QR view mounts, then the QR encodes an EIP-681 URI of its checksummed address on mainnet', () => {
+    // Exchanges and other wallets (Binance, Rabby) reject an EIP-681 URI in an
+    // address field, so the receive QR carries the bare address.
+    it('Given an Ethereum account, when the QR view mounts, then the QR encodes only its checksummed address', () => {
         renderWithNavigation(QRViewScreen, 'QRView')
 
         const qr = screen.getByTestId('QRCode') as HTMLElement
-        expect(qr.getAttribute('value')).toBe(
-            `ethereum:${CHECKSUMMED_ADDRESS}@1`,
-        )
+        expect(qr.getAttribute('value')).toBe(CHECKSUMMED_ADDRESS)
         expect(screen.getByText(CHECKSUMMED_ADDRESS)).toBeTruthy()
         expect(screen.getByTestId('chain_icon_ethereum')).toBeTruthy()
         expect(screen.getByTestId('receive_chain_caption').textContent).toBe(
@@ -112,7 +112,7 @@ describe('Flow: Receive funds on Ethereum', () => {
         )
     })
 
-    it('Given an account on Algorand and Ethereum, when the user picks Ethereum on Choose Network, then the QR encodes an EIP-681 URI of its checksummed address', () => {
+    it('Given an account on Algorand and Ethereum, when the user picks Ethereum on Choose Network, then the QR encodes only its checksummed address', () => {
         useAccountsStore.getState().setAccounts([MULTI_CHAIN_ACCOUNT])
         useReceiveFundsStore.getState().setSelectedAccount(MULTI_CHAIN_ACCOUNT)
 
@@ -136,8 +136,6 @@ describe('Flow: Receive funds on Ethereum', () => {
         fireEvent.click(screen.getByTestId('receive_chain_row_ethereum'))
 
         const qr = screen.getByTestId('QRCode') as HTMLElement
-        expect(qr.getAttribute('value')).toBe(
-            `ethereum:${CHECKSUMMED_ADDRESS}@1`,
-        )
+        expect(qr.getAttribute('value')).toBe(CHECKSUMMED_ADDRESS)
     })
 })
