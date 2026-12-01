@@ -17,6 +17,7 @@ import {
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
+import { EmptyState } from '@components/EmptyState'
 import { useLanguage } from '@hooks/useLanguage'
 import { SheetHeader } from '@modules/bottom-sheet'
 import { useStyles } from './styles'
@@ -34,8 +35,13 @@ export const OnrampPaymentMethodContent = ({
     const { t } = useLanguage()
     const styles = useStyles()
 
-    const { paymentMethods, highlightedId, selectPaymentMethod, handleApply } =
-        useOnrampPaymentMethodContent({ quotes, selectedPaymentMethodId })
+    const {
+        paymentMethods,
+        isEmpty,
+        highlightedId,
+        selectPaymentMethod,
+        handleApply,
+    } = useOnrampPaymentMethodContent({ quotes, selectedPaymentMethodId })
 
     return (
         <PWSheetLayout
@@ -43,40 +49,52 @@ export const OnrampPaymentMethodContent = ({
                 <SheetHeader
                     title={t('onramp.payment_method.title')}
                     rightAction={
-                        <PWTouchableOpacity
-                            onPress={handleApply}
-                            testID='onramp-payment-method-apply'
-                        >
-                            <PWText
-                                variant='body'
-                                style={styles.apply}
+                        isEmpty ? undefined : (
+                            <PWTouchableOpacity
+                                onPress={handleApply}
+                                testID='onramp-payment-method-apply'
                             >
-                                {t('onramp.payment_method.apply')}
-                            </PWText>
-                        </PWTouchableOpacity>
+                                <PWText
+                                    variant='body'
+                                    style={styles.apply}
+                                >
+                                    {t('onramp.payment_method.apply')}
+                                </PWText>
+                            </PWTouchableOpacity>
+                        )
                     }
                 />
             }
         >
-            <PWView style={styles.list}>
-                {paymentMethods.map(method => (
-                    <PWRadioButton
-                        key={method.id}
-                        isSelected={method.id === highlightedId}
-                        onPress={() => selectPaymentMethod(method.id)}
-                        containerStyle={styles.item}
-                        testID={`onramp-payment-method-option-${method.id}`}
-                    >
-                        <PWText
-                            variant='body'
-                            style={styles.itemLabel}
-                            truncate
+            {isEmpty ? (
+                <EmptyState
+                    visual='purchases'
+                    placement='sheet'
+                    title={t('onramp.no_offers.title')}
+                    body={t('onramp.no_offers.body')}
+                    testID='onramp-payment-method-empty'
+                />
+            ) : (
+                <PWView style={styles.list}>
+                    {paymentMethods.map(method => (
+                        <PWRadioButton
+                            key={method.id}
+                            isSelected={method.id === highlightedId}
+                            onPress={() => selectPaymentMethod(method.id)}
+                            containerStyle={styles.item}
+                            testID={`onramp-payment-method-option-${method.id}`}
                         >
-                            {method.name}
-                        </PWText>
-                    </PWRadioButton>
-                ))}
-            </PWView>
+                            <PWText
+                                variant='body'
+                                style={styles.itemLabel}
+                                truncate
+                            >
+                                {method.name}
+                            </PWText>
+                        </PWRadioButton>
+                    ))}
+                </PWView>
+            )}
         </PWSheetLayout>
     )
 }

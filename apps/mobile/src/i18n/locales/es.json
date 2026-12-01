@@ -4723,6 +4723,10 @@
             "title": "Método de pago",
             "apply": "Aplicar"
         },
+        "no_offers": {
+            "title": "No hay ofertas para esta cantidad",
+            "body": "Introduce otra cantidad para ver métodos de pago y proveedores."
+        },
         "sender_address": {
             "title": "Dirección del remitente",
             "body": "Esta es la dirección que se usará para enviar los fondos al destinatario. Es opcional, pero puede agilizar el proceso y ayudar en caso de consultas de soporte relacionadas con esta compra.",

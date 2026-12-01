@@ -4723,6 +4723,10 @@
             "title": "Ödeme yöntemi",
             "apply": "Uygula"
         },
+        "no_offers": {
+            "title": "Bu miktar için teklif yok",
+            "body": "Ödeme yöntemlerini ve sağlayıcıları görmek için başka bir miktar gir."
+        },
         "sender_address": {
             "title": "Gönderen adresi",
             "body": "Bu, fonların alıcıya gönderilmesi için kullanılacak adrestir. İsteğe bağlıdır ancak süreci hızlandırabilir ve bu satın alma ile ilgili destek taleplerinde yardımcı olabilir.",
