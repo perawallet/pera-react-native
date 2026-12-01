@@ -38,6 +38,7 @@ import {
     ethereumCallSummary,
 } from '../../signing/review'
 import {
+    INTRINSIC_TRANSFER_GAS,
     padEvmGasLimit,
     readEvmGas,
     readEvmSurcharge,
@@ -128,6 +129,8 @@ const simulateGasLimits = async (
     calls: readonly EthereumSendTransactionRequest[],
 ): Promise<Optional<bigint>[]> => {
     try {
+        // Without validation the node runs at a zero base fee: gas that a chain
+        // prices from it (see `isL1FeeInGas`) comes out as nothing.
         const [block] = await client.simulateBlocks({
             blocks: [
                 {
@@ -146,7 +149,12 @@ const simulateGasLimits = async (
             // `maxUsedGas`, where a node reports it, is the peak before refunds,
             // which `gasUsed` can sit below.
             const gas = simulated.maxUsedGas ?? simulated.gasUsed
-            limits.push(padEvmGasLimit(calls[position], gas, block.gasLimit))
+            // No call costs less than a transfer: a node reporting less is not to be trusted with the cap.
+            limits.push(
+                gas < INTRINSIC_TRANSFER_GAS
+                    ? undefined
+                    : padEvmGasLimit(calls[position], gas, block.gasLimit),
+            )
         }
         return limits
     } catch (error) {
@@ -238,7 +246,7 @@ export const prepareEthereumCallBatch = async (
     const [firstCall, ...following] = request.calls
     const [first, simulatedGasLimits] = await Promise.all([
         buildEthereumSendTransaction(ctx, chain, firstCall),
-        following.length > 0
+        following.length > 0 && !chain.row.isL1FeeInGas
             ? simulateGasLimits(client, request.from, request.calls)
             : [],
     ])

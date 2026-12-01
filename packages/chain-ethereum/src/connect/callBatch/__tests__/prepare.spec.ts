@@ -28,7 +28,7 @@ import {
 } from '@perawallet/wallet-core-database'
 import { createTestDatabase } from '@perawallet/wallet-core-database/test-utils'
 import { testChainContext } from '../../../__tests__/context'
-import { BASE, ETHEREUM } from '../../../__tests__/evm-chains'
+import { ARBITRUM, BASE, ETHEREUM } from '../../../__tests__/evm-chains'
 import { OP_STACK_ORACLE_ADDRESS } from '../../../transfer/__tests__/op-stack-oracle'
 import {
     createEvmPlannerAdapter,
@@ -218,6 +218,42 @@ describe('prepareEthereumCallBatch', () => {
             ).not.toHaveProperty('maxFee')
         },
     )
+
+    it.each([
+        ['the approval', ['0x0', '0x493e0'] as const, 720_000n],
+        ['the swap', ['0xb54c', '0x0'] as const, undefined],
+    ])(
+        "Given a simulation that reports %s below a transfer's gas, when prepared, then that call falls back to its own estimate and the others keep theirs",
+        async (_, simulatedGas, swapCeiling) => {
+            fakeNode({ unestimable: ROUTER, simulatedGas })
+
+            const prepared = await prepareEthereumCallBatch(ctx, ETHEREUM, {
+                from: SENDER,
+                calls: [APPROVE, SWAP],
+            })
+
+            expect(prepared.request).toMatchObject({
+                gasCeilings: [undefined, swapCeiling],
+            })
+        },
+    )
+
+    it('Given a chain whose estimate folds the L1 data fee into gas, when prepared, then the batch is not simulated and a swap that reverts alone has no cap', async () => {
+        fakeNode({ unestimable: ROUTER, simulatedGas: ['0xb54c', '0x493e0'] })
+
+        const prepared = await prepareEthereumCallBatch(
+            testChainContext({ chain: ARBITRUM }),
+            ARBITRUM,
+            { from: SENDER, calls: [APPROVE, SWAP] },
+        )
+
+        expect(prepared.request).toMatchObject({
+            gasCeilings: [undefined, undefined],
+        })
+        expect(
+            ethereumViewOf(prepared.following[0], ARBITRUM),
+        ).not.toHaveProperty('maxFee')
+    })
 
     it('Given a node without eth_simulateV1 and a later call that reverts until the call before it lands, when prepared, then its preview has no cap and no fee', async () => {
         fakeNode({ unestimable: ROUTER })

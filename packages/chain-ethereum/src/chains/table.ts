@@ -109,8 +109,8 @@ export const EVM_CHAIN_ROWS: readonly EvmChainRow[] = [
             mainnet: 'https://arbiscan.io',
             sepolia: 'https://sepolia.arbiscan.io',
         },
-        // Arbitrum's estimateGas already prices the L1 calldata into gas.
         fee: { kind: 'eip1559' },
+        isL1FeeInGas: true,
         blockTimeMs: 250,
         finality: { kind: 'confirmations', recommended: 20 },
         enabledByDefault: false,
