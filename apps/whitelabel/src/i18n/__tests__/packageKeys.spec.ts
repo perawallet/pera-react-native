@@ -15,13 +15,16 @@ import path from 'path'
 import base from '../locales/en.json'
 
 const packagesDir = path.resolve(__dirname, '../../../../../packages')
-const KEY_PATTERN = /i18nKey\(\s*'([^']+)'/g
+const CALL_PATTERN = /i18nKey\(\s*([^)]*)/g
+const LITERAL_PATTERN = /^(['"`])([^'"`]+)\1/
 
 const sourceFiles = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
         const full = path.join(dir, entry.name)
         if (entry.isDirectory()) {
-            return entry.name === '__tests__' || entry.name === 'node_modules'
+            return ['__tests__', 'test-utils', 'node_modules'].includes(
+                entry.name,
+            )
                 ? []
                 : sourceFiles(full)
         }
@@ -37,20 +40,37 @@ const resolves = (key: string): boolean =>
             base,
         ) === 'string'
 
+const collect = (): { keys: string[]; dynamic: string[] } => {
+    const keys: string[] = []
+    const dynamic: string[] = []
+    fs.readdirSync(packagesDir)
+        .map(pkg => path.join(packagesDir, pkg, 'src'))
+        .filter(dir => fs.existsSync(dir))
+        .flatMap(sourceFiles)
+        .forEach(file => {
+            for (const [, arg] of fs
+                .readFileSync(file, 'utf8')
+                .matchAll(CALL_PATTERN)) {
+                const literal = LITERAL_PATTERN.exec(arg.trim())
+                if (literal && !literal[2].includes('${')) keys.push(literal[2])
+                else
+                    dynamic.push(
+                        `${path.relative(packagesDir, file)}: ${arg.trim()}`,
+                    )
+            }
+        })
+    return { keys, dynamic }
+}
+
 describe('package i18n keys', () => {
     it('resolve in the base locale', () => {
-        const keys = fs
-            .readdirSync(packagesDir)
-            .map(pkg => path.join(packagesDir, pkg, 'src'))
-            .filter(dir => fs.existsSync(dir))
-            .flatMap(sourceFiles)
-            .flatMap(file =>
-                [...fs.readFileSync(file, 'utf8').matchAll(KEY_PATTERN)].map(
-                    m => m[1],
-                ),
-            )
+        const { keys } = collect()
 
         expect(keys.length).toBeGreaterThan(0)
         expect(keys.filter(key => !resolves(key))).toEqual([])
+    })
+
+    it('have no dynamic i18nKey calls the test cannot check', () => {
+        expect(collect().dynamic).toEqual([])
     })
 })

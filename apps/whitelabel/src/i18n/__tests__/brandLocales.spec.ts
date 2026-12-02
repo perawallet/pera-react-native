@@ -30,3 +30,28 @@ describe('brand locale overrides', () => {
         },
     )
 })
+
+const strings = (tree: LocaleTree): string[] =>
+    Object.values(tree).flatMap(v => (typeof v === 'string' ? [v] : strings(v)))
+
+describe('brand-neutral copy', () => {
+    it('never names Pera in the base or any brand override', () => {
+        const overrides = fs
+            .readdirSync(brandsDir)
+            .map(
+                id =>
+                    JSON.parse(
+                        fs.readFileSync(
+                            path.join(brandsDir, id, 'locales/en.json'),
+                            'utf8',
+                        ),
+                    ) as LocaleTree,
+            )
+
+        const offenders = [base as LocaleTree, ...overrides]
+            .flatMap(strings)
+            .filter(value => /\bPera\b/i.test(value))
+
+        expect(offenders).toEqual([])
+    })
+})

@@ -47,8 +47,8 @@
             "error": "Couldn’t enable Cloud Backup. Please try again."
         },
         "restore": {
-            "import_invalid_file": "This file isn’t a Pera encryption key.",
-            "import_unsupported_version": "This encryption key file needs a newer version of Pera."
+            "import_invalid_file": "This file isn’t a {{brandName}} encryption key.",
+            "import_unsupported_version": "This encryption key file needs a newer version of {{brandName}}."
         },
         "store_credentials": {
             "no_credentials": "Cloud backup isn’t set up on this device."
@@ -58,7 +58,7 @@
         "account": {
             "generic": "An error occurred processing this account.",
             "no_hd_wallet": "Could not find the Universal Wallet for this account.",
-            "token_unreadable": "Pera couldn't read this token's details. Check the address and try again."
+            "token_unreadable": "{{brandName}} couldn't read this token's details. Check the address and try again."
         },
         "algod": {
             "below_min_balance": {
@@ -133,14 +133,14 @@
         },
         "connections": {
             "already_answered": "This request has already been answered.",
-            "already_initialized": "Something went wrong setting up app connections. Please restart Pera and try again.",
-            "duplicate_kind": "Something went wrong setting up app connections. Please restart Pera and try again.",
-            "invalid_payload": "An app sent a request Pera couldn't understand. Please check the app and try again.",
-            "no_handler": "Pera couldn't handle this connection request. Please check the app and try again.",
-            "no_subscriber": "Pera wasn't ready to handle this request. Please try again.",
-            "not_initialized": "Pera is still starting up. Please try connecting again in a moment.",
+            "already_initialized": "Something went wrong setting up app connections. Please restart {{brandName}} and try again.",
+            "duplicate_kind": "Something went wrong setting up app connections. Please restart {{brandName}} and try again.",
+            "invalid_payload": "An app sent a request {{brandName}} couldn't understand. Please check the app and try again.",
+            "no_handler": "{{brandName}} couldn't handle this connection request. Please check the app and try again.",
+            "no_subscriber": "{{brandName}} wasn't ready to handle this request. Please try again.",
+            "not_initialized": "{{brandName}} is still starting up. Please try connecting again in a moment.",
             "unauthorized_account": "An app asked to sign with an account that isn't part of its connection.",
-            "unknown_connection": "Pera couldn't find that connection. It may have already been disconnected."
+            "unknown_connection": "{{brandName}} couldn't find that connection. It may have already been disconnected."
         },
         "evm": {
             "fee_above_confirmed": {
@@ -195,8 +195,8 @@
         },
         "integrity": {
             "unavailable": {
-                "body": "Pera couldn't verify this extension right now. Try again in a few minutes.",
-                "title": "Pera services unavailable"
+                "body": "{{brandName}} couldn't verify this extension right now. Try again in a few minutes.",
+                "title": "{{brandName}} services unavailable"
             }
         },
         "kms": {
@@ -216,7 +216,7 @@
             }
         },
         "pera_service": {
-            "unavailable": "Pera services aren't available on this network. Switch to MainNet to use this feature."
+            "unavailable": "{{brandName}} services aren't available on this network. Switch to MainNet to use this feature."
         },
         "signing": {
             "cannot_sign": "This account can't sign on this device. Please try again and contact support if the issue persists.",
@@ -267,10 +267,10 @@
             "request_expired_body": "This signing request expired before it was answered. Ask the app to send it again.",
             "session_request_expired_body": "This connection request has expired. Start a new connection from the dApp and try again.",
             "sign_request_body": "You have received an invalid request to sign a transaction. Please check the app and try again.",
-            "unselected_network_body": "This app only offers networks Pera isn't on right now, so the connection was declined. Turn developer mode on or off to match the app, then try again.",
-            "unsupported_chains_body": "This app asked to use a network Pera doesn't support, so the connection was declined.",
-            "unsupported_method_body": "{{dappName}} asked for {{method}}, which Pera doesn't support, so the request was declined.",
-            "unsupported_network_body": "{{dappName}} asked to use the network with chain ID {{chainId}}, which Pera doesn't support, so the request was declined."
+            "unselected_network_body": "This app only offers networks {{brandName}} isn't on right now, so the connection was declined. Turn developer mode on or off to match the app, then try again.",
+            "unsupported_chains_body": "This app asked to use a network {{brandName}} doesn't support, so the connection was declined.",
+            "unsupported_method_body": "{{dappName}} asked for {{method}}, which {{brandName}} doesn't support, so the request was declined.",
+            "unsupported_network_body": "{{dappName}} asked to use the network with chain ID {{chainId}}, which {{brandName}} doesn't support, so the request was declined."
         }
     },
     "multisig": {
