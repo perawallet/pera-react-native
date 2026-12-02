@@ -318,6 +318,13 @@ vi.mock('../../SwapConfirmationContent', () => ({
     SwapConfirmationContent: () => null,
 }))
 
+const ALGO_USDC_QUOTE = {
+    provider: 'tinyman',
+    amountOut: new Decimal('7000000'),
+    assetIn: { assetId: '0', unitName: 'ALGO', decimals: 6 },
+    assetOut: { assetId: '31566704', unitName: 'USDC', decimals: 6 },
+}
+
 describe('useSwapForm', () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -959,15 +966,8 @@ describe('useSwapForm', () => {
     })
 
     describe('resumed from the extension popup', () => {
-        const QUOTE = {
-            provider: 'tinyman',
-            amountOut: new Decimal('7000000'),
-            assetIn: { assetId: '0', unitName: 'ALGO', decimals: 6 },
-            assetOut: { assetId: '31566704', unitName: 'USDC', decimals: 6 },
-        }
-
         beforeEach(() => {
-            mockCreateQuotes.mockResolvedValue([QUOTE])
+            mockCreateQuotes.mockResolvedValue([ALGO_USDC_QUOTE])
             mockRequestBottomSheet.mockResolvedValue({ kind: 'cancelled' })
         })
 
@@ -1017,18 +1017,7 @@ describe('useSwapForm', () => {
     })
 
     it('plays no error haptic when a flip carries an amount past the new pay asset holding', async () => {
-        mockCreateQuotes.mockResolvedValue([
-            {
-                provider: 'tinyman',
-                amountOut: new Decimal('7000000'),
-                assetIn: { assetId: '0', unitName: 'ALGO', decimals: 6 },
-                assetOut: {
-                    assetId: '31566704',
-                    unitName: 'USDC',
-                    decimals: 6,
-                },
-            },
-        ])
+        mockCreateQuotes.mockResolvedValue([ALGO_USDC_QUOTE])
         mockPayBalance = new Decimal(100)
         const { result, rerender } = renderHook(() => useSwapForm(SCOPE))
 
@@ -1049,18 +1038,7 @@ describe('useSwapForm', () => {
     })
 
     it('handleSwapDirection carries the amounts across the pair change', async () => {
-        mockCreateQuotes.mockResolvedValue([
-            {
-                provider: 'tinyman',
-                amountOut: new Decimal('7000000'),
-                assetIn: { assetId: '0', unitName: 'ALGO', decimals: 6 },
-                assetOut: {
-                    assetId: '31566704',
-                    unitName: 'USDC',
-                    decimals: 6,
-                },
-            },
-        ])
+        mockCreateQuotes.mockResolvedValue([ALGO_USDC_QUOTE])
         const { result, rerender } = renderHook(() => useSwapForm(SCOPE))
 
         await act(async () => {
@@ -1333,18 +1311,7 @@ describe('useSwapForm', () => {
             mockCreateQuotes.mockImplementation(
                 async (request: { sourceAmount: Decimal }) => [
                     {
-                        provider: 'tinyman',
-                        amountOut: new Decimal('7000000'),
-                        assetIn: {
-                            assetId: '0',
-                            unitName: 'ALGO',
-                            decimals: 6,
-                        },
-                        assetOut: {
-                            assetId: '31566704',
-                            unitName: 'USDC',
-                            decimals: 6,
-                        },
+                        ...ALGO_USDC_QUOTE,
                         request: {
                             sourceAsset: { chainId: 'algorand', assetId: '0' },
                             sourceAmount: request.sourceAmount,
@@ -1640,18 +1607,7 @@ describe('useSwapForm', () => {
 
     describe('handleOpenConfirm error toast', () => {
         const selectAQuote = async (amount = new Decimal(5)) => {
-            mockCreateQuotes.mockResolvedValue([
-                {
-                    provider: 'tinyman',
-                    amountOut: new Decimal('7000000'),
-                    assetIn: { assetId: '0', unitName: 'ALGO', decimals: 6 },
-                    assetOut: {
-                        assetId: '31566704',
-                        unitName: 'USDC',
-                        decimals: 6,
-                    },
-                },
-            ])
+            mockCreateQuotes.mockResolvedValue([ALGO_USDC_QUOTE])
             const { result } = renderHook(() => useSwapForm(SCOPE))
             await act(async () => {
                 result.current.handlePayAmountChange(amount)
@@ -1944,6 +1900,67 @@ describe('useSwapForm', () => {
             })
 
             expect(result.current.hasInsufficientBalance).toBe(false)
+        })
+
+        describe('while the confirm sheet is open', () => {
+            const openConfirm = async () => {
+                mockCreateQuotes.mockResolvedValue([ALGO_USDC_QUOTE])
+                let closeSheet: (result: unknown) => void = () => {}
+                mockRequestBottomSheet.mockReturnValueOnce(
+                    new Promise(resolve => {
+                        closeSheet = resolve
+                    }),
+                )
+                mockPayBalance = new Decimal(50)
+                const { result, rerender } = renderHook(() =>
+                    useSwapForm(SCOPE),
+                )
+                await act(async () => {
+                    result.current.handlePayAmountChange(new Decimal(45))
+                })
+                let confirming: Promise<void> = Promise.resolve()
+                await act(async () => {
+                    confirming = Promise.resolve(
+                        result.current.handleOpenConfirm(),
+                    )
+                })
+                return { result, rerender, closeSheet, confirming }
+            }
+
+            // The swap spends the balance seconds before the sheet's close
+            // animation hands back its result and the form resets.
+            it('raises no warning when the sent swap spends the balance before the form resets', async () => {
+                const { result, rerender, closeSheet, confirming } =
+                    await openConfirm()
+
+                mockPayBalance = new Decimal(5)
+                rerender()
+
+                expect(result.current.hasInsufficientBalance).toBe(false)
+
+                await act(async () => {
+                    closeSheet({ kind: 'confirm', isPaidOutLater: false })
+                    await confirming
+                })
+
+                expect(result.current.payAmount).toBeNull()
+                expect(result.current.hasInsufficientBalance).toBe(false)
+                expect(mockHaptics.error).not.toHaveBeenCalled()
+            })
+
+            it('checks the amount against the balance again once the sheet closes unsent', async () => {
+                const { result, rerender, closeSheet, confirming } =
+                    await openConfirm()
+
+                mockPayBalance = new Decimal(5)
+                rerender()
+                await act(async () => {
+                    closeSheet({ kind: 'cancelled' })
+                    await confirming
+                })
+
+                expect(result.current.hasInsufficientBalance).toBe(true)
+            })
         })
     })
 

@@ -384,6 +384,9 @@ export const useSwapForm = (
         // Wait for the query to settle: the balance mapper reports zero while
         // asset metadata is still syncing, which would flash a false warning.
         if (payAmount === null || !isPayBalanceFetched) return false
+        // A submitted swap spends the balance before the sheet hands back its
+        // result and the form resets; the confirmed amount isn't an entry error.
+        if (isConfirming) return false
         // `isFetched` is also true once a fetch has *failed*, where data is null
         // — treating that as a zero balance would blame the user's holding for a
         // failed load, and block the swap on it.
@@ -397,6 +400,7 @@ export const useSwapForm = (
         payAssetBalance?.amount,
         isPayBalanceFetched,
         isPayBalanceError,
+        isConfirming,
     ])
 
     // The cue marks the user typing past their holding. An amount that arrived
