@@ -21,7 +21,6 @@ import './src/test-utils/mocks/expo'
 import './src/test-utils/mocks/navigation'
 import './src/test-utils/mocks/animation-gesture'
 import './src/test-utils/mocks/third-party-ui'
-import './src/test-utils/mocks/rneui'
 import './src/test-utils/mocks/wallet-core-shared'
 import './src/test-utils/mocks/wallet-core'
 

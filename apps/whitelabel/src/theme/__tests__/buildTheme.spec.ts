@@ -10,10 +10,6 @@
  limitations under the License
  */
 
-// The setup file mocks @rneui/themed; this spec checks the real createTheme output.
-vi.unmock('@rneui/themed')
-vi.unmock('@rneui/base')
-
 import { buildTheme } from '../buildTheme'
 import type { BrandConfig } from '../../brand/types'
 import { brand } from '../../brand'
