@@ -14,7 +14,9 @@
       "@theme/*": ["./src/theme/*"],
       "@i18n/*": ["./src/i18n/*"],
       "@navigation/*": ["./src/navigation/*"],
-      "@test-utils/*": ["./src/test-utils/*"]
+      "@test-utils/*": ["./src/test-utils/*"],
+      // Test-only: vitest resolves this; Metro has no matching resolver.
+      "@packages/*": ["../../packages/*"]
     },
     "lib": ["esnext", "dom"]
   },

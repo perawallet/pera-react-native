@@ -14,15 +14,30 @@
   },
   "dependencies": {
     "@perawallet/wallet-core-chain-contract": "workspace:*",
+    "@perawallet/wallet-core-shared": "workspace:*",
+    "@react-navigation/native": "^7.5.1",
+    "@rneui/base": "5.0.0",
+    "@rneui/themed": "5.0.0",
+    "@tanstack/react-query": "catalog:",
+    "decimal.js": "catalog:",
     "expo": "catalog:",
     "expo-font": "58.0.9",
     "react": "catalog:",
-    "zod": "catalog:"
+    "react-native": "catalog:",
+    "react-native-safe-area-context": "5.10.1",
+    "zod": "catalog:",
+    "zustand": "catalog:"
   },
   "devDependencies": {
     "@perawallet/wallet-core-devtools": "workspace:*",
     "@react-native/typescript-config": "0.88.0",
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/react": "catalog:",
     "@types/react": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "jsdom": "catalog:",
+    "react-dom": "catalog:",
+    "react-native-web": "^0.21.4",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

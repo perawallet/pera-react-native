@@ -11,20 +11,130 @@
  */
 
 import { defineConfig } from 'vitest/config'
+import {
+    poolConfig,
+    vmGlobalsSetup,
+} from '@perawallet/wallet-core-devtools/vitest/pool'
+import react from '@vitejs/plugin-react'
 import path from 'path'
+import {
+    type AliasEntry,
+    tsconfigPathAliases,
+    workspaceSourceAliases,
+} from './vitest.aliases'
+
+const monorepoRoot = path.resolve(__dirname, '../..')
+const testUtil = (file: string): string =>
+    path.resolve(__dirname, './src/test-utils', file)
+
+const redirections: AliasEntry[] = [
+    {
+        // The published expo-linear-gradient build ships untransformed
+        // JSX that vitest's parser can't read; swap it for a stub.
+        find: 'expo-linear-gradient',
+        replacement: testUtil('expo-linear-gradient-stub.tsx'),
+    },
+]
+
+// Pinned to this app's own copy so an import from another workspace package
+// resolves to the same module instance; under pnpm those packages have no
+// react-native-web of their own, and a second React breaks hooks.
+const singletons: AliasEntry[] = [
+    {
+        find: 'react-native',
+        replacement: path.resolve(__dirname, './node_modules/react-native-web'),
+    },
+    {
+        find: 'react',
+        replacement: path.resolve(__dirname, './node_modules/react'),
+    },
+    {
+        find: 'react-dom',
+        replacement: path.resolve(__dirname, './node_modules/react-dom'),
+    },
+    {
+        find: '@tanstack/react-query',
+        replacement: path.resolve(
+            __dirname,
+            './node_modules/@tanstack/react-query',
+        ),
+    },
+]
+
+// @rneui/base loads its rating images with CommonJS `require('./x.png')` inside
+// ESM files. Once inlined, node would try to parse the PNG as JavaScript, so
+// the calls are rewritten to the asset source object React Native would hand back.
+const rneuiImageRequires = {
+    name: 'rneui-image-requires',
+    transform(code: string, id: string) {
+        if (!id.includes('/@rneui/') || !code.includes('.png')) return null
+        return code.replace(
+            /require\((['"][^'"]+\.png['"])\)/g,
+            (_match, source) => `({ uri: ${source} })`,
+        )
+    },
+}
 
 export default defineConfig({
+    plugins: [react(), rneuiImageRequires],
     resolve: {
         alias: [
-            {
-                find: /^@brand\/(.*)$/,
-                replacement: path.resolve(__dirname, './brands/default/$1'),
-            },
+            ...redirections,
+            ...singletons,
+            ...tsconfigPathAliases(path.resolve(__dirname, './tsconfig.json')),
+            // Vitest-only shorthand for `src/`: Metro and Babel don't resolve it, so app code must not use it.
+            { find: '@', replacement: path.resolve(__dirname, './src') },
+            ...workspaceSourceAliases({
+                packageRoots: [
+                    path.join(monorepoRoot, 'packages'),
+                    path.join(monorepoRoot, 'extensions'),
+                ],
+                skipPackages: new Set(redirections.map(({ find }) => find)),
+            }),
         ],
+        extensions: [
+            '.mjs',
+            '.js',
+            '.mts',
+            '.ts',
+            '.jsx',
+            '.tsx',
+            '.json',
+            '.d.ts',
+        ],
+        preserveSymlinks: false,
+    },
+    optimizeDeps: {
+        esbuildOptions: { loader: { '.js': 'jsx' } },
     },
     test: {
+        ...poolConfig,
         globals: true,
-        environment: 'node',
+        environment: 'jsdom',
+        // react-native-web props reaching DOM elements, list keys and act()
+        // nudges are known noise; dropping them in the worker keeps them off
+        // the worker-to-main console RPC that races teardown.
+        onConsoleLog(log: string): boolean | undefined {
+            if (
+                /React does not recognize the `\w+` prop on a DOM element/.test(
+                    log,
+                ) ||
+                log.includes(
+                    'Each child in a list should have a unique "key" prop',
+                ) ||
+                log.includes('not wrapped in act(')
+            ) {
+                return false
+            }
+            return undefined
+        },
+        server: {
+            deps: {
+                inline: [/@react-navigation/, /@rneui\//],
+            },
+        },
+        setupFiles: [vmGlobalsSetup, './vitest.setup.ts'],
         include: ['src/**/*.spec.{ts,tsx}'],
+        exclude: ['**/node_modules/**', '**/dist/**'],
     },
 })
