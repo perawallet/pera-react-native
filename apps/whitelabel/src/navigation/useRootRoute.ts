@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useHasAccounts } from '@perawallet/wallet-core-accounts'
 import { usePinCode } from '@perawallet/wallet-core-security'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
@@ -19,6 +19,7 @@ import type { OnboardingStackParamList } from './types'
 
 export type RootRoute =
     | { route: 'checking' }
+    | { route: 'checkFailed'; retry: () => void }
     | { route: 'main' }
     | {
           route: 'onboarding'
@@ -30,6 +31,8 @@ export const useRootRoute = (): RootRoute => {
     const isOnboarding = useOnboardingStore(state => state.isOnboarding)
     const { checkPinEnabled } = usePinCode()
     const [isPinEnabled, setIsPinEnabled] = useState<Nullable<boolean>>(null)
+    const [hasCheckFailed, setHasCheckFailed] = useState(false)
+    const [attempt, setAttempt] = useState(0)
 
     // Re-read when the account or the flow changes: the PIN is set inside the
     // flow, and a wipe clears it. The last answer stands meanwhile, so a
@@ -38,18 +41,29 @@ export const useRootRoute = (): RootRoute => {
         let isCancelled = false
         checkPinEnabled()
             .then(enabled => {
-                if (!isCancelled) setIsPinEnabled(enabled)
+                if (isCancelled) return
+                setIsPinEnabled(enabled)
+                setHasCheckFailed(false)
             })
             .catch(error => {
                 logger.error('Failed to read whether a PIN is set', { error })
+                if (!isCancelled) setHasCheckFailed(true)
             })
         return () => {
             isCancelled = true
         }
-    }, [checkPinEnabled, hasAccount, isOnboarding])
+    }, [checkPinEnabled, hasAccount, isOnboarding, attempt])
+
+    const retry = useCallback(() => {
+        setHasCheckFailed(false)
+        setAttempt(count => count + 1)
+    }, [])
 
     const onboardingInitial = hasAccount ? 'SetPasscode' : 'Welcome'
     if (isOnboarding) return { route: 'onboarding', onboardingInitial }
+    // Fails closed: an unknown PIN state never opens SetPasscode, where a new
+    // PIN could be set over the existing one.
+    if (hasCheckFailed) return { route: 'checkFailed', retry }
     if (isPinEnabled === null) return { route: 'checking' }
     if (!hasAccount || !isPinEnabled) {
         return { route: 'onboarding', onboardingInitial }

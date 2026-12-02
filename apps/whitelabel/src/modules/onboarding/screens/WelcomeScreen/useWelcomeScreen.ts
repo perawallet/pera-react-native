@@ -32,8 +32,10 @@ export const useWelcomeScreen = (): UseWelcomeScreenResult => {
     const { createWallet, isCreating, error } = useCreateWallet()
 
     const handleCreatePress = useCallback(async () => {
-        accept()
         if (!(await createWallet())) return
+        // After, not before: a resumed wipe inside createWallet clears every
+        // registered store, the accepted terms version with them.
+        accept()
         // Replaced, not pushed: going back to Welcome would offer a second wallet.
         navigation.reset({ index: 0, routes: [{ name: 'SetPasscode' }] })
     }, [accept, createWallet, navigation])

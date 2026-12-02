@@ -68,15 +68,22 @@ export const useCreateWallet = (): UseCreateWalletResult => {
         isStartedRef.current = true
         setIsCreating(true)
         setError(null)
+        let builtId: Nullable<string> = null
         try {
             // Resumed after the new seed exists, an unfinished wipe would
             // delete it.
             await finishPendingWipe()
+            // Single account: a retry or a stale screen never mints a second.
+            if (!isMountedRef.current || getAllAccounts().length > 0) {
+                isStartedRef.current = false
+                return false
+            }
             start()
             const account = await buildHdWalletAccount({
                 account: 0,
                 keyIndex: 0,
             })
+            builtId = account.id
             if (!isMountedRef.current) {
                 await rollBack()
                 finish()
@@ -91,9 +98,17 @@ export const useCreateWallet = (): UseCreateWalletResult => {
             didFinishRef.current = true
             return true
         } catch (caught) {
-            await rollBack()
+            // A throw after the store took the account (persisting, selecting)
+            // must not delete the seed a stored account signs with.
+            const isStored = getAllAccounts().some(a => a.id === builtId)
+            if (isStored) {
+                clearPendingAccountRollback()
+                didFinishRef.current = true
+            } else {
+                await rollBack()
+                isStartedRef.current = false
+            }
             finish()
-            isStartedRef.current = false
             if (isMountedRef.current) {
                 setError(toError(caught))
             }

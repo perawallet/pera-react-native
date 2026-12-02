@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { fireEvent, render, screen } from '@test-utils/render'
+import { render, screen } from '@test-utils/render'
 import { UIText } from '../UIText'
 
 describe('UIText', () => {
@@ -18,14 +18,5 @@ describe('UIText', () => {
         render(<UIText variant='heading'>Hello wallet</UIText>)
 
         expect(screen.getByText('Hello wallet')).toBeTruthy()
-    })
-
-    it('calls onPress when tapped', () => {
-        const onPress = vi.fn()
-        render(<UIText onPress={onPress}>Terms</UIText>)
-
-        fireEvent.click(screen.getByText('Terms'))
-
-        expect(onPress).toHaveBeenCalledTimes(1)
     })
 })

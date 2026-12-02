@@ -13,7 +13,8 @@
 import { useMemo } from 'react'
 import { NavigationContainer } from '@react-navigation/native'
 import { useTheme } from '@rneui/themed'
-import { UIScreen } from '@components/core'
+import { UIEmptyState, UIScreen } from '@components/core'
+import { useT } from '../i18n'
 import { navigationThemeFor } from '../theme/navigationTheme'
 import { MainNavigator } from './MainNavigator'
 import { OnboardingNavigator } from './OnboardingNavigator'
@@ -23,9 +24,23 @@ export const RootNavigator = () => {
     const { theme } = useTheme()
     const navigationTheme = useMemo(() => navigationThemeFor(theme), [theme])
     const root = useRootRoute()
+    const t = useT()
 
     // A bare brand background while the PIN check resolves.
     if (root.route === 'checking') return <UIScreen>{null}</UIScreen>
+    if (root.route === 'checkFailed') {
+        return (
+            <UIScreen>
+                <UIEmptyState
+                    icon='alert-triangle'
+                    title={t('bootstrap.error.title')}
+                    body={t('bootstrap.error.body')}
+                    actionLabel={t('bootstrap.error.retry')}
+                    onAction={root.retry}
+                />
+            </UIScreen>
+        )
+    }
 
     return (
         <NavigationContainer theme={navigationTheme}>

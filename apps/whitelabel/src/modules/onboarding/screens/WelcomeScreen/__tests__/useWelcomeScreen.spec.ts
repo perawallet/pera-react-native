@@ -13,19 +13,40 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+type SettingsState = {
+    preferences: Record<string, string>
+    setPreference: (key: string, value: string) => void
+}
+
 const mocks = vi.hoisted(() => ({
     reset: vi.fn(),
-    accept: vi.fn(),
     createWallet: vi.fn(),
     error: null as Error | null,
 }))
 
-vi.mock('@react-navigation/native', () => ({
-    useNavigation: () => ({ reset: mocks.reset }),
+// A live store, so a wipe inside createWallet clears what was stored before it.
+const settingsStore = vi.hoisted(() => ({
+    current: null as unknown as {
+        getState: () => { preferences: Record<string, string> }
+        setState: (state: { preferences: Record<string, string> }) => void
+    },
 }))
 
-vi.mock('../../../hooks/useTermsAcceptance', () => ({
-    useTermsAcceptance: () => ({ accept: mocks.accept }),
+vi.mock('@perawallet/wallet-core-settings', async () => {
+    const { create } = await import('zustand')
+    const store = create<SettingsState>()(set => ({
+        preferences: {},
+        setPreference: (key, value) =>
+            set(state => ({
+                preferences: { ...state.preferences, [key]: value },
+            })),
+    }))
+    settingsStore.current = store
+    return { useSettingsStore: store }
+})
+
+vi.mock('@react-navigation/native', () => ({
+    useNavigation: () => ({ reset: mocks.reset }),
 }))
 
 vi.mock('../../../hooks/useCreateWallet', () => ({
@@ -36,31 +57,56 @@ vi.mock('../../../hooks/useCreateWallet', () => ({
     }),
 }))
 
+import { brand } from '../../../../../brand'
+import {
+    ACCEPTED_TERMS_VERSION_KEY,
+    useTermsAcceptance,
+} from '../../../hooks/useTermsAcceptance'
 import { useWelcomeScreen } from '../useWelcomeScreen'
 
 describe('useWelcomeScreen', () => {
     beforeEach(() => {
         mocks.error = null
         mocks.createWallet.mockResolvedValue(true)
+        settingsStore.current.setState({ preferences: {} })
     })
 
-    it('accepts the terms, creates the wallet, then replaces Welcome with SetPasscode', async () => {
+    it('creates the wallet, then replaces Welcome with SetPasscode', async () => {
         const { result } = renderHook(() => useWelcomeScreen())
 
         await act(async () => {
             await result.current.handleCreatePress()
         })
 
-        expect(mocks.accept.mock.invocationCallOrder[0]).toBeLessThan(
-            mocks.createWallet.mock.invocationCallOrder[0],
-        )
         expect(mocks.reset).toHaveBeenCalledWith({
             index: 0,
             routes: [{ name: 'SetPasscode' }],
         })
     })
 
-    it('stays on Welcome when this tap did not create the wallet', async () => {
+    it('keeps the accepted terms when Create resumes a pending wipe', async () => {
+        mocks.createWallet.mockImplementation(async () => {
+            settingsStore.current.setState({ preferences: {} })
+            return true
+        })
+        const { result } = renderHook(() => ({
+            screen: useWelcomeScreen(),
+            terms: useTermsAcceptance(),
+        }))
+
+        await act(async () => {
+            await result.current.screen.handleCreatePress()
+        })
+
+        expect(
+            settingsStore.current.getState().preferences[
+                ACCEPTED_TERMS_VERSION_KEY
+            ],
+        ).toBe(brand.termsVersion)
+        expect(result.current.terms.needsAcceptance).toBe(false)
+    })
+
+    it('stays on Welcome and records nothing when this tap did not create the wallet', async () => {
         mocks.createWallet.mockResolvedValue(false)
         mocks.error = new Error('keystore')
         const { result } = renderHook(() => useWelcomeScreen())
@@ -70,6 +116,7 @@ describe('useWelcomeScreen', () => {
         })
 
         expect(mocks.reset).not.toHaveBeenCalled()
+        expect(settingsStore.current.getState().preferences).toEqual({})
         expect(result.current.hasError).toBe(true)
     })
 })

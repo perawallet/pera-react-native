@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
     account: { id: 'account-1', chains: {} },
+    accounts: [] as { id: string }[],
     buildHdWalletAccount: vi.fn(),
     saveAccount: vi.fn(),
     setSelectedAccountId: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     useSelectedAccountId: () => ({
         setSelectedAccountId: mocks.setSelectedAccountId,
     }),
-    getAllAccounts: () => [],
+    getAllAccounts: () => mocks.accounts,
     nextAccountName: () => 'Account #1',
     clearPendingAccountRollback: mocks.clearPendingAccountRollback,
     consumePendingAccountRollback: mocks.consumePendingAccountRollback,
@@ -51,6 +52,7 @@ import { useCreateWallet } from '../useCreateWallet'
 describe('useCreateWallet', () => {
     beforeEach(() => {
         useOnboardingStore.getState().resetState()
+        mocks.accounts = []
         mocks.buildHdWalletAccount.mockResolvedValue(mocks.account)
         mocks.saveAccount.mockResolvedValue(undefined)
         mocks.finishPendingWipe.mockResolvedValue(undefined)
@@ -176,18 +178,84 @@ describe('useCreateWallet', () => {
         act(() => {
             pending = result.current.createWallet()
         })
-        await act(async () => {
-            await Promise.resolve()
-        })
+        await vi.waitFor(() =>
+            expect(mocks.buildHdWalletAccount).toHaveBeenCalled(),
+        )
         unmount()
+        // The unmount itself consumes nothing yet: the seed's rollback is
+        // registered only once the build resolves.
+        const rollbacksAtUnmount =
+            mocks.consumePendingAccountRollback.mock.calls.length
         await act(async () => {
             resolveBuild(mocks.account)
             await pending
         })
 
         expect(mocks.saveAccount).not.toHaveBeenCalled()
-        expect(mocks.consumePendingAccountRollback).toHaveBeenCalled()
+        expect(mocks.consumePendingAccountRollback).toHaveBeenCalledTimes(
+            rollbacksAtUnmount + 1,
+        )
         expect(useOnboardingStore.getState().isOnboarding).toBe(false)
+    })
+
+    it('mints no seed when the screen unmounts during the pending wipe', async () => {
+        let finishWipe: () => void = () => {}
+        mocks.finishPendingWipe.mockImplementationOnce(
+            () =>
+                new Promise<void>(resolve => {
+                    finishWipe = resolve
+                }),
+        )
+        const { result, unmount } = renderHook(() => useCreateWallet())
+
+        let pending: Promise<boolean> = Promise.resolve(true)
+        act(() => {
+            pending = result.current.createWallet()
+        })
+        unmount()
+        let created = true
+        await act(async () => {
+            finishWipe()
+            created = await pending
+        })
+
+        expect(created).toBe(false)
+        expect(mocks.buildHdWalletAccount).not.toHaveBeenCalled()
+        expect(useOnboardingStore.getState().isOnboarding).toBe(false)
+    })
+
+    it('refuses to create a second wallet when an account already exists', async () => {
+        mocks.accounts = [{ id: 'existing' }]
+        const { result } = renderHook(() => useCreateWallet())
+
+        let created = true
+        await act(async () => {
+            created = await result.current.createWallet()
+        })
+
+        expect(created).toBe(false)
+        expect(mocks.buildHdWalletAccount).not.toHaveBeenCalled()
+        expect(mocks.saveAccount).not.toHaveBeenCalled()
+    })
+
+    it("keeps a stored account's seed when a step after saving throws", async () => {
+        mocks.saveAccount.mockImplementationOnce(async () => {
+            mocks.accounts = [mocks.account]
+        })
+        mocks.setSelectedAccountId.mockImplementationOnce(() => {
+            throw new Error('persist failed')
+        })
+        const { result } = renderHook(() => useCreateWallet())
+
+        let created = true
+        await act(async () => {
+            created = await result.current.createWallet()
+        })
+
+        expect(created).toBe(false)
+        expect(mocks.consumePendingAccountRollback).not.toHaveBeenCalled()
+        expect(mocks.clearPendingAccountRollback).toHaveBeenCalled()
+        expect(result.current.error?.message).toBe('persist failed')
     })
 
     it('keeps the saved wallet when the screen unmounts after creating it', async () => {

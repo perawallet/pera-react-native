@@ -16,6 +16,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
     hasAccounts: false,
     isPinEnabled: false,
+    pinCheckError: null as Error | null,
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
@@ -25,7 +26,10 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-security', () => {
-    const checkPinEnabled = () => Promise.resolve(mocks.isPinEnabled)
+    const checkPinEnabled = () =>
+        mocks.pinCheckError
+            ? Promise.reject(mocks.pinCheckError)
+            : Promise.resolve(mocks.isPinEnabled)
     return { usePinCode: () => ({ checkPinEnabled }) }
 })
 
@@ -36,6 +40,7 @@ describe('useRootRoute', () => {
     beforeEach(() => {
         mocks.hasAccounts = false
         mocks.isPinEnabled = false
+        mocks.pinCheckError = null
         useOnboardingStore.getState().resetState()
     })
 
@@ -102,6 +107,39 @@ describe('useRootRoute', () => {
 
         mocks.isPinEnabled = true
         act(() => useOnboardingStore.getState().finish())
+
+        await waitFor(() => expect(result.current).toEqual({ route: 'main' }))
+    })
+
+    it('goes back to Welcome when the account is removed while on Main', async () => {
+        mocks.hasAccounts = true
+        mocks.isPinEnabled = true
+        const { result, rerender } = renderHook(() => useRootRoute())
+        await waitFor(() => expect(result.current).toEqual({ route: 'main' }))
+
+        mocks.hasAccounts = false
+        mocks.isPinEnabled = false
+        rerender()
+
+        await waitFor(() =>
+            expect(result.current).toEqual({
+                route: 'onboarding',
+                onboardingInitial: 'Welcome',
+            }),
+        )
+    })
+
+    it('offers a retry instead of SetPasscode when the PIN check fails', async () => {
+        mocks.hasAccounts = true
+        mocks.pinCheckError = new Error('keystore locked')
+        const { result } = renderHook(() => useRootRoute())
+        await waitFor(() => expect(result.current.route).toBe('checkFailed'))
+
+        mocks.pinCheckError = null
+        mocks.isPinEnabled = true
+        act(() => {
+            if (result.current.route === 'checkFailed') result.current.retry()
+        })
 
         await waitFor(() => expect(result.current).toEqual({ route: 'main' }))
     })

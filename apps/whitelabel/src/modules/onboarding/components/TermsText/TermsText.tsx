@@ -14,7 +14,7 @@ import { Linking } from 'react-native'
 import { Trans } from 'react-i18next'
 import type { I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { logger } from '@perawallet/wallet-core-shared'
-import { UIText } from '@components/core'
+import { UILinkText, UIText } from '@components/core'
 import { brand } from '../../../../brand'
 
 const openLink = (url: string) => () => {
@@ -39,16 +39,12 @@ export const TermsText = ({ i18nKey, align = 'left' }: TermsTextProps) => (
         <Trans
             i18nKey={i18nKey}
             components={[
-                <UIText
+                <UILinkText
                     key='terms'
-                    variant='caption'
-                    color='primary'
                     onPress={openLink(brand.links.terms)}
                 />,
-                <UIText
+                <UILinkText
                     key='privacy'
-                    variant='caption'
-                    color='primary'
                     onPress={openLink(brand.links.privacy)}
                 />,
             ]}
