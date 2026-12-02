@@ -1,0 +1,23 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": {
+    "customConditions": ["react-native", "react-native-legacy-deep-imports"],
+    "noUncheckedSideEffectImports": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "types": ["vitest", "vitest/globals"],
+    "paths": {
+      "@brand/*": ["./brands/default/*"],
+      "@components/*": ["./src/components/*"],
+      "@modules/*": ["./src/modules/*"],
+      "@hooks/*": ["./src/hooks/*"],
+      "@theme/*": ["./src/theme/*"],
+      "@i18n/*": ["./src/i18n/*"],
+      "@navigation/*": ["./src/navigation/*"],
+      "@test-utils/*": ["./src/test-utils/*"]
+    },
+    "lib": ["esnext", "dom"]
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["**/node_modules", "**/Pods", "**/coverage"]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "whitelabel",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "expo:prebuild": "expo prebuild --no-install && pnpm dlx pod-install@1.2.1 ios",
+    "build": "tsc --noEmit",
+    "lint": "oxlint --config .oxlintrc.json .",
+    "test": "vitest run",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@perawallet/wallet-core-chain-contract": "workspace:*",
+    "expo": "catalog:",
+    "expo-font": "58.0.9",
+    "react": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@perawallet/wallet-core-devtools": "workspace:*",
+    "@react-native/typescript-config": "0.88.0",
+    "@types/react": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
