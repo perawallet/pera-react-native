@@ -17,5 +17,10 @@ import 'fast-text-encoding'
 
 import { registerRootComponent } from 'expo'
 import { App } from './src/App'
+// Imports are hoisted, so every module above has evaluated by the time this
+// runs; the call, not the import's position, is what orders startup.
+import { initRuntime } from './src/bootstrap/preReact'
+
+initRuntime()
 
 registerRootComponent(App)

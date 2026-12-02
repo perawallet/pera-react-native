@@ -35,6 +35,12 @@ const redirections: AliasEntry[] = [
         find: 'expo-linear-gradient',
         replacement: testUtil('expo-linear-gradient-stub.tsx'),
     },
+    {
+        // Ships untranspiled sources that vitest can't parse; tests don't need
+        // real keyboard tracking, so route through a passthrough stub.
+        find: 'react-native-keyboard-controller',
+        replacement: testUtil('keyboard-controller-stub.tsx'),
+    },
 ]
 
 // Pinned to this app's own copy so an import from another workspace package

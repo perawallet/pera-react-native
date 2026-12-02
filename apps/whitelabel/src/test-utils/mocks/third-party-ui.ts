@@ -98,3 +98,19 @@ vi.mock('@gorhom/bottom-sheet', () => {
         BottomSheetView: passthrough,
     }
 })
+
+vi.mock('react-native-notifier', () => {
+    const React = require('react')
+    const MockView = (props: any) =>
+        React.createElement('div', props, props.children)
+    return {
+        NotifierRoot: ({ children }: any) =>
+            React.createElement(MockView, {}, children),
+        NotifierWrapper: ({ children }: any) =>
+            React.createElement(MockView, {}, children),
+        Notifier: {
+            showNotification: vi.fn(),
+            hideNotification: vi.fn(),
+        },
+    }
+})

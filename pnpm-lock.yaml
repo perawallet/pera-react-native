@@ -1256,18 +1256,54 @@ importers:
       '@perawallet/wallet-core-accounts':
         specifier: workspace:*
         version: link:../../packages/accounts
+      '@perawallet/wallet-core-assets':
+        specifier: workspace:*
+        version: link:../../packages/assets
+      '@perawallet/wallet-core-background':
+        specifier: workspace:*
+        version: link:../../packages/background
+      '@perawallet/wallet-core-chain-algorand':
+        specifier: workspace:*
+        version: link:../../packages/chain-algorand
       '@perawallet/wallet-core-chain-contract':
         specifier: workspace:*
         version: link:../../packages/chain-contract
+      '@perawallet/wallet-core-chain-ethereum':
+        specifier: workspace:*
+        version: link:../../packages/chain-ethereum
+      '@perawallet/wallet-core-chain-shared':
+        specifier: workspace:*
+        version: link:../../packages/chain-shared
       '@perawallet/wallet-core-config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@perawallet/wallet-core-database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@perawallet/wallet-core-device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@perawallet/wallet-core-kms':
+        specifier: workspace:*
+        version: link:../../packages/kms
+      '@perawallet/wallet-core-remote-config':
+        specifier: workspace:*
+        version: link:../../packages/remote-config
+      '@perawallet/wallet-core-settings':
+        specifier: workspace:*
+        version: link:../../packages/settings
       '@perawallet/wallet-core-shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@perawallet/wallet-core-signing':
+        specifier: workspace:*
+        version: link:../../packages/signing
       '@perawallet/wallet-extension-platform':
         specifier: workspace:*
         version: link:../../extensions/platform
+      '@perawallet/wallet-extension-provider':
+        specifier: workspace:*
+        version: link:../../extensions/provider
       '@react-native-community/netinfo':
         specifier: 12.0.1
         version: 12.0.1(react-native@0.88.0(@babel/core@7.29.13)(@react-native/metro-config@0.88.0(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)

@@ -1,0 +1,562 @@
+/*
+ Copyright 2022-2026 Pera Wallet, LDA
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License
+ */
+
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { renderHook, act } from '@testing-library/react'
+import * as SplashScreen from 'expo-splash-screen'
+import { useAppBootstrap } from '../useAppBootstrap'
+
+const mocks = vi.hoisted(() => {
+    // Mirrors the provider's class so `instanceof` works against the mocked
+    // module.
+    class KeystoreHydrationError extends Error {
+        readonly failedIds: string[]
+        constructor(failedIds: string[]) {
+            super('keystore hydration failed')
+            this.name = 'KeystoreHydrationError'
+            this.failedIds = failedIds
+        }
+    }
+    const provider = {
+        initialize: vi.fn(),
+        database: {},
+        keyValueStorage: {},
+        crashReporting: {},
+        deviceInfo: {
+            getAppName: () => 'Pera',
+            getAppPackage: () => 'com.pera',
+            getAppVersion: () => '1.0.0',
+            getDevicePlatform: () => 'ios',
+            getDeviceLocale: () => 'en',
+            getDeviceLocales: () => ['en-US'],
+            getDeviceOSVersion: () => '17',
+            getDeviceModelId: () => 'iPhone',
+            getUserAgent: () => 'ua',
+        },
+    }
+    return {
+        provider,
+        KeystoreHydrationError,
+        runKeystoreMaintenance: vi.fn(),
+        getProvider: vi.fn(() => provider),
+        initializeDatabase: vi.fn(),
+        getDatabase: vi.fn(() => ({})),
+        seedNativeAssets: vi.fn(),
+        initializeSyncService: vi.fn(),
+        setOnConfirmedHandler: vi.fn(),
+        createAsyncStoragePersister: vi.fn(() => ({ persistClient: vi.fn() })),
+        loggerError: vi.fn(),
+        loggerWarn: vi.fn(),
+        brandLocales: ['en'] as string[],
+        settingsState: { language: 'system' as string },
+        settingsHasHydrated: vi.fn(() => true),
+        settingsOnFinishHydration: vi.fn(
+            (_fn: (state: unknown) => void) => () => {},
+        ),
+        i18nChangeLanguage: vi.fn().mockResolvedValue(undefined),
+        i18nLanguage: 'en',
+        accountsHasHydrated: vi.fn(() => true),
+        accountsOnFinishHydration: vi.fn(
+            (_fn: (state: unknown) => void) => () => {},
+        ),
+        hydrateAccountChainStates: vi.fn(),
+        backfillAccountRecords: vi.fn(),
+    }
+})
+
+vi.mock('@perawallet/wallet-extension-provider', () => ({
+    usePeraProvider: () => mocks.provider,
+    runKeystoreMaintenance: mocks.runKeystoreMaintenance,
+    getProvider: mocks.getProvider,
+    KeystoreHydrationError: mocks.KeystoreHydrationError,
+}))
+
+vi.mock('@perawallet/wallet-core-database', () => ({
+    initializeDatabase: mocks.initializeDatabase,
+    getDatabase: mocks.getDatabase,
+}))
+
+vi.mock('@perawallet/wallet-core-assets', () => ({
+    seedNativeAssets: mocks.seedNativeAssets,
+}))
+
+vi.mock('@perawallet/wallet-core-background', () => ({
+    createSyncStorePorts: vi.fn(() => ({})),
+    initializeSyncService: mocks.initializeSyncService,
+}))
+
+vi.mock('@perawallet/wallet-core-signing', () => ({
+    broadcasterChainAdapters: {
+        list: () => [{ setOnConfirmedHandler: mocks.setOnConfirmedHandler }],
+    },
+}))
+
+vi.mock('@perawallet/wallet-core-chain-algorand/blockchain', () => ({
+    derivePQKeygenSeed: (entropy: Uint8Array) => entropy,
+}))
+
+vi.mock('@tanstack/query-async-storage-persister', () => ({
+    createAsyncStoragePersister: mocks.createAsyncStoragePersister,
+}))
+
+vi.mock('expo-splash-screen', () => ({
+    hideAsync: vi.fn(),
+    preventAutoHideAsync: vi.fn(),
+}))
+
+vi.mock('../providers/queryClient', () => ({
+    queryClient: {},
+}))
+
+vi.mock('../brand', () => ({
+    brand: {
+        get locales() {
+            return mocks.brandLocales
+        },
+    },
+}))
+
+vi.mock('@perawallet/wallet-core-settings', () => ({
+    useSettingsStore: {
+        getState: () => mocks.settingsState,
+        persist: {
+            hasHydrated: mocks.settingsHasHydrated,
+            onFinishHydration: mocks.settingsOnFinishHydration,
+        },
+    },
+}))
+
+vi.mock('@perawallet/wallet-core-accounts', () => ({
+    backfillAccountRecords: () => mocks.backfillAccountRecords(),
+    hydrateAccountChainStates: () => mocks.hydrateAccountChainStates(),
+    useAccountsStore: {
+        persist: {
+            hasHydrated: mocks.accountsHasHydrated,
+            onFinishHydration: mocks.accountsOnFinishHydration,
+        },
+    },
+}))
+
+vi.mock('../i18n', () => ({
+    i18n: {
+        get language() {
+            return mocks.i18nLanguage
+        },
+        changeLanguage: mocks.i18nChangeLanguage,
+    },
+}))
+
+vi.mock('@perawallet/wallet-core-shared', () => ({
+    toError: (e: unknown) => (e instanceof Error ? e : new Error(String(e))),
+    logger: {
+        error: mocks.loggerError,
+        warn: mocks.loggerWarn,
+        debug: vi.fn(),
+        info: vi.fn(),
+    },
+    updateBackendHeaders: vi.fn(),
+    stringifyTypedJson: (value: unknown) => value,
+    parseTypedJson: (value: unknown) => value,
+}))
+
+describe('useAppBootstrap', () => {
+    beforeEach(() => {
+        vi.useFakeTimers()
+        mocks.provider.initialize.mockResolvedValue({
+            notifications: Promise.resolve({ token: null }),
+        })
+        mocks.runKeystoreMaintenance.mockResolvedValue({
+            repair: { repaired: 0, failed: 0 },
+            passkeySplit: { split: [], normalized: [], failed: [] },
+            failedDecodeIds: [],
+        })
+        mocks.initializeDatabase.mockResolvedValue(undefined)
+        mocks.seedNativeAssets.mockResolvedValue(undefined)
+        mocks.hydrateAccountChainStates.mockResolvedValue(undefined)
+        mocks.brandLocales = ['en']
+        mocks.accountsHasHydrated.mockReturnValue(true)
+        mocks.accountsOnFinishHydration.mockImplementation(() => () => {})
+        mocks.settingsState.language = 'system'
+        mocks.settingsHasHydrated.mockReturnValue(true)
+        mocks.settingsOnFinishHydration.mockImplementation(() => () => {})
+        mocks.i18nChangeLanguage.mockResolvedValue(undefined)
+        mocks.i18nLanguage = 'en'
+        mocks.provider.deviceInfo.getDeviceLocales = () => ['en-US']
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+        vi.restoreAllMocks()
+    })
+
+    it('bootstraps successfully: bootstrapped true, initError false, persister set, splash hidden', async () => {
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(true)
+        expect(result.current.initError).toBeNull()
+        expect(result.current.persister).toBeDefined()
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+        expect(mocks.backfillAccountRecords).toHaveBeenCalledTimes(1)
+    })
+
+    it('stays unbootstrapped until the chain-state slice has hydrated', async () => {
+        let finishHydration: () => void = () => {}
+        mocks.hydrateAccountChainStates.mockReturnValue(
+            new Promise<void>(resolve => {
+                finishHydration = resolve
+            }),
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+        expect(result.current.bootstrapped).toBe(false)
+
+        await act(async () => {
+            finishHydration()
+            await vi.runAllTimersAsync()
+        })
+        expect(result.current.bootstrapped).toBe(true)
+    })
+
+    // rAF does not fire while the app produces no frames, so a cold start that
+    // begins in the background must still reach hideAsync via the backstop
+    // timer — otherwise the splash sits there until the user foregrounds the
+    // app.
+    it('hides the splash via the backstop when no frames are produced', async () => {
+        const rafSpy = vi
+            .spyOn(globalThis, 'requestAnimationFrame')
+            .mockImplementation(() => 0 as unknown as number)
+
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(rafSpy).toHaveBeenCalled()
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+    })
+
+    it('hides the splash onto the loading view when an init step never settles', async () => {
+        mocks.provider.initialize.mockReturnValue(new Promise(() => {}))
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(9999)
+        })
+        expect(SplashScreen.hideAsync).not.toHaveBeenCalled()
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1)
+        })
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+        expect(result.current.bootstrapped).toBe(false)
+        expect(result.current.initError).toBeNull()
+    })
+
+    it('sets initError and hides splash when provider.initialize() rejects', async () => {
+        mocks.provider.initialize.mockRejectedValue(new Error('boom'))
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(false)
+        expect(result.current.initError).toBe('generic')
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+    })
+
+    it('reports a data update while the database migrates an existing install', async () => {
+        mocks.initializeDatabase.mockImplementation(
+            (_database: unknown, options: { onUpgradeStart: () => void }) => {
+                options.onUpgradeStart()
+                return new Promise(() => {})
+            },
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0)
+        })
+
+        expect(result.current.isUpdatingData).toBe(true)
+        expect(result.current.bootstrapped).toBe(false)
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+    })
+
+    it('sets initError when database initialization rejects', async () => {
+        mocks.initializeDatabase.mockRejectedValue(new Error('db down'))
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(false)
+        expect(result.current.initError).toBe('generic')
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+    })
+
+    // Sequencing the passes is the provider's job (see
+    // extensions/provider's runKeystoreMaintenance spec); the app only has to
+    // wait for it before declaring itself bootstrapped.
+    test('waits for keystore maintenance before bootstrapping', async () => {
+        renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.runKeystoreMaintenance).toHaveBeenCalledTimes(1)
+    })
+
+    // An unreadable master key with records still on disk must not boot into
+    // an empty wallet — that is what prompts a destructive re-onboard.
+    it('fails bootstrap when keystore maintenance throws', async () => {
+        mocks.runKeystoreMaintenance.mockRejectedValue(
+            new Error('master key unreadable'),
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(false)
+        expect(result.current.initError).toBe('generic')
+    })
+
+    // A record the engine cannot decode fails hydration on every launch, so
+    // "try again" copy is a dead end — the UI needs to know this failure is
+    // a data-integrity one.
+    it('reports a keystore initError when hydration fails on undecodable records', async () => {
+        mocks.runKeystoreMaintenance.mockRejectedValue(
+            new mocks.KeystoreHydrationError(['k/bad']),
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(false)
+        expect(result.current.initError).toBe('keystore')
+    })
+
+    // Records skipped by the reconcile still hydrate fine this session but
+    // will fail the strict hydration at the next cold start — they must reach
+    // crash reporting while the app still boots.
+    it('logs undecodable reconcile records as a non-fatal and still bootstraps', async () => {
+        mocks.runKeystoreMaintenance.mockResolvedValue({
+            repair: { repaired: 0, failed: 0 },
+            passkeySplit: { split: [], normalized: [], failed: [] },
+            failedDecodeIds: ['k/bad', 'k/worse'],
+        })
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(true)
+        expect(result.current.initError).toBeNull()
+        expect(mocks.loggerError).toHaveBeenCalledWith(
+            'Keystore reconcile skipped undecodable records',
+            { recordIds: ['k/bad', 'k/worse'] },
+        )
+    })
+
+    it('retryBootstrap clears initError and re-runs bootstrap to success', async () => {
+        mocks.provider.initialize
+            .mockRejectedValueOnce(new Error('first attempt fails'))
+            .mockResolvedValue({
+                notifications: Promise.resolve({ token: null }),
+            })
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.initError).toBe('generic')
+        expect(result.current.bootstrapped).toBe(false)
+
+        await act(async () => {
+            result.current.retryBootstrap()
+        })
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.initError).toBeNull()
+        expect(result.current.bootstrapped).toBe(true)
+    })
+
+    it('applies a saved language the brand offers', async () => {
+        mocks.brandLocales = ['en', 'de']
+        mocks.settingsState.language = 'de'
+
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.i18nChangeLanguage).toHaveBeenCalledWith('de')
+    })
+
+    it('falls back to English when the saved language is one the brand does not offer', async () => {
+        mocks.i18nLanguage = 'de'
+        mocks.settingsState.language = 'de'
+
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.i18nChangeLanguage).toHaveBeenCalledWith('en')
+    })
+
+    it('follows the device language when the brand offers it', async () => {
+        mocks.brandLocales = ['en', 'de']
+        mocks.provider.deviceInfo.getDeviceLocales = () => ['de-AT', 'en-US']
+
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.i18nChangeLanguage).toHaveBeenCalledWith('de')
+    })
+
+    it('does not call changeLanguage when the effective locale already matches', async () => {
+        mocks.i18nLanguage = 'en'
+        mocks.settingsState.language = 'system'
+
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.i18nChangeLanguage).not.toHaveBeenCalled()
+    })
+
+    it('waits for settings hydration before resolving the effective locale', async () => {
+        mocks.brandLocales = ['en', 'de']
+        mocks.settingsState.language = 'de'
+        mocks.settingsHasHydrated.mockReturnValue(false)
+        let finishHydration: (() => void) | undefined
+        mocks.settingsOnFinishHydration.mockImplementation(fn => {
+            finishHydration = () => fn(mocks.settingsState)
+            return () => {}
+        })
+
+        const { result } = renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(10)
+        })
+        expect(result.current.bootstrapped).toBe(false)
+
+        finishHydration?.()
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.i18nChangeLanguage).toHaveBeenCalledWith('de')
+        expect(result.current.bootstrapped).toBe(true)
+    })
+
+    // zustand's persist never fires onFinishHydration when rehydration
+    // rejects, so without the bounded wait this leaves the app on the splash
+    // screen forever.
+    it('bootstraps anyway when settings hydration never finishes', async () => {
+        mocks.settingsHasHydrated.mockReturnValue(false)
+        mocks.settingsOnFinishHydration.mockImplementation(() => () => {})
+
+        const { result } = renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(10)
+        })
+        expect(result.current.bootstrapped).toBe(false)
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(true)
+        expect(result.current.initError).toBeNull()
+        expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
+    })
+
+    it('waits for the accounts store to rehydrate before backfilling account records', async () => {
+        mocks.accountsHasHydrated.mockReturnValue(false)
+        let finishHydration: ((state: unknown) => void) | undefined
+        mocks.accountsOnFinishHydration.mockImplementation(
+            (callback: (state: unknown) => void) => {
+                finishHydration = callback
+                return () => {}
+            },
+        )
+
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await Promise.resolve()
+        })
+
+        expect(mocks.backfillAccountRecords).not.toHaveBeenCalled()
+
+        await act(async () => {
+            finishHydration?.(undefined)
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.backfillAccountRecords).toHaveBeenCalledTimes(1)
+    })
+
+    // A store that never finishes rehydrating (corrupt persisted JSON) must not
+    // hang the splash gate.
+    it('still completes bootstrap when accounts rehydration never finishes', async () => {
+        mocks.accountsHasHydrated.mockReturnValue(false)
+        mocks.accountsOnFinishHydration.mockImplementation(() => () => {})
+
+        const { result } = renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(true)
+        expect(result.current.initError).toBeNull()
+    })
+
+    it('logs passkey credentials the split left flat', async () => {
+        mocks.runKeystoreMaintenance.mockResolvedValue({
+            repair: { repaired: 0, failed: 0 },
+            passkeySplit: { split: [], normalized: [], failed: ['cred-1'] },
+            failedDecodeIds: [],
+        })
+        renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.loggerWarn).toHaveBeenCalledWith(
+            'Passkey credentials left flat',
+            { credentialIds: ['cred-1'] },
+        )
+    })
+})

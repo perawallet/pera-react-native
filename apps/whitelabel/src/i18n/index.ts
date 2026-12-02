@@ -20,9 +20,8 @@ import {
 import { brand, brandLocales } from '../brand'
 import base from './locales/en.json'
 import { mergeLocale, type LocaleTree } from './mergeLocale'
+import { BASE_LOCALE } from './resolveLocale'
 import 'intl-pluralrules'
-
-const BASE_LOCALE = 'en'
 
 setActiveLocale(BASE_LOCALE)
 i18n.on('languageChanged', setActiveLocale)

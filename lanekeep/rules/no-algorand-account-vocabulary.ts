@@ -17,7 +17,7 @@ const KMS = /(^|\/)packages\/kms\/src\//
 const EXTENSIONS = /(^|\/)extensions\/[^/]+\/src\//
 const SHARED_UNITS = /(^|\/)packages\/shared\/src\//
 const CHAIN_PACKAGE = /(^|\/)packages\/chain-[^/]+\/src\//
-const MOBILE_BOOTSTRAP = /(^|\/)apps\/mobile\/src\/bootstrap\//
+const APP_BOOTSTRAP = /(^|\/)apps\/(mobile|whitelabel)\/src\/bootstrap\//
 const FEATURE_OR_APP = /(^|\/)(packages|apps)\/[^/]+\/src\//
 
 // Names only Algorand's account model has. The chain package owns them; shared
@@ -216,7 +216,7 @@ export default defineRule({
         }
 
         if (m.seed !== undefined) {
-            if (isOwnedBy(path, [KMS, CHAIN_PACKAGE, MOBILE_BOOTSTRAP])) return
+            if (isOwnedBy(path, [KMS, CHAIN_PACKAGE, APP_BOOTSTRAP])) return
             if (!FEATURE_OR_APP.test(path)) return
             ctx.report(
                 m.seed,
@@ -227,7 +227,7 @@ export default defineRule({
 
         const literal = m.kindLiteral
         if (literal === undefined) return
-        if (isOwnedBy(path, [KMS, CHAIN_PACKAGE, MOBILE_BOOTSTRAP])) return
+        if (isOwnedBy(path, [KMS, CHAIN_PACKAGE, APP_BOOTSTRAP])) return
         if (isNonKindPosition(ctx, literal)) return
         ctx.report(
             literal,

@@ -53,6 +53,7 @@ const aliasMap = {
     '@theme': path.resolve(projectRoot, 'src/theme'),
     '@i18n': path.resolve(projectRoot, 'src/i18n'),
     '@navigation': path.resolve(projectRoot, 'src/navigation'),
+    '@utils': path.resolve(projectRoot, 'src/utils'),
 };
 
 const polyfillMap = {

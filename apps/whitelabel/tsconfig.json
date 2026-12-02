@@ -14,6 +14,7 @@
       "@theme/*": ["./src/theme/*"],
       "@i18n/*": ["./src/i18n/*"],
       "@navigation/*": ["./src/navigation/*"],
+      "@utils/*": ["./src/utils/*"],
       "@test-utils/*": ["./src/test-utils/*"],
       // Test-only: vitest resolves this; Metro has no matching resolver.
       "@packages/*": ["../../packages/*"]

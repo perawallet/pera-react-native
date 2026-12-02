@@ -32,6 +32,14 @@ export const COMPOSITION_ROOTS: ExemptPath[] = [
         reason: "mobile composition root: hands Algorand's post-quantum keygen seed derivation to keystore maintenance",
     },
     {
+        glob: '**/apps/whitelabel/src/bootstrap/chain-adapters.ts',
+        reason: 'whitelabel composition root: registers each brand chain and its per-package adapters',
+    },
+    {
+        glob: '**/apps/whitelabel/src/bootstrap/keystore-maintenance.ts',
+        reason: "whitelabel composition root: hands Algorand's post-quantum keygen seed derivation to keystore maintenance",
+    },
+    {
         glob: '**/apps/browser/src/offscreen/runOffscreenApp.ts',
         reason: "extension offscreen composition root: passes the Algorand chain id and the custom node's genesis hash to the dApp handler",
     },

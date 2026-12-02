@@ -426,5 +426,19 @@
         "delete": "Delete",
         "biometric_unlock": "Unlock with biometrics",
         "pin_progress": "{{filled}} of {{length}} digits entered"
+    },
+    "bootstrap": {
+        "loading": "Starting up",
+        "updating_data": "Updating your data. This may take a minute, please keep the app open.",
+        "ready": "Ready",
+        "error": {
+            "title": "App Launch Failed",
+            "body": "There was an error starting the app. Please try restarting it. If the issue persists, contact support.\n\nYour funds are safe on the blockchain.",
+            "retry": "Try again"
+        },
+        "keystore_error": {
+            "title": "Wallet Data Error",
+            "body": "{{brandName}} couldn't read some of the wallet data stored on this device, so it can't start safely. Please contact support before reinstalling the app: reinstalling can remove accounts that exist only on this device.\n\nYour funds are safe on the blockchain."
+        }
     }
 }
