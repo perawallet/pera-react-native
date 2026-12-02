@@ -32,6 +32,7 @@ import {
     type ActivityRowModel,
     type UseActivityResult,
 } from '@modules/activity'
+import { useSendStore } from '@modules/send'
 import { useSyncRefresh } from '@hooks/useSyncRefresh'
 import type { MainStackParamList } from '@navigation/types'
 
@@ -79,9 +80,29 @@ export const useAssetDetailScreen = (
         [holding, usdToPreferred],
     )
 
+    const balance = useMemo(() => holding?.amount ?? new Decimal(0), [holding])
+
+    // Without the asset's decimals the send can't be sized, so the user picks it instead.
     const goToSend = useCallback(() => {
+        if (!asset) {
+            useSendStore.getState().resetState()
+            navigation.navigate('Send', { screen: 'SelectAsset' })
+            return
+        }
+        useSendStore.getState().setAsset({
+            key: `${chainId}:${assetId}`,
+            assetId,
+            chainId,
+            name: asset.name || asset.unitName || assetId,
+            symbol: asset.unitName ?? '',
+            logoUri: asset.peraMetadata?.logo ?? undefined,
+            logoSvg: asset.peraMetadata?.logoSvg ?? undefined,
+            balance,
+            decimals: asset.decimals,
+            fiatValue,
+        })
         navigation.navigate('Send', { screen: 'Recipient' })
-    }, [navigation])
+    }, [navigation, asset, assetId, chainId, balance, fiatValue])
     const goToReceive = useCallback(() => {
         navigation.navigate('Receive', { chainId })
     }, [navigation, chainId])
@@ -98,7 +119,7 @@ export const useAssetDetailScreen = (
 
     return {
         asset: asset ?? null,
-        balance: holding?.amount ?? new Decimal(0),
+        balance,
         fiatValue,
         currency: preferredCurrency,
         isLoading: isAssetPending || isHoldingPending,

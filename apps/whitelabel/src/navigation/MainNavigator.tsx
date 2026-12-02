@@ -15,6 +15,7 @@ import { TransactionDetailScreen } from '@modules/activity/routes'
 import { AssetDetailScreen } from '@modules/assets/routes'
 import { HomeScreen } from '@modules/home/routes'
 import { ReceiveScreen } from '@modules/receive/routes'
+import { SendNavigator } from '@modules/send/routes'
 import { TermsSheet } from '@modules/onboarding'
 import { PinVerifySheet } from '@modules/security'
 import type { MainStackParamList } from './types'
@@ -39,6 +40,12 @@ export const MainNavigator = () => (
             <Stack.Screen
                 name='Receive'
                 component={ReceiveScreen}
+            />
+            {/* A plain push, not `presentation: 'modal'`: see RootComponent. */}
+            <Stack.Screen
+                name='Send'
+                component={SendNavigator}
+                options={{ animation: 'slide_from_bottom' }}
             />
         </Stack.Navigator>
         <TermsSheet />

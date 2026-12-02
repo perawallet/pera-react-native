@@ -525,6 +525,70 @@
         "unavailable_title": "Can't receive here",
         "unavailable_body": "This wallet has no address on a network that can receive."
     },
+    "send": {
+        "select_asset": {
+            "title": "Choose an asset",
+            "empty_title": "You have no assets to send"
+        },
+        "recipient": {
+            "title": "Recipient",
+            "label": "Address",
+            "placeholder": "Paste or scan an address",
+            "paste": "Paste",
+            "scan": "Scan QR code",
+            "continue": "Continue",
+            "errors": {
+                "invalid": "Enter a valid {{chain}} address",
+                "self": "You can't send to your own address"
+            }
+        },
+        "scan": {
+            "title": "Scan QR code",
+            "permission_denied": "Allow camera access in Settings to scan a QR code.",
+            "no_camera": "This device has no camera to scan with."
+        },
+        "amount": {
+            "title": "Amount",
+            "label": "Amount",
+            "max": "Max",
+            "available": "Up to {{amount}}",
+            "continue": "Continue",
+            "errors": {
+                "empty": "Enter an amount",
+                "zero": "Enter an amount above zero",
+                "exceeds_spendable": "That's more than you can send",
+                "too_many_decimals": "{{symbol}} allows up to {{decimals}} decimals"
+            }
+        },
+        "review": {
+            "title": "Review",
+            "amount": "Amount",
+            "to": "To",
+            "fee": "Network fee",
+            "fee_pending": "Calculating…",
+            "total": "Total",
+            "confirm": "Send",
+            "send_anyway": "Send anyway",
+            "fee_error_title": "Couldn't get the network fee",
+            "fee_shortfall_title": "Not enough {{symbol}} for the fee",
+            "fee_shortfall_body": "Your {{symbol}} balance can't cover this send and its network fee."
+        },
+        "result": {
+            "processing_title": "Sending",
+            "processing_body": "Keep the app open while the transaction is sent.",
+            "success_title": "Sent",
+            "success_body": "It can take a moment to show in your activity.",
+            "view_transaction": "View transaction",
+            "back_to_review": "Back to review",
+            "done": "Done"
+        },
+        "errors": {
+            "failed_title": "Send failed",
+            "failed_body": "The transaction couldn't be sent. Please try again.",
+            "unknown_outcome_title": "Send status unknown",
+            "unknown_outcome_body": "We couldn't confirm whether this transaction went through. Check your activity before you send again."
+        }
+    },
     "activity": {
         "title": "Activity",
         "empty_title": "No activity yet",

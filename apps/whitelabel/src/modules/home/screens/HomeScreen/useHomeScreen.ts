@@ -23,6 +23,7 @@ import {
     type HoldingRowModel,
     type UsePortfolioResult,
 } from '@modules/portfolio'
+import { useSendStore } from '@modules/send'
 import type { MainStackParamList } from '@navigation/types'
 import { SKELETON_ROW_KEYS } from './constants'
 
@@ -121,6 +122,7 @@ export const useHomeScreen = (): UseHomeScreenResult => {
     )
 
     const goToSend = useCallback(() => {
+        useSendStore.getState().resetState()
         navigation.navigate('Send', { screen: 'SelectAsset' })
     }, [navigation])
 

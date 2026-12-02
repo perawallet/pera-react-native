@@ -66,6 +66,7 @@ vi.mock('@modules/activity', () => ({
     useActivity: mocks.useActivity,
 }))
 
+import { useSendStore } from '@modules/send'
 import { useAssetDetailScreen } from '../useAssetDetailScreen'
 
 describe('useAssetDetailScreen', () => {
@@ -171,17 +172,56 @@ describe('useAssetDetailScreen', () => {
         )
     })
 
-    it("sends from the recipient step and receives on the asset's chain", () => {
+    it('sends this asset from the recipient step', () => {
+        useSendStore.getState().setRecipient('LEFTOVER')
         const { result } = renderHook(() =>
             useAssetDetailScreen('0', 'algorand'),
         )
 
         act(() => result.current.goToSend())
-        act(() => result.current.goToReceive())
 
+        expect(useSendStore.getState()).toMatchObject({
+            asset: {
+                key: 'algorand:0',
+                assetId: '0',
+                chainId: 'algorand',
+                name: 'Algo',
+                symbol: 'ALGO',
+                balance: new Decimal('12.5'),
+                decimals: 6,
+                fiatValue: null,
+            },
+            recipient: null,
+        })
         expect(mocks.navigation.navigate).toHaveBeenCalledWith('Send', {
             screen: 'Recipient',
         })
+    })
+
+    it('picks the asset first when its details have not loaded', () => {
+        mocks.useSingleAssetDetailsQuery.mockReturnValue({
+            data: undefined,
+            isPending: true,
+        })
+        const { result } = renderHook(() =>
+            useAssetDetailScreen('0', 'algorand'),
+        )
+
+        act(() => result.current.goToSend())
+
+        expect(useSendStore.getState().asset).toBeNull()
+        expect(mocks.navigation.navigate).toHaveBeenCalledWith('Send', {
+            screen: 'SelectAsset',
+        })
+    })
+
+    it("receives on the asset's chain", () => {
+        const { result } = renderHook(() =>
+            useAssetDetailScreen('0', 'algorand'),
+        )
+
+        act(() => result.current.goToReceive())
+
         expect(mocks.navigation.navigate).toHaveBeenCalledWith('Receive', {
             chainId: 'algorand',
         })

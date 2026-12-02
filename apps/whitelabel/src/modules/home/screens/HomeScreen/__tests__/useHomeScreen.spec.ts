@@ -31,6 +31,7 @@ vi.mock('@modules/activity', () => ({
     useActivity: () => mocks.activity,
 }))
 
+import { useSendStore } from '@modules/send'
 import { useHomeScreen } from '../useHomeScreen'
 
 describe('useHomeScreen', () => {
@@ -46,11 +47,17 @@ describe('useHomeScreen', () => {
         expect(result.current.portfolio).toBe(mocks.portfolio)
     })
 
-    it('opens the send flow at asset selection', () => {
+    it('opens a fresh send flow at asset selection', () => {
+        useSendStore.getState().setAsset({ assetId: '0' } as never)
+        useSendStore.getState().setRecipient('LEFTOVER')
         const { result } = renderHook(() => useHomeScreen())
 
         act(() => result.current.goToSend())
 
+        expect(useSendStore.getState()).toMatchObject({
+            asset: null,
+            recipient: null,
+        })
         expect(mocks.navigation.navigate).toHaveBeenCalledWith('Send', {
             screen: 'SelectAsset',
         })
