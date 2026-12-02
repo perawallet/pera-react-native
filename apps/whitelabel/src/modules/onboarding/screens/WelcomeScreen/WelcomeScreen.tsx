@@ -27,7 +27,7 @@ export const WelcomeScreen = () => {
                 <>
                     <UIButton
                         title={t('onboarding.welcome.create')}
-                        onPress={handleCreatePress}
+                        onPress={() => void handleCreatePress()}
                         isLoading={isCreating}
                         testID='welcome-create'
                     />

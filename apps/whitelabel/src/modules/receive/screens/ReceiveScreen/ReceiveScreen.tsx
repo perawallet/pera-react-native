@@ -54,7 +54,7 @@ export const ReceiveScreen = () => {
                         }
                         icon={hasCopied ? 'check' : 'copy'}
                         variant='secondary'
-                        onPress={copy}
+                        onPress={() => void copy()}
                         testID='receive-copy'
                     />
                 ) : undefined

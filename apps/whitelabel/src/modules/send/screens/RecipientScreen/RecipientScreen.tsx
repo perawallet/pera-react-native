@@ -101,7 +101,7 @@ export const RecipientScreen = () => {
                     title={t('send.recipient.paste')}
                     icon='copy'
                     variant='secondary'
-                    onPress={paste}
+                    onPress={() => void paste()}
                     testID='send-recipient-paste'
                 />
                 <UIButton

@@ -37,7 +37,7 @@ export const useEnableBiometricsScreen =
 
         useEffect(() => {
             let isCancelled = false
-            checkBiometricsAvailable()
+            void checkBiometricsAvailable()
                 .catch(error => {
                     logger.warn('Biometric availability check failed', {
                         error,
