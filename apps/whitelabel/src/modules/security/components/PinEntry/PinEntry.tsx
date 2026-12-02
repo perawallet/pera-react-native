@@ -16,16 +16,18 @@ import { useT } from '../../../../i18n'
 
 export type PinEntryProps = {
     title: string
-    value: string
-    onChange: (next: string) => void
+    filledCount: number
+    onDigit: (digit: string) => void
+    onDelete: () => void
     errorText?: string
     isDisabled?: boolean
 }
 
 export const PinEntry = ({
     title,
-    value,
-    onChange,
+    filledCount,
+    onDigit,
+    onDelete,
     errorText,
     isDisabled,
 }: PinEntryProps) => {
@@ -47,8 +49,9 @@ export const PinEntry = ({
             </UIText>
             <UIPinPad
                 length={PIN_LENGTH}
-                value={value}
-                onChange={onChange}
+                filledCount={filledCount}
+                onDigit={onDigit}
+                onDelete={onDelete}
                 isDisabled={isDisabled}
                 deleteLabel={t('common.delete')}
                 progressLabel={(filled, length) =>

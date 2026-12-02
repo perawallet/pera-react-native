@@ -21,8 +21,10 @@ type BiometricProps =
 
 export type UIPinPadProps = {
     length: number
-    value: string
-    onChange: (v: string) => void
+    // A count, not the digits: the PIN stays with the caller.
+    filledCount: number
+    onDigit: (digit: string) => void
+    onDelete: () => void
     deleteLabel: string
     progressLabel: (filled: number, length: number) => string
     isDisabled?: boolean
@@ -36,8 +38,9 @@ const DIGIT_ROWS = [
 
 export const UIPinPad = ({
     length,
-    value,
-    onChange,
+    filledCount,
+    onDigit,
+    onDelete,
     deleteLabel,
     progressLabel,
     isDisabled = false,
@@ -47,12 +50,12 @@ export const UIPinPad = ({
     const styles = useStyles()
 
     const handleDigit = (digit: string) => {
-        if (isDisabled || value.length >= length) return
-        onChange(value + digit)
+        if (isDisabled || filledCount >= length) return
+        onDigit(digit)
     }
     const handleDelete = () => {
         if (isDisabled) return
-        onChange(value.slice(0, -1))
+        onDelete()
     }
 
     return (
@@ -60,13 +63,13 @@ export const UIPinPad = ({
             <View
                 style={styles.dots}
                 accessible
-                aria-label={progressLabel(value.length, length)}
+                aria-label={progressLabel(filledCount, length)}
             >
                 {Array.from({ length }, (_, index) => (
                     <View
                         key={index}
                         style={
-                            index < value.length ? styles.dotFilled : styles.dot
+                            index < filledCount ? styles.dotFilled : styles.dot
                         }
                     />
                 ))}

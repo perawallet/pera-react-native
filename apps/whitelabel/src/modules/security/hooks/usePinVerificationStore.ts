@@ -13,30 +13,62 @@
 import { create } from 'zustand'
 import { registerStore, type Nullable } from '@perawallet/wallet-core-shared'
 
+type PendingRequest = {
+    id: number
+    resolve: (isVerified: boolean) => void
+    /** Decided but held until the sheet has finished closing. */
+    verdict: Nullable<boolean>
+}
+
 type PinVerificationStore = {
+    /** The newest request's id; the sheet keys its content and dismissal on it. */
+    requestId: number
     isOpen: boolean
-    resolve: Nullable<(isVerified: boolean) => void>
+    pending: Nullable<PendingRequest>
     request: () => Promise<boolean>
-    settle: (isVerified: boolean) => void
+    /** Closes the sheet for request `id`; the caller hears once it is gone. */
+    close: (id: number, isVerified: boolean) => void
+    /** The sheet for request `id` has finished closing. */
+    finish: (id: number) => void
     resetState: () => void
 }
 
-// One sheet serves every caller; a newer request fails the one it replaces so
-// no caller is left waiting on a sheet that is no longer theirs.
+// One sheet serves every caller. A caller is answered only once the sheet has
+// finished closing: its backdrop swallows taps until then, so an earlier answer
+// lets the caller's screen look live while its first tap is lost.
 export const usePinVerificationStore = create<PinVerificationStore>()(
     (set, get) => ({
+        requestId: 0,
         isOpen: false,
-        resolve: null,
+        pending: null,
         request: () =>
             new Promise<boolean>(resolve => {
-                get().resolve?.(false)
-                set({ isOpen: true, resolve })
+                // A newer request fails the one it replaces unless that one was
+                // already decided, so no caller waits on a sheet that isn't theirs.
+                const { pending, requestId } = get()
+                pending?.resolve(pending.verdict ?? false)
+                const id = requestId + 1
+                set({
+                    requestId: id,
+                    isOpen: true,
+                    pending: { id, resolve, verdict: null },
+                })
             }),
-        settle: isVerified => {
-            get().resolve?.(isVerified)
-            set({ isOpen: false, resolve: null })
+        close: (id, isVerified) => {
+            const { pending, isOpen } = get()
+            if (!isOpen || pending?.id !== id) return
+            set({ isOpen: false, pending: { ...pending, verdict: isVerified } })
         },
-        resetState: () => get().settle(false),
+        finish: id => {
+            const { pending, isOpen } = get()
+            if (isOpen || pending?.id !== id) return
+            pending.resolve(pending.verdict ?? false)
+            set({ pending: null })
+        },
+        resetState: () => {
+            get().pending?.resolve(false)
+            set({ isOpen: false, pending: null })
+        },
     }),
 )
 

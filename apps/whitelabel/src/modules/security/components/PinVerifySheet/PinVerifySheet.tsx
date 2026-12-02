@@ -10,31 +10,28 @@
  limitations under the License
  */
 
-import { useEffect } from 'react'
 import { UISheet } from '@components/core'
-import { usePinVerificationStore } from '../../hooks/usePinVerificationStore'
 import { PinVerifyContent } from './PinVerifyContent'
+import { usePinVerifySheet } from './usePinVerifySheet'
 
 // Hosts every `useRequirePinVerification` request. Not dismissable by drag or
 // backdrop, so a stray swipe can't fail the action; Cancel is explicit.
 export const PinVerifySheet = () => {
-    const isOpen = usePinVerificationStore(state => state.isOpen)
-    const settle = usePinVerificationStore(state => state.settle)
-
-    // A caller must never wait on a host that is gone.
-    useEffect(() => () => settle(false), [settle])
+    const { isOpen, contentId, handleVerified, handleCancel, handleDismissed } =
+        usePinVerifySheet()
 
     return (
         <UISheet
             isOpen={isOpen}
             isDismissable={false}
-            onClose={() => settle(false)}
+            onClose={handleDismissed}
         >
-            {/* Mounted per request so no digits carry over to the next one. */}
-            {isOpen ? (
+            {/* Keyed per request so no digits carry over to the next one. */}
+            {contentId !== null ? (
                 <PinVerifyContent
-                    onVerified={() => settle(true)}
-                    onCancel={() => settle(false)}
+                    key={contentId}
+                    onVerified={handleVerified}
+                    onCancel={handleCancel}
                 />
             ) : null}
         </UISheet>

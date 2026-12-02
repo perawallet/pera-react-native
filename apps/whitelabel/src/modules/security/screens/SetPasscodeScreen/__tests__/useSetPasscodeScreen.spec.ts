@@ -50,13 +50,17 @@ import { useSetPasscodeScreen } from '../useSetPasscodeScreen'
 const PIN = '123456'
 const OTHER_PIN = '654321'
 
-// The pad hands over the full value; completion lands after a short delay.
-const enter = async (
-    result: { current: ReturnType<typeof useSetPasscodeScreen> },
-    pin: string,
-) => {
-    act(() => result.current.onChange(pin))
-    await waitFor(() => expect(result.current.value).toBe(''))
+type Result = { current: ReturnType<typeof useSetPasscodeScreen> }
+
+const type = (result: Result, digits: string) =>
+    act(() => {
+        for (const digit of digits) result.current.onDigit(digit)
+    })
+
+// Completion lands after a short delay, and the next step starts empty.
+const enter = async (result: Result, pin: string) => {
+    type(result, pin)
+    await waitFor(() => expect(result.current.filledCount).toBe(0))
 }
 
 describe('useSetPasscodeScreen', () => {
@@ -95,7 +99,7 @@ describe('useSetPasscodeScreen', () => {
         await enter(result, PIN)
         await enter(result, OTHER_PIN)
 
-        act(() => result.current.onChange('1'))
+        type(result, '1')
 
         expect(result.current.error).toBeNull()
     })
@@ -104,7 +108,7 @@ describe('useSetPasscodeScreen', () => {
         const { result } = renderHook(() => useSetPasscodeScreen())
 
         await enter(result, PIN)
-        act(() => result.current.onChange(PIN))
+        type(result, PIN)
 
         await waitFor(() =>
             expect(mocks.navigation.replace).toHaveBeenCalledWith(
@@ -118,7 +122,7 @@ describe('useSetPasscodeScreen', () => {
         const { result } = renderHook(() => useSetPasscodeScreen())
 
         await enter(result, PIN)
-        act(() => result.current.onChange(PIN))
+        type(result, PIN)
         await waitFor(() => expect(mocks.navigation.replace).toHaveBeenCalled())
 
         const calls = Object.values(mocks.navigation).flatMap(
@@ -132,7 +136,7 @@ describe('useSetPasscodeScreen', () => {
         const { result } = renderHook(() => useSetPasscodeScreen())
 
         await enter(result, PIN)
-        act(() => result.current.onChange(PIN))
+        type(result, PIN)
 
         await waitFor(() => expect(result.current.error).toBe('save-failed'))
         expect(result.current.step).toBe('enter')
@@ -155,9 +159,13 @@ describe('useSetPasscodeScreen', () => {
         )
         expect(useOnboardingStore.getState().isOnboarding).toBe(true)
 
-        act(() => result.current.screen.onChange(PIN))
+        act(() => {
+            for (const digit of PIN) result.current.screen.onDigit(digit)
+        })
         await waitFor(() => expect(result.current.screen.step).toBe('confirm'))
-        act(() => result.current.screen.onChange(PIN))
+        act(() => {
+            for (const digit of PIN) result.current.screen.onDigit(digit)
+        })
         await waitFor(() =>
             expect(mocks.navigation.replace).toHaveBeenCalledWith(
                 'EnableBiometrics',

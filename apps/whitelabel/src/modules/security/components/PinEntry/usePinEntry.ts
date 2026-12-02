@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PIN_LENGTH } from '@perawallet/wallet-core-security'
 import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
 
@@ -29,8 +29,9 @@ type UsePinEntryParams = {
 }
 
 type UsePinEntryResult = {
-    pin: string
-    handleChange: (next: string) => void
+    filledCount: number
+    handleDigit: (digit: string) => void
+    handleDelete: () => void
 }
 
 export const usePinEntry = ({
@@ -41,40 +42,60 @@ export const usePinEntry = ({
 }: UsePinEntryParams): UsePinEntryResult => {
     // A recording shows the pad's press feedback, which gives the PIN away.
     usePreventScreenCapture(SCREEN_CAPTURE_TAG)
-    const [pin, setPin] = useState('')
+    // The digits live only in this ref; the pad renders the count.
+    const pinRef = useRef('')
+    // Held from the last digit until the pad resets: each completion is a
+    // verify attempt counted toward lockout, so a tap landing before the
+    // re-render must not submit again.
+    const isSubmittedRef = useRef(false)
+    const [filledCount, setFilledCount] = useState(0)
+    const clearPin = () => {
+        pinRef.current = ''
+        isSubmittedRef.current = false
+        setFilledCount(0)
+    }
     // Reset during render, not in an effect: a mount effect can flush after the
     // first tap and wipe that digit, so the PIN never completes.
     const [entryKey, setEntryKey] = useState(resetKey)
     if (entryKey !== resetKey) {
         setEntryKey(resetKey)
-        setPin('')
+        clearPin()
     }
     const [shownError, setShownError] = useState(hasError)
     if (shownError !== hasError) {
         setShownError(hasError)
-        if (hasError) setPin('')
+        if (hasError) clearPin()
     }
-    // Read by the change handler so two changes landing before a re-render see
-    // each other: each completion is a verify attempt counted toward lockout.
-    const pinRef = useRef(pin)
-    pinRef.current = pin
 
-    const handleChange = useCallback(
-        (next: string) => {
-            if (
-                next.length === PIN_LENGTH &&
-                pinRef.current.length === PIN_LENGTH
-            )
-                return
-            pinRef.current = next
+    useEffect(
+        () => () => {
+            pinRef.current = ''
+        },
+        [],
+    )
+
+    const handleDigit = useCallback(
+        (digit: string) => {
+            if (isSubmittedRef.current) return
+            const next = pinRef.current + digit
             if (hasError) onClearError?.()
-            setPin(next)
-            if (next.length === PIN_LENGTH) {
-                setTimeout(() => onPinComplete(next), COMPLETION_DELAY)
+            setFilledCount(next.length)
+            if (next.length < PIN_LENGTH) {
+                pinRef.current = next
+                return
             }
+            isSubmittedRef.current = true
+            pinRef.current = ''
+            setTimeout(() => onPinComplete(next), COMPLETION_DELAY)
         },
         [hasError, onClearError, onPinComplete],
     )
 
-    return { pin, handleChange }
+    const handleDelete = useCallback(() => {
+        if (isSubmittedRef.current) return
+        pinRef.current = pinRef.current.slice(0, -1)
+        setFilledCount(pinRef.current.length)
+    }, [])
+
+    return { filledCount, handleDigit, handleDelete }
 }

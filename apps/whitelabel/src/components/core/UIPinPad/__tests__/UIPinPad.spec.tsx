@@ -10,113 +10,78 @@
  limitations under the License
  */
 
-import { useState } from 'react'
 import { fireEvent, render, screen } from '@test-utils/render'
-import { UIPinPad } from '../UIPinPad'
+import { UIPinPad, type UIPinPadProps } from '../UIPinPad'
 
 const progressLabel = (filled: number, length: number) =>
     `${filled} of ${length}`
 
-type HarnessProps = {
-    onChange: (v: string) => void
-    isDisabled?: boolean
-}
-
-const Harness = ({ onChange, isDisabled }: HarnessProps) => {
-    const [value, setValue] = useState('')
-    return (
+const renderPad = (props: Partial<UIPinPadProps> = {}) =>
+    render(
         <UIPinPad
             length={6}
-            value={value}
+            filledCount={0}
+            onDigit={vi.fn()}
+            onDelete={vi.fn()}
             deleteLabel='Delete'
             progressLabel={progressLabel}
-            isDisabled={isDisabled}
-            onChange={next => {
-                setValue(next)
-                onChange(next)
-            }}
-        />
+            {...(props as object)}
+        />,
     )
-}
 
-const press = (digit: string) =>
-    fireEvent.click(screen.getByTestId(`pin-key-${digit}`))
+const press = (key: string) =>
+    fireEvent.click(screen.getByTestId(`pin-key-${key}`))
 
 describe('UIPinPad', () => {
-    it('reports a growing value, then ignores presses beyond the length', () => {
-        const onChange = vi.fn()
-        render(<Harness onChange={onChange} />)
-
-        for (const digit of '123456') press(digit)
-        press('7')
-
-        expect(onChange.mock.calls.map(call => call[0])).toEqual([
-            '1',
-            '12',
-            '123',
-            '1234',
-            '12345',
-            '123456',
-        ])
-    })
-
-    it('removes the last digit on delete', () => {
-        const onChange = vi.fn()
-        render(<Harness onChange={onChange} />)
+    it('reports each digit and the delete key', () => {
+        const onDigit = vi.fn()
+        const onDelete = vi.fn()
+        renderPad({ onDigit, onDelete })
 
         press('1')
-        press('2')
+        press('0')
         press('delete')
 
-        expect(onChange).toHaveBeenLastCalledWith('1')
+        expect(onDigit.mock.calls).toEqual([['1'], ['0']])
+        expect(onDelete).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores digits once every dot is filled', () => {
+        const onDigit = vi.fn()
+        renderPad({ onDigit, filledCount: 6 })
+
+        press('7')
+
+        expect(onDigit).not.toHaveBeenCalled()
     })
 
     it('ignores presses while disabled', () => {
-        const onChange = vi.fn()
-        render(
-            <Harness
-                onChange={onChange}
-                isDisabled
-            />,
-        )
+        const onDigit = vi.fn()
+        const onDelete = vi.fn()
+        renderPad({ onDigit, onDelete, isDisabled: true })
 
         press('1')
         press('delete')
 
-        expect(onChange).not.toHaveBeenCalled()
+        expect(onDigit).not.toHaveBeenCalled()
+        expect(onDelete).not.toHaveBeenCalled()
     })
 
     it('fires the biometric callback', () => {
         const onBiometricPress = vi.fn()
-        render(
-            <UIPinPad
-                length={6}
-                value='12'
-                onChange={vi.fn()}
-                deleteLabel='Delete'
-                progressLabel={progressLabel}
-                onBiometricPress={onBiometricPress}
-                biometricLabel='Use biometrics'
-            />,
-        )
+        renderPad({ onBiometricPress, biometricLabel: 'Use biometrics' })
 
-        fireEvent.click(screen.getByTestId('pin-key-biometric'))
+        press('biometric')
 
         expect(onBiometricPress).toHaveBeenCalledTimes(1)
     })
 
     it('labels the icon-only keys and announces progress', () => {
-        render(
-            <UIPinPad
-                length={6}
-                value='12'
-                onChange={vi.fn()}
-                deleteLabel='Delete'
-                progressLabel={progressLabel}
-                onBiometricPress={vi.fn()}
-                biometricLabel='Use biometrics'
-            />,
-        )
+        renderPad({
+            filledCount: 2,
+            onBiometricPress: vi.fn(),
+            biometricLabel: 'Use biometrics',
+        })
 
         expect(screen.getByLabelText('Delete')).toBeTruthy()
         expect(screen.getByLabelText('Use biometrics')).toBeTruthy()
@@ -124,15 +89,7 @@ describe('UIPinPad', () => {
     })
 
     it('exposes no biometric control without a handler', () => {
-        render(
-            <UIPinPad
-                length={6}
-                value=''
-                onChange={vi.fn()}
-                deleteLabel='Delete'
-                progressLabel={progressLabel}
-            />,
-        )
+        renderPad()
 
         expect(screen.queryByTestId('pin-key-biometric')).toBeNull()
     })

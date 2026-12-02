@@ -26,7 +26,8 @@ const ERROR_COPY: Record<SetPasscodeError, I18nKey> = {
 
 export const SetPasscodeScreen = () => {
     const t = useT()
-    const { step, value, onChange, error, isSaving } = useSetPasscodeScreen()
+    const { step, filledCount, onDigit, onDelete, error, isSaving } =
+        useSetPasscodeScreen()
 
     return (
         <UIScreen>
@@ -36,8 +37,9 @@ export const SetPasscodeScreen = () => {
                         ? 'security.pin.setup_title'
                         : 'security.pin.confirm_title',
                 )}
-                value={value}
-                onChange={onChange}
+                filledCount={filledCount}
+                onDigit={onDigit}
+                onDelete={onDelete}
                 errorText={error ? t(ERROR_COPY[error]) : undefined}
                 isDisabled={isSaving}
             />

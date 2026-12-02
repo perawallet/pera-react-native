@@ -55,7 +55,8 @@ export const usePinEditView = ({
         useBiometrics()
 
     const [currentMode, setCurrentMode] = useState<PinEntryMode>(mode)
-    const [storedPin, setStoredPin] = useState<string>('')
+    // A ref, not state: the first entry never needs to render.
+    const storedPinRef = useRef('')
     const [hasError, setHasError] = useState(false)
     const [isBiometricUnlockInProgress, setIsBiometricUnlockInProgress] =
         useState(false)
@@ -152,20 +153,28 @@ export const usePinEditView = ({
         async (pin: string) => {
             switch (currentMode) {
                 case 'setup': {
-                    setStoredPin(pin)
+                    storedPinRef.current = pin
                     setHasError(false)
                     setCurrentMode('confirm')
                     break
                 }
                 case 'confirm': {
-                    if (pin === storedPin) {
-                        await savePin(pin)
-                        setStoredPin('')
-                        setHasError(false)
-                        onSuccess?.()
-                    } else {
+                    const isMatch = pin === storedPinRef.current
+                    storedPinRef.current = ''
+                    // Either way the first entry is gone, so a retry chooses again.
+                    if (!isMatch) {
+                        setCurrentMode('setup')
                         setHasError(true)
+                        break
                     }
+                    try {
+                        await savePin(pin)
+                    } catch (error) {
+                        setCurrentMode('setup')
+                        throw error
+                    }
+                    setHasError(false)
+                    onSuccess?.()
                     break
                 }
                 case 'change_old':
@@ -185,7 +194,14 @@ export const usePinEditView = ({
                 }
             }
         },
-        [currentMode, storedPin, savePin, verifyPin, onSuccess],
+        [currentMode, savePin, verifyPin, onSuccess],
+    )
+
+    useEffect(
+        () => () => {
+            storedPinRef.current = ''
+        },
+        [],
     )
 
     const clearError = useCallback(() => {

@@ -23,6 +23,13 @@ vi.mock('@perawallet/wallet-core-security', () => ({ PIN_LENGTH: 6 }))
 
 const FULL_PIN = '123456'
 
+type Result = { current: ReturnType<typeof usePinEntry> }
+
+const type = (result: Result, digits: string) =>
+    act(() => {
+        for (const digit of digits) result.current.handleDigit(digit)
+    })
+
 describe('usePinEntry', () => {
     beforeEach(() => {
         vi.useFakeTimers()
@@ -36,9 +43,9 @@ describe('usePinEntry', () => {
         const onPinComplete = vi.fn()
         const { result } = renderHook(() => usePinEntry({ onPinComplete }))
 
-        act(() => result.current.handleChange(FULL_PIN))
+        type(result, FULL_PIN)
 
-        expect(result.current.pin).toBe(FULL_PIN)
+        expect(result.current.filledCount).toBe(6)
         expect(onPinComplete).not.toHaveBeenCalled()
 
         act(() => vi.runAllTimers())
@@ -46,19 +53,32 @@ describe('usePinEntry', () => {
         expect(onPinComplete).toHaveBeenCalledExactlyOnceWith(FULL_PIN)
     })
 
-    // Each completion is a verify attempt counted toward lockout, so two taps
-    // landing before a re-render must not submit the same PIN twice.
-    it('completes once when two full-length changes land in one tick', () => {
+    it('hands the pad a count and never the digits', () => {
+        const { result } = renderHook(() =>
+            usePinEntry({ onPinComplete: vi.fn() }),
+        )
+
+        type(result, '12')
+
+        expect(result.current).toEqual({
+            filledCount: 2,
+            handleDigit: expect.any(Function),
+            handleDelete: expect.any(Function),
+        })
+    })
+
+    // Each completion is a verify attempt counted toward lockout, so taps
+    // landing before a re-render must not submit the PIN twice.
+    it('completes once when more digits land after the last one', () => {
         const onPinComplete = vi.fn()
         const { result } = renderHook(() => usePinEntry({ onPinComplete }))
 
-        act(() => {
-            result.current.handleChange(FULL_PIN)
-            result.current.handleChange(FULL_PIN)
-        })
+        type(result, `${FULL_PIN}78`)
+        act(() => result.current.handleDelete())
+        type(result, '9')
         act(() => vi.runAllTimers())
 
-        expect(onPinComplete).toHaveBeenCalledTimes(1)
+        expect(onPinComplete).toHaveBeenCalledExactlyOnceWith(FULL_PIN)
     })
 
     it('blocks screen capture while a PIN is being entered', () => {
@@ -82,42 +102,65 @@ describe('usePinEntry', () => {
         const onPinComplete = vi.fn()
         const { result } = renderHook(() => usePinEntry({ onPinComplete }))
 
-        act(() => result.current.handleChange('12'))
+        type(result, '12')
         act(() => vi.runAllTimers())
 
         expect(onPinComplete).not.toHaveBeenCalled()
     })
 
+    it('removes the last digit on delete', () => {
+        const onPinComplete = vi.fn()
+        const { result } = renderHook(() => usePinEntry({ onPinComplete }))
+
+        type(result, '129')
+        act(() => result.current.handleDelete())
+        type(result, '3456')
+        act(() => vi.runAllTimers())
+
+        expect(onPinComplete).toHaveBeenCalledExactlyOnceWith(FULL_PIN)
+    })
+
     it('drops the digits when the step changes', () => {
+        const onPinComplete = vi.fn()
         const { result, rerender } = renderHook(
             ({ resetKey }: { resetKey: string }) =>
-                usePinEntry({ onPinComplete: vi.fn(), resetKey }),
+                usePinEntry({ onPinComplete, resetKey }),
             { initialProps: { resetKey: 'enter' } },
         )
 
-        act(() => result.current.handleChange('12'))
+        type(result, '99')
         rerender({ resetKey: 'enter' })
-        expect(result.current.pin).toBe('12')
+        expect(result.current.filledCount).toBe(2)
 
         rerender({ resetKey: 'confirm' })
-        expect(result.current.pin).toBe('')
+        expect(result.current.filledCount).toBe(0)
+
+        type(result, FULL_PIN)
+        act(() => vi.runAllTimers())
+        expect(onPinComplete).toHaveBeenCalledExactlyOnceWith(FULL_PIN)
     })
 
     it('starts over when a PIN is rejected, and clears the error on the next digit', () => {
+        const onPinComplete = vi.fn()
         const onClearError = vi.fn()
         const { result, rerender } = renderHook(
             ({ hasError }: { hasError: boolean }) =>
-                usePinEntry({ onPinComplete: vi.fn(), hasError, onClearError }),
+                usePinEntry({ onPinComplete, hasError, onClearError }),
             { initialProps: { hasError: false } },
         )
 
-        act(() => result.current.handleChange(FULL_PIN))
+        type(result, '000000')
+        act(() => vi.runAllTimers())
         rerender({ hasError: true })
-        expect(result.current.pin).toBe('')
+        expect(result.current.filledCount).toBe(0)
 
-        act(() => result.current.handleChange('1'))
+        type(result, '1')
 
         expect(onClearError).toHaveBeenCalledTimes(1)
-        expect(result.current.pin).toBe('1')
+        expect(result.current.filledCount).toBe(1)
+
+        type(result, '23456')
+        act(() => vi.runAllTimers())
+        expect(onPinComplete).toHaveBeenLastCalledWith(FULL_PIN)
     })
 })

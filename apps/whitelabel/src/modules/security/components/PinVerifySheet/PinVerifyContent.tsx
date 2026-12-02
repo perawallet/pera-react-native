@@ -24,7 +24,7 @@ export const PinVerifyContent = ({
     const t = useT()
     const { title, hasError, isDisabled, handlePinComplete, clearError } =
         usePinEditView({ mode: 'verify', onSuccess: onVerified })
-    const { pin, handleChange } = usePinEntry({
+    const { filledCount, handleDigit, handleDelete } = usePinEntry({
         onPinComplete: handlePinComplete,
         hasError,
         onClearError: clearError,
@@ -34,8 +34,9 @@ export const PinVerifyContent = ({
         <>
             <PinEntry
                 title={title}
-                value={pin}
-                onChange={handleChange}
+                filledCount={filledCount}
+                onDigit={handleDigit}
+                onDelete={handleDelete}
                 errorText={hasError ? t('security.pin.wrong') : undefined}
                 isDisabled={isDisabled}
             />

@@ -27,7 +27,7 @@ export const ChangePasscode = ({
     const t = useT()
     const { mode, title, hasError, isDisabled, handlePinComplete, clearError } =
         usePinEditView({ mode: 'change_old', onSuccess: onChanged })
-    const { pin, handleChange } = usePinEntry({
+    const { filledCount, handleDigit, handleDelete } = usePinEntry({
         onPinComplete: handlePinComplete,
         resetKey: mode,
         hasError,
@@ -38,14 +38,15 @@ export const ChangePasscode = ({
         <>
             <PinEntry
                 title={title}
-                value={pin}
-                onChange={handleChange}
+                filledCount={filledCount}
+                onDigit={handleDigit}
+                onDelete={handleDelete}
                 errorText={
                     hasError
                         ? t(
-                              mode === 'confirm'
-                                  ? 'security.pin.mismatch'
-                                  : 'security.pin.wrong',
+                              mode === 'change_old'
+                                  ? 'security.pin.wrong'
+                                  : 'security.pin.mismatch',
                           )
                         : undefined
                 }

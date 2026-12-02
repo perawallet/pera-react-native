@@ -23,6 +23,13 @@ import { useRequirePinVerification } from '../useRequirePinVerification'
 
 const isSheetOpen = () => usePinVerificationStore.getState().isOpen
 
+// The user answers, then the sheet finishes closing.
+const answer = (isVerified: boolean) => {
+    const { requestId, close, finish } = usePinVerificationStore.getState()
+    close(requestId, isVerified)
+    finish(requestId)
+}
+
 describe('useRequirePinVerification', () => {
     beforeEach(() => {
         usePinVerificationStore.getState().resetState()
@@ -43,7 +50,7 @@ describe('useRequirePinVerification', () => {
 
         const verified = result.current()
         await waitFor(() => expect(isSheetOpen()).toBe(true))
-        usePinVerificationStore.getState().settle(true)
+        answer(true)
 
         await expect(verified).resolves.toBe(true)
         expect(isSheetOpen()).toBe(false)
@@ -54,7 +61,7 @@ describe('useRequirePinVerification', () => {
 
         const verified = result.current()
         await waitFor(() => expect(isSheetOpen()).toBe(true))
-        usePinVerificationStore.getState().settle(false)
+        answer(false)
 
         await expect(verified).resolves.toBe(false)
     })
@@ -67,7 +74,7 @@ describe('useRequirePinVerification', () => {
         const second = result.current()
 
         await expect(first).resolves.toBe(false)
-        usePinVerificationStore.getState().settle(true)
+        answer(true)
         await expect(second).resolves.toBe(true)
     })
 

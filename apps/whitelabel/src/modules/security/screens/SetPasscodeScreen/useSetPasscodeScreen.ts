@@ -24,8 +24,9 @@ export type SetPasscodeError = 'mismatch' | 'save-failed'
 
 type UseSetPasscodeScreenResult = {
     step: SetPasscodeStep
-    value: string
-    onChange: (v: string) => void
+    filledCount: number
+    onDigit: (digit: string) => void
+    onDelete: () => void
     error: Nullable<SetPasscodeError>
     isSaving: boolean
 }
@@ -82,12 +83,19 @@ export const useSetPasscodeScreen = (): UseSetPasscodeScreenResult => {
         [step, savePin, navigation, startOver],
     )
 
-    const { pin, handleChange } = usePinEntry({
+    const { filledCount, handleDigit, handleDelete } = usePinEntry({
         onPinComplete: pin => void handlePinComplete(pin),
         resetKey: step,
         hasError: error !== null,
         onClearError: () => setError(null),
     })
 
-    return { step, value: pin, onChange: handleChange, error, isSaving }
+    return {
+        step,
+        filledCount,
+        onDigit: handleDigit,
+        onDelete: handleDelete,
+        error,
+        isSaving,
+    }
 }

@@ -35,7 +35,7 @@ export const LockScreen = ({
     onResetData,
 }: LockScreenProps) => {
     const t = useT()
-    const { pin, handleChange } = usePinEntry({
+    const { filledCount, handleDigit, handleDelete } = usePinEntry({
         onPinComplete,
         hasError,
         onClearError,
@@ -68,8 +68,9 @@ export const LockScreen = ({
                         ? 'security.pin.unlocking'
                         : 'security.pin.unlock_title',
                 )}
-                value={pin}
-                onChange={handleChange}
+                filledCount={filledCount}
+                onDigit={handleDigit}
+                onDelete={handleDelete}
                 errorText={hasError ? t('security.pin.wrong') : undefined}
                 isDisabled={isUnlockInProgress}
             />

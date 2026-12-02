@@ -232,6 +232,25 @@ describe('usePinEditView PIN steps', () => {
         expect(onSuccess).not.toHaveBeenCalled()
     })
 
+    it('drops the first entry on a mismatch, so a retry chooses again', async () => {
+        mocks.savePin.mockResolvedValue(undefined)
+        const onSuccess = vi.fn()
+        const { result } = renderHook(() =>
+            usePinEditView({ mode: 'setup', onSuccess }),
+        )
+
+        act(() => result.current.handlePinComplete('123456'))
+        await act(() => result.current.handlePinComplete('654321'))
+
+        expect(result.current.mode).toBe('setup')
+
+        act(() => result.current.handlePinComplete('111111'))
+        await act(() => result.current.handlePinComplete('111111'))
+
+        expect(mocks.savePin).toHaveBeenCalledExactlyOnceWith('111111')
+        expect(onSuccess).toHaveBeenCalledTimes(1)
+    })
+
     it('moves from the current PIN to choosing a new one once verified', async () => {
         mocks.verifyPin.mockResolvedValue({ kind: 'ok' })
         const { result } = renderHook(() =>
