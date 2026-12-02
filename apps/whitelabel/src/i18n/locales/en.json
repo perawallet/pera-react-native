@@ -506,5 +506,13 @@
             "body": "Without it, you can't restore your wallet if you lose this phone.",
             "action": "Back up now"
         }
+    },
+    "portfolio": {
+        "title": "Total balance",
+        "partial_total": "Leaves out assets without a price",
+        "no_fiat_total": "Test network balances have no fiat value",
+        "send": "Send",
+        "receive": "Receive",
+        "empty_title": "Your wallet is empty"
     }
 }

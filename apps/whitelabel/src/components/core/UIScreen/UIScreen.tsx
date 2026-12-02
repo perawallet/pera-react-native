@@ -24,6 +24,8 @@ type BackProps =
 
 export type UIScreenProps = {
     title?: string
+    /** Shown where the back button goes; ignored when `onBack` is set. */
+    headerLeft?: ReactNode
     headerRight?: ReactNode
     isScrollable?: boolean
     footer?: ReactNode
@@ -34,6 +36,7 @@ export const UIScreen = ({
     title,
     onBack,
     backLabel,
+    headerLeft,
     headerRight,
     isScrollable = false,
     footer,
@@ -41,7 +44,7 @@ export const UIScreen = ({
 }: UIScreenProps) => {
     const insets = useSafeAreaInsets()
     const styles = useStyles({ top: insets.top, bottom: insets.bottom })
-    const hasHeader = Boolean(title || onBack || headerRight)
+    const hasHeader = Boolean(title || onBack || headerLeft || headerRight)
 
     return (
         <View style={styles.screen}>
@@ -58,7 +61,9 @@ export const UIScreen = ({
                             >
                                 <UIIcon name='arrow-left' />
                             </TouchableOpacity>
-                        ) : null}
+                        ) : (
+                            headerLeft
+                        )}
                     </View>
                     <View style={styles.title}>
                         <UIText

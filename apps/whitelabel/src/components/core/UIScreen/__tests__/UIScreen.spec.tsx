@@ -11,6 +11,7 @@
  */
 
 import { fireEvent, render, screen } from '@test-utils/render'
+import { UIText } from '../../UIText'
 import { UIScreen } from '../UIScreen'
 
 describe('UIScreen', () => {
@@ -36,5 +37,11 @@ describe('UIScreen', () => {
 
         expect(screen.getByText('Settings')).toBeTruthy()
         expect(screen.queryByTestId('ui-screen-back')).toBeNull()
+    })
+
+    it('shows headerLeft in the back button slot when there is no back action', () => {
+        render(<UIScreen headerLeft={<UIText>Logo</UIText>}>{null}</UIScreen>)
+
+        expect(screen.getByText('Logo')).toBeTruthy()
     })
 })
