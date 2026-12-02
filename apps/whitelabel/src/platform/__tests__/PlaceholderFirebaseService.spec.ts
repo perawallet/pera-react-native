@@ -16,9 +16,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { remoteConfigDefaultsRegistry } from '@perawallet/wallet-extension-platform'
 import { RNFirebaseService } from '../PlaceholderFirebaseService'
 
-const requestPermissionsAsync = vi.hoisted(() => vi.fn())
-vi.mock('expo-notifications', () => ({ requestPermissionsAsync }))
-
 describe('RNFirebaseService (placeholder)', () => {
     afterEach(() => {
         remoteConfigDefaultsRegistry.reset()
@@ -42,6 +39,15 @@ describe('RNFirebaseService (placeholder)', () => {
         expect(service.getNumberValue('wl_missing', 7)).toBe(7)
     })
 
+    it('serves a default declared after initialization', async () => {
+        const service = new RNFirebaseService()
+        await service.initializeRemoteConfig()
+
+        remoteConfigDefaultsRegistry.declare({ wl_test_late: 'late' })
+
+        expect(service.getStringValue('wl_test_late')).toBe('late')
+    })
+
     it('reports no push token', async () => {
         await expect(new RNFirebaseService().getPushToken()).resolves.toBe(
             undefined,
@@ -57,11 +63,20 @@ describe('RNFirebaseService (placeholder)', () => {
         expect(() => unsubscribe()).not.toThrow()
     })
 
-    it('initializes notifications without asking for permission', async () => {
+    it('initializes notifications without a token', async () => {
         const result = await new RNFirebaseService().initializeNotifications()
 
         expect(result.token).toBeUndefined()
-        expect(requestPermissionsAsync).not.toHaveBeenCalled()
+    })
+
+    // Structural guarantee that it never asks for notification permission.
+    it('never imports expo-notifications', () => {
+        const source = readFileSync(
+            path.resolve(__dirname, '../PlaceholderFirebaseService.ts'),
+            'utf8',
+        )
+
+        expect(source).not.toMatch(/['"]expo-notifications['"]/)
     })
 
     it('reports push as supported so callers skip the unsupported-platform path', () => {

@@ -17,8 +17,8 @@ import {
     type PushNotificationInitResult,
     type PushNotificationService,
     type PushTokenRefreshListener,
-    type RemoteConfigDefaultsMap,
     type RemoteConfigService,
+    type RemoteConfigValue,
     remoteConfigDefaultsRegistry,
 } from '@perawallet/wallet-extension-platform'
 import { isDebug } from '@perawallet/wallet-core-config'
@@ -36,28 +36,29 @@ export class RNFirebaseService
         PushNotificationService,
         RemoteConfigService
 {
-    private remoteConfig: RemoteConfigDefaultsMap = {}
-
     isSupported(): boolean {
         return true
     }
 
-    async initializeRemoteConfig(): Promise<void> {
-        this.remoteConfig = remoteConfigDefaultsRegistry.all()
+    async initializeRemoteConfig(): Promise<void> {}
+
+    // Read per call, not snapshotted at init, so a default declared later is served.
+    private defaultOf(key: string): Optional<RemoteConfigValue> {
+        return remoteConfigDefaultsRegistry.all()[key]
     }
 
     getStringValue(key: string, fallback?: string): string {
-        const value = this.remoteConfig[key]
+        const value = this.defaultOf(key)
         return value === undefined ? (fallback ?? '') : String(value)
     }
 
     getBooleanValue(key: string, fallback?: boolean): boolean {
-        const value = this.remoteConfig[key]
+        const value = this.defaultOf(key)
         return typeof value === 'boolean' ? value : (fallback ?? false)
     }
 
     getNumberValue(key: string, fallback?: number): number {
-        const value = this.remoteConfig[key]
+        const value = this.defaultOf(key)
         return typeof value === 'number' ? value : (fallback ?? 0)
     }
 

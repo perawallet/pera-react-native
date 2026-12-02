@@ -156,23 +156,21 @@ export default defineConfig({
             },
         },
         setupFiles: [vmGlobalsSetup, './vitest.setup.ts'],
-        // Build-config specs (Metro, config plugins) sit beside src/, not in it.
-        include: [
-            'src/**/*.spec.{ts,tsx}',
-            '__tests__/**/*.spec.{ts,tsx}',
-            'plugins/__tests__/**/*.spec.{ts,tsx}',
-        ],
         exclude: ['**/node_modules/**', '**/dist/**'],
+        // `extends: true` concatenates arrays, so `include` lives on each
+        // project, never the root, or every spec runs in both.
         projects: [
             {
                 extends: true,
                 test: {
                     name: 'unit',
-                    exclude: [
-                        '**/node_modules/**',
-                        '**/dist/**',
-                        ...forksOnlySpecs,
+                    // Build-config specs (Metro, config plugins) sit beside src/, not in it.
+                    include: [
+                        'src/**/*.spec.{ts,tsx}',
+                        '__tests__/**/*.spec.{ts,tsx}',
+                        'plugins/__tests__/**/*.spec.{ts,tsx}',
                     ],
+                    exclude: forksOnlySpecs,
                 },
             },
             {

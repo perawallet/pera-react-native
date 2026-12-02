@@ -14,6 +14,7 @@
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('path');
 const fs = require('fs');
+const { buildStubs } = require('./metro-stubs');
 
 // ponytail: no EVM build gates (mobile's metro-build-gates.js), so viem and
 // every chain package ship even in an Algorand-only brand. Port the gates
@@ -67,15 +68,6 @@ const polyfillMap = {
     '@craftzdog/react-native-buffer': path.resolve(projectRoot, 'node_modules/@craftzdog/react-native-buffer'),
     'readable-stream': path.resolve(projectRoot, 'node_modules/readable-stream'),
     'react-native-quick-base64': path.resolve(projectRoot, 'node_modules/react-native-quick-base64'),
-};
-
-// Keyed by resolved absolute path, not by specifier, so the swap holds for
-// every import form (barrel, relative, alias) that lands on the file.
-const buildStubs = {
-    // The only file in the platform driver that imports Firebase; the
-    // placeholder keeps its export name. See PlaceholderFirebaseService.ts.
-    [path.resolve(monorepoRoot, 'extensions/platform-react-native/src/services/firebase.ts')]:
-        path.resolve(projectRoot, 'src/platform/PlaceholderFirebaseService.ts'),
 };
 
 // AsyncStorage is not a Pera dependency and must never become one: it would
