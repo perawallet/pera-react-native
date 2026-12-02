@@ -38,10 +38,14 @@ export const UISheet = ({
 }: UISheetProps) => {
     const styles = useStyles()
     const sheetRef = useRef<BottomSheetModal>(null)
+    const wasOpenRef = useRef(false)
 
     useEffect(() => {
+        // Only dismiss a sheet that was presented: gorhom marks one that never
+        // was as dismissing for good, and then drops every later present().
         if (isOpen) sheetRef.current?.present()
-        else sheetRef.current?.dismiss()
+        else if (wasOpenRef.current) sheetRef.current?.dismiss()
+        wasOpenRef.current = isOpen
     }, [isOpen])
 
     const renderBackdrop = useCallback(
