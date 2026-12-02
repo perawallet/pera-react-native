@@ -28,6 +28,7 @@ const { accountsStoreMock, hydrationMock, keystoreMock, gateMock } = vi.hoisted(
         keystoreMock: {
             ids: new Set<string>(),
             parents: new Map<string, string>(),
+            entropySeeds: new Set<string>(),
         },
         gateMock: {
             legacyWipeBlock: null as {
@@ -63,7 +64,15 @@ vi.mock('@perawallet/wallet-core-kms', async importOriginal => ({
 
 vi.mock('@perawallet/wallet-extension-provider', () => ({
     getKeystore: () => ({ ready: Promise.resolve() }),
-    getKeystoreStore: vi.fn(),
+    getKeystoreStore: () => ({
+        state: {
+            keys: [...keystoreMock.entropySeeds].map(seedId => ({
+                id: `entropy-${seedId}`,
+                type: 'secret-key',
+                metadata: { parentKeyId: seedId, entropyKey: true },
+            })),
+        },
+    }),
     getProvider: () => ({ deviceInfo: { getDevicePlatform: () => 'ios' } }),
 }))
 
@@ -146,6 +155,7 @@ describe('wipeMigratedLegacyData', () => {
         hydrationMock.hasHydrated.mockReturnValue(true)
         keystoreMock.ids = new Set(['kp-ADDR'])
         keystoreMock.parents = new Map()
+        keystoreMock.entropySeeds = new Set()
         gateMock.legacyWipeBlock = null
         gateMock.setLegacyWipeBlock.mockClear()
         gateMock.removedAccountAddresses = []
@@ -466,6 +476,33 @@ describe('wipeMigratedLegacyData', () => {
         )
 
         keystoreMock.ids.add('seed-1')
+        expect(await wipeMigratedLegacyData(service, 'algorand')).toBe('wiped')
+    })
+
+    it('keeps the store when an HD seed is held without its entropy record', async () => {
+        accountsStoreMock.accounts = [
+            {
+                ...localAccount('ADDR'),
+                custody: { kind: 'local', seed: 'bip39' },
+            } as WalletAccount,
+        ]
+        keystoreMock.ids.add('seed-1')
+        keystoreMock.parents = new Map([['kp-ADDR', 'seed-1']])
+        const { service } = buildService({
+            data: legacyData({
+                accounts: [
+                    legacyAccount({ secretKey: null, hdSeedId: 'wallet-1' }),
+                ],
+            }),
+        })
+
+        expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+            'keys-missing-from-keystore',
+        )
+        expect(service.wipeLegacyData).not.toHaveBeenCalled()
+
+        keystoreMock.entropySeeds.add('seed-1')
+        gateMock.legacyWipeBlock = null
         expect(await wipeMigratedLegacyData(service, 'algorand')).toBe('wiped')
     })
 
