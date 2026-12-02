@@ -40,13 +40,20 @@ export const UISheet = ({
     const sheetRef = useRef<BottomSheetModal>(null)
     const wasOpenRef = useRef(false)
 
+    // Only dismiss a sheet that is on screen: gorhom marks one that isn't as
+    // dismissing for good, and then drops every later present(). That covers a
+    // sheet never presented and one the user already swiped or tapped away.
     useEffect(() => {
-        // Only dismiss a sheet that was presented: gorhom marks one that never
-        // was as dismissing for good, and then drops every later present().
         if (isOpen) sheetRef.current?.present()
         else if (wasOpenRef.current) sheetRef.current?.dismiss()
         wasOpenRef.current = isOpen
     }, [isOpen])
+
+    // gorhom has unmounted the modal by the time it reports the dismissal.
+    const handleDismiss = useCallback(() => {
+        wasOpenRef.current = false
+        onClose()
+    }, [onClose])
 
     const renderBackdrop = useCallback(
         (props: BottomSheetBackdropProps) => (
@@ -63,7 +70,7 @@ export const UISheet = ({
     return (
         <BottomSheetModal
             ref={sheetRef}
-            onDismiss={onClose}
+            onDismiss={handleDismiss}
             enablePanDownToClose={isDismissable}
             backdropComponent={renderBackdrop}
             backgroundStyle={styles.background}

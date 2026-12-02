@@ -12,6 +12,7 @@
 
 import type { ReactNode } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { KeyboardStickyView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { UIIcon } from '../UIIcon'
 import { UIText } from '../UIText'
@@ -85,6 +86,8 @@ export const UIScreen = ({
             {isScrollable ? (
                 <ScrollView
                     style={styles.body}
+                    // A tap outside an input drops the keyboard; one on a button acts.
+                    keyboardShouldPersistTaps='handled'
                     contentContainerStyle={styles.content}
                 >
                     {children}
@@ -96,7 +99,13 @@ export const UIScreen = ({
                     {children}
                 </View>
             )}
-            {footer ? <View style={styles.footer}>{footer}</View> : null}
+            {footer ? (
+                // Rides above the keyboard. Its padding already clears the home
+                // indicator, which the keyboard covers, so that much comes back off.
+                <KeyboardStickyView offset={{ opened: insets.bottom }}>
+                    <View style={styles.footer}>{footer}</View>
+                </KeyboardStickyView>
+            ) : null}
         </View>
     )
 }
