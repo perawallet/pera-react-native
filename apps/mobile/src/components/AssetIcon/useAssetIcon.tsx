@@ -121,8 +121,10 @@ export const useAssetIcon = ({
         }
         return (
             <PWView style={styles.defaultAsset}>
+                {/* The circle is a fixed size, so letters that grew with the OS font size would spill out of it. */}
                 <PWText
                     variant='body'
+                    allowFontScaling={false}
                     style={styles.initialsText}
                 >
                     {initials}

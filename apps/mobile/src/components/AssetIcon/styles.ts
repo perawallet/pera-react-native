@@ -13,6 +13,8 @@
 import { makeStyles } from '@rneui/themed'
 
 const INITIALS_FONT_RATIO = 0.35
+// DM Sans's ascent plus descent is 1.302 em; a shorter line box clips glyph tops or bottoms.
+const INITIALS_LINE_HEIGHT_RATIO = 1.4
 
 type StyleProps = {
     resolvedSize: number
@@ -23,9 +25,11 @@ export const useStyles = makeStyles(
     (theme, { resolvedSize, shape }: StyleProps) => {
         const radius =
             shape === 'square' ? theme.borderRadius.sm : resolvedSize / 2
+        const initialsFontSize = resolvedSize * INITIALS_FONT_RATIO
         const initialsText = {
             color: theme.colors.textGray,
-            fontSize: resolvedSize * INITIALS_FONT_RATIO,
+            fontSize: initialsFontSize,
+            lineHeight: initialsFontSize * INITIALS_LINE_HEIGHT_RATIO,
         }
         return {
             container: {

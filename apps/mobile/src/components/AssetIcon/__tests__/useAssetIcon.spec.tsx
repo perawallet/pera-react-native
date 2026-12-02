@@ -10,10 +10,12 @@
  limitations under the License
  */
 
+import type { ReactElement } from 'react'
 import { describe, it, expect } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { render, screen } from '@test-utils/render'
 import type { DisplayableAsset } from '@perawallet/wallet-core-assets'
+import type { PWTextProps } from '@components/core'
 import { useAssetIcon } from '../useAssetIcon'
 
 const asset = (overrides: Partial<DisplayableAsset> = {}): DisplayableAsset =>
@@ -36,6 +38,24 @@ describe('useAssetIcon', () => {
         render(<>{result.current.icon}</>)
 
         expect(screen.getByText('PU')).toBeTruthy()
+    })
+
+    it('draws the initials at a fixed size whatever the OS font size', () => {
+        const { result } = renderHook(() =>
+            useAssetIcon({
+                asset: asset(),
+                chainId: 'algorand',
+                svgProps: {},
+            }),
+        )
+
+        const initials = (
+            result.current.icon as ReactElement<{
+                children: ReactElement<PWTextProps>
+            }>
+        ).props.children
+
+        expect(initials.props.allowFontScaling).toBe(false)
     })
 
     it("draws a token's stored logo, not its initials, on an EVM chain", () => {
