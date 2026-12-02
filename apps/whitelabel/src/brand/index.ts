@@ -11,8 +11,9 @@
  */
 
 import { brand } from '@brand/brand'
+import brandLocales from '@brand/locales/en.json'
 import type { BrandConfig } from './types'
 
-export { brand }
+export { brand, brandLocales }
 
 export const useBrand = (): BrandConfig => brand

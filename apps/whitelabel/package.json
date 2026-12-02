@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@gorhom/bottom-sheet": "^5.2.8",
+    "@perawallet/wallet-core-accounts": "workspace:*",
     "@perawallet/wallet-core-chain-contract": "workspace:*",
     "@perawallet/wallet-core-shared": "workspace:*",
     "@react-navigation/native": "^7.5.1",
@@ -23,7 +24,10 @@
     "decimal.js": "catalog:",
     "expo": "catalog:",
     "expo-font": "58.0.9",
+    "i18next": "^27.0.1",
+    "intl-pluralrules": "^2.0.1",
     "react": "catalog:",
+    "react-i18next": "^18.0.1",
     "react-native": "catalog:",
     "react-native-gesture-handler": "3.3.0",
     "react-native-qrcode-svg": "^6.3.49",
