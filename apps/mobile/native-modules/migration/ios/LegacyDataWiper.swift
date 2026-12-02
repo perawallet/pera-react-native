@@ -54,8 +54,8 @@ final class LegacyDataWiper {
         guard !candidates.isEmpty, !candidates.contains(where: storeFileExists) else {
             return false
         }
-        // Pera 6's preferences can outlive its store, and with no store nothing will ever migrate them.
-        wipeMigratedDefaults()
+        // Only the secrets go: an uninstall removes Pera 6's settings with the app, so settings still here were never
+        // migrated and are the only copy.
         let keychain = wipeKeychain(allowsInteraction: false)
         guard keychain.failures.isEmpty else {
             throw LegacyMigrationError.wipe(keychain.failures.joined(separator: "; "))
@@ -136,6 +136,7 @@ final class LegacyDataWiper {
             LegacyMigrationConstants.KeychainService.tokenPrivate,
             LegacyMigrationConstants.KeychainService.hdwallet,
             LegacyMigrationConstants.KeychainService.biometricStorage,
+            LegacyMigrationConstants.KeychainService.storage,
         ]
         var outcome = KeychainWipeResult()
         var listings: [ServiceListing] = []

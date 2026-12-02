@@ -63,9 +63,9 @@ export interface MigrationService {
      */
     wipeLegacyData(): Promise<void>
     /**
-     * Deletes legacy (v6) secrets and preferences that outlived their store, as iOS leaves the secrets
-     * after Pera 6 is uninstalled. Product treats them as deleted: bringing back accounts the user
-     * removed with the app is unsettling. Does nothing while a store exists in either location.
+     * Deletes legacy (v6) secrets that outlived their store, as iOS leaves them after Pera 6 is
+     * uninstalled. Product treats them as deleted: bringing back accounts the user removed with the
+     * app is unsettling. Does nothing while a store exists in either location.
      */
     wipeOrphanedLegacySecrets(): Promise<boolean>
     /** Returns the per-step version record, or `null` when no record has ever been written. */

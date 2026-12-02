@@ -36,6 +36,8 @@ enum LegacyMigrationConstants {
         static let tokenPrivate = "com.algorand.algorand.token.private"
         static let hdwallet = "com.algorand.algorand.hdwallet"
         static let biometricStorage = "com.algorand.algorand.biometric.storage"
+        // Pera 6's own reset clears this one too. Nothing in its public history writes to it, so the migration never reads it.
+        static let storage = "com.algorand.algorand.storage"
     }
 
     enum KeychainAccount {
