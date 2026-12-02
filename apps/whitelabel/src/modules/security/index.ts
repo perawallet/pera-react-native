@@ -11,6 +11,7 @@
  */
 
 export { AutoLockGuard } from './components/AutoLockGuard'
+export { ChangePasscode } from './components/ChangePasscode'
 export { PinVerifySheet } from './components/PinVerifySheet'
 export { usePinEditView, type PinEntryMode } from './hooks/usePinEditView'
 export { useRequirePinVerification } from './hooks/useRequirePinVerification'

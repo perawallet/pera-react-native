@@ -71,6 +71,14 @@ describe('useHomeScreen', () => {
         expect(mocks.navigation.navigate).toHaveBeenCalledWith('Receive', {})
     })
 
+    it('opens settings', () => {
+        const { result } = renderHook(() => useHomeScreen())
+
+        act(() => result.current.goToSettings())
+
+        expect(mocks.navigation.navigate).toHaveBeenCalledWith('Settings')
+    })
+
     it('lists the holdings, then the activity under its title', () => {
         mocks.portfolio = {
             holdings: [{ key: 'algorand:0' }],

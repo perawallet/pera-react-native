@@ -10,4 +10,4 @@
  limitations under the License
  */
 
-export const BACK_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 }
+export { SettingsLanguageScreen } from './SettingsLanguageScreen'

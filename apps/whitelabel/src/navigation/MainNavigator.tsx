@@ -13,9 +13,18 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { TransactionDetailScreen } from '@modules/activity/routes'
 import { AssetDetailScreen } from '@modules/assets/routes'
+import { ShowPhraseScreen } from '@modules/backup/routes'
 import { HomeScreen } from '@modules/home/routes'
 import { ReceiveScreen } from '@modules/receive/routes'
 import { SendNavigator } from '@modules/send/routes'
+import {
+    SettingsAboutScreen,
+    SettingsCurrencyScreen,
+    SettingsLanguageScreen,
+    SettingsRemoveWalletScreen,
+    SettingsScreen,
+    SettingsSecurityScreen,
+} from '@modules/settings/routes'
 import { TermsSheet } from '@modules/onboarding'
 import { PinVerifySheet } from '@modules/security'
 import type { MainStackParamList } from './types'
@@ -40,6 +49,34 @@ export const MainNavigator = () => (
             <Stack.Screen
                 name='Receive'
                 component={ReceiveScreen}
+            />
+            <Stack.Screen
+                name='Settings'
+                component={SettingsScreen}
+            />
+            <Stack.Screen
+                name='SettingsCurrency'
+                component={SettingsCurrencyScreen}
+            />
+            <Stack.Screen
+                name='SettingsLanguage'
+                component={SettingsLanguageScreen}
+            />
+            <Stack.Screen
+                name='SettingsSecurity'
+                component={SettingsSecurityScreen}
+            />
+            {/* Settings mode asks for the PIN itself, so no gate here. */}
+            <Stack.Screen name='SettingsRecoveryPhrase'>
+                {() => <ShowPhraseScreen mode='settings' />}
+            </Stack.Screen>
+            <Stack.Screen
+                name='SettingsRemoveWallet'
+                component={SettingsRemoveWalletScreen}
+            />
+            <Stack.Screen
+                name='SettingsAbout'
+                component={SettingsAboutScreen}
             />
             {/* A plain push, not `presentation: 'modal'`: see RootComponent.
                 No swipe out of the flow: from Result it would leave behind a

@@ -14,7 +14,7 @@ import { FlashList } from '@shopify/flash-list'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
     UIEmptyState,
-    UIIcon,
+    UIIconButton,
     UIScreen,
     UIText,
     UIView,
@@ -47,6 +47,7 @@ export const HomeScreen = () => {
         items,
         goToSend,
         goToReceive,
+        goToSettings,
         openAsset,
         openTransaction,
     } = useHomeScreen()
@@ -107,7 +108,14 @@ export const HomeScreen = () => {
     return (
         <UIScreen
             headerLeft={<BrandLogo size='sm' />}
-            headerRight={<UIIcon name='settings' />}
+            headerRight={
+                <UIIconButton
+                    icon='settings'
+                    onPress={goToSettings}
+                    accessibilityLabel={t('settings.title')}
+                    testID='home-settings'
+                />
+            }
             hasContentPadding={false}
         >
             <ActivityFeeds feeds={activity.feeds} />

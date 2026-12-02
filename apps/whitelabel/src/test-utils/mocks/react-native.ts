@@ -255,6 +255,27 @@ vi.mock('react-native', async () => {
                     props.children,
                 ),
             ),
+        Switch: vi
+            .fn()
+            .mockImplementation(
+                ({
+                    testID,
+                    value,
+                    onValueChange,
+                    disabled,
+                    accessibilityLabel,
+                }) =>
+                    require('react').createElement('button', {
+                        role: 'switch',
+                        'aria-checked': String(Boolean(value)),
+                        'aria-label': accessibilityLabel,
+                        disabled,
+                        onClick: () => onValueChange?.(!value),
+                        ...(testID
+                            ? { 'data-testid': testID, testid: testID }
+                            : {}),
+                    }),
+            ),
 
         Modal: vi.fn().mockImplementation((args: any) => {
             const {

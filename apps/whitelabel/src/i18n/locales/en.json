@@ -638,5 +638,51 @@
         "id": "Transaction ID",
         "view_on_explorer": "View on explorer",
         "not_found": "This transaction isn't in your activity"
+    },
+    "settings": {
+        "title": "Settings",
+        "rows": {
+            "currency": "Currency",
+            "language": "Language",
+            "security": "Passcode & biometrics",
+            "recovery_phrase": "Recovery phrase",
+            "about": "About",
+            "remove_wallet": "Remove wallet"
+        },
+        "currency": {
+            "title": "Currency",
+            "description": "Your balances and totals are shown in {{currency}}.",
+            "search_label": "Search",
+            "search_placeholder": "Currency name or code",
+            "no_results": "No matching currencies",
+            "offline_rate_title": "Rate unavailable offline",
+            "offline_rate_body": "{{currency}} amounts can't be shown until you're back online. Your choice has been saved."
+        },
+        "language": {
+            "title": "Language",
+            "system": "System default"
+        },
+        "security": {
+            "title": "Passcode & biometrics",
+            "change_passcode": "Change passcode",
+            "passcode_changed": "Your passcode has been changed.",
+            "biometrics": "Unlock with biometrics",
+            "biometrics_error": "Biometrics couldn't be turned on. Check that they're set up on this device, then try again.",
+            "biometrics_weak": "Unlocking needs a fingerprint or another strong biometric. Add one in your device settings, then try again.",
+            "biometrics_unconfirmed": "Your device's biometrics are locked. Unlock your device with its passcode, then try again."
+        },
+        "remove_wallet": {
+            "title": "Remove wallet",
+            "body": "This deletes your wallet and its keys from this device. Your funds stay on the network, but you can only get back into this wallet with your recovery phrase.",
+            "warning": "Make sure your recovery phrase is written down before you continue.",
+            "confirm": "Remove wallet"
+        },
+        "about": {
+            "title": "About",
+            "version": "Version {{version}} ({{build}})",
+            "support": "Support",
+            "terms": "Terms of service",
+            "privacy": "Privacy policy"
+        }
     }
 }

@@ -242,6 +242,7 @@ describe('usePinEditView PIN steps', () => {
         await act(() => result.current.handlePinComplete('123456'))
 
         expect(result.current.title).not.toBe(changeTitle)
+        expect(result.current.mode).toBe('setup')
         expect(result.current.hasError).toBe(false)
     })
 

@@ -44,6 +44,7 @@ export type UseHomeScreenResult = {
     items: HomeListItem[]
     goToSend: () => void
     goToReceive: () => void
+    goToSettings: () => void
     openAsset: (holding: HoldingRowModel) => void
     openTransaction: (row: ActivityRowModel) => void
 }
@@ -130,6 +131,10 @@ export const useHomeScreen = (): UseHomeScreenResult => {
         navigation.navigate('Receive', {})
     }, [navigation])
 
+    const goToSettings = useCallback(() => {
+        navigation.navigate('Settings')
+    }, [navigation])
+
     const openAsset = useCallback(
         ({ assetId, chainId }: HoldingRowModel) => {
             navigation.navigate('AssetDetail', { assetId, chainId })
@@ -150,6 +155,7 @@ export const useHomeScreen = (): UseHomeScreenResult => {
         items,
         goToSend,
         goToReceive,
+        goToSettings,
         openAsset,
         openTransaction,
     }

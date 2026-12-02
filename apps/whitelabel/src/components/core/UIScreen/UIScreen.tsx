@@ -11,12 +11,11 @@
  */
 
 import type { ReactNode } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { KeyboardStickyView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { UIIcon } from '../UIIcon'
+import { UIIconButton } from '../UIIconButton'
 import { UIText } from '../UIText'
-import { BACK_HIT_SLOP } from './constants'
 import { useStyles } from './styles'
 
 type BackProps =
@@ -56,15 +55,12 @@ export const UIScreen = ({
                 <View style={styles.header}>
                     <View style={styles.headerSide}>
                         {onBack ? (
-                            <TouchableOpacity
+                            <UIIconButton
+                                icon='arrow-left'
                                 onPress={onBack}
-                                accessibilityRole='button'
                                 accessibilityLabel={backLabel}
-                                hitSlop={BACK_HIT_SLOP}
                                 testID='ui-screen-back'
-                            >
-                                <UIIcon name='arrow-left' />
-                            </TouchableOpacity>
+                            />
                         ) : (
                             headerLeft
                         )}

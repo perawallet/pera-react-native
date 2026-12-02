@@ -24,6 +24,8 @@ type UsePinEditViewParams = {
 }
 
 type UsePinEditViewResult = {
+    /** The step on screen: `change_old` moves on to `setup`, then `confirm`. */
+    mode: PinEntryMode
     title: string
     hasError: boolean
     isDisabled: boolean
@@ -191,6 +193,7 @@ export const usePinEditView = ({
     }, [])
 
     return {
+        mode: currentMode,
         title,
         hasError,
         isDisabled: isLockedOut || isBiometricUnlockInProgress,
