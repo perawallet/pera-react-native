@@ -31,6 +31,7 @@ export const QRScanSheet = ({
     const t = useT()
     const styles = useStyles()
     const {
+        isCameraActive,
         device,
         hasPermission,
         isPermissionDenied,
@@ -56,7 +57,7 @@ export const QRScanSheet = ({
         return (
             <QRCameraScanner
                 device={device}
-                isActive={isOpen}
+                isActive={isCameraActive}
                 style={styles.camera}
                 onBarcodeScanned={onBarcodeScanned}
                 onError={onError}

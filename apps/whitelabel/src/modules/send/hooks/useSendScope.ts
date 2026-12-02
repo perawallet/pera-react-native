@@ -18,13 +18,13 @@ import {
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import type { HoldingRowModel } from '@modules/portfolio'
-import { brand } from '../../../brand'
 import { useSendStore } from './useSendStore'
 
 export type UseSendScopeResult = {
     asset: Nullable<HoldingRowModel>
-    /** The asset's chain; the brand's first chain stands in until an asset is picked. */
+    /** The asset's chain; the home chain stands in until an asset is picked. */
     scope: ChainScope
     account: Nullable<WalletAccount>
     senderAddress: Optional<string>
@@ -32,7 +32,8 @@ export type UseSendScopeResult = {
 
 export const useSendScope = (): UseSendScopeResult => {
     const asset = useSendStore(state => state.asset)
-    const scope = useSelectedScope(asset?.chainId ?? brand.chains[0])
+    const homeScope = useHomeChainScope()
+    const scope = useSelectedScope(asset?.chainId ?? homeScope.chainId)
     const account = useSelectedAccount()
     const senderAddress =
         account && asset

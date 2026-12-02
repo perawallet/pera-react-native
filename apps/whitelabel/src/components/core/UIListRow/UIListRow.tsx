@@ -26,6 +26,8 @@ export type UIListRowProps = {
     isDestructive?: boolean
     /** For a pick-one list: set on every row, it checks the chosen one. */
     isSelected?: boolean
+    /** For an on/off row: screen readers announce it as a checkbox. */
+    isChecked?: boolean
     testID?: string
 }
 
@@ -38,6 +40,7 @@ export const UIListRow = ({
     onPress,
     isDestructive = false,
     isSelected,
+    isChecked,
     testID,
 }: UIListRowProps) => {
     const styles = useStyles()
@@ -83,9 +86,11 @@ export const UIListRow = ({
         <TouchableOpacity
             style={styles.row}
             onPress={onPress}
-            accessibilityRole='button'
+            accessibilityRole={isChecked === undefined ? 'button' : 'checkbox'}
             accessibilityState={
-                isSelected === undefined ? undefined : { selected: isSelected }
+                isSelected === undefined && isChecked === undefined
+                    ? undefined
+                    : { selected: isSelected, checked: isChecked }
             }
             testID={testID}
         >

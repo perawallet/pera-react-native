@@ -16,10 +16,13 @@ import {
     useCameraPermission,
     type CameraDevice,
 } from 'react-native-vision-camera'
+import { isAppLocked, useSecurityStore } from '@perawallet/wallet-core-security'
 import { logger, type Optional } from '@perawallet/wallet-core-shared'
 import type { ScannedBarcode } from './types'
 
 export type UseQRScanSheetResult = {
+    /** Off under the lock cover: the sheet stays open behind it. */
+    isCameraActive: boolean
     device: Optional<CameraDevice>
     hasPermission: boolean
     isPermissionDenied: boolean
@@ -37,6 +40,7 @@ export const useQRScanSheet = ({
     const device = useCameraDevice('back')
     const { hasPermission, requestPermission } = useCameraPermission()
     const [isPermissionDenied, setIsPermissionDenied] = useState(false)
+    const isAppLockActive = useSecurityStore(state => state.isAppLockActive)
 
     // The scanner calls back from the native frame loop and can fire several
     // times in one tick, faster than closing the sheet stops the camera: one
@@ -64,7 +68,8 @@ export const useQRScanSheet = ({
 
     const onBarcodeScanned = useCallback(
         (barcodes: ScannedBarcode[]) => {
-            if (handlingRef.current) return
+            // Read at call time: a frame already queued can land after the lock.
+            if (handlingRef.current || isAppLocked()) return
             const payload = barcodes.at(0)?.rawValue
             if (!payload) return
             handlingRef.current = true
@@ -79,6 +84,7 @@ export const useQRScanSheet = ({
     }, [])
 
     return {
+        isCameraActive: isOpen && !isAppLockActive,
         device,
         hasPermission,
         isPermissionDenied,

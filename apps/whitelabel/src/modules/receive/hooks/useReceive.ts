@@ -22,7 +22,7 @@ import {
     type ChainId,
 } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import { logger, toError, type Optional } from '@perawallet/wallet-core-shared'
 import { useBrand } from '../../../brand'
 
 const COPIED_RESET_MS = 2000
@@ -75,7 +75,14 @@ export const useReceive = (initialChainId?: ChainId): UseReceiveResult => {
 
     const copy = useCallback(async () => {
         if (!address) return
-        await Clipboard.setStringAsync(address)
+        try {
+            await Clipboard.setStringAsync(address)
+        } catch (error) {
+            logger.warn('Receive: failed to copy the address', {
+                error: toError(error).message,
+            })
+            return
+        }
         setHasCopied(true)
         clearTimeout(resetTimer.current)
         resetTimer.current = setTimeout(

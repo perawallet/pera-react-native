@@ -153,4 +153,15 @@ describe('useReceive', () => {
         expect(mocks.setStringAsync).not.toHaveBeenCalled()
         expect(result.current.hasCopied).toBe(false)
     })
+
+    it('keeps hasCopied false when the clipboard refuses the copy', async () => {
+        mocks.setStringAsync.mockRejectedValueOnce(new Error('denied'))
+        const { result } = renderHook(() => useReceive())
+
+        await act(async () => {
+            await result.current.copy()
+        })
+
+        expect(result.current.hasCopied).toBe(false)
+    })
 })

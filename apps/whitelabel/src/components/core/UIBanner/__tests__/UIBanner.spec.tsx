@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { TouchableOpacity } from 'react-native'
 import { fireEvent, render, screen } from '@test-utils/render'
 import { UIBanner } from '../UIBanner'
 
@@ -33,5 +34,22 @@ describe('UIBanner', () => {
             screen.getByText('Write down your recovery phrase.'),
         ).toBeTruthy()
         expect(onAction).toHaveBeenCalledTimes(1)
+    })
+
+    it('gives the one-line action a touch target larger than its text', () => {
+        render(
+            <UIBanner
+                tone='info'
+                title='Back up your wallet'
+                actionLabel='Back up'
+                onAction={vi.fn()}
+            />,
+        )
+
+        const props = vi.mocked(TouchableOpacity).mock.lastCall![0] as {
+            hitSlop: { top: number; bottom: number }
+        }
+        expect(props.hitSlop.top).toBeGreaterThan(0)
+        expect(props.hitSlop.bottom).toBeGreaterThan(0)
     })
 })

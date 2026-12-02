@@ -41,6 +41,7 @@ const mocks = vi.hoisted(() => {
         asset: { assetId: '0', decimals: 6, unitName: 'ALGO' },
         execute: vi.fn(),
         invalidate: vi.fn(),
+        refreshSender: vi.fn(),
         rejectRequest: vi.fn(),
         signingHandlers: [] as {
             predicate: (event: unknown) => boolean
@@ -68,6 +69,17 @@ vi.mock('@perawallet/wallet-core-assets', () => ({
 
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     useSelectedScope: (chainId: string) => ({ chainId, networkId: 'mainnet' }),
+}))
+
+vi.mock('@hooks/useHomeChainScope', () => ({
+    useHomeChainScope: () => ({ chainId: 'algorand', networkId: 'mainnet' }),
+}))
+
+vi.mock('@hooks/useSyncRefresh', () => ({
+    useSyncRefresh: () => ({
+        isRefreshing: false,
+        refresh: mocks.refreshSender,
+    }),
 }))
 
 vi.mock('@perawallet/wallet-core-transactions', () => ({
@@ -146,6 +158,8 @@ describe('useResultScreen', () => {
         await waitFor(() => expect(result.current.status).toBe('success'))
         expect(result.current.txId).toBe('TX1')
         expect(mocks.invalidate).toHaveBeenCalled()
+        // So the detail screen finds the row it opens.
+        expect(mocks.refreshSender).toHaveBeenCalledTimes(1)
 
         act(() => result.current.viewTransaction())
         expect(mocks.parent.replace).toHaveBeenCalledWith('TransactionDetail', {

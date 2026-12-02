@@ -16,7 +16,12 @@ import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { readScannedAddress } from '@perawallet/wallet-core-deeplinks'
-import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    toError,
+    type Nullable,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import type { SendStackParamList } from '@navigation/types'
 import {
     useRecipientPoisoningGate,
@@ -85,7 +90,14 @@ export const useRecipientScreen = (): UseRecipientScreenResult => {
     }, [])
 
     const paste = useCallback(async () => {
-        setInput(await Clipboard.getStringAsync())
+        try {
+            setInput(await Clipboard.getStringAsync())
+        } catch (error) {
+            // Never the clipboard itself: it can hold a recovery phrase.
+            logger.warn('Recipient: failed to read the clipboard', {
+                error: toError(error).message,
+            })
+        }
     }, [setInput])
 
     // Only the address is taken from a payment link; its amount or asset never

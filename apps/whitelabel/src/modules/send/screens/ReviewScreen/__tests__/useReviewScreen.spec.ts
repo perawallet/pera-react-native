@@ -63,6 +63,10 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     useSelectedScope: (chainId: string) => ({ chainId, networkId: 'mainnet' }),
 }))
 
+vi.mock('@hooks/useHomeChainScope', () => ({
+    useHomeChainScope: () => ({ chainId: 'algorand', networkId: 'mainnet' }),
+}))
+
 vi.mock('@perawallet/wallet-core-transactions', () => ({
     sendFlowChainAdapters: { has: () => mocks.hasSendFlowAdapter },
     useSendFeeQuery: mocks.useSendFeeQuery,

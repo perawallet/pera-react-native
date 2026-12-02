@@ -11,9 +11,13 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
-import { usePreventRemove } from '@react-navigation/native'
+import { useNavigation, usePreventRemove } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import { useSelectedAccount } from '@perawallet/wallet-core-accounts'
+import { useRequiresMnemonicBackup } from '@perawallet/wallet-core-backup'
 import { logger } from '@perawallet/wallet-core-shared'
 import { useDeleteAllData } from '@hooks/useDeleteAllData'
+import type { MainStackParamList } from '@navigation/types'
 import { useOnboardingStore } from '@modules/onboarding'
 import { useRequirePinVerification } from '@modules/security'
 
@@ -22,12 +26,18 @@ type UseSettingsRemoveWalletScreenResult = {
     isRemoving: boolean
     /** Seen only while the wallet is still here: a wipe that empties the accounts store has already left for Welcome. */
     hasFailed: boolean
+    /** The phrase was never backed up, so removing loses the wallet for good. */
+    isBackupRequired: boolean
+    backUpFirst: () => void
 }
 
-// No navigation here: the emptied accounts store is what sends the root to
-// Welcome, and this screen unmounts with the rest of the main stack.
+// The wipe navigates nowhere: the emptied accounts store is what sends the
+// root to Welcome, and this screen unmounts with the rest of the main stack.
 export const useSettingsRemoveWalletScreen =
     (): UseSettingsRemoveWalletScreenResult => {
+        const navigation =
+            useNavigation<NativeStackNavigationProp<MainStackParamList>>()
+        const isBackupRequired = useRequiresMnemonicBackup(useSelectedAccount())
         const requirePinVerification = useRequirePinVerification()
         const { deleteAllData } = useDeleteAllData()
         const [isRemoving, setIsRemoving] = useState(false)
@@ -62,5 +72,9 @@ export const useSettingsRemoveWalletScreen =
         // Leaving mid-wipe would strand the user on a half-deleted wallet.
         usePreventRemove(isRemoving, () => {})
 
-        return { confirm, isRemoving, hasFailed }
+        const backUpFirst = useCallback(() => {
+            navigation.navigate('Backup', { screen: 'ShowPhrase' })
+        }, [navigation])
+
+        return { confirm, isRemoving, hasFailed, isBackupRequired, backUpFirst }
     }

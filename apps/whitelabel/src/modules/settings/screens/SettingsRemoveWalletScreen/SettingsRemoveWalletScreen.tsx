@@ -20,7 +20,8 @@ import { useSettingsRemoveWalletScreen } from './useSettingsRemoveWalletScreen'
 export const SettingsRemoveWalletScreen = () => {
     const t = useT()
     const navigation = useNavigation()
-    const { confirm, isRemoving, hasFailed } = useSettingsRemoveWalletScreen()
+    const { confirm, isRemoving, hasFailed, isBackupRequired, backUpFirst } =
+        useSettingsRemoveWalletScreen()
     // No back button while the wipe runs; the hook holds the gestures.
     const back = isRemoving
         ? {}
@@ -52,10 +53,20 @@ export const SettingsRemoveWalletScreen = () => {
             }
         >
             <UIText>{t('settings.remove_wallet.body')}</UIText>
-            <UIBanner
-                tone='negative'
-                title={t('settings.remove_wallet.warning')}
-            />
+            {isBackupRequired ? (
+                <UIBanner
+                    tone='negative'
+                    title={t('settings.remove_wallet.not_backed_up_title')}
+                    body={t('settings.remove_wallet.not_backed_up_body')}
+                    actionLabel={t('settings.remove_wallet.back_up_first')}
+                    onAction={backUpFirst}
+                />
+            ) : (
+                <UIBanner
+                    tone='negative'
+                    title={t('settings.remove_wallet.warning')}
+                />
+            )}
             {hasFailed ? (
                 <UIBanner
                     tone='negative'

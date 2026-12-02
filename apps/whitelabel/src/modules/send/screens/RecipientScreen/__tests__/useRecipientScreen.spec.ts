@@ -13,6 +13,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
+import * as Clipboard from 'expo-clipboard'
 import type { HoldingRowModel } from '@modules/portfolio'
 
 const mocks = vi.hoisted(() => ({
@@ -37,6 +38,10 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
 
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     useSelectedScope: (chainId: string) => ({ chainId, networkId: 'mainnet' }),
+}))
+
+vi.mock('@hooks/useHomeChainScope', () => ({
+    useHomeChainScope: () => ({ chainId: 'algorand', networkId: 'mainnet' }),
 }))
 
 vi.mock('@perawallet/wallet-core-deeplinks', () => ({
@@ -199,5 +204,26 @@ describe('useRecipientScreen', () => {
             kind: 'other-chain',
             chainId: 'ethereum',
         })
+    })
+
+    it('pastes the clipboard into the field', async () => {
+        vi.mocked(Clipboard.getStringAsync).mockResolvedValueOnce('PASTED')
+        const { result } = renderHook(() => useRecipientScreen())
+
+        await act(() => result.current.paste())
+
+        expect(result.current.input).toBe('PASTED')
+    })
+
+    it('keeps the field as it was when the clipboard cannot be read', async () => {
+        vi.mocked(Clipboard.getStringAsync).mockRejectedValueOnce(
+            new Error('denied'),
+        )
+        const { result } = renderHook(() => useRecipientScreen())
+        act(() => result.current.setInput('typed'))
+
+        await act(() => result.current.paste())
+
+        expect(result.current.input).toBe('typed')
     })
 })

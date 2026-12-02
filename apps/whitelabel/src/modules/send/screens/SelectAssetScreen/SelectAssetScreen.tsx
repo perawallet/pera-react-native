@@ -10,8 +10,13 @@
  limitations under the License
  */
 
+import { FlashList } from '@shopify/flash-list'
 import { UIEmptyState, UIScreen } from '@components/core'
-import { HoldingRow, HoldingRowSkeleton } from '@modules/portfolio'
+import {
+    HoldingRow,
+    HoldingRowSkeleton,
+    type HoldingRowModel,
+} from '@modules/portfolio'
 import { useT } from '../../../../i18n'
 import { useSelectAssetScreen } from './useSelectAssetScreen'
 
@@ -19,6 +24,14 @@ export const SelectAssetScreen = () => {
     const t = useT()
     const { holdings, currency, isLoading, select, goBack } =
         useSelectAssetScreen()
+
+    const renderItem = ({ item }: { item: HoldingRowModel }) => (
+        <HoldingRow
+            holding={item}
+            currency={currency}
+            onPress={select}
+        />
+    )
 
     const renderEmpty = () =>
         isLoading ? (
@@ -35,18 +48,14 @@ export const SelectAssetScreen = () => {
             title={t('send.select_asset.title')}
             onBack={goBack}
             backLabel={t('common.back')}
-            isScrollable
         >
-            {holdings.length > 0
-                ? holdings.map(holding => (
-                      <HoldingRow
-                          key={holding.key}
-                          holding={holding}
-                          currency={currency}
-                          onPress={select}
-                      />
-                  ))
-                : renderEmpty()}
+            <FlashList
+                data={holdings}
+                keyExtractor={item => item.key}
+                renderItem={renderItem}
+                extraData={currency}
+                ListEmptyComponent={renderEmpty}
+            />
         </UIScreen>
     )
 }

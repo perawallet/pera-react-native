@@ -11,10 +11,30 @@
  */
 
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { useQRScanSheet } from '../useQRScanSheet'
 
+vi.mock('@perawallet/wallet-core-security', async () => {
+    const { create } = await import('zustand')
+    const useSecurityStore = create<{
+        isAppLockActive: boolean
+        setAppLockActive: (active: boolean) => void
+    }>()(set => ({
+        isAppLockActive: true,
+        setAppLockActive: active => set({ isAppLockActive: active }),
+    }))
+    return {
+        useSecurityStore,
+        isAppLocked: () => useSecurityStore.getState().isAppLockActive,
+    }
+})
+
 describe('useQRScanSheet', () => {
+    beforeEach(() => {
+        useSecurityStore.getState().setAppLockActive(false)
+    })
+
     it('hands one code over once however often the frame loop reports it', () => {
         const onScanned = vi.fn()
         const { result } = renderHook(() =>
@@ -55,5 +75,25 @@ describe('useQRScanSheet', () => {
         act(() => result.current.onBarcodeScanned([{ rawValue: 'B' }]))
 
         expect(onScanned).toHaveBeenNthCalledWith(2, 'B')
+    })
+
+    it('stops the camera and drops scans while the app is locked', () => {
+        const onScanned = vi.fn()
+        const { result } = renderHook(() =>
+            useQRScanSheet({ isOpen: true, onScanned }),
+        )
+        expect(result.current.isCameraActive).toBe(true)
+
+        act(() => useSecurityStore.getState().setAppLockActive(true))
+        act(() => result.current.onBarcodeScanned([{ rawValue: 'ADDR' }]))
+
+        expect(result.current.isCameraActive).toBe(false)
+        expect(onScanned).not.toHaveBeenCalled()
+
+        act(() => useSecurityStore.getState().setAppLockActive(false))
+        act(() => result.current.onBarcodeScanned([{ rawValue: 'ADDR' }]))
+
+        expect(result.current.isCameraActive).toBe(true)
+        expect(onScanned).toHaveBeenCalledExactlyOnceWith('ADDR')
     })
 })

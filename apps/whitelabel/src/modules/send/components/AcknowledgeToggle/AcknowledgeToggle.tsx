@@ -36,6 +36,7 @@ export const AcknowledgeToggle = ({
             />
         }
         onPress={onToggle}
+        isChecked={isChecked}
         testID={testID}
     />
 )

@@ -72,4 +72,32 @@ describe('UIListRow', () => {
         expect(props.accessibilityState).toEqual({ selected: false })
         expect(screen.queryByTestId('ui-icon-check')).toBeNull()
     })
+
+    it('announces an on/off row as a checkbox with its state', () => {
+        const { rerender } = render(
+            <UIListRow
+                title='I understand'
+                isChecked={false}
+                onPress={vi.fn()}
+            />,
+        )
+        const lastProps = () =>
+            vi.mocked(TouchableOpacity).mock.lastCall![0] as {
+                accessibilityRole: string
+                accessibilityState: { checked: boolean }
+            }
+
+        expect(lastProps().accessibilityRole).toBe('checkbox')
+        expect(lastProps().accessibilityState).toMatchObject({ checked: false })
+
+        rerender(
+            <UIListRow
+                title='I understand'
+                isChecked
+                onPress={vi.fn()}
+            />,
+        )
+
+        expect(lastProps().accessibilityState).toMatchObject({ checked: true })
+    })
 })

@@ -10,11 +10,11 @@
  limitations under the License
  */
 
-import { View } from 'react-native'
+import { TouchableOpacity, View } from 'react-native'
 import type { ColorRole } from '../../../brand/types'
 import { UIIcon, type IconName } from '../UIIcon'
-import { UILinkText } from '../UILinkText'
 import { UIText } from '../UIText'
+import { BANNER_ACTION_HIT_SLOP } from './constants'
 import { useStyles } from './styles'
 
 export type UIBannerTone = 'info' | 'warning' | 'negative'
@@ -68,11 +68,18 @@ export const UIBanner = ({
                     </UIText>
                 ) : null}
                 {actionLabel && onAction ? (
-                    <UIText variant='bodyStrong'>
-                        <UILinkText onPress={onAction}>
+                    <TouchableOpacity
+                        onPress={onAction}
+                        hitSlop={BANNER_ACTION_HIT_SLOP}
+                        accessibilityRole='link'
+                    >
+                        <UIText
+                            variant='bodyStrong'
+                            color='primary'
+                        >
                             {actionLabel}
-                        </UILinkText>
-                    </UIText>
+                        </UIText>
+                    </TouchableOpacity>
                 ) : null}
             </View>
         </View>

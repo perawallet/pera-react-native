@@ -18,10 +18,17 @@ const mocks = vi.hoisted(() => ({
     deleteAllData: vi.fn(),
     resetOnboarding: vi.fn(),
     usePreventRemove: vi.fn(),
+    navigate: vi.fn(),
+    isBackupRequired: false,
 }))
 
 vi.mock('@react-navigation/native', () => ({
     usePreventRemove: mocks.usePreventRemove,
+    useNavigation: () => ({ navigate: mocks.navigate }),
+}))
+
+vi.mock('@perawallet/wallet-core-backup', () => ({
+    useRequiresMnemonicBackup: () => mocks.isBackupRequired,
 }))
 
 vi.mock('@modules/security', () => ({
@@ -44,6 +51,27 @@ describe('useSettingsRemoveWalletScreen', () => {
     beforeEach(() => {
         mocks.requirePinVerification.mockResolvedValue(true)
         mocks.deleteAllData.mockResolvedValue(undefined)
+        mocks.isBackupRequired = false
+    })
+
+    it('asks for nothing more when the phrase is backed up', () => {
+        const { result } = renderHook(() => useSettingsRemoveWalletScreen())
+
+        expect(result.current.isBackupRequired).toBe(false)
+    })
+
+    it('offers the backup flow when the phrase was never backed up', () => {
+        mocks.isBackupRequired = true
+        const { result } = renderHook(() => useSettingsRemoveWalletScreen())
+
+        expect(result.current.isBackupRequired).toBe(true)
+
+        act(() => result.current.backUpFirst())
+
+        expect(mocks.navigate).toHaveBeenCalledWith('Backup', {
+            screen: 'ShowPhrase',
+        })
+        expect(mocks.deleteAllData).not.toHaveBeenCalled()
     })
 
     it('wipes nothing when the PIN is not verified', async () => {

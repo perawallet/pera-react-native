@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useAccountBalancesInvalidator } from '@perawallet/wallet-core-accounts'
@@ -26,6 +26,7 @@ import {
     useTransactionSendFlow,
     type SendTransactionParams,
 } from '@perawallet/wallet-core-transactions'
+import { useSyncRefresh } from '@hooks/useSyncRefresh'
 import type { MainStackParamList, SendStackParamList } from '@navigation/types'
 import { SEND_FEE_PRESET } from '../../constants'
 import { useSendScope } from '../../hooks/useSendScope'
@@ -54,7 +55,7 @@ const LEAVE_ACTIONS = new Set(['GO_BACK', 'POP', 'POP_TO_TOP'])
 export const useResultScreen = (): UseResultScreenResult => {
     const navigation =
         useNavigation<NativeStackNavigationProp<SendStackParamList>>()
-    const { asset, scope, account } = useSendScope()
+    const { asset, scope, account, senderAddress } = useSendScope()
     const origin = useSendStore(state => state.origin)
     const recipient = useSendStore(state => state.recipient)
     const amount = useSendStore(state => state.amount)
@@ -66,6 +67,16 @@ export const useResultScreen = (): UseResultScreenResult => {
     )
     const { invalidate: invalidateAccountBalances } =
         useAccountBalancesInvalidator()
+    // History reads synced rows, so "View transaction" finds this send only
+    // once the sender has been synced again.
+    const senderAddresses = useMemo(
+        () => (senderAddress ? [senderAddress] : []),
+        [senderAddress],
+    )
+    const { refresh: refreshSender } = useSyncRefresh({
+        addresses: senderAddresses,
+        scope,
+    })
     const { execute } = useTransactionSendFlow(scope)
     const { rejectRequest } = useSigningRequest()
 
@@ -127,6 +138,7 @@ export const useResultScreen = (): UseResultScreenResult => {
         execute({ params })
             .then(id => {
                 invalidateAccountBalances()
+                refreshSender()
                 setTxId(id)
                 setStatus('success')
             })
