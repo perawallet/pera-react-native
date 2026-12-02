@@ -10,12 +10,16 @@
  limitations under the License
  */
 
+import path from 'node:path'
 import type { ExpoConfig } from 'expo/config'
 import { brandIdentity } from './src/brand/identity.ts'
+import { resolveBrandDir } from './src/brand/resolveBrandDir.ts'
 import { parseBrand } from './src/brand/schema.ts'
-import type { AppEnv } from './src/brand/types.ts'
 
-const brandId = process.env.BRAND ?? 'default'
+const brandDir = resolveBrandDir(
+    path.join(__dirname, 'brands'),
+    process.env.BRAND ?? 'default',
+)
 const appEnv = process.env.APP_ENV ?? 'development'
 
 if (appEnv !== 'development' && appEnv !== 'staging') {
@@ -24,9 +28,9 @@ if (appEnv !== 'development' && appEnv !== 'staging') {
     )
 }
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const brand = parseBrand(require(`./brands/${brandId}/brand.ts`).brand)
-const identity = brandIdentity(brand, appEnv as AppEnv)
+// oxlint-disable-next-line typescript/no-require-imports
+const brand = parseBrand(require(path.join(brandDir, 'brand.ts')).brand)
+const identity = brandIdentity(brand, appEnv)
 const assets = `./brands/${brand.id}/assets`
 const { palette, typography } = brand.theme
 
