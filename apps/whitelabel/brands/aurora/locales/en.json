@@ -1,3 +1,3 @@
 {
-    "onboarding": { "welcome": { "title": "Step into {{brandName}}" } }
+    "bootstrap": { "loading": "Warming up {{brandName}}" }
 }

@@ -58,6 +58,13 @@ describe('buildTheme', () => {
         ).toBeUndefined()
     })
 
+    it('carries the fixed border and size tokens', () => {
+        const theme = buildTheme(make(), 'light')
+
+        expect(theme.borders).toEqual({ none: 0, sm: 1, md: 2 })
+        expect(theme.sizes).toEqual({ pinDot: 14 })
+    })
+
     it('passes the radius through', () => {
         const radius = { sm: 1, md: 2, lg: 3, pill: 99 }
         expect(buildTheme(make({ radius }), 'light').radius).toEqual(radius)

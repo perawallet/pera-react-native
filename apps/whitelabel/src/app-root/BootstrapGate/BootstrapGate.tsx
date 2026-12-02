@@ -11,23 +11,22 @@
  */
 
 import type { ReactNode } from 'react'
-import { View } from 'react-native'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { UIEmptyState, UIScreen } from '@components/core'
 import { useT } from '../../i18n'
 import { AppProviders } from '../../providers/AppProviders'
 import { useAppBootstrap, type AppInitError } from '../../useAppBootstrap'
-import { useStyles } from './styles'
 
 // A keystore-integrity failure recurs on every launch, so the generic "try
 // restarting" copy would send users toward a destructive reinstall.
-const ERROR_COPY: Record<AppInitError, { title: string; body: string }> = {
+const ERROR_COPY: Record<AppInitError, { title: I18nKey; body: I18nKey }> = {
     keystore: {
-        title: 'bootstrap.keystore_error.title',
-        body: 'bootstrap.keystore_error.body',
+        title: i18nKey('bootstrap.keystore_error.title'),
+        body: i18nKey('bootstrap.keystore_error.body'),
     },
     generic: {
-        title: 'bootstrap.error.title',
-        body: 'bootstrap.error.body',
+        title: i18nKey('bootstrap.error.title'),
+        body: i18nKey('bootstrap.error.body'),
     },
 }
 
@@ -35,7 +34,6 @@ type BootstrapGateProps = { children: ReactNode }
 
 export const BootstrapGate = ({ children }: BootstrapGateProps) => {
     const t = useT()
-    const styles = useStyles()
     const {
         bootstrapped,
         persister,
@@ -52,26 +50,24 @@ export const BootstrapGate = ({ children }: BootstrapGateProps) => {
 
     return (
         <UIScreen>
-            <View style={styles.centered}>
-                {copy ? (
-                    <UIEmptyState
-                        icon='alert-triangle'
-                        title={t(copy.title)}
-                        body={t(copy.body)}
-                        actionLabel={t('bootstrap.error.retry')}
-                        onAction={retryBootstrap}
-                    />
-                ) : (
-                    <UIEmptyState
-                        icon='shield'
-                        title={t(
-                            isUpdatingData
-                                ? 'bootstrap.updating_data'
-                                : 'bootstrap.loading',
-                        )}
-                    />
-                )}
-            </View>
+            {copy ? (
+                <UIEmptyState
+                    icon='alert-triangle'
+                    title={t(copy.title)}
+                    body={t(copy.body)}
+                    actionLabel={t('bootstrap.error.retry')}
+                    onAction={retryBootstrap}
+                />
+            ) : (
+                <UIEmptyState
+                    icon='shield'
+                    title={t(
+                        isUpdatingData
+                            ? 'bootstrap.updating_data'
+                            : 'bootstrap.loading',
+                    )}
+                />
+            )}
         </UIScreen>
     )
 }

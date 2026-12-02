@@ -3,7 +3,7 @@
  */
 
 import { defineRule } from 'lanekeep'
-import { EN_JSON, flattenLocale, isStringLeaf } from '../shared/locale.js'
+import { enJsonFor, flattenLocale, isStringLeaf } from '../shared/locale.js'
 import { TEST_SUPPORT, productionSource } from '../shared/scope.js'
 
 export default defineRule({
@@ -13,7 +13,7 @@ export default defineRule({
         message:
             'i18nKey() must take one string literal that names a string in en.json',
         remediation:
-            "Spell the whole key as a literal, and point it at an existing string in apps/mobile/src/i18n/locales/en.json, or add the copy to en.json and every other locale. A key naming an object does not render; a plural key is accepted by its base. A key that varies becomes one i18nKey('...') per value, in a literal map.",
+            "Spell the whole key as a literal, and point it at an existing string in the app's base en.json (apps/mobile/src/i18n/locales/en.json, or the app's own under apps/<app>/src/i18n/locales/), or add the copy to en.json and every other locale. A key naming an object does not render; a plural key is accepted by its base. A key that varies becomes one i18nKey('...') per value, in a literal map.",
         examples: {
             bad: 'i18nKey(`errors.${code}.title`)',
             good: "i18nKey('errors.general.title')",
@@ -51,7 +51,7 @@ export default defineRule({
         }
 
         const key = text.slice(1, -1)
-        const raw = ctx.readFile(EN_JSON)
+        const raw = ctx.readFile(enJsonFor(ctx.filePath))
         if (raw === undefined) return
         const flat = flattenLocale(raw)
         if (

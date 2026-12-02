@@ -29,6 +29,8 @@ declare module '@rneui/themed' {
         radius: BrandConfig['theme']['radius']
         typography: Record<TextVariant, TextStyle>
         controlHeight: { md: number; lg: number }
+        borders: { none: number; sm: number; md: number }
+        sizes: { pinDot: number }
         qr: { foreground: string; background: string }
     }
 }

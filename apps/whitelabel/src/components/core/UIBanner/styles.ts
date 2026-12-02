@@ -22,7 +22,7 @@ export const useStyles = makeStyles((theme, { accent }: StyleProps) => {
             gap: theme.spacing.md,
             padding: theme.spacing.md,
             borderRadius: theme.radius.md,
-            borderWidth: 1,
+            borderWidth: theme.borders.sm,
             borderColor: theme.colors[accent],
             backgroundColor: theme.colors.surface,
         },

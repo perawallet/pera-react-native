@@ -17,6 +17,8 @@ import { QR_COLORS } from './qr'
 import { buildTypography } from './typography'
 
 const CONTROL_HEIGHT = { md: 48, lg: 56 }
+const BORDERS = { none: 0, sm: 1, md: 2 }
+const SIZES = { pinDot: 14 }
 
 export const buildTheme = (brand: BrandConfig, mode: ColorMode): Theme => {
     const { palette, radius, spacingUnit: u, typography } = brand.theme
@@ -39,6 +41,8 @@ export const buildTheme = (brand: BrandConfig, mode: ColorMode): Theme => {
         radius,
         typography: buildTypography(typography.fontFamily),
         controlHeight: CONTROL_HEIGHT,
+        borders: BORDERS,
+        sizes: SIZES,
         qr: QR_COLORS,
     }) as Theme
 }

@@ -40,4 +40,14 @@ describe('pera/error-params-match-copy', () => {
 
         expect(found.filter(v => v.file.endsWith('.good.ts'))).toEqual([])
     })
+
+    it("reads a file under apps/whitelabel against that app's own en.json, whose i18n fills {{brandName}} itself", async () => {
+        const found = await runRule(
+            RULE,
+            'lanekeep/__tests__/fixtures/apps/whitelabel/error-params.ts',
+        )
+
+        expect(locations(found)).toEqual(['error-params.ts:4'])
+        expect(found[0]?.message).toContain('{{number}}')
+    })
 })

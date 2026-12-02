@@ -24,4 +24,16 @@ describe('pera/translation-key-exists', () => {
 
         expect(found.filter(v => v.file.endsWith('t-keys.good.ts'))).toEqual([])
     })
+
+    it("checks a file under apps/whitelabel against that app's own en.json", async () => {
+        const found = await runRule(
+            RULE,
+            'lanekeep/__tests__/fixtures/apps/whitelabel/t-keys.ts',
+        )
+
+        expect(locations(found)).toEqual(['t-keys.ts:4'])
+        expect(found.map(v => v.message)).toEqual([
+            '"common.back_online" is not a key in en.json',
+        ])
+    })
 })

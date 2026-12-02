@@ -25,7 +25,7 @@ export const useStyles = makeStyles((theme, { hasError }: StyleProps) => ({
         gap: theme.spacing.sm,
         paddingHorizontal: theme.spacing.md,
         borderRadius: theme.radius.md,
-        borderWidth: 1,
+        borderWidth: theme.borders.sm,
         borderColor: hasError ? theme.colors.negative : theme.colors.border,
         backgroundColor: theme.colors.surface,
     },

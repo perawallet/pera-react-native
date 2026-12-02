@@ -311,9 +311,6 @@
                 "description": "Import from another wallet that uses a 12-word recovery passphrase",
                 "title": "12-word passphrase"
             }
-        },
-        "welcome": {
-            "title": "Welcome to\n{{brandName}}"
         }
     },
     "security": {
@@ -420,12 +417,6 @@
             "replaced": "Replaced by another transaction",
             "replacement_not_needed": "Not needed: the original transaction confirmed first"
         }
-    },
-    "common": {
-        "back": "Back",
-        "delete": "Delete",
-        "biometric_unlock": "Unlock with biometrics",
-        "pin_progress": "{{filled}} of {{length}} digits entered"
     },
     "bootstrap": {
         "loading": "Starting up",

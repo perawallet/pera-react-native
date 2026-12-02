@@ -12,14 +12,12 @@
 
 import { makeStyles } from '@rneui/themed'
 
-const DOT_SIZE = 14
-
 export const useStyles = makeStyles(theme => {
     const dot = {
-        width: DOT_SIZE,
-        height: DOT_SIZE,
+        width: theme.sizes.pinDot,
+        height: theme.sizes.pinDot,
         borderRadius: theme.radius.pill,
-        borderWidth: 1,
+        borderWidth: theme.borders.sm,
         borderColor: theme.colors.primary,
     }
     return {

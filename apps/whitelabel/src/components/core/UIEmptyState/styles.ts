@@ -14,6 +14,8 @@ import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
     container: {
+        flexGrow: 1,
+        justifyContent: 'center',
         alignItems: 'center',
         gap: theme.spacing.md,
         padding: theme.spacing.xl,

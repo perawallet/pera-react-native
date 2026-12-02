@@ -15,8 +15,6 @@ import { i18n } from '../index'
 
 describe('i18n instance', () => {
     it('applies the brand override and interpolates the brand name', () => {
-        expect(i18n.t('onboarding.welcome.title')).toBe(
-            `Meet ${brand.displayName}`,
-        )
+        expect(i18n.t('bootstrap.loading')).toBe(`Opening ${brand.displayName}`)
     })
 })

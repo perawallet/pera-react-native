@@ -3,7 +3,7 @@
  */
 
 import { defineRule } from 'lanekeep'
-import { EN_JSON, leafKeys } from '../shared/locale.js'
+import { enJsonFor, leafKeys } from '../shared/locale.js'
 import { productionSource } from '../shared/scope.js'
 
 export default defineRule({
@@ -12,7 +12,7 @@ export default defineRule({
     card: {
         message: 't() names a key that is not in en.json',
         remediation:
-            "Point t() at an existing key in apps/mobile/src/i18n/locales/en.json, or add the copy to en.json and every other locale. A key naming an object does not render; a plural key is looked up by its base, as t('items', { count }).",
+            "Point t() at an existing key in the app's base en.json (apps/mobile/src/i18n/locales/en.json, or the app's own under apps/<app>/src/i18n/locales/), or add the copy to en.json and every other locale. A key naming an object does not render; a plural key is looked up by its base, as t('items', { count }).",
         examples: {
             bad: "t('common.bak_online')",
             good: "t('common.back_online')",
@@ -38,7 +38,7 @@ export default defineRule({
             key = text.slice(1, -1)
         }
 
-        const raw = ctx.readFile(EN_JSON)
+        const raw = ctx.readFile(enJsonFor(ctx.filePath))
         if (raw === undefined) return
         const keys = leafKeys(raw)
         if (
