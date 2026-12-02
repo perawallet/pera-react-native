@@ -50,6 +50,12 @@ export {
     type KeystoreMigrationModuleDescriptor,
 } from './keystore/keystoreMigrationModules'
 export { hasKeyMaterial, writePasskeyCredential } from './keystore/maintenance'
+export {
+    collectKeystoreDiagnostics,
+    type FlatRecordDiagnostic,
+    type KeystoreDiagnostics,
+    type KeystoreRecordDiagnostic,
+} from './keystore/keystoreDiagnostics'
 export { isPasskeyCredentialType } from './keystore/passkeyCredentials/passkeyCredentialTypes'
 export type { FlatProviderCredential } from './keystore/passkeyCredentials/splitProviderCredential'
 export type { PasskeySplitResult } from './keystore/passkeyCredentials/splitFlatPasskeyCredentials'
