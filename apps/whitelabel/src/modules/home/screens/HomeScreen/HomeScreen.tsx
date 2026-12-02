@@ -12,7 +12,14 @@
 
 import { FlashList } from '@shopify/flash-list'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { UIEmptyState, UIIcon, UIScreen, UIView } from '@components/core'
+import {
+    UIEmptyState,
+    UIIcon,
+    UIScreen,
+    UIText,
+    UIView,
+} from '@components/core'
+import { ActivityFeeds, ActivityRow } from '@modules/activity'
 import { BackupReminderBanner } from '@modules/backup'
 import {
     HoldingRow,
@@ -21,15 +28,79 @@ import {
 } from '@modules/portfolio'
 import { BrandLogo } from '../../../../brand'
 import { useT } from '../../../../i18n'
-import { SKELETON_ROW_KEYS } from './constants'
 import { useStyles } from './styles'
-import { useHomeScreen } from './useHomeScreen'
+import { useHomeScreen, type HomeListItem } from './useHomeScreen'
 
 export const HomeScreen = () => {
     const t = useT()
     const { bottom } = useSafeAreaInsets()
     const styles = useStyles({ bottomInset: bottom })
-    const { portfolio, goToSend, goToReceive } = useHomeScreen()
+    const {
+        portfolio,
+        activity,
+        items,
+        goToSend,
+        goToReceive,
+        openAsset,
+        openTransaction,
+    } = useHomeScreen()
+
+    const renderItem = ({ item }: { item: HomeListItem }) => {
+        switch (item.kind) {
+            case 'holding': {
+                return (
+                    <HoldingRow
+                        holding={item.holding}
+                        currency={portfolio.currency}
+                        onPress={openAsset}
+                    />
+                )
+            }
+            case 'holdings-empty': {
+                return (
+                    <UIEmptyState
+                        icon='arrow-down-left'
+                        title={t('portfolio.empty_title')}
+                        actionLabel={t('portfolio.receive')}
+                        onAction={goToReceive}
+                    />
+                )
+            }
+            case 'activity-title': {
+                return (
+                    <UIView style={styles.sectionTitle}>
+                        <UIText variant='heading'>{t('activity.title')}</UIText>
+                    </UIView>
+                )
+            }
+            case 'activity': {
+                return (
+                    <ActivityRow
+                        row={item.row}
+                        onPress={openTransaction}
+                    />
+                )
+            }
+            case 'activity-empty': {
+                return activity.isLoadFailed ? (
+                    <UIEmptyState
+                        icon='info'
+                        title={t('activity.load_failed')}
+                        actionLabel={t('common.try_again')}
+                        onAction={activity.retry}
+                    />
+                ) : (
+                    <UIEmptyState
+                        icon='arrow-down-left'
+                        title={t('activity.empty_title')}
+                    />
+                )
+            }
+            case 'skeleton': {
+                return <HoldingRowSkeleton />
+            }
+        }
+    }
 
     return (
         <UIScreen
@@ -37,15 +108,12 @@ export const HomeScreen = () => {
             headerRight={<UIIcon name='settings' />}
             hasContentPadding={false}
         >
+            <ActivityFeeds feeds={activity.feeds} />
             <FlashList
-                data={portfolio.holdings}
-                keyExtractor={holding => holding.key}
-                renderItem={({ item }) => (
-                    <HoldingRow
-                        holding={item}
-                        currency={portfolio.currency}
-                    />
-                )}
+                data={items}
+                keyExtractor={item => item.key}
+                getItemType={item => item.kind}
+                renderItem={renderItem}
                 contentContainerStyle={styles.list}
                 ListHeaderComponent={
                     <UIView style={styles.header}>
@@ -61,22 +129,7 @@ export const HomeScreen = () => {
                         />
                     </UIView>
                 }
-                ListEmptyComponent={
-                    portfolio.isLoading ? (
-                        <>
-                            {SKELETON_ROW_KEYS.map(key => (
-                                <HoldingRowSkeleton key={key} />
-                            ))}
-                        </>
-                    ) : (
-                        <UIEmptyState
-                            icon='arrow-down-left'
-                            title={t('portfolio.empty_title')}
-                            actionLabel={t('portfolio.receive')}
-                            onAction={goToReceive}
-                        />
-                    )
-                }
+                onEndReached={activity.hasMore ? activity.fetchMore : undefined}
                 refreshing={portfolio.isRefreshing}
                 onRefresh={portfolio.refetch}
             />

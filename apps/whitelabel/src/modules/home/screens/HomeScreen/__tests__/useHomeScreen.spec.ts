@@ -15,7 +15,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
     navigation: { navigate: vi.fn() },
-    portfolio: { holdings: [] } as unknown,
+    portfolio: { holdings: [], isLoading: false } as Record<string, unknown>,
+    activity: { rows: [], isLoading: false } as Record<string, unknown>,
 }))
 
 vi.mock('@react-navigation/native', () => ({
@@ -26,11 +27,17 @@ vi.mock('@modules/portfolio', () => ({
     usePortfolio: () => mocks.portfolio,
 }))
 
+vi.mock('@modules/activity', () => ({
+    useActivity: () => mocks.activity,
+}))
+
 import { useHomeScreen } from '../useHomeScreen'
 
 describe('useHomeScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mocks.portfolio = { holdings: [], isLoading: false }
+        mocks.activity = { rows: [], isLoading: false }
     })
 
     it('exposes the portfolio', () => {
@@ -55,5 +62,72 @@ describe('useHomeScreen', () => {
         act(() => result.current.goToReceive())
 
         expect(mocks.navigation.navigate).toHaveBeenCalledWith('Receive', {})
+    })
+
+    it('lists the holdings, then the activity under its title', () => {
+        mocks.portfolio = {
+            holdings: [{ key: 'algorand:0' }],
+            isLoading: false,
+        }
+        mocks.activity = {
+            rows: [{ key: 'algorand:TX1' }, { key: 'algorand:TX2' }],
+            isLoading: false,
+        }
+
+        const { result } = renderHook(() => useHomeScreen())
+
+        expect(result.current.items.map(item => item.kind)).toEqual([
+            'holding',
+            'activity-title',
+            'activity',
+            'activity',
+        ])
+    })
+
+    it('shows skeletons while a section loads and its empty state once it has nothing', () => {
+        mocks.portfolio = { holdings: [], isLoading: true }
+
+        const { result } = renderHook(() => useHomeScreen())
+        const kinds = result.current.items.map(item => item.kind)
+
+        expect(kinds.slice(0, kinds.indexOf('activity-title'))).toEqual(
+            expect.arrayContaining(['skeleton']),
+        )
+        expect(kinds.at(-1)).toBe('activity-empty')
+        expect(new Set(result.current.items.map(item => item.key)).size).toBe(
+            kinds.length,
+        )
+    })
+
+    it("opens a holding's asset detail on its chain", () => {
+        const { result } = renderHook(() => useHomeScreen())
+
+        act(() =>
+            result.current.openAsset({
+                assetId: '0',
+                chainId: 'algorand',
+            } as never),
+        )
+
+        expect(mocks.navigation.navigate).toHaveBeenCalledWith('AssetDetail', {
+            assetId: '0',
+            chainId: 'algorand',
+        })
+    })
+
+    it("opens a row's transaction detail", () => {
+        const { result } = renderHook(() => useHomeScreen())
+
+        act(() =>
+            result.current.openTransaction({
+                chainId: 'algorand',
+                txId: 'TX1',
+            } as never),
+        )
+
+        expect(mocks.navigation.navigate).toHaveBeenCalledWith(
+            'TransactionDetail',
+            { chainId: 'algorand', txId: 'TX1' },
+        )
     })
 })

@@ -34,7 +34,8 @@ export type SendStackParamList = {
 export type MainStackParamList = {
     Home: undefined
     AssetDetail: { assetId: string; chainId: ChainId }
-    TransactionDetail: { chainId: ChainId; txId: string }
+    /** `assetId` names the asset-filtered history the row was opened from, which holds it. */
+    TransactionDetail: { chainId: ChainId; txId: string; assetId?: string }
     Send: NavigatorScreenParams<SendStackParamList>
     Receive: { chainId?: ChainId }
     Settings: undefined

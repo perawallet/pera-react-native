@@ -23,4 +23,8 @@ export const useStyles = makeStyles((theme, { bottomInset }: StyleProps) => ({
         gap: theme.spacing.md,
         paddingVertical: theme.spacing.md,
     },
+    sectionTitle: {
+        paddingTop: theme.spacing.lg,
+        paddingBottom: theme.spacing.sm,
+    },
 }))

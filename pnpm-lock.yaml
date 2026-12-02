@@ -1307,6 +1307,9 @@ importers:
       '@perawallet/wallet-core-signing':
         specifier: workspace:*
         version: link:../../packages/signing
+      '@perawallet/wallet-core-transactions':
+        specifier: workspace:*
+        version: link:../../packages/transactions
       '@perawallet/wallet-extension-platform':
         specifier: workspace:*
         version: link:../../extensions/platform

@@ -19,9 +19,10 @@ import { formatFiatTotal } from '../../utils/formatFiatTotal'
 export type HoldingRowProps = {
     holding: HoldingRowModel
     currency: string
+    onPress: (holding: HoldingRowModel) => void
 }
 
-export const HoldingRow = ({ holding, currency }: HoldingRowProps) => (
+export const HoldingRow = ({ holding, currency, onPress }: HoldingRowProps) => (
     <UIListRow
         leading={
             <UIAvatar
@@ -37,6 +38,7 @@ export const HoldingRow = ({ holding, currency }: HoldingRowProps) => (
             holding.symbol,
         )}
         value={formatFiatTotal(holding.fiatValue, currency)}
+        onPress={() => onPress(holding)}
         testID={`holding-${holding.key}`}
     />
 )

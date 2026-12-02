@@ -58,7 +58,8 @@
         "cancel": "Cancel",
         "delete": "Delete",
         "pin_progress": "{{filled}} of {{length}} digits entered",
-        "try_again": "Try again"
+        "try_again": "Try again",
+        "back": "Back"
     },
     "errors": {
         "account": {
@@ -514,5 +515,27 @@
         "send": "Send",
         "receive": "Receive",
         "empty_title": "Your wallet is empty"
+    },
+    "activity": {
+        "title": "Activity",
+        "empty_title": "No activity yet",
+        "load_failed": "Couldn't load your activity",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "status": {
+            "pending": "Pending",
+            "confirmed": "Confirmed",
+            "failed": "Failed"
+        }
+    },
+    "transaction": {
+        "title": "Transaction",
+        "status": "Status",
+        "date": "Date",
+        "from": "From",
+        "to": "To",
+        "id": "Transaction ID",
+        "view_on_explorer": "View on explorer",
+        "not_found": "This transaction isn't in your activity"
     }
 }
