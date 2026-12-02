@@ -39,7 +39,7 @@ final class LegacyDataBuilder {
             sqliteReader = reader
         }
 
-        let defaultsReader = resolved.flatMap { UserDefaultsReader(suiteName: $0.appGroupId) }
+        let defaultsReader = resolved.map { _ in UserDefaultsReader() }
         let prefs = defaultsReader?.read() ?? UserDefaultsReader.Preferences()
         let tooltips = defaultsReader?.readTooltips() ?? UserDefaultsReader.Tooltips()
         let dismissedBannerIds = defaultsReader?.readDismissedBannerIds() ?? []

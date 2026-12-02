@@ -35,6 +35,7 @@ import {
     migrateWalletConnect,
     type WalletConnectMigrationResult,
 } from './migrateWalletConnect'
+import type { PreferenceWriteMode } from './writeMode'
 
 export type ExtrasMigrationResult = {
     preferences: boolean
@@ -75,6 +76,8 @@ export type ExtrasMigrationOptions = {
     chainId: ChainId
     /** Defaults to every extras step. */
     steps?: ExtrasMigrationStepName[]
+    /** Steps that already ran once; preferences and swaps then only fill settings still at their defaults. */
+    rerunSteps?: ExtrasMigrationStepName[]
     /** Defaults to the keystore, as the v1 handler and blob importer do. */
     walletConnectSessionKeys?: WalletConnectV1SessionKeyStore
 }
@@ -84,6 +87,9 @@ export const runExtrasMigration = async (
     options: ExtrasMigrationOptions,
 ): Promise<ExtrasMigrationResult> => {
     const enabled = new Set(options.steps ?? EXTRAS_STEP_NAMES)
+    const rerun = new Set(options.rerunSteps ?? [])
+    const writeMode = (step: ExtrasMigrationStepName): PreferenceWriteMode =>
+        rerun.has(step) ? 'fillDefaults' : 'overwrite'
     const result: ExtrasMigrationResult = {
         preferences: false,
         swaps: false,
@@ -103,13 +109,17 @@ export const runExtrasMigration = async (
 
     if (enabled.has('preferences'))
         runStep(result, 'preferences', () => {
-            migratePreferences(data.preferences, options.chainId)
+            migratePreferences(
+                data.preferences,
+                options.chainId,
+                writeMode('preferences'),
+            )
             result.preferences = true
         })
 
     if (enabled.has('swaps'))
         runStep(result, 'swaps', () => {
-            migrateSwaps(data.preferences)
+            migrateSwaps(data.preferences, writeMode('swaps'))
             result.swaps = true
         })
 

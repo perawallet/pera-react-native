@@ -75,20 +75,27 @@ final class AppGroupResolver {
         resolve() != nil
     }
 
+    /// Where Pera 6 may have left its store. Empty on builds with no legacy App Group.
+    func storeCandidates() -> [URL] {
+        guard let container = writableContainer() else { return [] }
+        // Sandbox first: Pera 6 deletes it once the move to the App Group succeeds (and crashes if it can't), so one still
+        // there is the real store, while an App Group store beside it can be an empty one Pera 6's passkey extension made.
+        return [sandboxStoreURL(), container.coreDataStoreURL].compactMap { $0 }
+    }
+
+    // Before 6.8.0 Pera 6 kept the store here, and moved it to the App Group on first launch of 6.8+. Pera 7 shares the
+    // bundle id, so a user updating from 6.7 or older still has it.
+    func sandboxStoreURL() -> URL? {
+        fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(LegacyMigrationConstants.coreDataStoreFilename)
+    }
+
     private func walk() -> ResolvedContainer? {
-        guard let appGroupId = targetAppGroup else { return nil }
-        guard let containerURL = fileManager.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroupId
-        ) else {
-            return nil
-        }
-        let storeURL = containerURL.appendingPathComponent(
-            LegacyMigrationConstants.coreDataStoreFilename
-        )
-        guard isUsableSqliteFile(at: storeURL) else { return nil }
+        guard let container = writableContainer() else { return nil }
+        guard let storeURL = storeCandidates().first(where: isUsableSqliteFile) else { return nil }
         return ResolvedContainer(
-            appGroupId: appGroupId,
-            containerURL: containerURL,
+            appGroupId: container.appGroupId,
+            containerURL: container.containerURL,
             coreDataStoreURL: storeURL
         )
     }

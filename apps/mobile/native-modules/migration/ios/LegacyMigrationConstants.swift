@@ -36,6 +36,8 @@ enum LegacyMigrationConstants {
         static let tokenPrivate = "com.algorand.algorand.token.private"
         static let hdwallet = "com.algorand.algorand.hdwallet"
         static let biometricStorage = "com.algorand.algorand.biometric.storage"
+        // Pera 6's own reset clears this one too. Nothing in its public history writes to it, so the migration never reads it.
+        static let storage = "com.algorand.algorand.storage"
     }
 
     enum KeychainAccount {
@@ -72,7 +74,7 @@ enum LegacyMigrationConstants {
         static let collectibleFilterNotOwned = "cache.key.collectibleListFilter"
         static let nftListingViewType = "cache.key.collectibleGalleryUIStyle"
         static let accountSort = "cache.key.accountSortingAlgorithmName"
-        static let assetSort = "cache.key.accountAssetSortingAlgorithmNameKey"
+        static let assetSort = "cache.key.accountAssetSortingAlgorithmName"
         static let collectibleSort = "cache.key.collectibleSortingAlgorithmName"
         static let swapTermsAccepted = "cache.key.swap.isConfirmedUserAgreement"
         static let swapLastUsedAddress = "lastAddressUsedInSwapCompleted"
@@ -138,6 +140,23 @@ enum LegacyMigrationConstants {
             passcodeDontAskAgain,
             passcodeAppCount,
         ]
+
+        // Pera 6 writes to UserDefaults.standard, which Pera 7 inherits through the shared bundle id and also hands to
+        // third-party SDKs, so anything that reads or deletes there sticks to Pera 6's own keys.
+        private static let ownPrefixes = ["com.algorand.", "cache.key.", "promotion.dialog."]
+        private static let ownUnprefixedKeys: Set<String> = [
+            "shouldShowNewAccountAnimation",
+            "isMediaCleanupCompleted",
+            "isRekeySupported",
+            "shouldShowDevMenu",
+            "enableTestCards",
+            "overrideRemoteConfigValues",
+            "enableTestXOSwapPage",
+        ]
+
+        static func isPera6Key(_ key: String) -> Bool {
+            all.contains(key) || ownUnprefixedKeys.contains(key) || ownPrefixes.contains { key.hasPrefix($0) }
+        }
     }
 
     enum ErrorCode {

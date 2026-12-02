@@ -13,13 +13,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const {
+    settingsState,
     settingsMock,
     currenciesMock,
     assetsMock,
     collectiblesMock,
     accountsMock,
 } = vi.hoisted(() => ({
+    settingsState: { theme: 'system', privacyMode: false },
     settingsMock: {
+        getPreference: vi.fn(),
         setTheme: vi.fn(),
         setPrivacyMode: vi.fn(),
         setPreference: vi.fn(),
@@ -41,7 +44,10 @@ const {
 }))
 
 vi.mock('@perawallet/wallet-core-settings', () => ({
-    useSettingsStore: { getState: () => settingsMock },
+    useSettingsStore: {
+        getState: () => ({ ...settingsMock, ...settingsState }),
+        getInitialState: () => ({ theme: 'system', privacyMode: false }),
+    },
 }))
 
 vi.mock('@perawallet/wallet-core-currencies', () => ({
@@ -318,5 +324,21 @@ describe('migratePreferences > misc flags', () => {
         expect(
             rawCalls.find(c => c[0] === 'legacy.rawFlags.dropMe'),
         ).toBeUndefined()
+    })
+})
+
+describe('migratePreferences > re-run', () => {
+    it('keeps a setting the user changed and fills one still at its default', () => {
+        settingsState.theme = 'dark'
+
+        migrate(
+            buildPreferences({ theme: 'light', privacyMode: true }),
+            'algorand',
+            'fillDefaults',
+        )
+
+        expect(settingsMock.setTheme).not.toHaveBeenCalled()
+        expect(settingsMock.setPrivacyMode).toHaveBeenCalledWith(true)
+        settingsState.theme = 'system'
     })
 })

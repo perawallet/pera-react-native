@@ -110,4 +110,24 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
             true,
         )
     })
+
+    it('deletes keys an uninstalled Pera 6 left behind without bringing their accounts back', async () => {
+        installStubMigrationService({
+            hasData: false,
+            hasOrphanedSecrets: true,
+        })
+        const wipeOrphans = vi.spyOn(
+            getProvider().migration,
+            'wipeOrphanedLegacySecrets',
+        )
+
+        renderHook(() => useLegacyDataWipe({ isEnabled: true, delayMs: 0 }))
+
+        await waitFor(() => expect(wipeOrphans).toHaveBeenCalledOnce())
+        await expect(wipeOrphans.mock.results[0].value).resolves.toBe(true)
+        await expect(
+            getProvider().migration.wipeOrphanedLegacySecrets(),
+        ).resolves.toBe(false)
+        expect(useAccountsStore.getState().accounts).toEqual([])
+    })
 })

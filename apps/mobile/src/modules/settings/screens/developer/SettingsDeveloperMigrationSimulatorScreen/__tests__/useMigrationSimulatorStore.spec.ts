@@ -46,6 +46,7 @@ const plan: MigrationPlanSummary = {
 const createDevTools = (): MigrationDevTools => ({
     simulateLegacyDatabase: vi.fn().mockResolvedValue(undefined),
     simulatePreSixxAccounts: vi.fn().mockResolvedValue(undefined),
+    simulateOrphanedLegacySecrets: vi.fn().mockResolvedValue(undefined),
 })
 
 describe('useMigrationSimulatorStore', () => {
@@ -69,6 +70,7 @@ describe('useMigrationSimulatorStore', () => {
             version: 3,
             includeUnroutableAccounts: false,
             includeAuthState: false,
+            storeInAppSandbox: false,
         })
         const state = useMigrationSimulatorStore.getState()
         expect(state.results[0].outcome).toMatchObject({
@@ -77,6 +79,19 @@ describe('useMigrationSimulatorStore', () => {
         })
         expect(state.lastGenerated['pera.db']?.version).toBe(3)
         expect(state.isWorking).toBe(false)
+    })
+
+    it('asks for the pre-6.8 store location when that toggle is on', async () => {
+        const devTools = createDevTools()
+        mocks.devTools = devTools
+        await useMigrationSimulatorStore.getState().loadPlansIfNeeded()
+        useMigrationSimulatorStore.getState().setStoreInAppSandbox(true)
+
+        await useMigrationSimulatorStore.getState().generate()
+
+        expect(devTools.simulateLegacyDatabase).toHaveBeenCalledWith(
+            expect.objectContaining({ storeInAppSandbox: true }),
+        )
     })
 
     it('records a failed simulation as an error row', async () => {
@@ -118,5 +133,34 @@ describe('useMigrationSimulatorStore', () => {
         expect(
             useMigrationSimulatorStore.getState().results[0].outcome,
         ).toMatchObject({ kind: 'done', detail: 'blob written' })
+    })
+
+    it('writes orphaned Keychain secrets through the dev tools', async () => {
+        const devTools = createDevTools()
+        mocks.devTools = devTools
+
+        await useMigrationSimulatorStore.getState().generateOrphanedSecrets()
+
+        expect(devTools.simulateOrphanedLegacySecrets).toHaveBeenCalledOnce()
+        expect(
+            useMigrationSimulatorStore.getState().results[0].outcome,
+        ).toMatchObject({ kind: 'done' })
+    })
+
+    it('reports a failed orphaned-secrets write', async () => {
+        const devTools = createDevTools()
+        vi.mocked(devTools.simulateOrphanedLegacySecrets).mockRejectedValue(
+            new Error('no container'),
+        )
+        mocks.devTools = devTools
+
+        await useMigrationSimulatorStore.getState().generateOrphanedSecrets()
+
+        const state = useMigrationSimulatorStore.getState()
+        expect(state.results[0].outcome).toEqual({
+            kind: 'error',
+            message: 'no container',
+        })
+        expect(state.isWorking).toBe(false)
     })
 })

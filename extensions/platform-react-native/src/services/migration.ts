@@ -169,6 +169,16 @@ export class RNMigrationService implements MigrationService {
             await module.simulatePreSixxAccounts()
             this.keyValueStorage.removeItem(MIGRATION_SENTINEL_KEY)
         },
+        simulateOrphanedLegacySecrets: async (): Promise<void> => {
+            const module = getNativeModule()
+            if (
+                !module ||
+                typeof module.simulateOrphanedLegacySecrets !== 'function'
+            ) {
+                return
+            }
+            await module.simulateOrphanedLegacySecrets()
+        },
     }
 
     async resetLegacyData(): Promise<void> {
@@ -189,6 +199,16 @@ export class RNMigrationService implements MigrationService {
             )
         }
         await module.wipeMigratedLegacyData()
+    }
+
+    async wipeOrphanedLegacySecrets(): Promise<boolean> {
+        const module = getNativeModule()
+        // Android removes an app's Keystore keys on uninstall, so only iOS
+        // implements this.
+        if (!module || typeof module.wipeOrphanedLegacySecrets !== 'function') {
+            return false
+        }
+        return module.wipeOrphanedLegacySecrets()
     }
 
     async getCompletedStepVersions(): Promise<Nullable<MigrationStepVersions>> {
@@ -288,6 +308,10 @@ interface NativeLegacyMigrationModule {
     resetLegacyData?(): Promise<void>
 
     wipeMigratedLegacyData?(): Promise<void>
+
+    wipeOrphanedLegacySecrets?(): Promise<boolean>
+
+    simulateOrphanedLegacySecrets?(): Promise<void>
 }
 
 const getNativeModule = (): Nullable<NativeLegacyMigrationModule> =>

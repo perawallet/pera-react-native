@@ -90,6 +90,7 @@ export const createEmptyLegacyMigrationData = (
 export class StubMigrationService implements MigrationService {
     private data: LegacyMigrationData
     private hasData: boolean
+    private hasOrphanedSecrets: boolean
     private sentinel: MigrationSentinelValue | null = null
     private stepVersions: MigrationStepVersions | null = null
 
@@ -97,10 +98,12 @@ export class StubMigrationService implements MigrationService {
         options: {
             data?: LegacyMigrationData
             hasData?: boolean
+            hasOrphanedSecrets?: boolean
         } = {},
     ) {
         this.data = options.data ?? createEmptyLegacyMigrationData()
         this.hasData = options.hasData ?? false
+        this.hasOrphanedSecrets = options.hasOrphanedSecrets ?? false
     }
 
     async hasLegacyData(): Promise<boolean> {
@@ -138,6 +141,12 @@ export class StubMigrationService implements MigrationService {
 
     async wipeLegacyData() {
         this.hasData = false
+    }
+
+    async wipeOrphanedLegacySecrets(): Promise<boolean> {
+        if (this.hasData || !this.hasOrphanedSecrets) return false
+        this.hasOrphanedSecrets = false
+        return true
     }
 
     async getCompletedStepVersions(): Promise<MigrationStepVersions | null> {

@@ -51,6 +51,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
             setCompletedStepVersions: setCompletedStepVersionsMock,
         },
         keyValueStorage,
+        deviceInfo: { getDevicePlatform: () => 'ios' },
     }),
 }))
 

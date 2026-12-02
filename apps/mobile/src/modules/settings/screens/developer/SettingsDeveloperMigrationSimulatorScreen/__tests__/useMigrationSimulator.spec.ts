@@ -42,6 +42,7 @@ describe('useMigrationSimulator', () => {
         mocks.devTools = {
             simulateLegacyDatabase: vi.fn(),
             simulatePreSixxAccounts: vi.fn(),
+            simulateOrphanedLegacySecrets: vi.fn(),
         }
 
         const { result } = renderHook(() => useMigrationSimulator())

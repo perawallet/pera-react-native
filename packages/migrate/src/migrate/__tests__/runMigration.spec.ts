@@ -55,6 +55,7 @@ const buildMigrationService = (overrides: Partial<MigrationService> = {}) => {
         getMigrationPlans: vi.fn().mockResolvedValue([]),
         resetLegacyData: vi.fn().mockResolvedValue(undefined),
         wipeLegacyData: vi.fn().mockResolvedValue(undefined),
+        wipeOrphanedLegacySecrets: vi.fn().mockResolvedValue(false),
         getCompletedStepVersions: vi
             .fn()
             .mockImplementation(async () => storedStepVersions),
@@ -343,10 +344,79 @@ describe('step-version orchestration', () => {
             {
                 chainId: 'algorand',
                 steps: ['deviceIdentifiers'],
+                rerunSteps: [],
                 walletConnectSessionKeys: undefined,
             },
         )
         expect(result.completed).toBe(true)
+    })
+
+    it('marks a pending extras step as a re-run when it ran once before', async () => {
+        const service = buildMigrationService({
+            getCompletedStepVersions: vi.fn().mockResolvedValue({
+                ...allStepsAtTarget(),
+                preferences: 1,
+                swaps: 0,
+            }),
+        })
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+
+        await runMigration(service, buildDeps())
+
+        expect(mockedRunExtrasMigration).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({
+                steps: ['preferences', 'swaps'],
+                rerunSteps: ['preferences'],
+            }),
+        )
+    })
+
+    it('never reads the legacy payload on Android when only iOS-only bumps are behind', async () => {
+        const platformSpy = vi
+            .spyOn(getProvider().deviceInfo, 'getDevicePlatform')
+            .mockReturnValue('android')
+        const service = buildMigrationService({
+            getCompletedStepVersions: vi.fn().mockResolvedValue({
+                ...allStepsAtTarget(),
+                preferences: 1,
+                swaps: 1,
+            }),
+        })
+
+        const result = await runMigration(service, buildDeps())
+
+        expect(result.completed).toBe(true)
+        expect(service.getLegacyData).not.toHaveBeenCalled()
+        platformSpy.mockRestore()
+    })
+
+    it('runs preferences and swaps on an Android first migration and records the version before the iOS-only bump', async () => {
+        const platformSpy = vi
+            .spyOn(getProvider().deviceInfo, 'getDevicePlatform')
+            .mockReturnValue('android')
+        const service = buildMigrationService({
+            getCompletedStepVersions: vi.fn().mockResolvedValue({
+                ...allStepsAtTarget(),
+                preferences: 0,
+                swaps: 0,
+            }),
+        })
+        mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
+
+        await runMigration(service, buildDeps())
+
+        expect(mockedRunExtrasMigration).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({
+                steps: ['preferences', 'swaps'],
+                rerunSteps: [],
+            }),
+        )
+        expect(service.setCompletedStepVersions).toHaveBeenCalledWith(
+            expect.objectContaining({ preferences: 1, swaps: 1 }),
+        )
+        platformSpy.mockRestore()
     })
 
     it('hands the WalletConnect session-key store to the extras step, not the account loop', async () => {

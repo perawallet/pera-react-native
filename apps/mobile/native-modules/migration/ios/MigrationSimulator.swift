@@ -19,7 +19,8 @@ enum MigrationSimulator {
         dbName: String,
         version: Int,
         includeUnroutable: Bool,
-        includeAuthState: Bool
+        includeAuthState: Bool,
+        storeInAppSandbox: Bool
     ) throws {
         // Deletes the real legacy store and plants accounts whose keys derive
         // from a public constant (FixtureCrypto) — never in the store app.
@@ -43,23 +44,49 @@ enum MigrationSimulator {
             )
         }
 
-        deleteStoreFiles(at: container.coreDataStoreURL)
+        AppGroupResolver.shared.storeCandidates().forEach(deleteStoreFiles)
+        let storeURL = storeInAppSandbox
+            ? AppGroupResolver.shared.sandboxStoreURL()
+            : container.coreDataStoreURL
+        guard let storeURL else {
+            throw LegacyMigrationError.simulator("app sandbox Application Support could not be resolved")
+        }
 
         do {
+            try FileManager.default.createDirectory(
+                at: storeURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
             try CoreDataStoreFixture.write(
-                to: container.coreDataStoreURL,
+                to: storeURL,
                 includeUnroutable: includeUnroutable
             )
             try KeychainFixture.generate(includeAuthState: includeAuthState)
-            UserDefaultsFixture.generate(
-                suiteName: container.appGroupId,
-                includeAuthState: includeAuthState
-            )
+            UserDefaultsFixture.generate(includeAuthState: includeAuthState)
         } catch {
-            deleteStoreFiles(at: container.coreDataStoreURL)
+            deleteStoreFiles(at: storeURL)
             throw error
         }
 
+        AppGroupResolver.shared.invalidateCache()
+    }
+
+    /// Pera 6's Keychain items with no store, as left behind when Pera 6 is uninstalled before Pera 7 is installed.
+    static func generateOrphanedSecrets() throws {
+        guard Bundle.main.bundleIdentifier != LegacyMigrationConstants.productionBundleId else {
+            throw LegacyMigrationError.simulator(
+                "refused: the migration simulator is disabled in the production app"
+            )
+        }
+        guard AppGroupResolver.shared.writableContainer() != nil else {
+            throw LegacyMigrationError.simulator(
+                "App Group container could not be resolved. Build with "
+                    + "PERA_BUNDLE_IDS=legacy so the legacy App Group + Keychain "
+                    + "entitlements are present."
+            )
+        }
+        AppGroupResolver.shared.storeCandidates().forEach(deleteStoreFiles)
+        try KeychainFixture.generate(includeAuthState: true)
         AppGroupResolver.shared.invalidateCache()
     }
 
