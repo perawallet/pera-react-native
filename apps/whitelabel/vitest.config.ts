@@ -16,6 +16,7 @@ import {
     vmGlobalsSetup,
 } from '@perawallet/wallet-core-devtools/vitest/pool'
 import react from '@vitejs/plugin-react'
+import svgr from 'vite-plugin-svgr'
 import path from 'path'
 import {
     type AliasEntry,
@@ -76,7 +77,24 @@ const rneuiImageRequires = {
 }
 
 export default defineConfig({
-    plugins: [react(), rneuiImageRequires],
+    plugins: [
+        // Metro compiles every .svg import to a component; svgr's default only
+        // does so for `?react`. The root flattens the array `style` and maps
+        // testID the way react-native-svg does.
+        svgr({
+            include: '**/*.svg',
+            svgrOptions: {
+                expandProps: 'start',
+                svgProps: {
+                    'data-testid': '{props.testID}',
+                    style: '{[props.style].flat(Infinity).reduce((merged, entry) => Object.assign(merged, entry), {})}',
+                },
+            },
+        }),
+        react(),
+        rneuiImageRequires,
+    ],
+    assetsInclude: ['**/*.svg'],
     resolve: {
         alias: [
             ...redirections,

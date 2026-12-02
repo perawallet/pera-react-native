@@ -37,3 +37,62 @@ vi.mock('react-native-safe-area-context', () => {
         initialWindowMetrics: { insets: inset, frame },
     }
 })
+
+vi.mock('react-native-svg', () => {
+    const React = require('react')
+    return {
+        default: (props: any) =>
+            React.createElement('svg', props, props.children),
+        SvgXml: ({ xml }: any) =>
+            React.createElement('svg', {
+                'data-testid': 'svg-xml',
+                'data-xml': xml,
+            }),
+    }
+})
+
+vi.mock('react-native-qrcode-svg', () => {
+    const React = require('react')
+    return {
+        default: (props: any) =>
+            React.createElement('svg', {
+                'data-testid': 'QRCode',
+                'data-value': props.value,
+            }),
+    }
+})
+
+// Only the sheet surface the kit uses: present/dismiss drive an open flag, and
+// onDismiss fires after a presented modal closes, as gorhom does.
+vi.mock('@gorhom/bottom-sheet', () => {
+    const React = require('react')
+    const BottomSheetModal = React.forwardRef(
+        ({ children, onDismiss }: any, ref: any) => {
+            const [isOpen, setIsOpen] = React.useState(false)
+            const wasOpen = React.useRef(false)
+            React.useEffect(() => {
+                if (wasOpen.current && !isOpen) onDismiss?.()
+                wasOpen.current = isOpen
+            }, [isOpen, onDismiss])
+            React.useImperativeHandle(ref, () => ({
+                present: () => setIsOpen(true),
+                dismiss: () => setIsOpen(false),
+            }))
+            return isOpen
+                ? React.createElement(
+                      'div',
+                      { 'data-testid': 'BottomSheetModal' },
+                      children,
+                  )
+                : null
+        },
+    )
+    const passthrough = ({ children }: any) =>
+        React.createElement('div', null, children)
+    return {
+        BottomSheetModal,
+        BottomSheetModalProvider: ({ children }: any) => children,
+        BottomSheetBackdrop: () => null,
+        BottomSheetView: passthrough,
+    }
+})
