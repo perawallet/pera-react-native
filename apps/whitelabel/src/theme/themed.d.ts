@@ -30,7 +30,7 @@ declare module '@rneui/themed' {
         typography: Record<TextVariant, TextStyle>
         controlHeight: { md: number; lg: number }
         borders: { none: number; sm: number; md: number }
-        sizes: { pinDot: number }
+        sizes: { pinDot: number; logo: { sm: number; lg: number } }
         qr: { foreground: string; background: string }
     }
 }

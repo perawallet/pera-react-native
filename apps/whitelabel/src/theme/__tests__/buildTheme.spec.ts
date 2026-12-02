@@ -62,7 +62,7 @@ describe('buildTheme', () => {
         const theme = buildTheme(make(), 'light')
 
         expect(theme.borders).toEqual({ none: 0, sm: 1, md: 2 })
-        expect(theme.sizes).toEqual({ pinDot: 14 })
+        expect(theme.sizes).toEqual({ pinDot: 14, logo: { sm: 32, lg: 96 } })
     })
 
     it('passes the radius through', () => {

@@ -24,10 +24,18 @@ export type UISheetProps = {
     isOpen: boolean
     onClose: () => void
     title?: string
+    // False for a sheet the user must act on: no drag or backdrop close.
+    isDismissable?: boolean
     children: ReactNode
 }
 
-export const UISheet = ({ isOpen, onClose, title, children }: UISheetProps) => {
+export const UISheet = ({
+    isOpen,
+    onClose,
+    title,
+    isDismissable = true,
+    children,
+}: UISheetProps) => {
     const styles = useStyles()
     const sheetRef = useRef<BottomSheetModal>(null)
 
@@ -42,15 +50,17 @@ export const UISheet = ({ isOpen, onClose, title, children }: UISheetProps) => {
                 {...props}
                 appearsOnIndex={0}
                 disappearsOnIndex={-1}
+                pressBehavior={isDismissable ? 'close' : 'none'}
             />
         ),
-        [],
+        [isDismissable],
     )
 
     return (
         <BottomSheetModal
             ref={sheetRef}
             onDismiss={onClose}
+            enablePanDownToClose={isDismissable}
             backdropComponent={renderBackdrop}
             backgroundStyle={styles.background}
             handleIndicatorStyle={styles.handle}

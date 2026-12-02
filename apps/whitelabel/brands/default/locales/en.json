@@ -1,3 +1,10 @@
 {
-    "bootstrap": { "loading": "Opening {{brandName}}" }
+    "bootstrap": {
+        "loading": "Opening {{brandName}}"
+    },
+    "onboarding": {
+        "welcome": {
+            "title": "Your keys. Your wallet."
+        }
+    }
 }

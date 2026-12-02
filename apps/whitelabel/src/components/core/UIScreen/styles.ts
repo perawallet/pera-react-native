@@ -45,5 +45,6 @@ export const useStyles = makeStyles((theme, { top, bottom }: StyleProps) => ({
     footer: {
         padding: theme.spacing.lg,
         paddingBottom: theme.spacing.lg + bottom,
+        gap: theme.spacing.md,
     },
 }))

@@ -11,14 +11,12 @@
  */
 
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
-import { UIScreen, UIText } from '@components/core'
 import { useNetworkStatusListener } from '@modules/network'
-import { useT } from '../../i18n'
+import { RootNavigator } from '@navigation/RootNavigator'
 import { SigningLifecycle } from '../SigningLifecycle'
 import { useRootLifecycle } from './useRootLifecycle'
 
 export const RootComponent = () => {
-    const t = useT()
     useRootLifecycle()
     useNetworkStatusListener()
 
@@ -27,9 +25,7 @@ export const RootComponent = () => {
         // they're declared, so they only see the contexts above it.
         <BottomSheetModalProvider>
             <SigningLifecycle />
-            <UIScreen>
-                <UIText variant='body'>{t('bootstrap.ready')}</UIText>
-            </UIScreen>
+            <RootNavigator />
         </BottomSheetModalProvider>
     )
 }

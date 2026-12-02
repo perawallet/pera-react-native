@@ -21,7 +21,10 @@ export type UITextProps = {
     color?: ColorRole
     align?: 'left' | 'center' | 'right'
     numberOfLines?: number
-    children: ReactNode
+    // Nested inside another UIText, this makes an inline link.
+    onPress?: () => void
+    // Optional so <Trans> can fill a link element with its translated text.
+    children?: ReactNode
     testID?: string
 }
 
@@ -30,6 +33,7 @@ export const UIText = ({
     color = 'textPrimary',
     align = 'left',
     numberOfLines,
+    onPress,
     children,
     testID,
 }: UITextProps) => {
@@ -38,6 +42,8 @@ export const UIText = ({
         <Text
             style={styles.text}
             numberOfLines={numberOfLines}
+            onPress={onPress}
+            accessibilityRole={onPress ? 'link' : undefined}
             testID={testID}
         >
             {children}

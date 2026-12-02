@@ -1,3 +1,10 @@
 {
-    "bootstrap": { "loading": "Warming up {{brandName}}" }
+    "bootstrap": {
+        "loading": "Warming up {{brandName}}"
+    },
+    "onboarding": {
+        "welcome": {
+            "title": "Step into {{brandName}}"
+        }
+    }
 }

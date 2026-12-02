@@ -311,6 +311,18 @@
                 "description": "Import from another wallet that uses a 12-word recovery passphrase",
                 "title": "12-word passphrase"
             }
+        },
+        "terms_sheet": {
+            "title": "Updated terms",
+            "body": "We've updated our <0>Terms</0> and <1>Privacy Policy</1>. Please review them and accept to keep using {{brandName}}.",
+            "accept": "I agree"
+        },
+        "welcome": {
+            "title": "Welcome to {{brandName}}",
+            "subtitle": "A simple, secure home for your crypto. Only you hold the keys.",
+            "create": "Create wallet",
+            "create_error": "We couldn't create your wallet. Please try again.",
+            "terms": "By continuing you agree to the <0>Terms</0> and <1>Privacy Policy</1>."
         }
     },
     "security": {
@@ -421,7 +433,6 @@
     "bootstrap": {
         "loading": "Starting up",
         "updating_data": "Updating your data. This may take a minute, please keep the app open.",
-        "ready": "Ready",
         "error": {
             "title": "App Launch Failed",
             "body": "There was an error starting the app. Please try restarting it. If the issue persists, contact support.\n\nYour funds are safe on the blockchain.",

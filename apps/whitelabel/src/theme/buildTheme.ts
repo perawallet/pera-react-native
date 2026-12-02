@@ -18,7 +18,7 @@ import { buildTypography } from './typography'
 
 const CONTROL_HEIGHT = { md: 48, lg: 56 }
 const BORDERS = { none: 0, sm: 1, md: 2 }
-const SIZES = { pinDot: 14 }
+const SIZES = { pinDot: 14, logo: { sm: 32, lg: 96 } }
 
 export const buildTheme = (brand: BrandConfig, mode: ColorMode): Theme => {
     const { palette, radius, spacingUnit: u, typography } = brand.theme

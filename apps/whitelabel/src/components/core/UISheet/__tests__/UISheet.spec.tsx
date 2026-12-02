@@ -43,4 +43,43 @@ describe('UISheet', () => {
 
         expect(screen.queryByText('Receive')).toBeNull()
     })
+
+    it('can be closed by dragging or tapping the backdrop by default', async () => {
+        render(
+            <UISheet
+                isOpen
+                onClose={vi.fn()}
+            >
+                <UIText>Share your address</UIText>
+            </UISheet>,
+        )
+
+        const modal = await screen.findByTestId('BottomSheetModal')
+        expect(modal.getAttribute('data-pan-down-to-close')).toBe('true')
+        expect(
+            screen
+                .getByTestId('BottomSheetBackdrop')
+                .getAttribute('data-press-behavior'),
+        ).toBe('close')
+    })
+
+    it('offers no way to close when not dismissable', async () => {
+        render(
+            <UISheet
+                isOpen
+                isDismissable={false}
+                onClose={vi.fn()}
+            >
+                <UIText>Accept the terms</UIText>
+            </UISheet>,
+        )
+
+        const modal = await screen.findByTestId('BottomSheetModal')
+        expect(modal.getAttribute('data-pan-down-to-close')).toBe('false')
+        expect(
+            screen
+                .getByTestId('BottomSheetBackdrop')
+                .getAttribute('data-press-behavior'),
+        ).toBe('none')
+    })
 })

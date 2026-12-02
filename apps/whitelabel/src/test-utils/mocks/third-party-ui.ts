@@ -65,11 +65,20 @@ vi.mock('react-native-qrcode-svg', () => {
 })
 
 // Only the sheet surface the kit uses: present/dismiss drive an open flag, and
-// onDismiss fires after a presented modal closes, as gorhom does.
+// onDismiss fires after a presented modal closes, as gorhom does. The
+// close affordances are exposed as data attributes for the kit's specs.
 vi.mock('@gorhom/bottom-sheet', () => {
     const React = require('react')
     const BottomSheetModal = React.forwardRef(
-        ({ children, onDismiss }: any, ref: any) => {
+        (
+            {
+                children,
+                onDismiss,
+                enablePanDownToClose,
+                backdropComponent: Backdrop,
+            }: any,
+            ref: any,
+        ) => {
             const [isOpen, setIsOpen] = React.useState(false)
             const wasOpen = React.useRef(false)
             React.useEffect(() => {
@@ -83,7 +92,12 @@ vi.mock('@gorhom/bottom-sheet', () => {
             return isOpen
                 ? React.createElement(
                       'div',
-                      { 'data-testid': 'BottomSheetModal' },
+                      {
+                          'data-testid': 'BottomSheetModal',
+                          'data-pan-down-to-close':
+                              String(enablePanDownToClose),
+                      },
+                      Backdrop ? React.createElement(Backdrop, {}) : null,
                       children,
                   )
                 : null
@@ -94,7 +108,11 @@ vi.mock('@gorhom/bottom-sheet', () => {
     return {
         BottomSheetModal,
         BottomSheetModalProvider: ({ children }: any) => children,
-        BottomSheetBackdrop: () => null,
+        BottomSheetBackdrop: ({ pressBehavior }: any) =>
+            React.createElement('div', {
+                'data-testid': 'BottomSheetBackdrop',
+                'data-press-behavior': pressBehavior,
+            }),
         BottomSheetView: passthrough,
     }
 })

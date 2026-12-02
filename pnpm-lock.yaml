@@ -1289,6 +1289,9 @@ importers:
       '@perawallet/wallet-core-remote-config':
         specifier: workspace:*
         version: link:../../packages/remote-config
+      '@perawallet/wallet-core-security':
+        specifier: workspace:*
+        version: link:../../packages/security
       '@perawallet/wallet-core-settings':
         specifier: workspace:*
         version: link:../../packages/settings

@@ -77,11 +77,12 @@ vi.mock('react-native', async () => {
                 props.children,
             ),
         ),
-        Text: vi.fn().mockImplementation(({ testID, ...props }) =>
+        Text: vi.fn().mockImplementation(({ testID, onPress, ...props }) =>
             require('react').createElement(
                 'span',
                 {
                     ...props,
+                    onClick: onPress,
                     ...(testID
                         ? { 'data-testid': testID, testid: testID }
                         : {}),
