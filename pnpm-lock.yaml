@@ -1358,6 +1358,9 @@ importers:
       expo-build-properties:
         specifier: 58.0.11
         version: 58.0.11(expo@58.0.17)
+      expo-clipboard:
+        specifier: 58.0.4
+        version: 58.0.4(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.13)(@react-native/metro-config@0.88.0(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       expo-device:
         specifier: 'catalog:'
         version: 58.0.5(expo@58.0.17)
@@ -15088,9 +15091,7 @@ snapshots:
       metro-runtime: 0.87.1
     transitivePeerDependencies:
       - '@babel/core'
-      - bufferutil
       - supports-color
-      - utf-8-validate
 
   '@react-native/normalize-colors@0.74.89': {}
 

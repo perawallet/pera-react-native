@@ -14,6 +14,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { TransactionDetailScreen } from '@modules/activity/routes'
 import { AssetDetailScreen } from '@modules/assets/routes'
 import { HomeScreen } from '@modules/home/routes'
+import { ReceiveScreen } from '@modules/receive/routes'
 import { TermsSheet } from '@modules/onboarding'
 import { PinVerifySheet } from '@modules/security'
 import type { MainStackParamList } from './types'
@@ -34,6 +35,10 @@ export const MainNavigator = () => (
             <Stack.Screen
                 name='TransactionDetail'
                 component={TransactionDetailScreen}
+            />
+            <Stack.Screen
+                name='Receive'
+                component={ReceiveScreen}
             />
         </Stack.Navigator>
         <TermsSheet />

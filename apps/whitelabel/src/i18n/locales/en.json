@@ -516,6 +516,15 @@
         "receive": "Receive",
         "empty_title": "Your wallet is empty"
     },
+    "receive": {
+        "title": "Receive",
+        "copy": "Copy address",
+        "copied": "Copied",
+        "qr_label": "QR code for your {{chain}} address",
+        "network_note": "Only send {{chain}} assets to this address",
+        "unavailable_title": "Can't receive here",
+        "unavailable_body": "This wallet has no address on a network that can receive."
+    },
     "activity": {
         "title": "Activity",
         "empty_title": "No activity yet",
