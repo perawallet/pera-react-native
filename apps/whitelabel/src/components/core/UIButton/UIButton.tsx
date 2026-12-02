@@ -17,7 +17,7 @@ import { UIIcon, type IconName } from '../UIIcon'
 import { UIText } from '../UIText'
 import { useStyles } from './styles'
 
-export type UIButtonVariant = 'primary' | 'secondary' | 'ghost'
+export type UIButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive'
 
 export type UIButtonProps = {
     title: string
@@ -33,6 +33,7 @@ const CONTENT_COLOR: Record<UIButtonVariant, ColorRole> = {
     primary: 'onPrimary',
     secondary: 'textPrimary',
     ghost: 'primary',
+    destructive: 'onPrimary',
 }
 
 export const UIButton = ({

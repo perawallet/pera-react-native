@@ -17,3 +17,4 @@ export {
 } from '../screens/ShowPhraseScreen'
 export { VerifyPhraseScreen } from '../screens/VerifyPhraseScreen'
 export { OnboardingDoneScreen } from '../screens/OnboardingDoneScreen'
+export { BackupNavigator } from './BackupNavigator'

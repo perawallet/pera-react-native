@@ -29,7 +29,7 @@ export const useBackupReminderBanner = (): UseBackupReminderBannerResult => {
     const isVisible = useRequiresMnemonicBackup(account)
 
     const backUp = useCallback(() => {
-        navigation.navigate('SettingsRecoveryPhrase')
+        navigation.navigate('Backup', { screen: 'ShowPhrase' })
     }, [navigation])
 
     return { isVisible, backUp }

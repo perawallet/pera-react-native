@@ -675,7 +675,8 @@
             "title": "Remove wallet",
             "body": "This deletes your wallet and its keys from this device. Your funds stay on the network, but you can only get back into this wallet with your recovery phrase.",
             "warning": "Make sure your recovery phrase is written down before you continue.",
-            "confirm": "Remove wallet"
+            "confirm": "Remove wallet",
+            "failed": "Your wallet couldn't be removed. Please try again."
         },
         "about": {
             "title": "About",

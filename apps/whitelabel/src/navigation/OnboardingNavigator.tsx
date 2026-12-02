@@ -56,10 +56,9 @@ export const OnboardingNavigator = ({
         <Stack.Screen name='ShowPhrase'>
             {() => <ShowPhraseScreen mode='onboarding' />}
         </Stack.Screen>
-        <Stack.Screen
-            name='VerifyPhrase'
-            component={VerifyPhraseScreen}
-        />
+        <Stack.Screen name='VerifyPhrase'>
+            {() => <VerifyPhraseScreen flow='onboarding' />}
+        </Stack.Screen>
         <Stack.Screen
             name='OnboardingDone'
             component={OnboardingDoneScreen}

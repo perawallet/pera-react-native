@@ -23,6 +23,11 @@ export type OnboardingStackParamList = {
     OnboardingDone: undefined
 }
 
+export type BackupStackParamList = {
+    ShowPhrase: undefined
+    VerifyPhrase: undefined
+}
+
 export type SendStackParamList = {
     SelectAsset: undefined
     Recipient: undefined
@@ -38,6 +43,7 @@ export type MainStackParamList = {
     TransactionDetail: { chainId: ChainId; txId: string; assetId?: string }
     Send: NavigatorScreenParams<SendStackParamList>
     Receive: { chainId?: ChainId }
+    Backup: NavigatorScreenParams<BackupStackParamList>
     Settings: undefined
     SettingsCurrency: undefined
     SettingsLanguage: undefined

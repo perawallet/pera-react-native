@@ -18,7 +18,7 @@ import { i18n } from '../../../../i18n'
 import { BASE_LOCALE, resolveLocale } from '../../../../i18n/resolveLocale'
 
 type UseSettingsLanguageScreenResult = {
-    /** A locale tag, or `'system'` to follow the device. */
+    /** A locale tag, or `SYSTEM_LANGUAGE` to follow the device. */
     language: string
     supportedLocales: string[]
     selectLanguage: (locale: string) => void

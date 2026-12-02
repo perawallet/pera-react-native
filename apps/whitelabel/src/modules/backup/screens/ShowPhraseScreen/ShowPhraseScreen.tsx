@@ -26,6 +26,7 @@ export const ShowPhraseScreen = ({ mode }: ShowPhraseScreenProps) => {
         isLoading,
         hasError,
         isPinGateResolved,
+        continuesToVerify,
         onContinue,
         retry,
     } = useShowPhraseScreen(mode)
@@ -38,16 +39,14 @@ export const ShowPhraseScreen = ({ mode }: ShowPhraseScreenProps) => {
             footer={
                 <UIButton
                     title={
-                        mode === 'onboarding'
+                        continuesToVerify
                             ? t('backup.show_phrase.continue')
                             : t('backup.show_phrase.done')
                     }
                     onPress={onContinue}
-                    // Closing from Settings always works; onboarding can't
-                    // move on to the quiz without a phrase on screen.
-                    isDisabled={
-                        mode === 'onboarding' && (isLoading || hasError)
-                    }
+                    // Closing from Settings always works; the quiz can't
+                    // start without a phrase on screen.
+                    isDisabled={continuesToVerify && (isLoading || hasError)}
                     testID='show-phrase-continue'
                 />
             }

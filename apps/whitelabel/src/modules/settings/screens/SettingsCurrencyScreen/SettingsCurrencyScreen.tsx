@@ -15,7 +15,6 @@ import { useNavigation } from '@react-navigation/native'
 import type { Currency } from '@perawallet/wallet-core-currencies'
 import {
     UIBanner,
-    UIIcon,
     UIListRow,
     UIScreen,
     UIText,
@@ -43,14 +42,7 @@ export const SettingsCurrencyScreen = () => {
         <UIListRow
             title={item.id}
             subtitle={item.name}
-            trailing={
-                preferredCurrency === item.id ? (
-                    <UIIcon
-                        name='check'
-                        color='primary'
-                    />
-                ) : null
-            }
+            isSelected={preferredCurrency === item.id}
             onPress={() => setCurrency(item)}
             testID={`settings-currency-${item.id.toLowerCase()}`}
         />

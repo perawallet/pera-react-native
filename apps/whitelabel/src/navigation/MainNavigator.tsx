@@ -13,7 +13,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { TransactionDetailScreen } from '@modules/activity/routes'
 import { AssetDetailScreen } from '@modules/assets/routes'
-import { ShowPhraseScreen } from '@modules/backup/routes'
+import { BackupNavigator, ShowPhraseScreen } from '@modules/backup/routes'
 import { HomeScreen } from '@modules/home/routes'
 import { ReceiveScreen } from '@modules/receive/routes'
 import { SendNavigator } from '@modules/send/routes'
@@ -49,6 +49,10 @@ export const MainNavigator = () => (
             <Stack.Screen
                 name='Receive'
                 component={ReceiveScreen}
+            />
+            <Stack.Screen
+                name='Backup'
+                component={BackupNavigator}
             />
             <Stack.Screen
                 name='Settings'

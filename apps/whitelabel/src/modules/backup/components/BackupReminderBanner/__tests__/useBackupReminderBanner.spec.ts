@@ -59,13 +59,13 @@ describe('useBackupReminderBanner', () => {
         expect(result.current.isVisible).toBe(true)
     })
 
-    it('opens the recovery phrase in settings', () => {
+    it('starts the backup flow, which ends in verification', () => {
         const { result } = renderHook(() => useBackupReminderBanner())
 
         act(() => result.current.backUp())
 
-        expect(mocks.navigation.navigate).toHaveBeenCalledWith(
-            'SettingsRecoveryPhrase',
-        )
+        expect(mocks.navigation.navigate).toHaveBeenCalledWith('Backup', {
+            screen: 'ShowPhrase',
+        })
     })
 })

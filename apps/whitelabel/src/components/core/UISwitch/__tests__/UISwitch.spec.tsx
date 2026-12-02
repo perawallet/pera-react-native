@@ -10,11 +10,51 @@
  limitations under the License
  */
 
+import { Switch } from 'react-native'
 import { fireEvent, render, screen } from '@test-utils/render'
 import { UISwitch } from '../UISwitch'
 
+const lastSwitchProps = () =>
+    vi.mocked(Switch).mock.lastCall![0] as {
+        accessibilityRole: string
+        accessibilityLabel: string
+        accessibilityState: { checked: boolean; disabled: boolean }
+    }
+
 describe('UISwitch', () => {
-    it('reports its state and asks for the opposite one', () => {
+    it('announces itself as a labelled switch with its checked state', () => {
+        render(
+            <UISwitch
+                isChecked
+                onToggle={vi.fn()}
+                accessibilityLabel='Face ID'
+            />,
+        )
+
+        expect(lastSwitchProps()).toMatchObject({
+            accessibilityRole: 'switch',
+            accessibilityLabel: 'Face ID',
+            accessibilityState: { checked: true, disabled: false },
+        })
+    })
+
+    it('announces an unchecked, disabled switch', () => {
+        render(
+            <UISwitch
+                isChecked={false}
+                isDisabled
+                onToggle={vi.fn()}
+                accessibilityLabel='Face ID'
+            />,
+        )
+
+        expect(lastSwitchProps().accessibilityState).toEqual({
+            checked: false,
+            disabled: true,
+        })
+    })
+
+    it('asks to toggle when pressed', () => {
         const onToggle = vi.fn()
         render(
             <UISwitch
@@ -25,10 +65,7 @@ describe('UISwitch', () => {
             />,
         )
 
-        const control = screen.getByTestId('switch')
-        expect(control.getAttribute('aria-checked')).toBe('true')
-
-        fireEvent.click(control)
+        fireEvent.click(screen.getByTestId('switch'))
 
         expect(onToggle).toHaveBeenCalledTimes(1)
     })

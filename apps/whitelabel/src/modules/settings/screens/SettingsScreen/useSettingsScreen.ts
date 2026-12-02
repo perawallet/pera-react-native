@@ -19,7 +19,7 @@ import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import type { MainStackParamList } from '@navigation/types'
 import { useBrand } from '../../../../brand'
 import { useT } from '../../../../i18n'
-import { getLocaleLabel } from '../SettingsLanguageScreen/localeLabels'
+import { getLocaleLabel, SYSTEM_LANGUAGE } from '../../utils/localeLabels'
 
 type SettingsRoute = Extract<
     keyof MainStackParamList,
@@ -59,7 +59,7 @@ export const useSettingsScreen = (): UseSettingsScreenResult => {
                       key: 'language',
                       title: t('settings.rows.language'),
                       value:
-                          language === 'system'
+                          language === SYSTEM_LANGUAGE
                               ? t('settings.language.system')
                               : getLocaleLabel(language),
                       route: 'SettingsLanguage',

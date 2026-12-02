@@ -10,6 +10,9 @@
  limitations under the License
  */
 
+/** The stored language preference that follows the device, not a locale tag. */
+export const SYSTEM_LANGUAGE = 'system'
+
 /* oxlint-disable pera/no-hardcoded-ui-strings -- language names are endonyms, shown untranslated on purpose */
 
 const LOCALE_LABELS: Readonly<Record<string, string>> = {

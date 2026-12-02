@@ -17,6 +17,11 @@ const mocks = vi.hoisted(() => ({
     requirePinVerification: vi.fn(),
     deleteAllData: vi.fn(),
     resetOnboarding: vi.fn(),
+    usePreventRemove: vi.fn(),
+}))
+
+vi.mock('@react-navigation/native', () => ({
+    usePreventRemove: mocks.usePreventRemove,
 }))
 
 vi.mock('@modules/security', () => ({
@@ -50,6 +55,7 @@ describe('useSettingsRemoveWalletScreen', () => {
         expect(mocks.deleteAllData).not.toHaveBeenCalled()
         expect(mocks.resetOnboarding).not.toHaveBeenCalled()
         expect(result.current.isRemoving).toBe(false)
+        expect(result.current.hasFailed).toBe(false)
     })
 
     it('wipes once after the PIN, then resets onboarding', async () => {
@@ -91,15 +97,24 @@ describe('useSettingsRemoveWalletScreen', () => {
             pending = result.current.confirm()
         })
         expect(result.current.isRemoving).toBe(true)
+        // Back, swipe-back and the hardware back are all held while it runs.
+        expect(mocks.usePreventRemove).toHaveBeenLastCalledWith(
+            true,
+            expect.any(Function),
+        )
 
         await act(async () => {
             finishWipe()
             await pending
         })
         expect(result.current.isRemoving).toBe(false)
+        expect(mocks.usePreventRemove).toHaveBeenLastCalledWith(
+            false,
+            expect.any(Function),
+        )
     })
 
-    it('still resets onboarding when the wipe fails part-way', async () => {
+    it('reports a failed wipe and still resets onboarding', async () => {
         mocks.deleteAllData.mockRejectedValue(new Error('keystore'))
         const { result } = renderHook(() => useSettingsRemoveWalletScreen())
 
@@ -107,6 +122,28 @@ describe('useSettingsRemoveWalletScreen', () => {
 
         expect(mocks.resetOnboarding).toHaveBeenCalledTimes(1)
         expect(result.current.isRemoving).toBe(false)
+        expect(result.current.hasFailed).toBe(true)
+    })
+
+    it('reports a failed PIN prompt without wiping or rejecting', async () => {
+        mocks.requirePinVerification.mockRejectedValue(new Error('keystore'))
+        const { result } = renderHook(() => useSettingsRemoveWalletScreen())
+
+        await act(() => result.current.confirm())
+
+        expect(mocks.deleteAllData).not.toHaveBeenCalled()
+        expect(result.current.hasFailed).toBe(true)
+    })
+
+    it('clears the failure when the user tries again', async () => {
+        mocks.deleteAllData.mockRejectedValueOnce(new Error('keystore'))
+        const { result } = renderHook(() => useSettingsRemoveWalletScreen())
+
+        await act(() => result.current.confirm())
+        await act(() => result.current.confirm())
+
+        expect(result.current.hasFailed).toBe(false)
+        expect(mocks.deleteAllData).toHaveBeenCalledTimes(2)
     })
 
     it('can be confirmed again after a cancelled PIN', async () => {

@@ -20,17 +20,21 @@ import { useSettingsRemoveWalletScreen } from './useSettingsRemoveWalletScreen'
 export const SettingsRemoveWalletScreen = () => {
     const t = useT()
     const navigation = useNavigation()
-    const { confirm, isRemoving } = useSettingsRemoveWalletScreen()
+    const { confirm, isRemoving, hasFailed } = useSettingsRemoveWalletScreen()
+    // No back button while the wipe runs; the hook holds the gestures.
+    const back = isRemoving
+        ? {}
+        : { onBack: navigation.goBack, backLabel: t('common.back') }
 
     return (
         <UIScreen
             title={t('settings.remove_wallet.title')}
-            onBack={navigation.goBack}
-            backLabel={t('common.back')}
+            {...back}
             isScrollable
             footer={
                 <>
                     <UIButton
+                        variant='destructive'
                         title={t('settings.remove_wallet.confirm')}
                         icon='trash'
                         onPress={() => void confirm()}
@@ -52,6 +56,12 @@ export const SettingsRemoveWalletScreen = () => {
                 tone='negative'
                 title={t('settings.remove_wallet.warning')}
             />
+            {hasFailed ? (
+                <UIBanner
+                    tone='negative'
+                    title={t('settings.remove_wallet.failed')}
+                />
+            ) : null}
         </UIScreen>
     )
 }

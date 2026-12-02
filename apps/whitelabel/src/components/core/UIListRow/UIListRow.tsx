@@ -12,6 +12,7 @@
 
 import type { ReactNode } from 'react'
 import { TouchableOpacity, View } from 'react-native'
+import { UIIcon } from '../UIIcon'
 import { UIText } from '../UIText'
 import { useStyles } from './styles'
 
@@ -23,6 +24,8 @@ export type UIListRowProps = {
     trailing?: ReactNode
     onPress?: () => void
     isDestructive?: boolean
+    /** For a pick-one list: set on every row, it checks the chosen one. */
+    isSelected?: boolean
     testID?: string
 }
 
@@ -34,6 +37,7 @@ export const UIListRow = ({
     trailing,
     onPress,
     isDestructive = false,
+    isSelected,
     testID,
 }: UIListRowProps) => {
     const styles = useStyles()
@@ -54,6 +58,12 @@ export const UIListRow = ({
                 ) : null}
             </View>
             {value ? <UIText color='textSecondary'>{value}</UIText> : null}
+            {isSelected ? (
+                <UIIcon
+                    name='check'
+                    color='primary'
+                />
+            ) : null}
             {trailing}
         </>
     )
@@ -74,6 +84,9 @@ export const UIListRow = ({
             style={styles.row}
             onPress={onPress}
             accessibilityRole='button'
+            accessibilityState={
+                isSelected === undefined ? undefined : { selected: isSelected }
+            }
             testID={testID}
         >
             {content}

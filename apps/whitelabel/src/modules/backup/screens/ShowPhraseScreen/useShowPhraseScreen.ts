@@ -26,7 +26,19 @@ import { useMnemonicForAddress } from '../../hooks/useMnemonicForAddress'
 
 const SCREEN_CAPTURE_TAG = 'backup-show-phrase'
 
-export type ShowPhraseMode = 'onboarding' | 'settings'
+export type ShowPhraseMode = 'onboarding' | 'backup' | 'settings'
+
+// Onboarding comes straight from setting the PIN. The backup flow and
+// Settings can be reached by anyone holding the unlocked phone, so they ask
+// again. Settings only shows the phrase; the other two go on to verify it.
+const MODE_BEHAVIOUR: Record<
+    ShowPhraseMode,
+    { requiresPin: boolean; continuesToVerify: boolean }
+> = {
+    onboarding: { requiresPin: false, continuesToVerify: true },
+    backup: { requiresPin: true, continuesToVerify: true },
+    settings: { requiresPin: true, continuesToVerify: false },
+}
 
 export type UseShowPhraseScreenResult = {
     /**
@@ -37,6 +49,8 @@ export type UseShowPhraseScreenResult = {
     isLoading: boolean
     hasError: boolean
     isPinGateResolved: boolean
+    /** Continue goes on to verify the phrase rather than closing. */
+    continuesToVerify: boolean
     onContinue: () => void
     retry: () => void
 }
@@ -61,14 +75,11 @@ export const useShowPhraseScreen = (
     const [isLoading, setIsLoading] = useState(true)
     const [hasError, setHasError] = useState(false)
     const [fetchToken, setFetchToken] = useState(0)
-    // Onboarding comes straight from setting the PIN; Settings can be
-    // reached by anyone holding the unlocked phone, so it asks again.
-    const [isPinGateResolved, setIsPinGateResolved] = useState(
-        mode === 'onboarding',
-    )
+    const { requiresPin, continuesToVerify } = MODE_BEHAVIOUR[mode]
+    const [isPinGateResolved, setIsPinGateResolved] = useState(!requiresPin)
 
     useEffect(() => {
-        if (mode === 'onboarding') return
+        if (!requiresPin) return
         let cancelled = false
         void requirePinVerification().then(isVerified => {
             if (cancelled) return
@@ -78,7 +89,7 @@ export const useShowPhraseScreen = (
         return () => {
             cancelled = true
         }
-    }, [mode, requirePinVerification, navigation])
+    }, [requiresPin, requirePinVerification, navigation])
 
     // Zero the retained index buffer before dropping it so the phrase
     // doesn't linger in memory waiting on GC. State and ref share one
@@ -138,15 +149,16 @@ export const useShowPhraseScreen = (
         // Zero the buffer before leaving so the phrase doesn't linger in
         // memory behind the next screen; returning re-fetches it.
         clearIndices()
-        if (mode === 'onboarding') navigation.navigate('VerifyPhrase')
+        if (continuesToVerify) navigation.navigate('VerifyPhrase')
         else navigation.goBack()
-    }, [mode, navigation, clearIndices])
+    }, [continuesToVerify, navigation, clearIndices])
 
     return {
         wordIndices: indices,
         isLoading,
         hasError,
         isPinGateResolved,
+        continuesToVerify,
         onContinue,
         retry,
     }

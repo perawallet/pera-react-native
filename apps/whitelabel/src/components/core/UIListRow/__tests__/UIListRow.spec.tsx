@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { TouchableOpacity } from 'react-native'
 import { fireEvent, render, screen } from '@test-utils/render'
 import { UIListRow } from '../UIListRow'
 
@@ -38,5 +39,37 @@ describe('UIListRow', () => {
 
         expect(screen.getByText('Main')).toBeTruthy()
         expect(screen.queryByRole('button')).toBeNull()
+    })
+
+    it('marks a selected row as selected and shows the check', () => {
+        render(
+            <UIListRow
+                title='EUR'
+                isSelected
+                onPress={vi.fn()}
+            />,
+        )
+
+        const props = vi.mocked(TouchableOpacity).mock.lastCall![0] as {
+            accessibilityState: { selected: boolean }
+        }
+        expect(props.accessibilityState).toEqual({ selected: true })
+        expect(screen.getByTestId('ui-icon-check')).toBeTruthy()
+    })
+
+    it('marks an unselected row as not selected, without a check', () => {
+        render(
+            <UIListRow
+                title='USD'
+                isSelected={false}
+                onPress={vi.fn()}
+            />,
+        )
+
+        const props = vi.mocked(TouchableOpacity).mock.lastCall![0] as {
+            accessibilityState: { selected: boolean }
+        }
+        expect(props.accessibilityState).toEqual({ selected: false })
+        expect(screen.queryByTestId('ui-icon-check')).toBeNull()
     })
 })

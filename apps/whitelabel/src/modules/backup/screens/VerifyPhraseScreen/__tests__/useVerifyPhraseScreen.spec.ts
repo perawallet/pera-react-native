@@ -16,7 +16,12 @@ import { useSelectedAccount } from '@perawallet/wallet-core-accounts'
 import type { BackupQuizQuestion } from '../../../hooks/useBackupQuiz'
 
 const mocks = vi.hoisted(() => ({
-    navigation: { replace: vi.fn(), reset: vi.fn() },
+    navigation: {
+        replace: vi.fn(),
+        reset: vi.fn(),
+        getParent: () => mocks.mainNavigation,
+    },
+    mainNavigation: { popTo: vi.fn() },
     markBackupComplete: vi.fn(),
     usePreventScreenCapture: vi.fn(() => true),
     sample: {
@@ -90,7 +95,7 @@ describe('useVerifyPhraseScreen', () => {
     })
 
     it('blocks screen capture while mounted', () => {
-        renderHook(() => useVerifyPhraseScreen())
+        renderHook(() => useVerifyPhraseScreen('onboarding'))
 
         expect(mocks.usePreventScreenCapture).toHaveBeenCalledWith(
             'backup-verify-phrase',
@@ -98,7 +103,7 @@ describe('useVerifyPhraseScreen', () => {
     })
 
     it('asks one question per sampled word', () => {
-        const { result } = renderHook(() => useVerifyPhraseScreen())
+        const { result } = renderHook(() => useVerifyPhraseScreen('onboarding'))
 
         expect(result.current.questions.map(q => q.position)).toEqual([
             3, 7, 11,
@@ -107,7 +112,7 @@ describe('useVerifyPhraseScreen', () => {
     })
 
     it('keeps every selection on screen without submitting it', () => {
-        const { result } = renderHook(() => useVerifyPhraseScreen())
+        const { result } = renderHook(() => useVerifyPhraseScreen('onboarding'))
 
         answerAll(result.current)
 
@@ -122,7 +127,7 @@ describe('useVerifyPhraseScreen', () => {
     })
 
     it('marks the backup once and moves on when the right set is submitted', () => {
-        const { result } = renderHook(() => useVerifyPhraseScreen())
+        const { result } = renderHook(() => useVerifyPhraseScreen('onboarding'))
         answerAll(result.current)
 
         act(() => result.current.submit())
@@ -137,8 +142,23 @@ describe('useVerifyPhraseScreen', () => {
         })
     })
 
+    it('marks the backup, then returns to Home past the phrase in the backup flow', () => {
+        const { result } = renderHook(() => useVerifyPhraseScreen('backup'))
+        answerAll(result.current)
+
+        act(() => result.current.submit())
+
+        expect(mocks.markBackupComplete).toHaveBeenCalledWith(ACCOUNT)
+        // Popping the whole flow leaves no ShowPhrase for a back gesture.
+        expect(mocks.mainNavigation.popTo).toHaveBeenCalledWith('Home')
+        expect(
+            mocks.markBackupComplete.mock.invocationCallOrder[0],
+        ).toBeLessThan(mocks.mainNavigation.popTo.mock.invocationCallOrder[0]!)
+        expect(mocks.navigation.reset).not.toHaveBeenCalled()
+    })
+
     it('submits once on a double press', () => {
-        const { result } = renderHook(() => useVerifyPhraseScreen())
+        const { result } = renderHook(() => useVerifyPhraseScreen('onboarding'))
         answerAll(result.current)
 
         act(() => {
@@ -151,7 +171,7 @@ describe('useVerifyPhraseScreen', () => {
     })
 
     it('flags a wrong set on submit without marking the backup', () => {
-        const { result } = renderHook(() => useVerifyPhraseScreen())
+        const { result } = renderHook(() => useVerifyPhraseScreen('onboarding'))
         answerAll(result.current, { wrongFirst: true })
         expect(result.current.hasError).toBe(false)
 
@@ -163,7 +183,7 @@ describe('useVerifyPhraseScreen', () => {
     })
 
     it('keeps the error showing while the user answers again', () => {
-        const { result } = renderHook(() => useVerifyPhraseScreen())
+        const { result } = renderHook(() => useVerifyPhraseScreen('onboarding'))
         answerAll(result.current, { wrongFirst: true })
         act(() => result.current.submit())
 
@@ -173,7 +193,7 @@ describe('useVerifyPhraseScreen', () => {
     })
 
     it('builds new questions and clears the error on retry', () => {
-        const { result } = renderHook(() => useVerifyPhraseScreen())
+        const { result } = renderHook(() => useVerifyPhraseScreen('onboarding'))
         answerAll(result.current, { wrongFirst: true })
         act(() => result.current.submit())
         const failed = result.current.questions
@@ -194,7 +214,7 @@ describe('useVerifyPhraseScreen', () => {
             error: new Error('locked'),
             isLoading: false,
         }
-        const { result } = renderHook(() => useVerifyPhraseScreen())
+        const { result } = renderHook(() => useVerifyPhraseScreen('onboarding'))
 
         expect(result.current.hasReadError).toBe(true)
         expect(result.current.questions).toEqual([])

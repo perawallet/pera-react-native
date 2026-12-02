@@ -13,9 +13,16 @@
 import { Fragment } from 'react'
 import { UIBanner, UIButton, UIScreen, UIText } from '@components/core'
 import { useT } from '../../../../i18n'
-import { useVerifyPhraseScreen } from './useVerifyPhraseScreen'
+import {
+    useVerifyPhraseScreen,
+    type VerifyPhraseFlow,
+} from './useVerifyPhraseScreen'
 
-export const VerifyPhraseScreen = () => {
+export type VerifyPhraseScreenProps = {
+    flow: VerifyPhraseFlow
+}
+
+export const VerifyPhraseScreen = ({ flow }: VerifyPhraseScreenProps) => {
     const t = useT()
     const {
         questions,
@@ -27,7 +34,7 @@ export const VerifyPhraseScreen = () => {
         isLoading,
         hasReadError,
         reload,
-    } = useVerifyPhraseScreen()
+    } = useVerifyPhraseScreen(flow)
 
     return (
         <UIScreen

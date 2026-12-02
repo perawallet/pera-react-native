@@ -10,7 +10,9 @@
  limitations under the License
  */
 
+import { TouchableOpacity } from 'react-native'
 import { fireEvent, render, screen } from '@test-utils/render'
+import { brand } from '../../../../brand'
 import { UIButton } from '../UIButton'
 
 describe('UIButton', () => {
@@ -63,5 +65,26 @@ describe('UIButton', () => {
         fireEvent.click(screen.getByTestId('btn'))
 
         expect(onPress).not.toHaveBeenCalled()
+    })
+
+    it('fills a destructive button with the negative colour and still acts', () => {
+        const onPress = vi.fn()
+        render(
+            <UIButton
+                variant='destructive'
+                title='Remove wallet'
+                onPress={onPress}
+            />,
+        )
+
+        fireEvent.click(screen.getByText('Remove wallet'))
+
+        const props = vi.mocked(TouchableOpacity).mock.lastCall![0] as {
+            style: { backgroundColor: string }
+        }
+        expect(props.style.backgroundColor).toBe(
+            brand.theme.palette.light.negative,
+        )
+        expect(onPress).toHaveBeenCalledTimes(1)
     })
 })

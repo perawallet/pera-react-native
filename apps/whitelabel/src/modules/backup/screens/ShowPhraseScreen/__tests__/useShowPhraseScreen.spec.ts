@@ -191,6 +191,38 @@ describe('useShowPhraseScreen', () => {
         expect(nav.navigate).not.toHaveBeenCalled()
     })
 
+    it('reads nothing in the backup flow until the PIN verifies, then goes on to verify', async () => {
+        let resolvePrompt: (isVerified: boolean) => void = () => {}
+        mocks.requirePinVerification.mockReturnValue(
+            new Promise<boolean>(resolve => {
+                resolvePrompt = resolve
+            }),
+        )
+
+        const { result } = renderHook(() => useShowPhraseScreen('backup'))
+        expect(result.current.isPinGateResolved).toBe(false)
+        expect(mocks.executeWithMnemonic).not.toHaveBeenCalled()
+
+        await act(async () => resolvePrompt(true))
+        await waitFor(() => expect(result.current.wordIndices).not.toBeNull())
+        const retained = result.current.wordIndices!
+
+        act(() => result.current.onContinue())
+
+        expect(Array.from(retained)).toEqual([0, 0, 0])
+        expect(nav.navigate).toHaveBeenCalledWith('VerifyPhrase')
+        expect(nav.goBack).not.toHaveBeenCalled()
+    })
+
+    it('leaves the backup flow without reading when the PIN prompt is dismissed', async () => {
+        mocks.requirePinVerification.mockResolvedValue(false)
+
+        renderHook(() => useShowPhraseScreen('backup'))
+
+        await waitFor(() => expect(nav.goBack).toHaveBeenCalledTimes(1))
+        expect(mocks.executeWithMnemonic).not.toHaveBeenCalled()
+    })
+
     it('leaves settings without reading when the PIN prompt is dismissed', async () => {
         mocks.requirePinVerification.mockResolvedValue(false)
 

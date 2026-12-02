@@ -11,12 +11,10 @@
  */
 
 import { useNavigation } from '@react-navigation/native'
-import { UIIcon, UIListRow, UIScreen } from '@components/core'
+import { UIListRow, UIScreen } from '@components/core'
 import { useT } from '../../../../i18n'
-import { getLocaleLabel } from './localeLabels'
+import { getLocaleLabel, SYSTEM_LANGUAGE } from '../../utils/localeLabels'
 import { useSettingsLanguageScreen } from './useSettingsLanguageScreen'
-
-const SYSTEM = 'system'
 
 export const SettingsLanguageScreen = () => {
     const t = useT()
@@ -25,7 +23,7 @@ export const SettingsLanguageScreen = () => {
         useSettingsLanguageScreen()
 
     const options = [
-        { locale: SYSTEM, label: t('settings.language.system') },
+        { locale: SYSTEM_LANGUAGE, label: t('settings.language.system') },
         ...supportedLocales.map(locale => ({
             locale,
             label: getLocaleLabel(locale),
@@ -43,14 +41,7 @@ export const SettingsLanguageScreen = () => {
                 <UIListRow
                     key={locale}
                     title={label}
-                    trailing={
-                        language === locale ? (
-                            <UIIcon
-                                name='check'
-                                color='primary'
-                            />
-                        ) : null
-                    }
+                    isSelected={language === locale}
                     onPress={() => selectLanguage(locale)}
                     testID={`settings-language-${locale}`}
                 />

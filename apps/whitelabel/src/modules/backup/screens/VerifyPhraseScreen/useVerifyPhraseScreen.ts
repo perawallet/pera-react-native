@@ -11,14 +11,14 @@
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { useNavigation } from '@react-navigation/native'
+import { useNavigation, type ParamListBase } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { addressOn, useSelectedAccount } from '@perawallet/wallet-core-accounts'
 import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
 import { MNEMONIC_WORDLIST } from '@perawallet/wallet-core-kms'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
-import type { OnboardingStackParamList } from '@navigation/types'
+import type { MainStackParamList } from '@navigation/types'
 import {
     useBackupQuiz,
     type BackupQuizQuestion,
@@ -27,6 +27,9 @@ import { useRandomMnemonicForAddress } from '../../hooks/useRandomMnemonicForAdd
 
 const SCREEN_CAPTURE_TAG = 'backup-verify-phrase'
 const VERIFICATION_WORD_COUNT = 3
+
+/** Which stack the quiz runs in, which decides where a pass lands. */
+export type VerifyPhraseFlow = 'onboarding' | 'backup'
 
 export type UseVerifyPhraseScreenResult = {
     questions: BackupQuizQuestion[]
@@ -43,12 +46,13 @@ export type UseVerifyPhraseScreenResult = {
     reload: () => void
 }
 
-export const useVerifyPhraseScreen = (): UseVerifyPhraseScreenResult => {
+export const useVerifyPhraseScreen = (
+    flow: VerifyPhraseFlow,
+): UseVerifyPhraseScreenResult => {
     usePreventScreenCapture(SCREEN_CAPTURE_TAG)
-    const navigation =
-        useNavigation<
-            NativeStackNavigationProp<OnboardingStackParamList, 'VerifyPhrase'>
-        >()
+    // Mounted in the onboarding stack and in the main stack's backup flow,
+    // both of which name this route VerifyPhrase.
+    const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>()
     const account = useSelectedAccount()
     const scope = useHomeChainScope()
     const address = account ? addressOn(account, scope) : undefined
@@ -72,10 +76,16 @@ export const useVerifyPhraseScreen = (): UseVerifyPhraseScreenResult => {
         if (isDoneRef.current) return
         isDoneRef.current = true
         if (account) markBackupComplete(account)
-        // ShowPhrase sits below this screen; a reset leaves nothing a back
+        // ShowPhrase sits below this screen; both exits leave nothing a back
         // gesture could reveal the phrase on.
-        navigation.reset({ index: 0, routes: [{ name: 'OnboardingDone' }] })
-    }, [account, markBackupComplete, navigation])
+        if (flow === 'onboarding') {
+            navigation.reset({ index: 0, routes: [{ name: 'OnboardingDone' }] })
+        } else {
+            navigation
+                .getParent<NativeStackNavigationProp<MainStackParamList>>()
+                ?.popTo('Home')
+        }
+    }, [account, markBackupComplete, navigation, flow])
 
     const correctPairs = useMemo(() => picks ?? [], [picks])
     const onWrong = useCallback(() => setHasError(true), [])

@@ -23,6 +23,7 @@ export const useStyles = makeStyles(
             primary: theme.colors.primary,
             secondary: theme.colors.surfaceRaised,
             ghost: 'transparent',
+            destructive: theme.colors.negative,
         }
         return {
             button: {
