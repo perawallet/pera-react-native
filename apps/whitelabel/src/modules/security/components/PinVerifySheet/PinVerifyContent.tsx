@@ -10,13 +10,17 @@
  limitations under the License
  */
 
+import { UIButton } from '@components/core'
 import { PinEntry, usePinEntry } from '../PinEntry'
 import { useT } from '../../../../i18n'
 import { usePinEditView } from '../../hooks/usePinEditView'
 
-type PinVerifyContentProps = { onVerified: () => void }
+type PinVerifyContentProps = { onVerified: () => void; onCancel: () => void }
 
-export const PinVerifyContent = ({ onVerified }: PinVerifyContentProps) => {
+export const PinVerifyContent = ({
+    onVerified,
+    onCancel,
+}: PinVerifyContentProps) => {
     const t = useT()
     const { title, hasError, isDisabled, handlePinComplete, clearError } =
         usePinEditView({ mode: 'verify', onSuccess: onVerified })
@@ -27,12 +31,20 @@ export const PinVerifyContent = ({ onVerified }: PinVerifyContentProps) => {
     })
 
     return (
-        <PinEntry
-            title={title}
-            value={pin}
-            onChange={handleChange}
-            errorText={hasError ? t('security.pin.wrong') : undefined}
-            isDisabled={isDisabled}
-        />
+        <>
+            <PinEntry
+                title={title}
+                value={pin}
+                onChange={handleChange}
+                errorText={hasError ? t('security.pin.wrong') : undefined}
+                isDisabled={isDisabled}
+            />
+            <UIButton
+                variant='ghost'
+                title={t('common.cancel')}
+                onPress={onCancel}
+                testID='pin-verify-cancel'
+            />
+        </>
     )
 }

@@ -10,11 +10,14 @@
  limitations under the License
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { PIN_LENGTH } from '@perawallet/wallet-core-security'
+import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
 
 // Lets the last dot draw before verification takes the pad.
 const COMPLETION_DELAY = 100
+// The same tag as every PIN surface: the native lock is shared and ref-counted.
+const SCREEN_CAPTURE_TAG = 'pin-entry'
 
 type UsePinEntryParams = {
     onPinComplete: (pin: string) => void
@@ -36,6 +39,8 @@ export const usePinEntry = ({
     hasError = false,
     onClearError,
 }: UsePinEntryParams): UsePinEntryResult => {
+    // A recording shows the pad's press feedback, which gives the PIN away.
+    usePreventScreenCapture(SCREEN_CAPTURE_TAG)
     const [pin, setPin] = useState('')
     // Reset during render, not in an effect: a mount effect can flush after the
     // first tap and wipe that digit, so the PIN never completes.
@@ -49,9 +54,19 @@ export const usePinEntry = ({
         setShownError(hasError)
         if (hasError) setPin('')
     }
+    // Read by the change handler so two changes landing before a re-render see
+    // each other: each completion is a verify attempt counted toward lockout.
+    const pinRef = useRef(pin)
+    pinRef.current = pin
 
     const handleChange = useCallback(
         (next: string) => {
+            if (
+                next.length === PIN_LENGTH &&
+                pinRef.current.length === PIN_LENGTH
+            )
+                return
+            pinRef.current = next
             if (hasError) onClearError?.()
             setPin(next)
             if (next.length === PIN_LENGTH) {

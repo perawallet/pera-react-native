@@ -174,6 +174,7 @@ export const useLockScreen = ({
             setIsBiometricUnlockInProgress(false)
             if (outcome.kind === 'ok') {
                 void promptRef.current.resetFailedAttempts()
+                setHasError(false)
                 promptRef.current.onUnlock()
                 return
             }
@@ -238,6 +239,7 @@ export const useLockScreen = ({
             try {
                 const result = await verifyPin(pin)
                 if (result.kind === 'ok') {
+                    setHasError(false)
                     onUnlock()
                     return
                 }

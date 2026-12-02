@@ -55,6 +55,7 @@
         }
     },
     "common": {
+        "cancel": "Cancel",
         "delete": "Delete",
         "pin_progress": "{{filled}} of {{length}} digits entered"
     },

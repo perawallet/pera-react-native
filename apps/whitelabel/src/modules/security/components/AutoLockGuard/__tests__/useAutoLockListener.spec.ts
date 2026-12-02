@@ -141,6 +141,15 @@ describe('useAutoLockListener', () => {
             expect(result.current.isWipeRecoveryRequired).toBe(false)
         })
 
+        it('runs no wipe of its own when none is pending', async () => {
+            const { result } = renderHook(() => useAutoLockListener())
+            await act(async () => {})
+
+            expect(mockFinishPendingWipe).toHaveBeenCalledTimes(1)
+            expect(mockDeleteAllData).not.toHaveBeenCalled()
+            expect(result.current.isWipeRecoveryRequired).toBe(false)
+        })
+
         it('locks a PIN-protected wallet even when the pending wipe fails', async () => {
             mockFinishPendingWipe.mockRejectedValueOnce(
                 new Error('storage unavailable'),
@@ -440,6 +449,51 @@ describe('useAutoLockListener', () => {
         expect(result.current.isChecking).toBe(false)
     })
 
+    it('should not crash when initial PIN check fails', async () => {
+        mockCheckPinEnabled.mockRejectedValueOnce(
+            new Error('checkPinEnabled failed'),
+        )
+
+        const { result } = renderHook(() => useAutoLockListener())
+
+        await act(async () => {})
+        expect(result.current.isChecking).toBe(false)
+
+        expect(result.current.isLocked).toBe(false)
+    })
+
+    it('should register AppState listener on mount', () => {
+        renderHook(() => useAutoLockListener())
+
+        expect(AppState.addEventListener).toHaveBeenCalledWith(
+            'change',
+            expect.any(Function),
+        )
+    })
+
+    it('should not crash when foreground auto-lock check fails', async () => {
+        mockCheckAutoLock.mockRejectedValueOnce(
+            new Error('checkAutoLock failed'),
+        )
+        const { result } = renderHook(() => useAutoLockListener())
+
+        await act(async () => {})
+        expect(result.current.isChecking).toBe(false)
+
+        const handleAppStateChange = getAppStateChangeHandler()
+
+        act(() => {
+            handleAppStateChange('background')
+            handleAppStateChange('active')
+        })
+
+        await act(async () => {})
+        expect(mockCheckAutoLock).toHaveBeenCalledTimes(1)
+        expect(result.current.isChecking).toBe(false)
+
+        expect(result.current.isLocked).toBe(false)
+    })
+
     it('should remove AppState listener on unmount', () => {
         const mockRemove = vi.fn()
         ;(AppState.addEventListener as Mock).mockReturnValue({
@@ -618,6 +672,78 @@ describe('useAutoLockListener', () => {
             })
 
             await act(async () => {})
+            expect(result.current.isChecking).toBe(false)
+        })
+
+        it('does not leave the overlay flag stuck after a real background, so a later banner stays hidden', async () => {
+            const { result } = renderHook(() => useAutoLockListener())
+
+            await act(async () => {})
+            expect(result.current.isChecking).toBe(false)
+
+            act(() => {
+                appStateChangeHandler?.('inactive')
+                appStateChangeHandler?.('background')
+                appStateChangeHandler?.('inactive')
+                appStateChangeHandler?.('active')
+            })
+
+            await act(async () => {})
+            expect(result.current.isChecking).toBe(false)
+
+            act(() => {
+                appStateChangeHandler?.('inactive')
+                appStateChangeHandler?.('active')
+            })
+
+            expect(result.current.isChecking).toBe(false)
+        })
+
+        it('does not flash the overlay on a banner following a coalesced real-background check', async () => {
+            const resolvers: Array<(expired: boolean) => void> = []
+            mockCheckAutoLock.mockImplementation(
+                () =>
+                    new Promise<boolean>(resolve => {
+                        resolvers.push(resolve)
+                    }),
+            )
+
+            const { result } = renderHook(() => useAutoLockListener())
+
+            await act(async () => {})
+            expect(result.current.isChecking).toBe(false)
+
+            act(() => {
+                appStateChangeHandler?.('inactive')
+                appStateChangeHandler?.('active')
+            })
+
+            act(() => {
+                appStateChangeHandler?.('inactive')
+                appStateChangeHandler?.('background')
+                appStateChangeHandler?.('inactive')
+                appStateChangeHandler?.('active')
+            })
+
+            await act(async () => {
+                resolvers[0]?.(false)
+            })
+            await act(async () => {})
+            expect(mockCheckAutoLock).toHaveBeenCalledTimes(2)
+
+            await act(async () => {
+                resolvers[1]?.(false)
+            })
+            await act(async () => {})
+            expect(result.current.isChecking).toBe(false)
+
+            // A later, unrelated banner must not see a stale flag from the
+            // earlier real background.
+            act(() => {
+                appStateChangeHandler?.('inactive')
+                appStateChangeHandler?.('active')
+            })
+
             expect(result.current.isChecking).toBe(false)
         })
     })

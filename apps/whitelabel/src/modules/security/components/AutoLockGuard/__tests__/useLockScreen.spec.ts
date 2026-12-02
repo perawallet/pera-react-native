@@ -281,6 +281,48 @@ describe('useLockScreen', () => {
         })
     })
 
+    // The hook outlives the lock screen, so an error left set would greet the
+    // next lock with "Wrong passcode" before anything was typed.
+    describe('a stale wrong-PIN error', () => {
+        it('clears when the next PIN unlocks', async () => {
+            mockVerifyPin
+                .mockResolvedValueOnce({ kind: 'fail' })
+                .mockResolvedValueOnce({ kind: 'ok' })
+            const { result } = renderHook(() =>
+                useLockScreen({ onUnlock: mockOnUnlock, isLocked: true }),
+            )
+
+            await act(() => result.current.handlePinComplete('000000'))
+            expect(result.current.hasError).toBe(true)
+            await act(() => result.current.handlePinComplete('123456'))
+
+            expect(mockOnUnlock).toHaveBeenCalledTimes(1)
+            expect(result.current.hasError).toBe(false)
+        })
+
+        it('clears when biometrics unlock', async () => {
+            mockVerifyPin.mockResolvedValue({ kind: 'fail' })
+            let settleBiometrics: (
+                outcome: BiometricUnlockOutcome,
+            ) => void = () => {}
+            mockUnlockWithBiometrics.mockReturnValue(
+                new Promise<BiometricUnlockOutcome>(resolve => {
+                    settleBiometrics = resolve
+                }),
+            )
+            const { result } = renderHook(() =>
+                useLockScreen({ onUnlock: mockOnUnlock, isLocked: true }),
+            )
+
+            await act(() => result.current.handlePinComplete('000000'))
+            expect(result.current.hasError).toBe(true)
+            await act(async () => settleBiometrics({ kind: 'ok' }))
+
+            expect(mockOnUnlock).toHaveBeenCalledTimes(1)
+            expect(result.current.hasError).toBe(false)
+        })
+    })
+
     describe('clearError', () => {
         it('should reset hasError to false', async () => {
             mockVerifyPin.mockResolvedValue({ kind: 'fail' })

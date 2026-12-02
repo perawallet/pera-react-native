@@ -22,7 +22,10 @@ export const RootComponent = () => {
     useNetworkStatusListener()
 
     return (
-        // Outside the sheet provider so an open sheet can't paint over the lock.
+        // BottomSheetModalProvider must stay inside AutoLockGuard, or an open
+        // sheet paints over the lock. Never present a route as a native-stack
+        // modal: iOS puts it in its own view controller above the lock cover,
+        // where it stays tappable while locked.
         <AutoLockGuard>
             {/* Inside the query layer: sheet contents render at this host, not
                 where they're declared, so they only see the contexts above it. */}

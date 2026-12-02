@@ -12,6 +12,11 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    allowScreenCaptureAsync,
+    preventScreenCaptureAsync,
+} from 'expo-screen-capture'
+import { SECURE_SCREEN_CAPTURE_TAG } from '@hooks/usePreventScreenCapture'
 import { usePinEntry } from '../usePinEntry'
 
 vi.mock('@perawallet/wallet-core-security', () => ({ PIN_LENGTH: 6 }))
@@ -39,6 +44,38 @@ describe('usePinEntry', () => {
         act(() => vi.runAllTimers())
 
         expect(onPinComplete).toHaveBeenCalledExactlyOnceWith(FULL_PIN)
+    })
+
+    // Each completion is a verify attempt counted toward lockout, so two taps
+    // landing before a re-render must not submit the same PIN twice.
+    it('completes once when two full-length changes land in one tick', () => {
+        const onPinComplete = vi.fn()
+        const { result } = renderHook(() => usePinEntry({ onPinComplete }))
+
+        act(() => {
+            result.current.handleChange(FULL_PIN)
+            result.current.handleChange(FULL_PIN)
+        })
+        act(() => vi.runAllTimers())
+
+        expect(onPinComplete).toHaveBeenCalledTimes(1)
+    })
+
+    it('blocks screen capture while a PIN is being entered', () => {
+        const { unmount } = renderHook(() =>
+            usePinEntry({ onPinComplete: vi.fn() }),
+        )
+
+        expect(preventScreenCaptureAsync).toHaveBeenCalledWith(
+            SECURE_SCREEN_CAPTURE_TAG,
+        )
+        expect(allowScreenCaptureAsync).not.toHaveBeenCalled()
+
+        unmount()
+
+        expect(allowScreenCaptureAsync).toHaveBeenCalledWith(
+            SECURE_SCREEN_CAPTURE_TAG,
+        )
     })
 
     it('does not complete a partial PIN', () => {

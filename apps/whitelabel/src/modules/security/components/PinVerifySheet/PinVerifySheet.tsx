@@ -15,7 +15,8 @@ import { UISheet } from '@components/core'
 import { usePinVerificationStore } from '../../hooks/usePinVerificationStore'
 import { PinVerifyContent } from './PinVerifyContent'
 
-// Hosts every `useRequirePinVerification` request; dismissing it cancels.
+// Hosts every `useRequirePinVerification` request. Not dismissable by drag or
+// backdrop, so a stray swipe can't fail the action; Cancel is explicit.
 export const PinVerifySheet = () => {
     const isOpen = usePinVerificationStore(state => state.isOpen)
     const settle = usePinVerificationStore(state => state.settle)
@@ -26,11 +27,15 @@ export const PinVerifySheet = () => {
     return (
         <UISheet
             isOpen={isOpen}
+            isDismissable={false}
             onClose={() => settle(false)}
         >
             {/* Mounted per request so no digits carry over to the next one. */}
             {isOpen ? (
-                <PinVerifyContent onVerified={() => settle(true)} />
+                <PinVerifyContent
+                    onVerified={() => settle(true)}
+                    onCancel={() => settle(false)}
+                />
             ) : null}
         </UISheet>
     )
