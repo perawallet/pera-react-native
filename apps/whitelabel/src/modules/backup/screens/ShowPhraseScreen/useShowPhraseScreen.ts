@@ -59,7 +59,7 @@ export const useShowPhraseScreen = (
     mode: ShowPhraseMode,
 ): UseShowPhraseScreenResult => {
     usePreventScreenCapture(SCREEN_CAPTURE_TAG)
-    // Mounted in the onboarding stack and, in settings mode, the main one.
+    // Mounted in the onboarding stack, and in the main one for backup and settings.
     const navigation = useNavigation<NavigationProp<ParamListBase>>()
     const account = useSelectedAccount()
     const scope = useHomeChainScope()
@@ -81,11 +81,20 @@ export const useShowPhraseScreen = (
     useEffect(() => {
         if (!requiresPin) return
         let cancelled = false
-        void requirePinVerification().then(isVerified => {
-            if (cancelled) return
-            if (isVerified) setIsPinGateResolved(true)
-            else navigation.goBack()
-        })
+        requirePinVerification()
+            .then(isVerified => {
+                if (cancelled) return
+                if (isVerified) setIsPinGateResolved(true)
+                else navigation.goBack()
+            })
+            .catch(err => {
+                // Nothing renders until the gate passes, so staying would strand
+                // the user on an empty screen.
+                logger.error('ShowPhrase: PIN verification failed', {
+                    error: toError(err).message,
+                })
+                if (!cancelled) navigation.goBack()
+            })
         return () => {
             cancelled = true
         }

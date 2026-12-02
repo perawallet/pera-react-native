@@ -13,6 +13,7 @@
 import { useCallback } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import { getAllAccounts } from '@perawallet/wallet-core-accounts'
 import type { OnboardingStackParamList } from '@navigation/types'
 import { useCreateWallet } from '../../hooks/useCreateWallet'
 import { useTermsAcceptance } from '../../hooks/useTermsAcceptance'
@@ -32,12 +33,19 @@ export const useWelcomeScreen = (): UseWelcomeScreenResult => {
     const { createWallet, isCreating, error } = useCreateWallet()
 
     const handleCreatePress = useCallback(async () => {
-        if (!(await createWallet())) return
+        // Replaced, not pushed: going back to Welcome would offer a second wallet.
+        const toSetPasscode = () =>
+            navigation.reset({ index: 0, routes: [{ name: 'SetPasscode' }] })
+        if (!(await createWallet())) {
+            // A failure after the account was saved still leaves a wallet that
+            // needs a PIN, and Create now refuses: only SetPasscode moves on.
+            if (getAllAccounts().length > 0) toSetPasscode()
+            return
+        }
         // After, not before: a resumed wipe inside createWallet clears every
         // registered store, the accepted terms version with them.
         accept()
-        // Replaced, not pushed: going back to Welcome would offer a second wallet.
-        navigation.reset({ index: 0, routes: [{ name: 'SetPasscode' }] })
+        toSetPasscode()
     }, [accept, createWallet, navigation])
 
     return { handleCreatePress, isCreating, hasError: error !== null }

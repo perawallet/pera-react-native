@@ -231,4 +231,13 @@ describe('useShowPhraseScreen', () => {
         await waitFor(() => expect(nav.goBack).toHaveBeenCalledTimes(1))
         expect(mocks.executeWithMnemonic).not.toHaveBeenCalled()
     })
+
+    it('leaves without reading when the PIN gate itself fails', async () => {
+        mocks.requirePinVerification.mockRejectedValue(new Error('keystore'))
+
+        renderHook(() => useShowPhraseScreen('settings'))
+
+        await waitFor(() => expect(nav.goBack).toHaveBeenCalledTimes(1))
+        expect(mocks.executeWithMnemonic).not.toHaveBeenCalled()
+    })
 })

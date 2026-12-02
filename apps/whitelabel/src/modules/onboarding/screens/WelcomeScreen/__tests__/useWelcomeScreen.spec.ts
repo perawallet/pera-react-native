@@ -12,6 +12,7 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getAllAccounts } from '@perawallet/wallet-core-accounts'
 
 type SettingsState = {
     preferences: Record<string, string>
@@ -68,6 +69,7 @@ describe('useWelcomeScreen', () => {
     beforeEach(() => {
         mocks.error = null
         mocks.createWallet.mockResolvedValue(true)
+        vi.mocked(getAllAccounts).mockReturnValue([])
         settingsStore.current.setState({ preferences: {} })
     })
 
@@ -118,5 +120,23 @@ describe('useWelcomeScreen', () => {
         expect(mocks.reset).not.toHaveBeenCalled()
         expect(settingsStore.current.getState().preferences).toEqual({})
         expect(result.current.hasError).toBe(true)
+    })
+
+    it('moves on to SetPasscode when creation failed after the account was saved', async () => {
+        mocks.createWallet.mockResolvedValue(false)
+        mocks.error = new Error('select failed')
+        vi.mocked(getAllAccounts).mockReturnValue([
+            { id: 'account-1' },
+        ] as never)
+        const { result } = renderHook(() => useWelcomeScreen())
+
+        await act(async () => {
+            await result.current.handleCreatePress()
+        })
+
+        expect(mocks.reset).toHaveBeenCalledWith({
+            index: 0,
+            routes: [{ name: 'SetPasscode' }],
+        })
     })
 })
