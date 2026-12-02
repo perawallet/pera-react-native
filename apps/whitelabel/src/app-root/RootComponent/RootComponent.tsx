@@ -12,6 +12,7 @@
 
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 import { useNetworkStatusListener } from '@modules/network'
+import { AutoLockGuard } from '@modules/security'
 import { RootNavigator } from '@navigation/RootNavigator'
 import { SigningLifecycle } from '../SigningLifecycle'
 import { useRootLifecycle } from './useRootLifecycle'
@@ -21,11 +22,14 @@ export const RootComponent = () => {
     useNetworkStatusListener()
 
     return (
-        // Inside the query layer: sheet contents render at this host, not where
-        // they're declared, so they only see the contexts above it.
-        <BottomSheetModalProvider>
-            <SigningLifecycle />
-            <RootNavigator />
-        </BottomSheetModalProvider>
+        // Outside the sheet provider so an open sheet can't paint over the lock.
+        <AutoLockGuard>
+            {/* Inside the query layer: sheet contents render at this host, not
+                where they're declared, so they only see the contexts above it. */}
+            <BottomSheetModalProvider>
+                <SigningLifecycle />
+                <RootNavigator />
+            </BottomSheetModalProvider>
+        </AutoLockGuard>
     )
 }

@@ -54,6 +54,10 @@
             "no_credentials": "Cloud backup isn’t set up on this device."
         }
     },
+    "common": {
+        "delete": "Delete",
+        "pin_progress": "{{filled}} of {{length}} digits entered"
+    },
     "errors": {
         "account": {
             "generic": "An error occurred processing this account.",
@@ -326,8 +330,33 @@
         }
     },
     "security": {
+        "biometric": {
+            "cancel_label": "Use passcode",
+            "enable_prompt_title": "Use biometrics to unlock {{brandName}}",
+            "unlock_prompt_title": "Unlock {{brandName}}"
+        },
+        "enable_biometrics": {
+            "title": "Unlock with biometrics",
+            "body": "Open {{brandName}} with Face ID or your fingerprint instead of typing your passcode.",
+            "enable": "Enable biometrics",
+            "skip": "Not now"
+        },
+        "lockout": {
+            "title": "Too many attempts",
+            "body": "Try again in {{time}}.",
+            "reset": "Reset all data"
+        },
         "pin": {
-            "matches_duress_pin": "Your new PIN must be different from your duress PIN."
+            "change_old_title": "Enter your current passcode",
+            "confirm_title": "Re-enter your passcode",
+            "matches_duress_pin": "Your new PIN must be different from your duress PIN.",
+            "mismatch": "The passcodes didn't match. Try again.",
+            "save_failed": "We couldn't save your passcode. Please try again.",
+            "setup_title": "Choose a 6-digit passcode",
+            "unlock_title": "Enter your passcode",
+            "unlocking": "Unlocking…",
+            "verify_title": "Enter your passcode",
+            "wrong": "Wrong passcode. Try again."
         }
     },
     "send_funds": {

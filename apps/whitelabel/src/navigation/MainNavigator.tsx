@@ -13,6 +13,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { HomeScreen } from '@modules/home/routes'
 import { TermsSheet } from '@modules/onboarding'
+import { PinVerifySheet } from '@modules/security'
 import type { MainStackParamList } from './types'
 
 const Stack = createNativeStackNavigator<MainStackParamList>()
@@ -26,5 +27,6 @@ export const MainNavigator = () => (
             />
         </Stack.Navigator>
         <TermsSheet />
+        <PinVerifySheet />
     </>
 )
