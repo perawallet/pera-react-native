@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { addressOn, useSelectedAccount } from '@perawallet/wallet-core-accounts'
@@ -31,10 +31,16 @@ const VERIFICATION_WORD_COUNT = 3
 export type UseVerifyPhraseScreenResult = {
     questions: BackupQuizQuestion[]
     select: (question: number, option: number) => void
+    /** Every question has an answer, so the set can be submitted. */
     isComplete: boolean
+    submit: () => void
+    /** The submitted answers were wrong. */
     hasError: boolean
-    isLoading: boolean
     retry: () => void
+    isLoading: boolean
+    /** The words to ask about couldn't be read. */
+    hasReadError: boolean
+    reload: () => void
 }
 
 export const useVerifyPhraseScreen = (): UseVerifyPhraseScreenResult => {
@@ -46,15 +52,20 @@ export const useVerifyPhraseScreen = (): UseVerifyPhraseScreenResult => {
     const account = useSelectedAccount()
     const scope = useHomeChainScope()
     const address = account ? addressOn(account, scope) : undefined
-    const { picks, isLoading } = useRandomMnemonicForAddress(
+    const { picks, isLoading, error } = useRandomMnemonicForAddress(
         address,
         account,
         VERIFICATION_WORD_COUNT,
     )
     const markBackupComplete = useMarkMnemonicBackupComplete()
     // A new pool reference is how useBackupQuiz is told to rebuild its
-    // questions and clear the error.
+    // questions.
     const [distractorPool, setDistractorPool] = useState(MNEMONIC_WORDLIST)
+    // Held here, not read from the quiz: the quiz clears its error on the
+    // first tap, and the banner vanishing mid-answer shifts the options
+    // under the next tap.
+    const [hasError, setHasError] = useState(false)
+    // A double press lands twice before the replace unmounts this screen.
     const isDoneRef = useRef(false)
 
     const onSuccess = useCallback(() => {
@@ -65,17 +76,18 @@ export const useVerifyPhraseScreen = (): UseVerifyPhraseScreenResult => {
     }, [account, markBackupComplete, navigation])
 
     const correctPairs = useMemo(() => picks ?? [], [picks])
-    const { items, onSelect, onSubmit, isFilled, hasError } = useBackupQuiz(
+    const onWrong = useCallback(() => setHasError(true), [])
+    const { items, onSelect, onSubmit, isFilled } = useBackupQuiz(
         correctPairs,
         distractorPool,
         onSuccess,
+        onWrong,
     )
 
-    // The last answer submits; a wrong set rebuilds the questions, which
-    // empties the selections and stops this from firing again.
-    useEffect(() => {
-        if (isFilled) onSubmit()
-    }, [isFilled, onSubmit])
+    const submit = useCallback(() => {
+        setHasError(false)
+        onSubmit()
+    }, [onSubmit])
 
     const select = useCallback(
         (question: number, option: number) => {
@@ -86,15 +98,24 @@ export const useVerifyPhraseScreen = (): UseVerifyPhraseScreenResult => {
     )
 
     const retry = useCallback(() => {
+        setHasError(false)
         setDistractorPool([...MNEMONIC_WORDLIST])
     }, [])
+
+    // The sampled words are read once per mount, so a fresh mount re-reads.
+    const reload = useCallback(() => {
+        navigation.replace('VerifyPhrase')
+    }, [navigation])
 
     return {
         questions: items,
         select,
         isComplete: isFilled,
+        submit,
         hasError,
-        isLoading,
         retry,
+        isLoading,
+        hasReadError: error !== null,
+        reload,
     }
 }

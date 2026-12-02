@@ -17,17 +17,48 @@ import { useVerifyPhraseScreen } from './useVerifyPhraseScreen'
 
 export const VerifyPhraseScreen = () => {
     const t = useT()
-    const { questions, select, isComplete, hasError, retry } =
-        useVerifyPhraseScreen()
+    const {
+        questions,
+        select,
+        isComplete,
+        submit,
+        hasError,
+        retry,
+        isLoading,
+        hasReadError,
+        reload,
+    } = useVerifyPhraseScreen()
 
     return (
-        <UIScreen isScrollable>
+        <UIScreen
+            isScrollable
+            footer={
+                <UIButton
+                    title={t('backup.verify_phrase.submit')}
+                    onPress={submit}
+                    isLoading={isLoading}
+                    isDisabled={!isComplete}
+                    testID='verify-phrase-submit'
+                />
+            }
+        >
             <UIText variant='title'>{t('backup.verify_phrase.title')}</UIText>
+            <UIText color='textSecondary'>
+                {t('backup.verify_phrase.body')}
+            </UIText>
+            {hasReadError ? (
+                <UIBanner
+                    tone='negative'
+                    title={t('backup.verify_phrase.read_error')}
+                    actionLabel={t('common.try_again')}
+                    onAction={reload}
+                />
+            ) : null}
             {hasError ? (
                 <UIBanner
                     tone='negative'
                     title={t('backup.verify_phrase.wrong')}
-                    actionLabel={t('backup.verify_phrase.retry')}
+                    actionLabel={t('common.try_again')}
                     onAction={retry}
                 />
             ) : null}
@@ -48,7 +79,6 @@ export const VerifyPhraseScreen = () => {
                             }
                             title={word}
                             onPress={() => select(q, option)}
-                            isDisabled={isComplete}
                             testID={`verify-phrase-${q}-${option}`}
                         />
                     ))}

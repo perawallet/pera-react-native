@@ -19,11 +19,15 @@ const mocks = vi.hoisted(() => ({
     navigation: { replace: vi.fn() },
     markBackupComplete: vi.fn(),
     usePreventScreenCapture: vi.fn(() => true),
-    picks: [
-        { index: 3, word: 'alpha' },
-        { index: 7, word: 'bravo' },
-        { index: 11, word: 'charlie' },
-    ],
+    sample: {
+        picks: [
+            { index: 3, word: 'alpha' },
+            { index: 7, word: 'bravo' },
+            { index: 11, word: 'charlie' },
+        ] as { index: number; word: string }[] | null,
+        error: null as Error | null,
+        isLoading: false,
+    },
 }))
 
 vi.mock('@react-navigation/native', () => ({
@@ -43,11 +47,7 @@ vi.mock('@perawallet/wallet-core-backup', () => ({
 }))
 
 vi.mock('../../../hooks/useRandomMnemonicForAddress', () => ({
-    useRandomMnemonicForAddress: () => ({
-        picks: mocks.picks,
-        error: null,
-        isLoading: false,
-    }),
+    useRandomMnemonicForAddress: () => mocks.sample,
 }))
 
 import { useVerifyPhraseScreen } from '../useVerifyPhraseScreen'
@@ -62,9 +62,31 @@ const ACCOUNT = {
 const correctOption = (question: BackupQuizQuestion) =>
     question.options.indexOf(question.correctWord)
 
+// The first question has distractors even with the test wordlist.
+const answerAll = (
+    screen: ReturnType<typeof useVerifyPhraseScreen>,
+    { wrongFirst = false } = {},
+) => {
+    act(() => {
+        screen.questions.forEach((question, q) => {
+            const right = correctOption(question)
+            screen.select(q, wrongFirst && q === 0 ? (right + 1) % 2 : right)
+        })
+    })
+}
+
 describe('useVerifyPhraseScreen', () => {
     beforeEach(() => {
         vi.mocked(useSelectedAccount).mockReturnValue(ACCOUNT as never)
+        mocks.sample = {
+            picks: [
+                { index: 3, word: 'alpha' },
+                { index: 7, word: 'bravo' },
+                { index: 11, word: 'charlie' },
+            ],
+            error: null,
+            isLoading: false,
+        }
     })
 
     it('blocks screen capture while mounted', () => {
@@ -84,45 +106,72 @@ describe('useVerifyPhraseScreen', () => {
         expect(result.current.isComplete).toBe(false)
     })
 
-    it('marks the backup once and moves on when every answer is right', () => {
+    it('keeps every selection on screen without submitting it', () => {
         const { result } = renderHook(() => useVerifyPhraseScreen())
 
-        act(() => {
-            result.current.questions.forEach((question, q) =>
-                result.current.select(q, correctOption(question)),
-            )
-        })
+        answerAll(result.current)
+
+        expect(result.current.isComplete).toBe(true)
+        expect(result.current.questions.map(q => q.selectedWord)).toEqual([
+            'alpha',
+            'bravo',
+            'charlie',
+        ])
+        expect(mocks.markBackupComplete).not.toHaveBeenCalled()
+        expect(mocks.navigation.replace).not.toHaveBeenCalled()
+    })
+
+    it('marks the backup once and moves on when the right set is submitted', () => {
+        const { result } = renderHook(() => useVerifyPhraseScreen())
+        answerAll(result.current)
+
+        act(() => result.current.submit())
 
         expect(mocks.markBackupComplete).toHaveBeenCalledTimes(1)
         expect(mocks.markBackupComplete).toHaveBeenCalledWith(ACCOUNT)
+        expect(mocks.navigation.replace).toHaveBeenCalledTimes(1)
         expect(mocks.navigation.replace).toHaveBeenCalledWith('OnboardingDone')
-        expect(result.current.hasError).toBe(false)
     })
 
-    it('flags a wrong answer without marking the backup', () => {
+    it('submits once on a double press', () => {
         const { result } = renderHook(() => useVerifyPhraseScreen())
+        answerAll(result.current)
 
         act(() => {
-            result.current.questions.forEach((question, q) => {
-                const right = correctOption(question)
-                // The first question has distractors even with the test wordlist.
-                result.current.select(q, q === 0 ? (right + 1) % 2 : right)
-            })
+            result.current.submit()
+            result.current.submit()
         })
+
+        expect(mocks.markBackupComplete).toHaveBeenCalledTimes(1)
+        expect(mocks.navigation.replace).toHaveBeenCalledTimes(1)
+    })
+
+    it('flags a wrong set on submit without marking the backup', () => {
+        const { result } = renderHook(() => useVerifyPhraseScreen())
+        answerAll(result.current, { wrongFirst: true })
+        expect(result.current.hasError).toBe(false)
+
+        act(() => result.current.submit())
 
         expect(result.current.hasError).toBe(true)
         expect(mocks.markBackupComplete).not.toHaveBeenCalled()
         expect(mocks.navigation.replace).not.toHaveBeenCalled()
     })
 
+    it('keeps the error showing while the user answers again', () => {
+        const { result } = renderHook(() => useVerifyPhraseScreen())
+        answerAll(result.current, { wrongFirst: true })
+        act(() => result.current.submit())
+
+        act(() => result.current.select(0, 0))
+
+        expect(result.current.hasError).toBe(true)
+    })
+
     it('builds new questions and clears the error on retry', () => {
         const { result } = renderHook(() => useVerifyPhraseScreen())
-        act(() => {
-            result.current.questions.forEach((question, q) => {
-                const right = correctOption(question)
-                result.current.select(q, q === 0 ? (right + 1) % 2 : right)
-            })
-        })
+        answerAll(result.current, { wrongFirst: true })
+        act(() => result.current.submit())
         const failed = result.current.questions
 
         act(() => result.current.retry())
@@ -133,5 +182,21 @@ describe('useVerifyPhraseScreen', () => {
             3, 7, 11,
         ])
         result.current.questions.forEach(q => expect(q.selectedWord).toBeNull())
+    })
+
+    it('reports a failed read and re-reads by remounting', () => {
+        mocks.sample = {
+            picks: null,
+            error: new Error('locked'),
+            isLoading: false,
+        }
+        const { result } = renderHook(() => useVerifyPhraseScreen())
+
+        expect(result.current.hasReadError).toBe(true)
+        expect(result.current.questions).toEqual([])
+
+        act(() => result.current.reload())
+
+        expect(mocks.navigation.replace).toHaveBeenCalledWith('VerifyPhrase')
     })
 })

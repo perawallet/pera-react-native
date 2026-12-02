@@ -57,7 +57,8 @@
     "common": {
         "cancel": "Cancel",
         "delete": "Delete",
-        "pin_progress": "{{filled}} of {{length}} digits entered"
+        "pin_progress": "{{filled}} of {{length}} digits entered",
+        "try_again": "Try again"
     },
     "errors": {
         "account": {
@@ -476,7 +477,7 @@
     "backup": {
         "intro": {
             "title": "Back up your recovery phrase",
-            "body": "Your recovery phrase is the only way to restore your wallet if you lose this phone or delete {{brandName}}. Write it down and keep it somewhere safe.",
+            "body": "Your recovery phrase is the only way to restore your wallet if you lose this phone or delete this app. Write it down and keep it somewhere safe.",
             "back_up_now": "Back up now",
             "later": "Later"
         },
@@ -489,9 +490,11 @@
         },
         "verify_phrase": {
             "title": "Check your recovery phrase",
+            "body": "Pick the right word for each position.",
             "select_word": "Select word #{{number}}",
+            "submit": "Verify",
             "wrong": "Those words don't match your recovery phrase.",
-            "retry": "Try again"
+            "read_error": "We couldn't read your recovery phrase. Please try again."
         },
         "done": {
             "title": "Your wallet is ready",

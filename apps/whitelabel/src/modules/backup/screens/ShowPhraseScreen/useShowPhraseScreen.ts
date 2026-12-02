@@ -11,15 +11,17 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import {
+    useNavigation,
+    type NavigationProp,
+    type ParamListBase,
+} from '@react-navigation/native'
 import { addressOn, useSelectedAccount } from '@perawallet/wallet-core-accounts'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
 import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
 import { useRequirePinVerification } from '@modules/security'
-import type { OnboardingStackParamList } from '@navigation/types'
 import { useMnemonicForAddress } from '../../hooks/useMnemonicForAddress'
 
 const SCREEN_CAPTURE_TAG = 'backup-show-phrase'
@@ -36,14 +38,15 @@ export type UseShowPhraseScreenResult = {
     hasError: boolean
     isPinGateResolved: boolean
     onContinue: () => void
+    retry: () => void
 }
 
 export const useShowPhraseScreen = (
     mode: ShowPhraseMode,
 ): UseShowPhraseScreenResult => {
     usePreventScreenCapture(SCREEN_CAPTURE_TAG)
-    const navigation =
-        useNavigation<NativeStackNavigationProp<OnboardingStackParamList>>()
+    // Mounted in the onboarding stack and, in settings mode, the main one.
+    const navigation = useNavigation<NavigationProp<ParamListBase>>()
     const account = useSelectedAccount()
     const scope = useHomeChainScope()
     const address = account ? addressOn(account, scope) : undefined
@@ -57,7 +60,7 @@ export const useShowPhraseScreen = (
     const [indices, setIndices] = useState<Nullable<Uint16Array>>(null)
     const [isLoading, setIsLoading] = useState(true)
     const [hasError, setHasError] = useState(false)
-    const [focusToken, setFocusToken] = useState(0)
+    const [fetchToken, setFetchToken] = useState(0)
     // Onboarding comes straight from setting the PIN; Settings can be
     // reached by anyone holding the unlocked phone, so it asks again.
     const [isPinGateResolved, setIsPinGateResolved] = useState(
@@ -119,15 +122,15 @@ export const useShowPhraseScreen = (
         return () => {
             cancelled = true
         }
-    }, [isPinGateResolved, executeWithMnemonic, focusToken, retainIndices])
+    }, [isPinGateResolved, executeWithMnemonic, fetchToken, retainIndices])
+
+    const retry = useCallback(() => {
+        setFetchToken(previous => previous + 1)
+    }, [])
 
     // Native stack keeps this screen mounted while VerifyPhrase sits on top,
     // so returning fires a focus event, not a remount; re-fetch on focus.
-    useEffect(() => {
-        return navigation.addListener('focus', () =>
-            setFocusToken(previous => previous + 1),
-        )
-    }, [navigation])
+    useEffect(() => navigation.addListener('focus', retry), [navigation, retry])
 
     useEffect(() => () => clearIndices(), [clearIndices])
 
@@ -145,5 +148,6 @@ export const useShowPhraseScreen = (
         hasError,
         isPinGateResolved,
         onContinue,
+        retry,
     }
 }

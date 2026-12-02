@@ -30,6 +30,10 @@ export const useStyles = makeStyles(
                 paddingHorizontal: theme.spacing.lg,
                 borderRadius: theme.radius.md,
                 backgroundColor: background[variant],
+                // The raised fill can equal the screen background, so the
+                // border is what makes a secondary button read as one.
+                borderWidth: variant === 'secondary' ? theme.borders.sm : 0,
+                borderColor: theme.colors.border,
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',

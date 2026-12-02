@@ -21,8 +21,14 @@ export type ShowPhraseScreenProps = {
 
 export const ShowPhraseScreen = ({ mode }: ShowPhraseScreenProps) => {
     const t = useT()
-    const { wordIndices, isLoading, hasError, isPinGateResolved, onContinue } =
-        useShowPhraseScreen(mode)
+    const {
+        wordIndices,
+        isLoading,
+        hasError,
+        isPinGateResolved,
+        onContinue,
+        retry,
+    } = useShowPhraseScreen(mode)
 
     if (!isPinGateResolved) return <UIScreen>{null}</UIScreen>
 
@@ -54,6 +60,8 @@ export const ShowPhraseScreen = ({ mode }: ShowPhraseScreenProps) => {
                 <UIBanner
                     tone='negative'
                     title={t('backup.show_phrase.error')}
+                    actionLabel={t('common.try_again')}
+                    onAction={retry}
                 />
             ) : (
                 <PhraseGrid wordIndices={wordIndices} />

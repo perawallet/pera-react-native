@@ -12,8 +12,8 @@
 
 import { View } from 'react-native'
 import type { ColorRole } from '../../../brand/types'
-import { UIButton } from '../UIButton'
 import { UIIcon, type IconName } from '../UIIcon'
+import { UILinkText } from '../UILinkText'
 import { UIText } from '../UIText'
 import { useStyles } from './styles'
 
@@ -68,11 +68,11 @@ export const UIBanner = ({
                     </UIText>
                 ) : null}
                 {actionLabel && onAction ? (
-                    <UIButton
-                        variant='ghost'
-                        title={actionLabel}
-                        onPress={onAction}
-                    />
+                    <UIText variant='bodyStrong'>
+                        <UILinkText onPress={onAction}>
+                            {actionLabel}
+                        </UILinkText>
+                    </UIText>
                 ) : null}
             </View>
         </View>

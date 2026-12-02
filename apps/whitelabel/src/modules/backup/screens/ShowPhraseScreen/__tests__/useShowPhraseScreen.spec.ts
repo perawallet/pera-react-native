@@ -151,6 +151,17 @@ describe('useShowPhraseScreen', () => {
         expect(result.current.wordIndices).toBeNull()
     })
 
+    it('re-reads the phrase on retry after a failed read', async () => {
+        mocks.executeWithMnemonic.mockRejectedValueOnce(new Error('locked'))
+        const { result } = renderHook(() => useShowPhraseScreen('onboarding'))
+        await waitFor(() => expect(result.current.hasError).toBe(true))
+
+        act(() => result.current.retry())
+
+        await waitFor(() => expect(result.current.wordIndices).not.toBeNull())
+        expect(result.current.hasError).toBe(false)
+    })
+
     it('reads the phrase in onboarding without asking for the PIN just set', async () => {
         const { result } = renderHook(() => useShowPhraseScreen('onboarding'))
 

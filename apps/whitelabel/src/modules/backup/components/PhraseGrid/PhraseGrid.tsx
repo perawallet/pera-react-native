@@ -26,7 +26,7 @@ export const PhraseGrid = ({ wordIndices }: PhraseGridProps) => (
     <>
         {Array.from(wordIndices ?? [], (wordIndex, position) => (
             <UIListRow
-                key={`${position}-${wordIndex}`}
+                key={position}
                 leading={
                     <UIText color='textSecondary'>
                         {String(position + 1)}
