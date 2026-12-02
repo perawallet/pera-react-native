@@ -76,6 +76,10 @@ const rneuiImageRequires = {
     },
 }
 
+// Need a real Node realm, which the vmThreads pool's per-file context isn't:
+// Expo's Metro config reaches Node's module internals.
+const forksOnlySpecs = ['__tests__/metro-resolver.spec.ts']
+
 export default defineConfig({
     plugins: [
         // Metro compiles every .svg import to a component; svgr's default only
@@ -152,7 +156,34 @@ export default defineConfig({
             },
         },
         setupFiles: [vmGlobalsSetup, './vitest.setup.ts'],
-        include: ['src/**/*.spec.{ts,tsx}'],
+        // Build-config specs (Metro, config plugins) sit beside src/, not in it.
+        include: [
+            'src/**/*.spec.{ts,tsx}',
+            '__tests__/**/*.spec.{ts,tsx}',
+            'plugins/__tests__/**/*.spec.{ts,tsx}',
+        ],
         exclude: ['**/node_modules/**', '**/dist/**'],
+        projects: [
+            {
+                extends: true,
+                test: {
+                    name: 'unit',
+                    exclude: [
+                        '**/node_modules/**',
+                        '**/dist/**',
+                        ...forksOnlySpecs,
+                    ],
+                },
+            },
+            {
+                extends: true,
+                test: {
+                    name: 'unit-forks',
+                    pool: 'forks',
+                    setupFiles: ['./vitest.setup.ts'],
+                    include: forksOnlySpecs,
+                },
+            },
+        ],
     },
 })

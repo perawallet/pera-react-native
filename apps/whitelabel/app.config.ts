@@ -34,28 +34,73 @@ const identity = brandIdentity(brand, appEnv)
 const assets = `./brands/${brand.id}/assets`
 const { palette, typography } = brand.theme
 
-// `splash` is absent from SDK 58's ExpoConfig type but still read by the splash
-// handling until the expo-splash-screen plugin takes over.
-const config = {
+const config: ExpoConfig = {
     name: identity.name,
     slug: `whitelabel-${brand.id}`,
     version: '0.0.1',
+    orientation: 'portrait',
     userInterfaceStyle: palette.dark ? 'automatic' : 'light',
     icon: `${assets}/icon.png`,
-    splash: {
-        image: `${assets}/splash.png`,
-        resizeMode: 'contain',
-        backgroundColor: (palette.dark ?? palette.light).background,
+    ios: {
+        bundleIdentifier: identity.iosBundleId,
+        infoPlist: {
+            NSCameraUsageDescription: `${brand.displayName} uses the camera to scan addresses.`,
+            NSFaceIDUsageDescription: `${brand.displayName} uses Face ID to unlock your wallet.`,
+            // react-native-screens drives the status bar per screen and
+            // RNSScreenWindowTraits errors out without it.
+            UIViewControllerBasedStatusBarAppearance: true,
+        },
     },
-    ios: { bundleIdentifier: identity.iosBundleId },
     android: {
         package: identity.androidPackage,
         adaptiveIcon: {
             foregroundImage: `${assets}/adaptive-icon.png`,
             backgroundColor: palette.light.primary,
         },
+        permissions: ['android.permission.CAMERA'],
+        allowBackup: false,
     },
-    plugins: [['expo-font', { fonts: typography.fontFiles ?? [] }]],
-} as ExpoConfig
+    plugins: [
+        ['expo-font', { fonts: typography.fontFiles ?? [] }],
+        [
+            'expo-splash-screen',
+            {
+                image: `${assets}/splash.png`,
+                resizeMode: 'contain',
+                backgroundColor: (palette.dark ?? palette.light).background,
+            },
+        ],
+        [
+            'expo-build-properties',
+            {
+                // Mobile's linkage and SDK levels, so the pod and Gradle graph
+                // is one mobile already builds.
+                ios: {
+                    deploymentTarget: '16.4',
+                    useFrameworks: 'dynamic',
+                    flipper: false,
+                    // The dev-build network inspector swizzles NSURLSession and
+                    // bypasses TrustKit, silently disabling SSL pinning.
+                    networkInspector: false,
+                },
+                android: {
+                    minSdkVersion: 29,
+                    targetSdkVersion: 36,
+                    compileSdkVersion: 37,
+                    buildToolsVersion: '37.0.0',
+                    kotlinVersion: '2.2.10',
+                },
+            },
+        ],
+        './plugins/withPodfileModifications.js',
+        './plugins/withPublicSwiftImports.js',
+        './plugins/withFalconNitro.js',
+        './plugins/withExcludeDataFromBackup.js',
+        './plugins/withAndroidRemoveAdIdPermissions.js',
+        // Only its Android Maven repo fix applies: the iOS fixes target the
+        // AutoFill extension, which this app doesn't build.
+        './plugins/withPasskeyAutofillFixes.js',
+    ],
+}
 
 export default config
