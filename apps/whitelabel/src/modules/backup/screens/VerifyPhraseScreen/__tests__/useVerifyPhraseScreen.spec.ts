@@ -16,7 +16,7 @@ import { useSelectedAccount } from '@perawallet/wallet-core-accounts'
 import type { BackupQuizQuestion } from '../../../hooks/useBackupQuiz'
 
 const mocks = vi.hoisted(() => ({
-    navigation: { replace: vi.fn() },
+    navigation: { replace: vi.fn(), reset: vi.fn() },
     markBackupComplete: vi.fn(),
     usePreventScreenCapture: vi.fn(() => true),
     sample: {
@@ -118,7 +118,7 @@ describe('useVerifyPhraseScreen', () => {
             'charlie',
         ])
         expect(mocks.markBackupComplete).not.toHaveBeenCalled()
-        expect(mocks.navigation.replace).not.toHaveBeenCalled()
+        expect(mocks.navigation.reset).not.toHaveBeenCalled()
     })
 
     it('marks the backup once and moves on when the right set is submitted', () => {
@@ -129,8 +129,12 @@ describe('useVerifyPhraseScreen', () => {
 
         expect(mocks.markBackupComplete).toHaveBeenCalledTimes(1)
         expect(mocks.markBackupComplete).toHaveBeenCalledWith(ACCOUNT)
-        expect(mocks.navigation.replace).toHaveBeenCalledTimes(1)
-        expect(mocks.navigation.replace).toHaveBeenCalledWith('OnboardingDone')
+        // The stack holds only Done, so no back gesture reaches the phrase.
+        expect(mocks.navigation.reset).toHaveBeenCalledTimes(1)
+        expect(mocks.navigation.reset).toHaveBeenCalledWith({
+            index: 0,
+            routes: [{ name: 'OnboardingDone' }],
+        })
     })
 
     it('submits once on a double press', () => {
@@ -143,7 +147,7 @@ describe('useVerifyPhraseScreen', () => {
         })
 
         expect(mocks.markBackupComplete).toHaveBeenCalledTimes(1)
-        expect(mocks.navigation.replace).toHaveBeenCalledTimes(1)
+        expect(mocks.navigation.reset).toHaveBeenCalledTimes(1)
     })
 
     it('flags a wrong set on submit without marking the backup', () => {
@@ -155,7 +159,7 @@ describe('useVerifyPhraseScreen', () => {
 
         expect(result.current.hasError).toBe(true)
         expect(mocks.markBackupComplete).not.toHaveBeenCalled()
-        expect(mocks.navigation.replace).not.toHaveBeenCalled()
+        expect(mocks.navigation.reset).not.toHaveBeenCalled()
     })
 
     it('keeps the error showing while the user answers again', () => {

@@ -10,18 +10,13 @@
  limitations under the License
  */
 
-import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { UIButton, UIEmptyState, UIScreen } from '@components/core'
-import type { OnboardingStackParamList } from '@navigation/types'
 import { useT } from '../../../../i18n'
+import { useBackupIntroScreen } from './useBackupIntroScreen'
 
 export const BackupIntroScreen = () => {
     const t = useT()
-    const navigation =
-        useNavigation<
-            NativeStackNavigationProp<OnboardingStackParamList, 'BackupIntro'>
-        >()
+    const { backUpNow, later } = useBackupIntroScreen()
 
     return (
         <UIScreen
@@ -29,13 +24,13 @@ export const BackupIntroScreen = () => {
                 <>
                     <UIButton
                         title={t('backup.intro.back_up_now')}
-                        onPress={() => navigation.navigate('ShowPhrase')}
+                        onPress={backUpNow}
                         testID='backup-intro-back-up'
                     />
                     <UIButton
                         variant='secondary'
                         title={t('backup.intro.later')}
-                        onPress={() => navigation.navigate('OnboardingDone')}
+                        onPress={later}
                         testID='backup-intro-later'
                     />
                 </>

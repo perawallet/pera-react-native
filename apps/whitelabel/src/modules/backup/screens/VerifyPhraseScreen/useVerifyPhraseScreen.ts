@@ -65,14 +65,16 @@ export const useVerifyPhraseScreen = (): UseVerifyPhraseScreenResult => {
     // first tap, and the banner vanishing mid-answer shifts the options
     // under the next tap.
     const [hasError, setHasError] = useState(false)
-    // A double press lands twice before the replace unmounts this screen.
+    // A double press lands twice before the reset unmounts this screen.
     const isDoneRef = useRef(false)
 
     const onSuccess = useCallback(() => {
         if (isDoneRef.current) return
         isDoneRef.current = true
         if (account) markBackupComplete(account)
-        navigation.replace('OnboardingDone')
+        // ShowPhrase sits below this screen; a reset leaves nothing a back
+        // gesture could reveal the phrase on.
+        navigation.reset({ index: 0, routes: [{ name: 'OnboardingDone' }] })
     }, [account, markBackupComplete, navigation])
 
     const correctPairs = useMemo(() => picks ?? [], [picks])

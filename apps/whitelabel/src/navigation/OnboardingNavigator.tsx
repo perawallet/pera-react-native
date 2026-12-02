@@ -63,6 +63,7 @@ export const OnboardingNavigator = ({
         <Stack.Screen
             name='OnboardingDone'
             component={OnboardingDoneScreen}
+            options={{ gestureEnabled: false }}
         />
     </Stack.Navigator>
 )
