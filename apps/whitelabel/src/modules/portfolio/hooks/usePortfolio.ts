@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { Decimal } from 'decimal.js'
 import {
     addressOn,
@@ -24,7 +24,6 @@ import {
     type AccountHoldingsFilters,
     type AccountHoldingsLiteRow,
 } from '@perawallet/wallet-core-accounts'
-import { getSyncService } from '@perawallet/wallet-core-background'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
 import {
@@ -33,6 +32,7 @@ import {
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import { useHomeChainScope } from '@hooks/useHomeChainScope'
+import { useSyncRefreshAll } from '@hooks/useSyncRefresh'
 
 export type HoldingRowModel = {
     key: string
@@ -44,6 +44,8 @@ export type HoldingRowModel = {
     logoSvg?: string
     /** Display units. */
     balance: Decimal
+    /** The asset's own decimals, which cap how many a balance shows. */
+    decimals: number
     /** Preferred currency; `null` when the price or rate is unknown, never 0 for unknown. */
     fiatValue: Nullable<Decimal>
 }
@@ -97,6 +99,7 @@ const toHoldingRowModel = (
             logoUri: asset.peraMetadata?.logo ?? undefined,
             logoSvg: asset.peraMetadata?.logoSvg ?? undefined,
             balance,
+            decimals: asset.decimals,
             fiatValue,
         },
     ]
@@ -140,27 +143,17 @@ export const usePortfolio = (): UsePortfolioResult => {
         [hasFiatTotal, portfolioFiatValue, usdToPreferred],
     )
 
-    const [isRefreshing, setIsRefreshing] = useState(false)
-    // The reads above hold `staleTime: Infinity` over SQLite, so a query
-    // refetch would re-read the same rows; only the sync service pulls fresh
-    // chain state and then invalidates them.
-    const refetch = useCallback(() => {
-        setIsRefreshing(true)
-        void (async () => {
-            try {
-                await getSyncService().refreshSources(
-                    sources.map(({ address, scope: sourceScope }) => ({
-                        addresses: [address],
-                        scope: sourceScope,
-                    })),
-                )
-            } catch {
-                // A pull must never surface a crash; the periodic poll retries.
-            } finally {
-                setIsRefreshing(false)
-            }
-        })()
-    }, [sources])
+    // A query refetch would only re-read SQLite (`staleTime: Infinity`); the
+    // sync service pulls fresh chain state, then invalidates those reads.
+    const refreshTargets = useMemo(
+        () =>
+            sources.map(({ address, scope: sourceScope }) => ({
+                addresses: [address],
+                scope: sourceScope,
+            })),
+        [sources],
+    )
+    const { isRefreshing, refresh } = useSyncRefreshAll(refreshTargets)
 
     return {
         totalFiat,
@@ -170,6 +163,6 @@ export const usePortfolio = (): UsePortfolioResult => {
         holdings,
         isLoading: isTotalPending || isHoldingsPending,
         isRefreshing,
-        refetch,
+        refetch: refresh,
     }
 }

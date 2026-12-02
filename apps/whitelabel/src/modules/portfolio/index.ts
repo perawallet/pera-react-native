@@ -11,6 +11,7 @@
  */
 
 export { HoldingRow } from './components/HoldingRow'
+export { HoldingRowSkeleton } from './components/HoldingRowSkeleton'
 export { PortfolioHeader } from './components/PortfolioHeader'
 export { usePortfolio } from './hooks/usePortfolio'
 export type { HoldingRowModel, UsePortfolioResult } from './hooks/usePortfolio'

@@ -10,25 +10,39 @@
  limitations under the License
  */
 
-import type { Decimal } from 'decimal.js'
-import { formatCurrency } from '@perawallet/wallet-core-shared'
+import { Decimal } from 'decimal.js'
+import {
+    baseUnitsToDisplayUnits,
+    formatCurrency,
+} from '@perawallet/wallet-core-shared'
 
-// ponytail: fixed list precision, so a balance under 0.000001 reads as 0; use the asset's decimals if dust matters.
-const BALANCE_PRECISION = 6
+// Mobile's list policy: up to 4 decimals, at least 2, never more than the asset has.
+const LIST_MAX_PRECISION = 4
+const LIST_MIN_PRECISION = 2
 
-/** `balance` is in display units. */
+/** `balance` is in display units; `decimals` is the asset's own. */
 export const formatAssetBalance = (
     balance: Decimal,
+    decimals: number,
     symbol: string,
 ): string => {
-    // No symbol and a minimum precision of 0: the plain number with trailing zeros trimmed.
+    const precision = Math.min(LIST_MAX_PRECISION, decimals)
+    // The smallest step shown: one unit in the last kept decimal place.
+    const floor = baseUnitsToDisplayUnits(1, precision)
+    // Dust reads as a bound ("< 0.0001"), not as an empty balance.
+    const isDust = !balance.isZero() && balance.abs().lt(floor)
+    // Down, so a balance never reads as more than the account holds.
+    const shown = isDust
+        ? floor
+        : balance.toDecimalPlaces(precision, Decimal.ROUND_DOWN)
     const amount = formatCurrency(
-        balance,
-        BALANCE_PRECISION,
+        shown,
+        precision,
         symbol,
         undefined,
         false,
-        0,
+        Math.min(LIST_MIN_PRECISION, decimals),
     )
-    return symbol ? `${amount} ${symbol}` : amount
+    const text = isDust ? `< ${amount}` : amount
+    return symbol ? `${text} ${symbol}` : text
 }

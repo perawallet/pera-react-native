@@ -31,7 +31,11 @@ export const HoldingRow = ({ holding, currency }: HoldingRowProps) => (
             />
         }
         title={holding.name}
-        subtitle={formatAssetBalance(holding.balance, holding.symbol)}
+        subtitle={formatAssetBalance(
+            holding.balance,
+            holding.decimals,
+            holding.symbol,
+        )}
         value={formatFiatTotal(holding.fiatValue, currency)}
         testID={`holding-${holding.key}`}
     />

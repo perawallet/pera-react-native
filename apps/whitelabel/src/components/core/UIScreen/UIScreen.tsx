@@ -28,6 +28,8 @@ export type UIScreenProps = {
     headerLeft?: ReactNode
     headerRight?: ReactNode
     isScrollable?: boolean
+    /** False for a list that pads its own content, so it scrolls edge to edge. */
+    hasContentPadding?: boolean
     footer?: ReactNode
     children: ReactNode
 } & BackProps
@@ -39,6 +41,7 @@ export const UIScreen = ({
     headerLeft,
     headerRight,
     isScrollable = false,
+    hasContentPadding = true,
     footer,
     children,
 }: UIScreenProps) => {
@@ -87,7 +90,11 @@ export const UIScreen = ({
                     {children}
                 </ScrollView>
             ) : (
-                <View style={[styles.body, styles.content]}>{children}</View>
+                <View
+                    style={[styles.body, hasContentPadding && styles.content]}
+                >
+                    {children}
+                </View>
             )}
             {footer ? <View style={styles.footer}>{footer}</View> : null}
         </View>

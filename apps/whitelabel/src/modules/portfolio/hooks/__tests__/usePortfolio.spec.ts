@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Decimal } from 'decimal.js'
 
@@ -32,7 +32,8 @@ const mocks = vi.hoisted(() => ({
     useAccountHoldingSources: vi.fn(),
     useAccountAssetsQuery: vi.fn(),
     useEnsureAccountEnriched: vi.fn(),
-    refreshSources: vi.fn(),
+    useSyncRefreshAll: vi.fn(),
+    refresh: vi.fn(),
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
@@ -54,8 +55,8 @@ vi.mock('@perawallet/wallet-core-currencies', () => ({
     }),
 }))
 
-vi.mock('@perawallet/wallet-core-background', () => ({
-    getSyncService: () => ({ refreshSources: mocks.refreshSources }),
+vi.mock('@hooks/useSyncRefresh', () => ({
+    useSyncRefreshAll: mocks.useSyncRefreshAll,
 }))
 
 vi.mock('@hooks/useHomeChainScope', () => ({
@@ -115,7 +116,10 @@ describe('usePortfolio', () => {
             holdings: mocks.rows,
             isPending: mocks.isHoldingsPending,
         }))
-        mocks.refreshSources.mockResolvedValue(undefined)
+        mocks.useSyncRefreshAll.mockReturnValue({
+            isRefreshing: false,
+            refresh: mocks.refresh,
+        })
     })
 
     it('reads the selected account only', () => {
@@ -128,10 +132,13 @@ describe('usePortfolio', () => {
         expect(mocks.useAccountHoldingSources).toHaveBeenCalledWith(
             mocks.account,
         )
-        expect(mocks.useAccountAssetsQuery).toHaveBeenCalledWith(
-            SOURCES,
-            expect.anything(),
-        )
+        expect(mocks.useAccountAssetsQuery).toHaveBeenCalledWith(SOURCES, {
+            filters: {
+                hideNfts: true,
+                hideUnapproved: true,
+                excludeHidden: true,
+            },
+        })
     })
 
     it('maps lite rows to holding rows, keeping Decimal balances in display units', () => {
@@ -149,6 +156,7 @@ describe('usePortfolio', () => {
             logoUri: 'https://logo.example/algo.png',
             logoSvg: undefined,
             balance: new Decimal('1.5'),
+            decimals: 6,
             fiatValue: new Decimal('0.375'),
         })
         expect(algo!.balance).toBeInstanceOf(Decimal)
@@ -208,6 +216,17 @@ describe('usePortfolio', () => {
         expect(result.current.hasFiatTotal).toBe(false)
     })
 
+    it('keeps priced rows valued on a network whose total never counts, as mobile does', () => {
+        mocks.totals.hasFiatTotal = false
+        mocks.rows = [row('0', '2000000', '0.25')]
+
+        const { result } = renderHook(() => usePortfolio())
+
+        expect(result.current.holdings[0]!.fiatValue).toEqual(
+            new Decimal('0.5'),
+        )
+    })
+
     it('gives a null total while the currency rate is unknown', () => {
         mocks.usdToPreferred.mockReturnValue(null)
 
@@ -232,24 +251,13 @@ describe('usePortfolio', () => {
         expect(result.current.isLoading).toBe(true)
     })
 
-    it('refreshes every holding source through the sync service', async () => {
+    it('refreshes every holding source through the sync service', () => {
         const { result } = renderHook(() => usePortfolio())
 
-        act(() => result.current.refetch())
-
-        expect(result.current.isRefreshing).toBe(true)
-        expect(mocks.refreshSources).toHaveBeenCalledWith([
+        expect(mocks.useSyncRefreshAll).toHaveBeenCalledWith([
             { addresses: ['ADDR'], scope: SCOPE },
         ])
-        await waitFor(() => expect(result.current.isRefreshing).toBe(false))
-    })
-
-    it('ends the refresh when the sync service fails', async () => {
-        mocks.refreshSources.mockRejectedValue(new Error('offline'))
-        const { result } = renderHook(() => usePortfolio())
-
-        act(() => result.current.refetch())
-
-        await waitFor(() => expect(result.current.isRefreshing).toBe(false))
+        expect(result.current.refetch).toBe(mocks.refresh)
+        expect(result.current.isRefreshing).toBe(false)
     })
 })

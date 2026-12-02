@@ -40,4 +40,8 @@ describe('formatFiatTotal', () => {
         )
         expect(formatFiatTotal(value, 'USD')).toBe('$ 1,234.50')
     })
+
+    it('shows a known value under one cent as a bound, never a zero', () => {
+        expect(formatFiatTotal(new Decimal('0.004'), 'USD')).toBe('< $ 0.01')
+    })
 })

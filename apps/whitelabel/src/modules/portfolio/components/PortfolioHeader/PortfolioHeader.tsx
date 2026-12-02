@@ -11,8 +11,9 @@
  */
 
 import type { Decimal } from 'decimal.js'
+import { useTheme } from '@rneui/themed'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { UIButton, UIIcon, UIText, UIView } from '@components/core'
+import { UIButton, UIIcon, UISkeleton, UIText, UIView } from '@components/core'
 import { useT } from '../../../../i18n'
 import { formatFiatTotal } from '../../utils/formatFiatTotal'
 import { useStyles } from './styles'
@@ -22,6 +23,7 @@ export type PortfolioHeaderProps = {
     isTotalPartial: boolean
     hasFiatTotal: boolean
     currency: string
+    isLoading: boolean
     onSend: () => void
     onReceive: () => void
 }
@@ -31,21 +33,30 @@ export const PortfolioHeader = ({
     isTotalPartial,
     hasFiatTotal,
     currency,
+    isLoading,
     onSend,
     onReceive,
 }: PortfolioHeaderProps) => {
     const t = useT()
     const styles = useStyles()
+    const { theme } = useTheme()
 
     return (
         <UIView style={styles.container}>
             <UIText color='textSecondary'>{t('portfolio.title')}</UIText>
-            <UIText
-                variant='display'
-                testID='portfolio-total'
-            >
-                {formatFiatTotal(totalFiat, currency)}
-            </UIText>
+            {isLoading ? (
+                <UISkeleton
+                    width='50%'
+                    height={theme.controlHeight.md}
+                />
+            ) : (
+                <UIText
+                    variant='display'
+                    testID='portfolio-total'
+                >
+                    {formatFiatTotal(totalFiat, currency)}
+                </UIText>
+            )}
             {isTotalPartial ? (
                 <UIView style={styles.notice}>
                     <UIIcon

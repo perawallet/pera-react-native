@@ -12,9 +12,15 @@
 
 import { makeStyles } from '@rneui/themed'
 
-export const useStyles = makeStyles(theme => ({
+type StyleProps = { bottomInset: number }
+
+export const useStyles = makeStyles((theme, { bottomInset }: StyleProps) => ({
+    list: {
+        paddingHorizontal: theme.spacing.lg,
+        paddingBottom: theme.spacing.lg + bottomInset,
+    },
     header: {
         gap: theme.spacing.md,
-        paddingBottom: theme.spacing.md,
+        paddingVertical: theme.spacing.md,
     },
 }))

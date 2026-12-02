@@ -11,23 +11,31 @@
  */
 
 import { FlashList } from '@shopify/flash-list'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { UIEmptyState, UIIcon, UIScreen, UIView } from '@components/core'
 import { BackupReminderBanner } from '@modules/backup'
-import { HoldingRow, PortfolioHeader } from '@modules/portfolio'
+import {
+    HoldingRow,
+    HoldingRowSkeleton,
+    PortfolioHeader,
+} from '@modules/portfolio'
 import { BrandLogo } from '../../../../brand'
 import { useT } from '../../../../i18n'
+import { SKELETON_ROW_KEYS } from './constants'
 import { useStyles } from './styles'
 import { useHomeScreen } from './useHomeScreen'
 
 export const HomeScreen = () => {
     const t = useT()
-    const styles = useStyles()
+    const { bottom } = useSafeAreaInsets()
+    const styles = useStyles({ bottomInset: bottom })
     const { portfolio, goToSend, goToReceive } = useHomeScreen()
 
     return (
         <UIScreen
             headerLeft={<BrandLogo size='sm' />}
             headerRight={<UIIcon name='settings' />}
+            hasContentPadding={false}
         >
             <FlashList
                 data={portfolio.holdings}
@@ -38,6 +46,7 @@ export const HomeScreen = () => {
                         currency={portfolio.currency}
                     />
                 )}
+                contentContainerStyle={styles.list}
                 ListHeaderComponent={
                     <UIView style={styles.header}>
                         <BackupReminderBanner />
@@ -46,13 +55,20 @@ export const HomeScreen = () => {
                             isTotalPartial={portfolio.isTotalPartial}
                             hasFiatTotal={portfolio.hasFiatTotal}
                             currency={portfolio.currency}
+                            isLoading={portfolio.isLoading}
                             onSend={goToSend}
                             onReceive={goToReceive}
                         />
                     </UIView>
                 }
                 ListEmptyComponent={
-                    portfolio.isLoading ? null : (
+                    portfolio.isLoading ? (
+                        <>
+                            {SKELETON_ROW_KEYS.map(key => (
+                                <HoldingRowSkeleton key={key} />
+                            ))}
+                        </>
+                    ) : (
                         <UIEmptyState
                             icon='arrow-down-left'
                             title={t('portfolio.empty_title')}

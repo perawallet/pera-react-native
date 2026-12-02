@@ -510,7 +510,7 @@
     "portfolio": {
         "title": "Total balance",
         "partial_total": "Leaves out assets without a price",
-        "no_fiat_total": "Test network balances have no fiat value",
+        "no_fiat_total": "Test network balances don't count toward your total",
         "send": "Send",
         "receive": "Receive",
         "empty_title": "Your wallet is empty"

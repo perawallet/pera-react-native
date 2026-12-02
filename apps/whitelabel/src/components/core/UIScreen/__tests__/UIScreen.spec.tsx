@@ -44,4 +44,19 @@ describe('UIScreen', () => {
 
         expect(screen.getByText('Logo')).toBeTruthy()
     })
+
+    it('shows the back button, not headerLeft, when onBack is set', () => {
+        render(
+            <UIScreen
+                onBack={vi.fn()}
+                backLabel='Back'
+                headerLeft={<UIText>Logo</UIText>}
+            >
+                {null}
+            </UIScreen>,
+        )
+
+        expect(screen.getByLabelText('Back')).toBeTruthy()
+        expect(screen.queryByText('Logo')).toBeNull()
+    })
 })

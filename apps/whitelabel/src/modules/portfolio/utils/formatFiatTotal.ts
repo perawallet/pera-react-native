@@ -10,14 +10,21 @@
  limitations under the License
  */
 
-import type { Decimal } from 'decimal.js'
+import { Decimal } from 'decimal.js'
 import { formatCurrency, type Nullable } from '@perawallet/wallet-core-shared'
 
 const FIAT_PRECISION = 2
+const ONE_CENT = new Decimal('0.01')
 
-// Unknown is a dash, never "0.00": a shown zero must mean a real zero balance.
+// Unknown is a dash and a non-zero value under a cent is a bound, so a shown
+// "0.00" always means a real zero balance.
 export const formatFiatTotal = (
     value: Nullable<Decimal>,
     currency: string,
-): string =>
-    value === null ? '—' : formatCurrency(value, FIAT_PRECISION, currency)
+): string => {
+    if (value === null) return '—'
+    if (!value.isZero() && value.abs().lt(ONE_CENT)) {
+        return `< ${formatCurrency(ONE_CENT, FIAT_PRECISION, currency)}`
+    }
+    return formatCurrency(value, FIAT_PRECISION, currency)
+}
