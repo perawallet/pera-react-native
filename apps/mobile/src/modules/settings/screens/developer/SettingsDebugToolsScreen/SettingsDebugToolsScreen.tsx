@@ -47,6 +47,12 @@ export const SettingsDebugToolsScreen = () => {
                 title='Keystore Migrations'
             />
             <PWListItem
+                onPress={() => handleNavigate('KeystoreDiagnostics')}
+                icon='shield-check'
+                title='Keystore Diagnostics'
+                testID='debug_tools_keystore_diagnostics_item'
+            />
+            <PWListItem
                 onPress={handleOpenTestingDapp}
                 icon='globe'
                 title={t('settings.developer.debug_dapp')}

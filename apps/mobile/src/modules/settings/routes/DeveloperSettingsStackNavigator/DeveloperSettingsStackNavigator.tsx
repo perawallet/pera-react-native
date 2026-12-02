@@ -28,6 +28,7 @@ import { SettingsDeveloperMigrationViewerScreen } from '../../screens/developer/
 import { SettingsDeveloperMigrationInfoScreen } from '../../screens/developer/SettingsDeveloperMigrationInfoScreen'
 import { SettingsDeveloperMigrationSimulatorScreen } from '../../screens/developer/SettingsDeveloperMigrationSimulatorScreen'
 import { SettingsDeveloperKeystoreMigrationsScreen } from '../../screens/developer/SettingsDeveloperKeystoreMigrationsScreen'
+import { SettingsDeveloperKeystoreDiagnosticsScreen } from '../../screens/developer/SettingsDeveloperKeystoreDiagnosticsScreen'
 
 import type { GalleryCategoryId } from '@modules/settings/screens/developer/gallery-catalog'
 
@@ -45,6 +46,7 @@ export type DeveloperSettingsStackParamsList = {
     MigrationInfo: undefined
     MigrationSimulator: undefined
     KeystoreMigrations: undefined
+    KeystoreDiagnostics: undefined
 }
 
 const DeveloperSettingsStack =
@@ -160,6 +162,13 @@ export const DeveloperSettingsStackNavigator = () => {
                     title: 'Keystore Migrations',
                 }}
                 component={SettingsDeveloperKeystoreMigrationsScreen}
+            />
+            <DeveloperSettingsStack.Screen
+                name='KeystoreDiagnostics'
+                options={{
+                    title: 'Keystore Diagnostics',
+                }}
+                component={SettingsDeveloperKeystoreDiagnosticsScreen}
             />
         </DeveloperSettingsStack.Navigator>
     )
