@@ -41,11 +41,16 @@ export const MainNavigator = () => (
                 name='Receive'
                 component={ReceiveScreen}
             />
-            {/* A plain push, not `presentation: 'modal'`: see RootComponent. */}
+            {/* A plain push, not `presentation: 'modal'`: see RootComponent.
+                No swipe out of the flow: from Result it would leave behind a
+                send that may still land. The flow's back buttons remain. */}
             <Stack.Screen
                 name='Send'
                 component={SendNavigator}
-                options={{ animation: 'slide_from_bottom' }}
+                options={{
+                    animation: 'slide_from_bottom',
+                    gestureEnabled: false,
+                }}
             />
         </Stack.Navigator>
         <TermsSheet />

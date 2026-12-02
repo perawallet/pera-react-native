@@ -15,6 +15,9 @@ import { useT } from '../../../../i18n'
 import { useResultScreen } from './useResultScreen'
 import { useStyles } from './styles'
 
+// A spinner only: nothing can be done until the send settles.
+const WAIT = () => {}
+
 // No back button: the screen only leaves through its own actions.
 export const ResultScreen = () => {
     const t = useT()
@@ -57,7 +60,7 @@ export const ResultScreen = () => {
             return (
                 <UIButton
                     title={t('send.result.processing_title')}
-                    onPress={done}
+                    onPress={WAIT}
                     isLoading
                 />
             )

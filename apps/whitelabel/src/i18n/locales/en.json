@@ -545,7 +545,32 @@
         "scan": {
             "title": "Scan QR code",
             "permission_denied": "Allow camera access in Settings to scan a QR code.",
-            "no_camera": "This device has no camera to scan with."
+            "no_camera": "This device has no camera to scan with.",
+            "invalid_title": "Invalid QR code",
+            "no_address": "This QR code doesn't contain a wallet address.",
+            "other_chain": "This is an address on {{chain}}."
+        },
+        "poisoning": {
+            "title": "Check this address",
+            "lookalike_body": "This address looks like one you know, but it isn't the same. Scammers create addresses that start or end with the same characters to trick you into copying theirs. Compare every character before you continue.",
+            "dust_body": "This address has only sent you tiny amounts, and you've never sent anything to it. Scammers do this so their address shows up in your history, hoping you'll copy it by mistake.",
+            "recipient_label": "Sending to",
+            "similar_to_label": "Similar to",
+            "acknowledge": "I've checked the full address",
+            "confirm": "Continue"
+        },
+        "safety": {
+            "checking": "Checking the recipient…",
+            "look_alike_title": "This address looks like one you know",
+            "look_alike_body": "It starts and ends like an address you know, but the characters in between are different. Scammers create look-alike addresses to trick you. Compare the full addresses below.",
+            "look_alike_recipient_label": "You're sending to",
+            "known_own_account": "Your account {{name}}",
+            "known_watched_account": "Account {{name}} in your wallet",
+            "known_contact": "Your contact {{name}}",
+            "known_history": "An address in your history",
+            "look_alike_acknowledge": "I've checked the full address and want to send to it",
+            "first_send_title": "First send to this address",
+            "first_send_body": "You haven't sent to this address on this network before. Make sure it's the right one."
         },
         "amount": {
             "title": "Amount",
@@ -568,7 +593,6 @@
             "fee_pending": "Calculating…",
             "total": "Total",
             "confirm": "Send",
-            "send_anyway": "Send anyway",
             "fee_error_title": "Couldn't get the network fee",
             "fee_shortfall_title": "Not enough {{symbol}} for the fee",
             "fee_shortfall_body": "Your {{symbol}} balance can't cover this send and its network fee."
@@ -586,7 +610,9 @@
             "failed_title": "Send failed",
             "failed_body": "The transaction couldn't be sent. Please try again.",
             "unknown_outcome_title": "Send status unknown",
-            "unknown_outcome_body": "We couldn't confirm whether this transaction went through. Check your activity before you send again."
+            "unknown_outcome_body": "We couldn't confirm whether this transaction went through. Check your activity before you send again.",
+            "not_opted_in_title": "Recipient can't receive this asset",
+            "not_opted_in_body": "The recipient's account can't receive this asset yet. Ask them to add it to their account, then try again."
         }
     },
     "activity": {

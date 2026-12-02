@@ -32,9 +32,14 @@ import {
     useSpendableBalanceQuery,
     type ChainNotice,
 } from '@perawallet/wallet-core-transactions'
+import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { HoldingRowModel } from '@modules/portfolio'
 import type { SendStackParamList } from '@navigation/types'
 import { SEND_FEE_PRESET } from '../../constants'
+import {
+    useRecipientSafety,
+    type UseRecipientSafetyResult,
+} from '../../hooks/useRecipientSafety'
 import { useSendScope } from '../../hooks/useSendScope'
 import { useSendStore } from '../../hooks/useSendStore'
 
@@ -51,15 +56,21 @@ export type UseReviewScreenResult = {
     isNativeSend: boolean
     /** Display units of the native asset: amount plus fee for a native send, else the amount. */
     total: Decimal
-    /** Each is shown with its text; Confirm gives way to an explicit Send anyway. */
+    /**
+     * Why the chain would refuse the send (a recipient left below its minimum
+     * balance). Each is shown with its text and blocks Confirm: the node always
+     * rejects it, so there is nothing to acknowledge.
+     */
     warnings: ChainNotice[]
+    /** Look-alike screening; a look-alike holds Confirm until acknowledged on its own control. */
+    recipientSafety: UseRecipientSafetyResult
+    scope: ChainScope
     /** The native balance can't cover the send at its worst-case fee. */
     hasFeeShortfall: boolean
     isFeeError: boolean
     retryFee: () => void
     isReady: boolean
     confirm: () => void
-    sendAnyway: () => void
     isSubmitting: boolean
     goBack: () => void
 }
@@ -169,6 +180,11 @@ export const useReviewScreen = (): UseReviewScreenResult => {
         () => (recipientWarning ? [recipientWarning] : []),
         [recipientWarning],
     )
+    const recipientSafety = useRecipientSafety({
+        recipient: recipient ?? undefined,
+        senderAddress,
+        scope,
+    })
 
     const hasFeeShortfall = useMemo(() => {
         if (
@@ -217,7 +233,10 @@ export const useReviewScreen = (): UseReviewScreenResult => {
         recipient &&
         reviewedAmount &&
         !isFeeCoveragePending &&
-        !hasFeeShortfall
+        !hasFeeShortfall &&
+        !isRecipientInfoPending &&
+        warnings.length === 0 &&
+        !recipientSafety.isConfirmBlocked
     )
 
     // A ref, not state: two taps in one tick both read the state from before either landed.
@@ -240,28 +259,13 @@ export const useReviewScreen = (): UseReviewScreenResult => {
         }
     }, [isFocused, refreshFee])
 
-    const submit = useCallback(
-        (isWarningAcknowledged: boolean) => {
-            if (isSubmittingRef.current || isRecipientInfoPending) return
-            if (!isReady || !reviewedAmount) return
-            if (warnings.length > 0 && !isWarningAcknowledged) return
-            isSubmittingRef.current = true
-            setIsSubmitting(true)
-            confirmReview(reviewedAmount, maxFeeAmount)
-            navigation.navigate('Result')
-        },
-        [
-            isRecipientInfoPending,
-            isReady,
-            reviewedAmount,
-            warnings.length,
-            confirmReview,
-            maxFeeAmount,
-            navigation,
-        ],
-    )
-    const confirm = useCallback(() => submit(false), [submit])
-    const sendAnyway = useCallback(() => submit(true), [submit])
+    const confirm = useCallback(() => {
+        if (isSubmittingRef.current || !isReady || !reviewedAmount) return
+        isSubmittingRef.current = true
+        setIsSubmitting(true)
+        confirmReview(reviewedAmount, maxFeeAmount)
+        navigation.navigate('Result')
+    }, [isReady, reviewedAmount, confirmReview, maxFeeAmount, navigation])
 
     return {
         asset,
@@ -273,12 +277,13 @@ export const useReviewScreen = (): UseReviewScreenResult => {
         isNativeSend,
         total,
         warnings,
+        recipientSafety,
+        scope,
         hasFeeShortfall,
         isFeeError,
         retryFee: refreshFee,
         isReady,
         confirm,
-        sendAnyway,
         isSubmitting,
         goBack: navigation.goBack,
     }

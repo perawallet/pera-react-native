@@ -191,6 +191,7 @@ describe('useAssetDetailScreen', () => {
                 decimals: 6,
                 fiatValue: null,
             },
+            origin: 'asset',
             recipient: null,
         })
         expect(mocks.navigation.navigate).toHaveBeenCalledWith('Send', {

@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import * as Clipboard from 'expo-clipboard'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
@@ -18,6 +18,10 @@ import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { readScannedAddress } from '@perawallet/wallet-core-deeplinks'
 import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import type { SendStackParamList } from '@navigation/types'
+import {
+    useRecipientPoisoningGate,
+    type PoisoningReview,
+} from '../../hooks/useRecipientPoisoningGate'
 import { useSendScope } from '../../hooks/useSendScope'
 import { useSendStore } from '../../hooks/useSendStore'
 import {
@@ -25,17 +29,27 @@ import {
     type RecipientError,
 } from '../../utils/validateRecipient'
 
+/** A scanned code that holds no address on the send's chain. */
+export type ScanError =
+    | { kind: 'none' }
+    | { kind: 'other-chain'; chainId: ChainId }
+
 export type UseRecipientScreenResult = {
     chainId: Optional<ChainId>
     input: string
     setInput: (text: string) => void
     error: Nullable<RecipientError>
+    scanError: Nullable<ScanError>
     paste: () => Promise<void>
     isScannerOpen: boolean
     openScanner: () => void
     closeScanner: () => void
     handleScanned: (payload: string) => void
-    next: () => void
+    next: () => Promise<void>
+    /** True while the recipient is screened for address poisoning. */
+    isScreening: boolean
+    poisoningReview: Nullable<PoisoningReview>
+    decidePoisoning: (isContinue: boolean) => void
     goBack: () => void
 }
 
@@ -44,11 +58,17 @@ export const useRecipientScreen = (): UseRecipientScreenResult => {
         useNavigation<NativeStackNavigationProp<SendStackParamList>>()
     const { asset, senderAddress } = useSendScope()
     const setRecipient = useSendStore(state => state.setRecipient)
+    const { screenRecipient, isScreeningRecipient, review, decide } =
+        useRecipientPoisoningGate()
     const [input, setText] = useState(
         () => useSendStore.getState().recipient ?? '',
     )
     const [error, setError] = useState<Nullable<RecipientError>>(null)
+    const [scanError, setScanError] = useState<Nullable<ScanError>>(null)
     const [isScannerOpen, setIsScannerOpen] = useState(false)
+    // A second Continue while the first awaits the warning would screen the
+    // same address twice and stack another warning.
+    const isScreeningRef = useRef(false)
 
     const validate = useCallback(
         (text: string) =>
@@ -61,6 +81,7 @@ export const useRecipientScreen = (): UseRecipientScreenResult => {
     const setInput = useCallback((text: string) => {
         setText(text)
         setError(null)
+        setScanError(null)
     }, [])
 
     const paste = useCallback(async () => {
@@ -68,45 +89,66 @@ export const useRecipientScreen = (): UseRecipientScreenResult => {
     }, [setInput])
 
     // Only the address is taken from a payment link; its amount or asset never
-    // reach the send. Anything else is checked exactly as typed text would be.
+    // reach the send. A code with no address on this chain never reaches state
+    // or the screen: it can be a recovery-phrase backup.
     const handleScanned = useCallback(
         (payload: string) => {
             setIsScannerOpen(false)
-            const scanned = asset
-                ? readScannedAddress(payload, [asset.chainId])
-                : undefined
-            const text = scanned?.status === 'found' ? scanned.address : payload
-            setText(text)
-            const result = validate(text)
-            setError('error' in result ? result.error : null)
+            if (!asset) return
+            const scanned = readScannedAddress(payload, [asset.chainId])
+            if (scanned.status !== 'found') {
+                setScanError(
+                    scanned.status === 'other-chain'
+                        ? { kind: 'other-chain', chainId: scanned.chainId }
+                        : { kind: 'none' },
+                )
+                return
+            }
+            setInput(scanned.address)
+            const result = validate(scanned.address)
+            if ('error' in result) setError(result.error)
         },
-        [asset, validate],
+        [asset, validate, setInput],
     )
 
     const openScanner = useCallback(() => setIsScannerOpen(true), [])
     const closeScanner = useCallback(() => setIsScannerOpen(false), [])
 
-    const next = useCallback(() => {
+    const next = useCallback(async () => {
         const result = validate(input)
         if ('error' in result) {
             setError(result.error)
             return
         }
+        if (isScreeningRef.current) return
+        // Before any route, so every kind of send gets the same warning.
+        isScreeningRef.current = true
+        let isApproved: boolean
+        try {
+            isApproved = await screenRecipient(result.address)
+        } finally {
+            isScreeningRef.current = false
+        }
+        if (!isApproved) return
         setRecipient(result.address)
         navigation.navigate('Amount')
-    }, [validate, input, setRecipient, navigation])
+    }, [validate, input, screenRecipient, setRecipient, navigation])
 
     return {
         chainId: asset?.chainId,
         input,
         setInput,
         error,
+        scanError,
         paste,
         isScannerOpen,
         openScanner,
         closeScanner,
         handleScanned,
         next,
+        isScreening: isScreeningRecipient,
+        poisoningReview: review,
+        decidePoisoning: decide,
         goBack: navigation.goBack,
     }
 }

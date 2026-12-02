@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
     account: { id: 'account-1', chains: { algorand: { address: 'OWN111' } } },
     validateRecipient: vi.fn(),
     readScannedAddress: vi.fn(),
+    screenRecipient: vi.fn(),
 }))
 
 vi.mock('@react-navigation/native', () => ({
@@ -46,6 +47,15 @@ vi.mock('../../../utils/validateRecipient', () => ({
     validateRecipient: mocks.validateRecipient,
 }))
 
+vi.mock('../../../hooks/useRecipientPoisoningGate', () => ({
+    useRecipientPoisoningGate: () => ({
+        screenRecipient: mocks.screenRecipient,
+        isScreeningRecipient: false,
+        review: null,
+        decide: vi.fn(),
+    }),
+}))
+
 import { useSendStore } from '../../../hooks/useSendStore'
 import { useRecipientScreen } from '../useRecipientScreen'
 
@@ -60,36 +70,75 @@ const ALGO: HoldingRowModel = {
     fiatValue: null,
 }
 
+const MNEMONIC_BACKUP = JSON.stringify({
+    version: '1.0',
+    mnemonic: 'abandon abandon abandon abandon',
+})
+
 describe('useRecipientScreen', () => {
     beforeEach(() => {
         useSendStore.getState().setAsset(ALGO)
         mocks.validateRecipient.mockReturnValue({ address: 'RECIPIENT' })
+        mocks.screenRecipient.mockResolvedValue(true)
     })
 
-    it('stores a valid recipient and moves on to the amount', () => {
+    it('screens a valid recipient, then stores it and moves on to the amount', async () => {
         const { result } = renderHook(() => useRecipientScreen())
 
         act(() => result.current.setInput(' recipient '))
-        act(() => result.current.next())
+        await act(() => result.current.next())
 
         expect(mocks.validateRecipient).toHaveBeenCalledWith(
             'algorand',
             ' recipient ',
             'OWN111',
         )
+        expect(mocks.screenRecipient).toHaveBeenCalledWith('RECIPIENT')
         expect(useSendStore.getState().recipient).toBe('RECIPIENT')
         expect(mocks.navigation.navigate).toHaveBeenCalledWith('Amount')
     })
 
-    it('holds an invalid recipient back with its error', () => {
+    it('stays put when the user backs out of a poisoning warning', async () => {
+        mocks.screenRecipient.mockResolvedValue(false)
+        const { result } = renderHook(() => useRecipientScreen())
+
+        act(() => result.current.setInput('RECIPIENT'))
+        await act(() => result.current.next())
+
+        expect(useSendStore.getState().recipient).toBeNull()
+        expect(mocks.navigation.navigate).not.toHaveBeenCalled()
+    })
+
+    it('screens once for a second Continue while the first is pending', async () => {
+        let approve: (isApproved: boolean) => void = () => {}
+        mocks.screenRecipient.mockReturnValue(
+            new Promise<boolean>(resolve => {
+                approve = resolve
+            }),
+        )
+        const { result } = renderHook(() => useRecipientScreen())
+        act(() => result.current.setInput('RECIPIENT'))
+
+        await act(async () => {
+            const first = result.current.next()
+            void result.current.next()
+            approve(true)
+            await first
+        })
+
+        expect(mocks.screenRecipient).toHaveBeenCalledTimes(1)
+        expect(mocks.navigation.navigate).toHaveBeenCalledTimes(1)
+    })
+
+    it('holds an invalid recipient back with its error', async () => {
         mocks.validateRecipient.mockReturnValue({ error: 'self' })
         const { result } = renderHook(() => useRecipientScreen())
 
         act(() => result.current.setInput('OWN111'))
-        act(() => result.current.next())
+        await act(() => result.current.next())
 
         expect(result.current.error).toBe('self')
-        expect(useSendStore.getState().recipient).toBeNull()
+        expect(mocks.screenRecipient).not.toHaveBeenCalled()
         expect(mocks.navigation.navigate).not.toHaveBeenCalled()
 
         act(() => result.current.setInput('OTHER'))
@@ -120,19 +169,35 @@ describe('useRecipientScreen', () => {
         expect(useSendStore.getState().amount).toBeUndefined()
     })
 
-    it('reports a scanned code that holds no address on this chain as invalid', () => {
+    it.each([
+        ['a WalletConnect pairing code', 'wc:abc@2'],
+        ['a recovery-phrase backup', MNEMONIC_BACKUP],
+    ])('keeps %s out of the field', (_, payload) => {
         mocks.readScannedAddress.mockReturnValue({ status: 'none' })
-        mocks.validateRecipient.mockReturnValue({ error: 'invalid' })
+        const { result } = renderHook(() => useRecipientScreen())
+        act(() => result.current.setInput('typed'))
+
+        act(() => result.current.handleScanned(payload))
+
+        expect(result.current.input).toBe('typed')
+        expect(result.current.scanError).toEqual({ kind: 'none' })
+        expect(mocks.validateRecipient).not.toHaveBeenCalled()
+        expect(mocks.navigation.navigate).not.toHaveBeenCalled()
+    })
+
+    it("names the chain of an address that isn't this send's", () => {
+        mocks.readScannedAddress.mockReturnValue({
+            status: 'other-chain',
+            chainId: 'ethereum',
+        })
         const { result } = renderHook(() => useRecipientScreen())
 
-        act(() => result.current.handleScanned('wc:abc@2'))
+        act(() => result.current.handleScanned('0xabc'))
 
-        expect(mocks.validateRecipient).toHaveBeenCalledWith(
-            'algorand',
-            'wc:abc@2',
-            'OWN111',
-        )
-        expect(result.current.error).toBe('invalid')
-        expect(mocks.navigation.navigate).not.toHaveBeenCalled()
+        expect(result.current.input).toBe('')
+        expect(result.current.scanError).toEqual({
+            kind: 'other-chain',
+            chainId: 'ethereum',
+        })
     })
 })

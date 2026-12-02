@@ -92,6 +92,23 @@ describe('useSendStore', () => {
         })
     })
 
+    it('remembers a send started from the asset’s own screen', () => {
+        useSendStore.getState().setAsset(ALGO, 'asset')
+        expect(useSendStore.getState().origin).toBe('asset')
+
+        useSendStore.getState().setAsset(ALGO)
+        expect(useSendStore.getState().origin).toBe('home')
+    })
+
+    it('drops a look-alike acknowledgement when the recipient changes', () => {
+        useSendStore.getState().setRecipient('FIRST')
+        useSendStore.getState().setIsRecipientAcknowledged(true)
+
+        useSendStore.getState().setRecipient('SECOND')
+
+        expect(useSendStore.getState().isRecipientAcknowledged).toBe(false)
+    })
+
     it('resets everything', () => {
         useSendStore.getState().setAsset(ALGO)
         useSendStore.getState().setRecipient('RECIPIENT')

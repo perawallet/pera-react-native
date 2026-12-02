@@ -25,6 +25,13 @@ export const FEE_CHANGED_COPY: SendErrorCopy = {
     body: i18nKey('errors.transaction.fee_above_shown.body'),
 }
 
+const MISSING_OPT_IN_BODY = i18nKey('errors.algod.missing_opt_in.body')
+
+const NOT_OPTED_IN_COPY: SendErrorCopy = {
+    title: i18nKey('send.errors.not_opted_in_title'),
+    body: i18nKey('send.errors.not_opted_in_body'),
+}
+
 const FAILED_COPY: SendErrorCopy = {
     title: i18nKey('send.errors.failed_title'),
     body: i18nKey('send.errors.failed_body'),
@@ -56,6 +63,8 @@ export const sendErrorCopyOf = (error: unknown): SendErrorCopy => {
     const nodeCopy = describeNodeError(
         error instanceof SubmissionError ? error.nodeError : error,
     )
+    // The node's copy points at an inbox this app doesn't offer.
+    if (nodeCopy?.bodyKey === MISSING_OPT_IN_BODY) return NOT_OPTED_IN_COPY
     if (nodeCopy) {
         return {
             title: nodeCopy.titleKey,

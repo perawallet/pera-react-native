@@ -19,6 +19,7 @@ import {
 } from '@components/core'
 import { formatExactActivityAmount } from '@modules/activity'
 import { useT } from '../../../../i18n'
+import { RecipientSafetyNotice } from '../../components/RecipientSafetyNotice'
 import { useReviewScreen } from './useReviewScreen'
 import { useStyles } from './styles'
 
@@ -35,18 +36,18 @@ export const ReviewScreen = () => {
         isNativeSend,
         total,
         warnings,
+        recipientSafety,
+        scope,
         hasFeeShortfall,
         isFeeError,
         retryFee,
         isReady,
         confirm,
-        sendAnyway,
         isSubmitting,
         goBack,
     } = useReviewScreen()
     const symbol = asset?.symbol ?? ''
     const decimals = asset?.decimals ?? 0
-    const hasWarnings = warnings.length > 0
 
     return (
         <UIScreen
@@ -56,13 +57,8 @@ export const ReviewScreen = () => {
             isScrollable
             footer={
                 <UIButton
-                    title={
-                        hasWarnings
-                            ? t('send.review.send_anyway')
-                            : t('send.review.confirm')
-                    }
-                    variant={hasWarnings ? 'secondary' : 'primary'}
-                    onPress={hasWarnings ? sendAnyway : confirm}
+                    title={t('send.review.confirm')}
+                    onPress={confirm}
                     isDisabled={!isReady}
                     isLoading={isSubmitting}
                     testID='send-review-confirm'
@@ -73,7 +69,7 @@ export const ReviewScreen = () => {
                 {warnings.map(warning => (
                     <UIBanner
                         key={warning.title.key}
-                        tone='warning'
+                        tone='negative'
                         title={t(warning.title.key, warning.title.params ?? {})}
                         body={warning.body
                             .map(paragraph =>
@@ -82,6 +78,13 @@ export const ReviewScreen = () => {
                             .join('\n')}
                     />
                 ))}
+                {recipient ? (
+                    <RecipientSafetyNotice
+                        safety={recipientSafety}
+                        recipient={recipient}
+                        scope={scope}
+                    />
+                ) : null}
                 {hasFeeShortfall ? (
                     <UIBanner
                         tone='negative'

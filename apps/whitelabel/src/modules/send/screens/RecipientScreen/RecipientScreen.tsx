@@ -12,8 +12,15 @@
 
 import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { chainDisplayNameOf } from '@perawallet/wallet-core-chain-shared'
-import { UIButton, UIScreen, UITextInput, UIView } from '@components/core'
+import {
+    UIBanner,
+    UIButton,
+    UIScreen,
+    UITextInput,
+    UIView,
+} from '@components/core'
 import { useT } from '../../../../i18n'
+import { AddressPoisoningSheet } from '../../components/AddressPoisoningSheet'
 import { QRScanSheet } from '../../components/QRScanSheet'
 import type { RecipientError } from '../../utils/validateRecipient'
 import { useStyles } from './styles'
@@ -38,9 +45,21 @@ export const RecipientScreen = () => {
         closeScanner,
         handleScanned,
         next,
+        isScreening,
+        scanError,
+        poisoningReview,
+        decidePoisoning,
         goBack,
     } = useRecipientScreen()
     const chain = chainId ? (chainDisplayNameOf(chainId) ?? chainId) : ''
+    const scanErrorBody =
+        scanError?.kind === 'other-chain'
+            ? t('send.scan.other_chain', {
+                  chain:
+                      chainDisplayNameOf(scanError.chainId) ??
+                      scanError.chainId,
+              })
+            : t('send.scan.no_address')
 
     return (
         <UIScreen
@@ -51,12 +70,20 @@ export const RecipientScreen = () => {
             footer={
                 <UIButton
                     title={t('send.recipient.continue')}
-                    onPress={next}
+                    onPress={() => void next()}
                     isDisabled={!input.trim()}
+                    isLoading={isScreening}
                     testID='send-recipient-continue'
                 />
             }
         >
+            {scanError ? (
+                <UIBanner
+                    tone='negative'
+                    title={t('send.scan.invalid_title')}
+                    body={scanErrorBody}
+                />
+            ) : null}
             <UITextInput
                 label={t('send.recipient.label')}
                 value={input}
@@ -89,6 +116,10 @@ export const RecipientScreen = () => {
                 isOpen={isScannerOpen}
                 onClose={closeScanner}
                 onScanned={handleScanned}
+            />
+            <AddressPoisoningSheet
+                review={poisoningReview}
+                onDecide={decidePoisoning}
             />
         </UIScreen>
     )

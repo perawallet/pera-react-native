@@ -27,7 +27,7 @@ const mocks = vi.hoisted(() => {
         }
     }
     class UserRejectedSigningError extends Error {}
-    const parent = { goBack: vi.fn(), replace: vi.fn() }
+    const parent = { goBack: vi.fn(), replace: vi.fn(), popTo: vi.fn() }
     return {
         SubmissionError,
         UserRejectedSigningError,
@@ -169,7 +169,25 @@ describe('useResultScreen', () => {
         expect(mocks.navigation.goBack).not.toHaveBeenCalled()
 
         act(() => result.current.done())
-        expect(mocks.parent.goBack).toHaveBeenCalled()
+        expect(mocks.parent.popTo).toHaveBeenCalledWith('Home')
+    })
+
+    it("returns an unanswered send started on the asset's screen to that screen's activity", async () => {
+        useSendStore.getState().setAsset(ALGO, 'asset')
+        useSendStore.getState().setRecipient('RECIPIENT')
+        useSendStore.getState().setAmount(new Decimal('1.5'))
+        mocks.execute.mockRejectedValue(
+            new mocks.SubmissionError('unknown-outcome', true),
+        )
+
+        const { result } = renderHook(() => useResultScreen())
+        await waitFor(() => expect(result.current.status).toBe('unknown'))
+        act(() => result.current.done())
+
+        expect(mocks.parent.popTo).toHaveBeenCalledWith('AssetDetail', {
+            assetId: '0',
+            chainId: 'algorand',
+        })
     })
 
     it('lets an answered unknown outcome go back to the review', async () => {

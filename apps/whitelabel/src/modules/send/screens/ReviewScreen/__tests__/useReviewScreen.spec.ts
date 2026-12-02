@@ -30,6 +30,8 @@ const mocks = vi.hoisted(() => ({
     useSendFeeQuery: vi.fn(),
     useSpendableBalanceQuery: vi.fn(),
     useRecipientWarningQuery: vi.fn(),
+    safety: { isConfirmBlocked: false } as Record<string, unknown>,
+    useRecipientSafety: vi.fn(),
 }))
 
 vi.mock('@react-navigation/native', () => ({
@@ -66,6 +68,10 @@ vi.mock('@perawallet/wallet-core-transactions', () => ({
     useSendFeeQuery: mocks.useSendFeeQuery,
     useSpendableBalanceQuery: mocks.useSpendableBalanceQuery,
     useRecipientWarningQuery: mocks.useRecipientWarningQuery,
+}))
+
+vi.mock('../../../hooks/useRecipientSafety', () => ({
+    useRecipientSafety: mocks.useRecipientSafety,
 }))
 
 import { useSendStore } from '../../../hooks/useSendStore'
@@ -107,6 +113,8 @@ describe('useReviewScreen', () => {
     beforeEach(() => {
         mocks.isFocused = true
         mocks.hasSendFlowAdapter = true
+        mocks.safety = { isConfirmBlocked: false }
+        mocks.useRecipientSafety.mockImplementation(() => mocks.safety)
         useSendStore.getState().setAsset(ALGO)
         useSendStore.getState().setRecipient('RECIPIENT')
         useSendStore.getState().setAmount(new Decimal('1.5'))
@@ -170,7 +178,7 @@ describe('useReviewScreen', () => {
         expect(mocks.navigation.navigate).not.toHaveBeenCalled()
     })
 
-    it('shows a recipient warning and sends only on Send anyway', () => {
+    it('shows a warning the node would reject and blocks Confirm on it', () => {
         mocks.useRecipientWarningQuery.mockReturnValue({
             data: WARNING,
             isPending: false,
@@ -178,10 +186,28 @@ describe('useReviewScreen', () => {
         const { result } = renderHook(() => useReviewScreen())
 
         expect(result.current.warnings).toEqual([WARNING])
+        expect(result.current.isReady).toBe(false)
+        act(() => result.current.confirm())
+
+        expect(mocks.navigation.navigate).not.toHaveBeenCalled()
+        expect(result.current).not.toHaveProperty('sendAnyway')
+    })
+
+    it('screens the recipient and holds Confirm on a look-alike until it is acknowledged', () => {
+        mocks.safety = { isConfirmBlocked: true }
+        const { result, rerender } = renderHook(() => useReviewScreen())
+
+        expect(mocks.useRecipientSafety).toHaveBeenCalledWith({
+            recipient: 'RECIPIENT',
+            senderAddress: 'SENDER',
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+        })
         act(() => result.current.confirm())
         expect(mocks.navigation.navigate).not.toHaveBeenCalled()
 
-        act(() => result.current.sendAnyway())
+        mocks.safety = { isConfirmBlocked: false }
+        rerender()
+        act(() => result.current.confirm())
         expect(mocks.navigation.navigate).toHaveBeenCalledWith('Result')
     })
 

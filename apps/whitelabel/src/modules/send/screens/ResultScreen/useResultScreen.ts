@@ -55,6 +55,7 @@ export const useResultScreen = (): UseResultScreenResult => {
     const navigation =
         useNavigation<NativeStackNavigationProp<SendStackParamList>>()
     const { asset, scope, account } = useSendScope()
+    const origin = useSendStore(state => state.origin)
     const recipient = useSendStore(state => state.recipient)
     const amount = useSendStore(state => state.amount)
     const confirmedMaxFee = useSendStore(state => state.confirmedMaxFee)
@@ -170,9 +171,20 @@ export const useResultScreen = (): UseResultScreenResult => {
         )
     }, [txId, leave, parent, scope.chainId])
 
+    // Back to the screen the flow started on, whose activity shows this send:
+    // after an unanswered submission that history is the only place to look.
     const done = useCallback(() => {
-        leave(() => parent?.goBack())
-    }, [leave, parent])
+        leave(() => {
+            if (origin === 'asset' && asset) {
+                parent?.popTo('AssetDetail', {
+                    assetId: asset.assetId,
+                    chainId: asset.chainId,
+                })
+            } else {
+                parent?.popTo('Home')
+            }
+        })
+    }, [leave, parent, origin, asset])
 
     return {
         status,

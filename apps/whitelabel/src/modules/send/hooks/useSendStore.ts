@@ -19,11 +19,17 @@ import {
 } from '@perawallet/wallet-core-shared'
 import type { HoldingRowModel } from '@modules/portfolio'
 
+/** Where the flow started, and so where it returns, its activity in view. */
+export type SendOrigin = 'home' | 'asset'
+
 type SendState = {
     /** The asset sent; its chain is the chain the whole send runs on. */
     asset: Nullable<HoldingRowModel>
+    origin: SendOrigin
     /** Canonical form, from `validateRecipient`. */
     recipient: Nullable<string>
+    /** The user checked a look-alike recipient; cleared whenever the recipient changes. */
+    isRecipientAcknowledged: boolean
     /** Display units of `asset`. */
     amount: Optional<Decimal>
     /** The amount is the most the balance allows, so the review re-sizes it to the fee. */
@@ -34,8 +40,9 @@ type SendState = {
 
 type SendActions = {
     /** Starts a fresh send of `asset`: anything picked for another asset or chain is dropped. */
-    setAsset: (asset: HoldingRowModel) => void
+    setAsset: (asset: HoldingRowModel, origin?: SendOrigin) => void
     setRecipient: (address: string) => void
+    setIsRecipientAcknowledged: (isAcknowledged: boolean) => void
     setAmount: (amount: Optional<Decimal>) => void
     setMax: (amount: Decimal) => void
     /** Records what Review confirmed; keeps `isMax` so a return to Review re-sizes again. */
@@ -45,7 +52,9 @@ type SendActions = {
 
 const initialState: SendState = {
     asset: null,
+    origin: 'home',
     recipient: null,
+    isRecipientAcknowledged: false,
     amount: undefined,
     isMax: false,
     confirmedMaxFee: undefined,
@@ -53,8 +62,12 @@ const initialState: SendState = {
 
 export const useSendStore = create<SendState & SendActions>()(set => ({
     ...initialState,
-    setAsset: asset => set({ ...initialState, asset }),
-    setRecipient: recipient => set({ recipient }),
+    setAsset: (asset, origin = 'home') =>
+        set({ ...initialState, asset, origin }),
+    setRecipient: recipient =>
+        set({ recipient, isRecipientAcknowledged: false }),
+    setIsRecipientAcknowledged: isRecipientAcknowledged =>
+        set({ isRecipientAcknowledged }),
     setAmount: amount => set({ amount, isMax: false }),
     setMax: amount => set({ amount, isMax: true }),
     confirmReview: (amount, maxFee) => set({ amount, confirmedMaxFee: maxFee }),

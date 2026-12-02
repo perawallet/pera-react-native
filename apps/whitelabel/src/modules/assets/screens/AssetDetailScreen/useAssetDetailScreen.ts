@@ -89,18 +89,21 @@ export const useAssetDetailScreen = (
             navigation.navigate('Send', { screen: 'SelectAsset' })
             return
         }
-        useSendStore.getState().setAsset({
-            key: `${chainId}:${assetId}`,
-            assetId,
-            chainId,
-            name: asset.name || asset.unitName || assetId,
-            symbol: asset.unitName ?? '',
-            logoUri: asset.peraMetadata?.logo ?? undefined,
-            logoSvg: asset.peraMetadata?.logoSvg ?? undefined,
-            balance,
-            decimals: asset.decimals,
-            fiatValue,
-        })
+        useSendStore.getState().setAsset(
+            {
+                key: `${chainId}:${assetId}`,
+                assetId,
+                chainId,
+                name: asset.name || asset.unitName || assetId,
+                symbol: asset.unitName ?? '',
+                logoUri: asset.peraMetadata?.logo ?? undefined,
+                logoSvg: asset.peraMetadata?.logoSvg ?? undefined,
+                balance,
+                decimals: asset.decimals,
+                fiatValue,
+            },
+            'asset',
+        )
         navigation.navigate('Send', { screen: 'Recipient' })
     }, [navigation, asset, assetId, chainId, balance, fiatValue])
     const goToReceive = useCallback(() => {
