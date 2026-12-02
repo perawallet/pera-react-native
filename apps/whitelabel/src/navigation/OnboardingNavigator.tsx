@@ -11,12 +11,17 @@
  */
 
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import {
+    BackupIntroScreen,
+    OnboardingDoneScreen,
+    ShowPhraseScreen,
+    VerifyPhraseScreen,
+} from '@modules/backup/routes'
 import { WelcomeScreen } from '@modules/onboarding/routes'
 import {
     EnableBiometricsScreen,
     SetPasscodeScreen,
 } from '@modules/security/routes'
-import { PlaceholderScreen } from './PlaceholderScreen'
 import type { OnboardingStackParamList } from './types'
 
 const Stack = createNativeStackNavigator<OnboardingStackParamList>()
@@ -46,7 +51,18 @@ export const OnboardingNavigator = ({
         />
         <Stack.Screen
             name='BackupIntro'
-            component={PlaceholderScreen}
+            component={BackupIntroScreen}
+        />
+        <Stack.Screen name='ShowPhrase'>
+            {() => <ShowPhraseScreen mode='onboarding' />}
+        </Stack.Screen>
+        <Stack.Screen
+            name='VerifyPhrase'
+            component={VerifyPhraseScreen}
+        />
+        <Stack.Screen
+            name='OnboardingDone'
+            component={OnboardingDoneScreen}
         />
     </Stack.Navigator>
 )

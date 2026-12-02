@@ -10,15 +10,4 @@
  limitations under the License
  */
 
-import { useRoute } from '@react-navigation/native'
-import { UIScreen, UIText } from '@components/core'
-
-export const PlaceholderScreen = () => {
-    const route = useRoute()
-
-    return (
-        <UIScreen>
-            <UIText variant='heading'>{route.name}</UIText>
-        </UIScreen>
-    )
-}
+export { OnboardingDoneScreen } from './OnboardingDoneScreen'

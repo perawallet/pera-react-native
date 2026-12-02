@@ -472,5 +472,36 @@
             "title": "Wallet Data Error",
             "body": "{{brandName}} couldn't read some of the wallet data stored on this device, so it can't start safely. Please contact support before reinstalling the app: reinstalling can remove accounts that exist only on this device.\n\nYour funds are safe on the blockchain."
         }
+    },
+    "backup": {
+        "intro": {
+            "title": "Back up your recovery phrase",
+            "body": "Your recovery phrase is the only way to restore your wallet if you lose this phone or delete {{brandName}}. Write it down and keep it somewhere safe.",
+            "back_up_now": "Back up now",
+            "later": "Later"
+        },
+        "show_phrase": {
+            "title": "Your recovery phrase",
+            "body": "Write these words down in order, on paper. Never share them: anyone who has them controls your funds.",
+            "continue": "I've written it down",
+            "done": "Done",
+            "error": "We couldn't read your recovery phrase. Please try again."
+        },
+        "verify_phrase": {
+            "title": "Check your recovery phrase",
+            "select_word": "Select word #{{number}}",
+            "wrong": "Those words don't match your recovery phrase.",
+            "retry": "Try again"
+        },
+        "done": {
+            "title": "Your wallet is ready",
+            "body": "You can find your recovery phrase in Settings at any time.",
+            "cta": "Go to wallet"
+        },
+        "reminder": {
+            "title": "Back up your recovery phrase",
+            "body": "Without it, you can't restore your wallet if you lose this phone.",
+            "action": "Back up now"
+        }
     }
 }

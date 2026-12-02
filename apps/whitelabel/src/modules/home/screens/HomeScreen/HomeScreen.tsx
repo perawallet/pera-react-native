@@ -11,10 +11,12 @@
  */
 
 import { UIIcon, UIScreen } from '@components/core'
+import { BackupReminderBanner } from '@modules/backup'
 import { BrandLogo } from '../../../../brand'
 
 export const HomeScreen = () => (
     <UIScreen headerRight={<UIIcon name='settings' />}>
         <BrandLogo size='sm' />
+        <BackupReminderBanner />
     </UIScreen>
 )
