@@ -74,7 +74,48 @@ describe('signedActivityAmountOf', () => {
 
     it('shows nothing for a row that moved no asset', () => {
         expect(
-            signedActivityAmountOf({ ...row, symbol: '', direction: 'out' }),
+            signedActivityAmountOf({ ...row, amount: null, direction: 'out' }),
         ).toBeUndefined()
+    })
+
+    it('shows the amount of an asset without a unit name', () => {
+        expect(
+            signedActivityAmountOf({
+                amount: new Decimal(1),
+                decimals: 0,
+                symbol: '',
+                direction: 'in',
+            }),
+        ).toBe('+1')
+    })
+
+    it('leaves a zero unsigned', () => {
+        expect(
+            signedActivityAmountOf({
+                ...row,
+                amount: new Decimal(0),
+                direction: 'out',
+            }),
+        ).toBe('0.00 ALGO')
+    })
+
+    it('shows every decimal when exact, where the row rounds', () => {
+        const amount = new Decimal('1.999999')
+
+        expect(
+            signedActivityAmountOf({ ...row, amount, direction: 'out' }),
+        ).toBe('-2.00 ALGO')
+        expect(
+            signedActivityAmountOf(
+                { ...row, amount, direction: 'out' },
+                { isExact: true },
+            ),
+        ).toBe('-1.999999 ALGO')
+        expect(
+            signedActivityAmountOf(
+                { ...row, direction: 'out' },
+                { isExact: true },
+            ),
+        ).toBe('-2.00 ALGO')
     })
 })

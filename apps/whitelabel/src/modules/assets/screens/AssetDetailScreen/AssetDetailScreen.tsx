@@ -13,24 +13,11 @@
 import { FlashList } from '@shopify/flash-list'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { getInitials } from '@perawallet/wallet-core-shared'
-import {
-    UIAvatar,
-    UIButton,
-    UIEmptyState,
-    UIScreen,
-    UIText,
-    UIView,
-} from '@components/core'
-import { ActivityFeeds, ActivityRow } from '@modules/activity'
-import {
-    HoldingRowSkeleton,
-    formatAssetBalance,
-    formatFiatTotal,
-} from '@modules/portfolio'
+import { UIScreen } from '@components/core'
+import { ActivityFeeds, ActivityRow, ActivityStandIn } from '@modules/activity'
 import type { MainStackParamList } from '@navigation/types'
 import { useT } from '../../../../i18n'
-import { SKELETON_ROW_KEYS } from './constants'
+import { AssetDetailHeader } from '../../components/AssetDetailHeader'
 import { useStyles } from './styles'
 import { useAssetDetailScreen } from './useAssetDetailScreen'
 
@@ -44,6 +31,9 @@ export const AssetDetailScreen = () => {
         balance,
         fiatValue,
         currency,
+        isLoading,
+        isRefreshing,
+        refresh,
         activity,
         goBack,
         goToSend,
@@ -51,11 +41,10 @@ export const AssetDetailScreen = () => {
         openTransaction,
     } = useAssetDetailScreen(params.assetId, params.chainId)
     const symbol = asset?.unitName ?? ''
-    const name = asset?.name || symbol || params.assetId
 
     return (
         <UIScreen
-            title={symbol || name}
+            title={symbol || asset?.name || ''}
             onBack={goBack}
             backLabel={t('common.back')}
             hasContentPadding={false}
@@ -72,78 +61,39 @@ export const AssetDetailScreen = () => {
                 )}
                 contentContainerStyle={styles.list}
                 ListHeaderComponent={
-                    <UIView style={styles.header}>
-                        <UIAvatar
-                            uri={asset?.peraMetadata?.logo ?? undefined}
-                            svgXml={asset?.peraMetadata?.logoSvg ?? undefined}
-                            fallbackText={getInitials(symbol || name)}
-                            size='lg'
-                        />
-                        <UIText color='textSecondary'>{name}</UIText>
-                        <UIText
-                            variant='display'
-                            testID='asset-balance'
-                        >
-                            {formatAssetBalance(
-                                balance,
-                                asset?.decimals ?? 0,
-                                symbol,
-                            )}
-                        </UIText>
-                        <UIText color='textSecondary'>
-                            {formatFiatTotal(fiatValue, currency)}
-                        </UIText>
-                        <UIView style={styles.actions}>
-                            <UIView style={styles.action}>
-                                <UIButton
-                                    title={t('portfolio.send')}
-                                    icon='arrow-up-right'
-                                    onPress={goToSend}
-                                    testID='asset-send'
-                                />
-                            </UIView>
-                            <UIView style={styles.action}>
-                                <UIButton
-                                    variant='secondary'
-                                    title={t('portfolio.receive')}
-                                    icon='arrow-down-left'
-                                    onPress={goToReceive}
-                                    testID='asset-receive'
-                                />
-                            </UIView>
-                        </UIView>
-                        <UIView style={styles.sectionTitle}>
-                            <UIText variant='heading'>
-                                {t('activity.title')}
-                            </UIText>
-                        </UIView>
-                    </UIView>
+                    <AssetDetailHeader
+                        assetId={params.assetId}
+                        chainId={params.chainId}
+                        asset={asset}
+                        balance={balance}
+                        fiatValue={fiatValue}
+                        currency={currency}
+                        isLoading={isLoading}
+                        onSend={goToSend}
+                        onReceive={goToReceive}
+                    />
                 }
                 ListEmptyComponent={
-                    activity.isLoading ? (
-                        <>
-                            {SKELETON_ROW_KEYS.map(key => (
-                                <HoldingRowSkeleton key={key} />
-                            ))}
-                        </>
-                    ) : (
-                        <UIEmptyState
-                            icon='arrow-down-left'
-                            title={t(
-                                activity.isLoadFailed
-                                    ? 'activity.load_failed'
-                                    : 'activity.empty_title',
-                            )}
-                            actionLabel={
-                                activity.isLoadFailed
-                                    ? t('common.try_again')
-                                    : undefined
-                            }
-                            onAction={activity.retry}
+                    activity.listState === 'rows' ? null : (
+                        <ActivityStandIn
+                            state={activity.listState}
+                            onRetry={activity.retry}
+                            onSearchOlder={activity.searchOlder}
                         />
                     )
                 }
-                onEndReached={activity.hasMore ? activity.fetchMore : undefined}
+                ListFooterComponent={
+                    activity.listState === 'rows' && activity.isSearchPaused ? (
+                        <ActivityStandIn
+                            state='search-older'
+                            onRetry={activity.retry}
+                            onSearchOlder={activity.searchOlder}
+                        />
+                    ) : null
+                }
+                onEndReached={activity.fetchMore}
+                refreshing={isRefreshing}
+                onRefresh={refresh}
             />
         </UIScreen>
     )

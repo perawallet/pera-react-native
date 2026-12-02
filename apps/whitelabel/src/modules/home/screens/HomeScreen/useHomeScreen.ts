@@ -33,6 +33,8 @@ export type HomeListItem =
     | { kind: 'activity-title'; key: string }
     | { kind: 'activity'; key: string; row: ActivityRowModel }
     | { kind: 'activity-empty'; key: string }
+    | { kind: 'activity-failed'; key: string }
+    | { kind: 'activity-search-older'; key: string }
     | { kind: 'skeleton'; key: string }
 
 export type UseHomeScreenResult = {
@@ -45,19 +47,52 @@ export type UseHomeScreenResult = {
     openTransaction: (row: ActivityRowModel) => void
 }
 
-// Rows once loaded; skeletons while the first read runs; then the empty state.
-const sectionItems = (
-    section: string,
-    rows: HomeListItem[],
-    isLoading: boolean,
-    empty: HomeListItem,
-): HomeListItem[] => {
-    if (rows.length > 0) return rows
-    if (!isLoading) return [empty]
-    return SKELETON_ROW_KEYS.map(key => ({
+const skeletonsFor = (section: string): HomeListItem[] =>
+    SKELETON_ROW_KEYS.map(key => ({
         kind: 'skeleton',
         key: `${section}-skeleton-${key}`,
     }))
+
+const holdingItems = (
+    holdings: HoldingRowModel[],
+    isLoading: boolean,
+): HomeListItem[] => {
+    if (holdings.length > 0) {
+        return holdings.map(holding => ({
+            kind: 'holding',
+            key: `holding-${holding.key}`,
+            holding,
+        }))
+    }
+    if (isLoading) return skeletonsFor('holdings')
+    return [{ kind: 'holdings-empty', key: 'holdings-empty' }]
+}
+
+// Each stand-in is its own kind, so a recycled cell never keeps a state it left.
+const ACTIVITY_STAND_INS = {
+    failed: { kind: 'activity-failed', key: 'activity-failed' },
+    'search-older': {
+        kind: 'activity-search-older',
+        key: 'activity-search-older',
+    },
+    empty: { kind: 'activity-empty', key: 'activity-empty' },
+} as const satisfies Record<string, HomeListItem>
+
+const activityItems = (
+    rows: ActivityRowModel[],
+    listState: UseActivityResult['listState'],
+    isSearchPaused: boolean,
+): HomeListItem[] => {
+    if (listState === 'loading') return skeletonsFor('activity')
+    if (listState !== 'rows') return [ACTIVITY_STAND_INS[listState]]
+    return [
+        ...rows.map((row): HomeListItem => ({
+            kind: 'activity',
+            key: `activity-${row.key}`,
+            row,
+        })),
+        ...(isSearchPaused ? [ACTIVITY_STAND_INS['search-older']] : []),
+    ]
 }
 
 export const useHomeScreen = (): UseHomeScreenResult => {
@@ -66,38 +101,24 @@ export const useHomeScreen = (): UseHomeScreenResult => {
     const portfolio = usePortfolio()
     const activity = useActivity({})
 
-    const items = useMemo<HomeListItem[]>(() => {
-        const holdings = sectionItems(
-            'holdings',
-            portfolio.holdings.map(holding => ({
-                kind: 'holding',
-                key: `holding-${holding.key}`,
-                holding,
-            })),
-            portfolio.isLoading,
-            { kind: 'holdings-empty', key: 'holdings-empty' },
-        )
-        const rows = sectionItems(
-            'activity',
-            activity.rows.map(row => ({
-                kind: 'activity',
-                key: `activity-${row.key}`,
-                row,
-            })),
-            activity.isLoading,
-            { kind: 'activity-empty', key: 'activity-empty' },
-        )
-        return [
-            ...holdings,
+    const items = useMemo<HomeListItem[]>(
+        () => [
+            ...holdingItems(portfolio.holdings, portfolio.isLoading),
             { kind: 'activity-title', key: 'activity-title' },
-            ...rows,
-        ]
-    }, [
-        portfolio.holdings,
-        portfolio.isLoading,
-        activity.rows,
-        activity.isLoading,
-    ])
+            ...activityItems(
+                activity.rows,
+                activity.listState,
+                activity.isSearchPaused,
+            ),
+        ],
+        [
+            portfolio.holdings,
+            portfolio.isLoading,
+            activity.rows,
+            activity.listState,
+            activity.isSearchPaused,
+        ],
+    )
 
     const goToSend = useCallback(() => {
         navigation.navigate('Send', { screen: 'SelectAsset' })

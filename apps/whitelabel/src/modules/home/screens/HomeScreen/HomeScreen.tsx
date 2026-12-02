@@ -19,7 +19,7 @@ import {
     UIText,
     UIView,
 } from '@components/core'
-import { ActivityFeeds, ActivityRow } from '@modules/activity'
+import { ActivityFeeds, ActivityRow, ActivityStandIn } from '@modules/activity'
 import { BackupReminderBanner } from '@modules/backup'
 import {
     HoldingRow,
@@ -30,6 +30,12 @@ import { BrandLogo } from '../../../../brand'
 import { useT } from '../../../../i18n'
 import { useStyles } from './styles'
 import { useHomeScreen, type HomeListItem } from './useHomeScreen'
+
+const STAND_IN_STATE = {
+    'activity-empty': 'empty',
+    'activity-failed': 'failed',
+    'activity-search-older': 'search-older',
+} as const
 
 export const HomeScreen = () => {
     const t = useT()
@@ -81,18 +87,14 @@ export const HomeScreen = () => {
                     />
                 )
             }
-            case 'activity-empty': {
-                return activity.isLoadFailed ? (
-                    <UIEmptyState
-                        icon='info'
-                        title={t('activity.load_failed')}
-                        actionLabel={t('common.try_again')}
-                        onAction={activity.retry}
-                    />
-                ) : (
-                    <UIEmptyState
-                        icon='arrow-down-left'
-                        title={t('activity.empty_title')}
+            case 'activity-empty':
+            case 'activity-failed':
+            case 'activity-search-older': {
+                return (
+                    <ActivityStandIn
+                        state={STAND_IN_STATE[item.kind]}
+                        onRetry={activity.retry}
+                        onSearchOlder={activity.searchOlder}
                     />
                 )
             }
@@ -129,7 +131,7 @@ export const HomeScreen = () => {
                         />
                     </UIView>
                 }
-                onEndReached={activity.hasMore ? activity.fetchMore : undefined}
+                onEndReached={activity.fetchMore}
                 refreshing={portfolio.isRefreshing}
                 onRefresh={portfolio.refetch}
             />

@@ -12,6 +12,7 @@
 
 import { getInitials } from '@perawallet/wallet-core-shared'
 import { UIAvatar, UIListRow } from '@components/core'
+import { nativeAssetIconOf } from '@utils/nativeAssetIcon'
 import type { HoldingRowModel } from '../../hooks/usePortfolio'
 import { formatAssetBalance } from '../../utils/formatAssetBalance'
 import { formatFiatTotal } from '../../utils/formatFiatTotal'
@@ -26,6 +27,7 @@ export const HoldingRow = ({ holding, currency, onPress }: HoldingRowProps) => (
     <UIListRow
         leading={
             <UIAvatar
+                icon={nativeAssetIconOf(holding)}
                 uri={holding.logoUri}
                 svgXml={holding.logoSvg}
                 fallbackText={getInitials(holding.symbol || holding.name)}

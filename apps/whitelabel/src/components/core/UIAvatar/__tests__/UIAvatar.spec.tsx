@@ -11,6 +11,7 @@
  */
 
 import { fireEvent, render, screen } from '@test-utils/render'
+import CheckIcon from '../../UIIcon/icons/check.svg'
 import { UIAvatar } from '../UIAvatar'
 
 describe('UIAvatar', () => {
@@ -26,5 +27,18 @@ describe('UIAvatar', () => {
         fireEvent.error(container.querySelector('img') as HTMLImageElement)
 
         expect(screen.getByText('AB')).toBeTruthy()
+    })
+
+    it('draws bundled art ahead of the image and the text', () => {
+        render(
+            <UIAvatar
+                icon={CheckIcon}
+                uri='https://example.test/a.png'
+                fallbackText='AB'
+            />,
+        )
+
+        expect(screen.getByTestId('ui-avatar-icon')).toBeTruthy()
+        expect(screen.queryByText('AB')).toBeNull()
     })
 })

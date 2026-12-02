@@ -10,8 +10,8 @@
  limitations under the License
  */
 
-import { useMemo } from 'react'
-import { Decimal } from 'decimal.js'
+import { useCallback, useMemo } from 'react'
+import type { Decimal } from 'decimal.js'
 import {
     chainAccountOf,
     useAccountHoldingSources,
@@ -57,13 +57,15 @@ export type ActivityRowModel = {
     title: LocalizedText
     direction: 'in' | 'out' | 'self'
     counterparty: Nullable<string>
-    /** Display units, unsigned: `direction` carries the sign. */
-    amount: Decimal
-    /** Empty when the row moved no asset. */
+    /** Display units, unsigned: `direction` carries the sign. Null when the row moved no asset. */
+    amount: Nullable<Decimal>
+    /** The asset's unit name; empty for one that has none. */
     symbol: string
     decimals: number
-    timestamp: Date
-    status: 'pending' | 'confirmed' | 'failed'
+    /** Null for a record still in flight, which has no time yet. */
+    timestamp: Nullable<Date>
+    /** `replaced`: a speed-up or cancel landed instead, so this one never will. */
+    status: TransactionRecord['status']
 }
 
 export type UseActivityParams = {
@@ -80,6 +82,14 @@ export type UseActivityResult = {
     retry: () => void
     fetchMore: () => void
     hasMore: boolean
+    /**
+     * A records search stopped after a run of empty pages. Only the user's
+     * Search older resumes it, never reaching the list's end.
+     */
+    isSearchPaused: boolean
+    searchOlder: () => void
+    /** What the list shows: its rows, or what stands in for them. */
+    listState: 'rows' | 'loading' | 'failed' | 'search-older' | 'empty'
     /** Mount a `TransactionHistoryFeed` per entry: each reads one network. */
     feeds: HistoryFeedProps[]
 }
@@ -95,12 +105,22 @@ const isEntryRow = (row: TransactionListRow): row is TransactionEntryRow =>
 const scopeOf = (row: TransactionEntryRow): ChainScope =>
     row.kind === TRANSACTION_ROW_TYPES.record ? row.record.scope : row.scope
 
-// A replaced transaction never landed, which reads the same as a failed one here.
-const statusOf = (
-    status: Optional<TransactionRecord['status']>,
-): ActivityRowModel['status'] => {
-    if (status === 'pending') return 'pending'
-    return status === 'failed' || status === 'replaced' ? 'failed' : 'confirmed'
+/**
+ * Decimals can come straight from a backend that substitutes placeholder facts
+ * when its enrichment fails. `Decimal.pow(10, …)` throws on a non-number and
+ * inflates on a negative one, and this runs inside the list's memo, so one
+ * bad value would take out the whole list.
+ */
+const safeDecimals = (decimals: number): number =>
+    isNaN(decimals) ? 0 : Math.max(0, Math.min(19, decimals))
+
+const timestampOf = (row: TransactionEntryRow): Nullable<Date> => {
+    if (row.kind === TRANSACTION_ROW_TYPES.transaction) {
+        return parseRoundTime(row.transaction.roundTime)
+    }
+    return row.record.timestamp === undefined
+        ? null
+        : new Date(row.record.timestamp)
 }
 
 const toActivityRow = (
@@ -111,16 +131,18 @@ const toActivityRow = (
 ): ActivityRowModel => {
     const scope = scopeOf(row)
     const amounts = summaryAmountsOf(summary)
+    // Filtered to an asset, a row that didn't move it shows no amount rather than another asset's.
     const amount =
-        (assetId === undefined
+        assetId === undefined
             ? amounts[0]
-            : amounts.find(entry => entry.assetRef.assetId === assetId)) ??
-        amounts[0]
+            : amounts.find(entry => entry.assetRef.assetId === assetId)
     const stored = amount
         ? storedAssets?.get(amount.assetRef.assetId)
         : undefined
     // The store's facts win; the summary's own hint covers assets it doesn't hold.
-    const decimals = stored?.decimals ?? amount?.display?.decimals ?? 0
+    const decimals = safeDecimals(
+        stored?.decimals ?? amount?.display?.decimals ?? 0,
+    )
     // The shown amount's own sign wins: a swap row filtered to the asset it paid is an outflow.
     const direction =
         (amount?.prefix && PREFIX_DIRECTION[amount.prefix]) ??
@@ -136,14 +158,27 @@ const toActivityRow = (
         counterparty: summary.counterparty ?? null,
         amount: amount
             ? baseUnitsToDisplayUnits(amount.baseUnits, decimals)
-            : new Decimal(0),
+            : null,
         symbol: stored?.unitName ?? amount?.display?.symbol ?? '',
         decimals,
-        timestamp: isRecord
-            ? new Date(row.record.timestamp ?? Date.now())
-            : parseRoundTime(row.transaction.roundTime),
-        status: statusOf(isRecord ? row.record.status : row.transaction.status),
+        timestamp: timestampOf(row),
+        status:
+            (isRecord ? row.record.status : row.transaction.status) ??
+            'confirmed',
     }
+}
+
+const listStateOf = (
+    rowCount: number,
+    isLoading: boolean,
+    isLoadFailed: boolean,
+    hasMore: boolean,
+): UseActivityResult['listState'] => {
+    if (rowCount > 0) return 'rows'
+    if (isLoading) return 'loading'
+    if (isLoadFailed) return 'failed'
+    // Nothing shown yet, but older history may hold rows: never say there's none.
+    return hasMore ? 'search-older' : 'empty'
 }
 
 /**
@@ -227,19 +262,33 @@ export const useActivity = ({
         [allRows, limit],
     )
 
+    const { hasNextPage, isSearchPaused, fetchNextPage } = merged
+    // Reaching the list's end loads on; it never resumes a paused search.
+    const fetchMore = useCallback(() => {
+        if (hasNextPage && !isSearchPaused) fetchNextPage()
+    }, [hasNextPage, isSearchPaused, fetchNextPage])
+
+    const isLoading = rows.length === 0 && !merged.isFetched
+    const hasMore =
+        rows.length < allRows.length ||
+        merged.hasNextPage ||
+        merged.isSearchPaused
+
     return {
         rows,
-        isLoading: rows.length === 0 && !merged.isFetched,
+        isLoading,
         isLoadFailed: merged.isLoadFailed,
         retry: merged.retry,
-        // A paused search only resumes when asked; reaching the end again asks.
-        fetchMore: merged.isSearchPaused
-            ? merged.searchOlder
-            : merged.fetchNextPage,
-        hasMore:
-            rows.length < allRows.length ||
-            merged.hasNextPage ||
-            merged.isSearchPaused,
+        fetchMore,
+        searchOlder: merged.searchOlder,
+        hasMore,
+        isSearchPaused: merged.isSearchPaused,
+        listState: listStateOf(
+            rows.length,
+            isLoading,
+            merged.isLoadFailed,
+            hasMore,
+        ),
         feeds: merged.feeds,
     }
 }

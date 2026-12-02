@@ -70,16 +70,38 @@ const SIGN: Record<ActivityRowModel['direction'], string> = {
     self: '',
 }
 
-/** Undefined for a row that moved no asset. */
-export const signedActivityAmountOf = ({
-    direction,
-    amount,
-    decimals,
-    symbol,
-}: Pick<
-    ActivityRowModel,
-    'direction' | 'amount' | 'decimals' | 'symbol'
->): Optional<string> =>
-    symbol
-        ? `${SIGN[direction]}${formatActivityAmount(amount, decimals, symbol)}`
-        : undefined
+/**
+ * Every decimal the asset has, trailing zeros trimmed to two: a detail shows
+ * what moved exactly, where a row rounds. `amount` is in display units.
+ */
+export const formatExactActivityAmount = (
+    amount: Decimal,
+    decimals: number,
+    symbol: string,
+): string => {
+    const text = formatCurrency(
+        amount,
+        decimals,
+        symbol,
+        undefined,
+        false,
+        Math.min(DEFAULT_PRECISION, decimals),
+    )
+    return symbol ? `${text} ${symbol}` : text
+}
+
+/** Undefined for a row that moved no asset; a zero carries no sign. */
+export const signedActivityAmountOf = (
+    {
+        direction,
+        amount,
+        decimals,
+        symbol,
+    }: Pick<ActivityRowModel, 'direction' | 'amount' | 'decimals' | 'symbol'>,
+    { isExact = false }: { isExact?: boolean } = {},
+): Optional<string> => {
+    if (!amount) return undefined
+    const format = isExact ? formatExactActivityAmount : formatActivityAmount
+    const sign = amount.isZero() ? '' : SIGN[direction]
+    return `${sign}${format(amount, decimals, symbol)}`
+}

@@ -10,14 +10,16 @@
  limitations under the License
  */
 
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
 import { Image, View } from 'react-native'
-import { SvgXml } from 'react-native-svg'
+import { SvgXml, type SvgProps } from 'react-native-svg'
 import { UIText } from '../UIText'
 import { AVATAR_SIZE } from './constants'
 import { useStyles } from './styles'
 
 export type UIAvatarProps = {
+    /** Bundled art, drawn ahead of any image. */
+    icon?: ComponentType<SvgProps>
     uri?: string
     svgXml?: string
     fallbackText: string
@@ -25,6 +27,7 @@ export type UIAvatarProps = {
 }
 
 export const UIAvatar = ({
+    icon: Icon,
     uri,
     svgXml,
     fallbackText,
@@ -33,6 +36,16 @@ export const UIAvatar = ({
     const dimension = AVATAR_SIZE[size]
     const styles = useStyles({ dimension })
     const [hasImageFailed, setHasImageFailed] = useState(false)
+
+    if (Icon) {
+        return (
+            <Icon
+                width={dimension}
+                height={dimension}
+                testID='ui-avatar-icon'
+            />
+        )
+    }
 
     if (uri && !hasImageFailed) {
         return (

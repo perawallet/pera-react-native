@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
     navigation: { navigate: vi.fn() },
     portfolio: { holdings: [], isLoading: false } as Record<string, unknown>,
-    activity: { rows: [], isLoading: false } as Record<string, unknown>,
+    activity: { rows: [], listState: 'empty' } as Record<string, unknown>,
 }))
 
 vi.mock('@react-navigation/native', () => ({
@@ -37,7 +37,7 @@ describe('useHomeScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.portfolio = { holdings: [], isLoading: false }
-        mocks.activity = { rows: [], isLoading: false }
+        mocks.activity = { rows: [], listState: 'empty', isSearchPaused: false }
     })
 
     it('exposes the portfolio', () => {
@@ -71,7 +71,8 @@ describe('useHomeScreen', () => {
         }
         mocks.activity = {
             rows: [{ key: 'algorand:TX1' }, { key: 'algorand:TX2' }],
-            isLoading: false,
+            listState: 'rows',
+            isSearchPaused: false,
         }
 
         const { result } = renderHook(() => useHomeScreen())
@@ -97,6 +98,33 @@ describe('useHomeScreen', () => {
         expect(new Set(result.current.items.map(item => item.key)).size).toBe(
             kinds.length,
         )
+    })
+
+    it.each([
+        ['failed', 'activity-failed'],
+        ['search-older', 'activity-search-older'],
+        ['loading', 'skeleton'],
+    ])('gives the %s activity state its own item kind', (listState, kind) => {
+        mocks.activity = { rows: [], listState, isSearchPaused: false }
+
+        const { result } = renderHook(() => useHomeScreen())
+
+        expect(result.current.items.at(-1)?.kind).toBe(kind)
+    })
+
+    it('offers Search older below the rows while the search is paused', () => {
+        mocks.activity = {
+            rows: [{ key: 'algorand:TX1' }],
+            listState: 'rows',
+            isSearchPaused: true,
+        }
+
+        const { result } = renderHook(() => useHomeScreen())
+
+        expect(result.current.items.slice(-2).map(item => item.kind)).toEqual([
+            'activity',
+            'activity-search-older',
+        ])
     })
 
     it("opens a holding's asset detail on its chain", () => {

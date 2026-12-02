@@ -15,6 +15,7 @@ import { Decimal } from 'decimal.js'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import {
+    chainAccountOf,
     useAccountAssetBalanceQuery,
     useSelectedAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -31,6 +32,7 @@ import {
     type ActivityRowModel,
     type UseActivityResult,
 } from '@modules/activity'
+import { useSyncRefresh } from '@hooks/useSyncRefresh'
 import type { MainStackParamList } from '@navigation/types'
 
 export type UseAssetDetailScreenResult = {
@@ -41,6 +43,8 @@ export type UseAssetDetailScreenResult = {
     fiatValue: Nullable<Decimal>
     currency: string
     isLoading: boolean
+    isRefreshing: boolean
+    refresh: () => void
     activity: UseActivityResult
     goBack: () => void
     goToSend: () => void
@@ -63,6 +67,12 @@ export const useAssetDetailScreen = (
     const { data: holding, isPending: isHoldingPending } =
         useAccountAssetBalanceQuery(account ?? undefined, assetId, scope)
     const activity = useActivity({ assetId, chainId })
+
+    const address = account
+        ? chainAccountOf(account, chainId)?.address
+        : undefined
+    const addresses = useMemo(() => (address ? [address] : []), [address])
+    const { isRefreshing, refresh } = useSyncRefresh({ addresses, scope })
 
     const fiatValue = useMemo(
         () => (holding?.fiatValue ? usdToPreferred(holding.fiatValue) : null),
@@ -92,6 +102,8 @@ export const useAssetDetailScreen = (
         fiatValue,
         currency: preferredCurrency,
         isLoading: isAssetPending || isHoldingPending,
+        isRefreshing,
+        refresh,
         activity,
         goBack: navigation.goBack,
         goToSend,

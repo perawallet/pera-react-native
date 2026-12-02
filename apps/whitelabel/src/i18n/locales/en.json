@@ -524,9 +524,11 @@
         "yesterday": "Yesterday",
         "status": {
             "pending": "Pending",
-            "confirmed": "Confirmed",
-            "failed": "Failed"
-        }
+            "confirmed": "Completed",
+            "failed": "Failed",
+            "replaced": "Replaced by another transaction"
+        },
+        "search_older": "Search older"
     },
     "transaction": {
         "title": "Transaction",

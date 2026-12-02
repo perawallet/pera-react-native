@@ -19,22 +19,4 @@ export const useStyles = makeStyles((theme, { bottomInset }: StyleProps) => ({
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: theme.spacing.lg + bottomInset,
     },
-    header: {
-        alignItems: 'center',
-        gap: theme.spacing.sm,
-        paddingVertical: theme.spacing.md,
-    },
-    actions: {
-        flexDirection: 'row',
-        gap: theme.spacing.md,
-        paddingTop: theme.spacing.sm,
-        alignSelf: 'stretch',
-    },
-    action: {
-        flex: 1,
-    },
-    sectionTitle: {
-        alignSelf: 'stretch',
-        paddingTop: theme.spacing.md,
-    },
 }))

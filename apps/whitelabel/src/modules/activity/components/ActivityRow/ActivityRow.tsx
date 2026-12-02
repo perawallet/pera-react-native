@@ -27,11 +27,13 @@ export type ActivityRowProps = {
 
 export const ActivityRow = ({ row, onPress }: ActivityRowProps) => {
     const t = useT()
-    const day = formatISODate(row.timestamp)
-    const dayKey = relativeDayKeyOf(day)
-    const date = dayKey ? t(dayKey) : formatDisplayDate(day)
+    // A record still in flight has no time yet, so it shows its status alone.
+    const day = row.timestamp ? formatISODate(row.timestamp) : null
+    const dayKey = day ? relativeDayKeyOf(day) : undefined
+    const date = day && (dayKey ? t(dayKey) : formatDisplayDate(day))
     const status =
         row.status === 'confirmed' ? null : t(`activity.status.${row.status}`)
+    const subtitle = [date, status].filter(Boolean).join(' · ')
 
     return (
         <UIListRow
@@ -46,7 +48,7 @@ export const ActivityRow = ({ row, onPress }: ActivityRowProps) => {
                 />
             }
             title={t(row.title.key, row.title.params ?? {})}
-            subtitle={status ? `${date} · ${status}` : date}
+            subtitle={subtitle || undefined}
             value={signedActivityAmountOf(row)}
             onPress={() => onPress(row)}
             testID={`activity-${row.key}`}

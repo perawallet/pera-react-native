@@ -58,17 +58,23 @@ export const TransactionDetailScreen = () => {
         return (
             <>
                 <UIText variant='title'>
-                    {signedActivityAmountOf(row) ?? title}
+                    {signedActivityAmountOf(row, { isExact: true }) ?? title}
                 </UIText>
                 <UIText color='textSecondary'>{title}</UIText>
                 <UIListRow
                     title={t('transaction.status')}
                     value={t(`activity.status.${row.status}`)}
                 />
-                <UIListRow
-                    title={t('transaction.date')}
-                    value={formatDatetime(row.timestamp, undefined, 'medium')}
-                />
+                {row.timestamp ? (
+                    <UIListRow
+                        title={t('transaction.date')}
+                        value={formatDatetime(
+                            row.timestamp,
+                            undefined,
+                            'medium',
+                        )}
+                    />
+                ) : null}
                 {row.counterparty ? (
                     <UIListRow
                         title={t(COUNTERPARTY_LABEL[row.direction])}

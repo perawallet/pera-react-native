@@ -18,7 +18,9 @@ const SCOPE = { chainId: 'algorand', networkId: 'mainnet' }
 
 const mocks = vi.hoisted(() => ({
     navigation: { navigate: vi.fn(), goBack: vi.fn() },
-    account: { id: 'account-1' },
+    account: { id: 'account-1', chains: { algorand: { address: 'ALGOADDR' } } },
+    useSyncRefresh: vi.fn(),
+    refresh: vi.fn(),
     asset: { assetId: '0', name: 'Algo', unitName: 'ALGO', decimals: 6 },
     holding: null as unknown,
     activity: { rows: [], feeds: [] },
@@ -33,6 +35,10 @@ vi.mock('@react-navigation/native', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
+    chainAccountOf: (
+        account: typeof mocks.account,
+        chainId: keyof typeof mocks.account.chains,
+    ) => account.chains[chainId],
     useSelectedAccount: () => mocks.account,
     useAccountAssetBalanceQuery: mocks.useAccountAssetBalanceQuery,
 }))
@@ -52,6 +58,10 @@ vi.mock('@perawallet/wallet-core-chain-shared', () => ({
     useSelectedScope: () => SCOPE,
 }))
 
+vi.mock('@hooks/useSyncRefresh', () => ({
+    useSyncRefresh: mocks.useSyncRefresh,
+}))
+
 vi.mock('@modules/activity', () => ({
     useActivity: mocks.useActivity,
 }))
@@ -62,6 +72,10 @@ describe('useAssetDetailScreen', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.useActivity.mockReturnValue(mocks.activity)
+        mocks.useSyncRefresh.mockReturnValue({
+            isRefreshing: false,
+            refresh: mocks.refresh,
+        })
         mocks.useSingleAssetDetailsQuery.mockReturnValue({
             data: mocks.asset,
             isPending: false,
@@ -171,5 +185,19 @@ describe('useAssetDetailScreen', () => {
         expect(mocks.navigation.navigate).toHaveBeenCalledWith('Receive', {
             chainId: 'algorand',
         })
+    })
+
+    it("pulls fresh state for the account's address on the asset's chain", () => {
+        const { result } = renderHook(() =>
+            useAssetDetailScreen('0', 'algorand'),
+        )
+
+        act(() => result.current.refresh())
+
+        expect(mocks.useSyncRefresh).toHaveBeenCalledWith({
+            addresses: ['ALGOADDR'],
+            scope: SCOPE,
+        })
+        expect(mocks.refresh).toHaveBeenCalledTimes(1)
     })
 })

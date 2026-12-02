@@ -12,5 +12,6 @@
 
 export { ActivityFeeds } from './components/ActivityFeeds'
 export { ActivityRow } from './components/ActivityRow'
+export { ActivityStandIn } from './components/ActivityStandIn'
 export { useActivity } from './hooks/useActivity'
 export type { ActivityRowModel, UseActivityResult } from './hooks/useActivity'

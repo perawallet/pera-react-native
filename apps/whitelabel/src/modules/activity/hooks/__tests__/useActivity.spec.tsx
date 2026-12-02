@@ -360,7 +360,7 @@ describe('useActivity', () => {
         expect(result.current.rows.map(row => row.txId)).toEqual(['0xreal'])
     })
 
-    it('reads a replaced record as failed and an in-flight one as pending', () => {
+    it('keeps a replaced record apart from a failed one', () => {
         mocks.sources = [{ address: '0xme', scope: ETHEREUM }]
         vi.mocked(useTransactionRecordsQuery).mockReturnValue(
             recordsResult({
@@ -377,7 +377,7 @@ describe('useActivity', () => {
 
         expect(result.current.rows.map(row => row.status)).toEqual([
             'pending',
-            'failed',
+            'replaced',
         ])
     })
 
@@ -398,5 +398,127 @@ describe('useActivity', () => {
         act(() => result.current.fetchMore())
 
         expect(fetchNextPage).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+        ['not a number', Number.NaN],
+        ['negative', -4],
+    ])(
+        'renders a row whose decimals are %s, read as whole units',
+        (_label, decimals) => {
+            mocks.sources = [{ address: '0xme', scope: ETHEREUM }]
+            const record = ethRecord('0xodd', JAN_1)
+            vi.mocked(useTransactionRecordsQuery).mockReturnValue(
+                recordsResult({
+                    records: [
+                        {
+                            ...record,
+                            summary: {
+                                ...record.summary,
+                                amount: {
+                                    assetRef: {
+                                        chainId: 'ethereum',
+                                        assetId: '0xtoken',
+                                    },
+                                    value: new Decimal(7),
+                                    display: { symbol: 'TKN', decimals },
+                                },
+                            },
+                        },
+                    ],
+                }),
+            )
+
+            const result = renderActivity()
+
+            expect(result.current.rows).toEqual([
+                expect.objectContaining({
+                    amount: new Decimal(7),
+                    decimals: 0,
+                }),
+            ])
+        },
+    )
+
+    it("shows no amount for a row that didn't move the filtered asset", () => {
+        const result = renderActivity({
+            assetId: '31566704',
+            chainId: 'algorand',
+        })
+
+        expect(result.current.rows).toEqual([
+            expect.objectContaining({ txId: 'ALGO_TX', amount: null }),
+        ])
+    })
+
+    it('gives a record still in flight no time', () => {
+        mocks.sources = [{ address: '0xme', scope: ETHEREUM }]
+        vi.mocked(useTransactionRecordsQuery).mockReturnValue(
+            recordsResult({
+                records: [
+                    {
+                        ...ethRecord('0xinflight', JAN_1),
+                        status: 'pending',
+                        timestamp: undefined,
+                    },
+                ],
+            }),
+        )
+
+        const result = renderActivity()
+
+        expect(result.current.rows[0]?.timestamp).toBeNull()
+    })
+
+    describe('a paused search', () => {
+        const pausedWith = (records: TransactionRecord[]) => {
+            mocks.sources = [{ address: '0xme', scope: ETHEREUM }]
+            const fetchNextPage = vi.fn()
+            vi.mocked(useTransactionRecordsQuery).mockReturnValue(
+                recordsResult({
+                    records,
+                    hasNextPage: true,
+                    isSearchPaused: true,
+                    fetchNextPage,
+                }),
+            )
+            return fetchNextPage
+        }
+
+        it('offers Search older, never "no activity", with nothing listed', () => {
+            pausedWith([])
+
+            const result = renderActivity()
+
+            expect(result.current.listState).toBe('search-older')
+            expect(result.current.hasMore).toBe(true)
+        })
+
+        it('stays paused at the end of the list and resumes only on Search older', () => {
+            const fetchNextPage = pausedWith([ethRecord('0x1', JAN_1)])
+
+            const result = renderActivity()
+            expect(result.current.listState).toBe('rows')
+            expect(result.current.isSearchPaused).toBe(true)
+
+            act(() => result.current.fetchMore())
+            expect(fetchNextPage).not.toHaveBeenCalled()
+
+            act(() => result.current.searchOlder())
+            expect(fetchNextPage).toHaveBeenCalledTimes(1)
+        })
+    })
+
+    it('says there is no activity only once nothing more can load', () => {
+        mocks.sources = [{ address: '0xme', scope: ETHEREUM }]
+        vi.mocked(useTransactionRecordsQuery).mockReturnValue(recordsResult())
+
+        expect(renderActivity().current.listState).toBe('empty')
+
+        vi.mocked(useTransactionRecordsQuery).mockReturnValue(
+            recordsResult({ isError: true, error: new Error('503') }),
+        )
+
+        expect(renderActivity().current.listState).toBe('failed')
     })
 })
