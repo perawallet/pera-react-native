@@ -1,31 +1,9 @@
 {
   "$schema": "../../node_modules/oxlint/configuration_schema.json",
-  "extends": [
-    "../../.oxlintrc.json"
-  ],
-  "ignorePatterns": [
-    "**/node_modules/**",
-    "**/dist/**",
-    "**/build/**",
-    "**/coverage/**",
-    "**/lib/**",
-    "**/.turbo/**",
-    "android/**",
-    "ios/**",
-    "**/src/test-utils/**",
-    "**/*.generated.ts"
-  ],
-  "plugins": [
-    "typescript",
-    "unicorn",
-    "react",
-    "import"
-  ],
-  "jsPlugins": [
-    "eslint-plugin-unused-imports",
-    "eslint-plugin-react-native",
-    "@perawallet/wallet-core-devtools/oxlint"
-  ],
+  "extends": ["../../.oxlintrc.json"],
+  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "**/build/**", "**/coverage/**", "**/lib/**", "**/.turbo/**", "android/**", "ios/**", "**/src/test-utils/**", "**/*.generated.ts"],
+  "plugins": ["typescript", "unicorn", "react", "import"],
+  "jsPlugins": ["eslint-plugin-unused-imports", "eslint-plugin-react-native", "@perawallet/wallet-core-devtools/oxlint"],
   "globals": {
     "__DEV__": "readonly",
     "__dirname": "readonly",
@@ -122,9 +100,7 @@
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -166,9 +142,7 @@
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -195,9 +169,7 @@
               },
               {
                 "name": "decimal.js",
-                "importNames": [
-                  "default"
-                ],
+                "importNames": ["default"],
                 "message": "Import the named { Decimal } from decimal.js."
               }
             ],
@@ -216,9 +188,7 @@
       }
     },
     {
-      "files": [
-        "src/modules/**"
-      ],
+      "files": ["src/modules/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -242,22 +212,12 @@
               },
               {
                 "name": "decimal.js",
-                "importNames": [
-                  "default"
-                ],
+                "importNames": ["default"],
                 "message": "Import the named { Decimal } from decimal.js."
               },
               {
                 "name": "@tanstack/react-query",
-                "importNames": [
-                  "useQuery",
-                  "useQueries",
-                  "useInfiniteQuery",
-                  "useSuspenseQuery",
-                  "useSuspenseQueries",
-                  "useSuspenseInfiniteQuery",
-                  "useMutation"
-                ],
+                "importNames": ["useQuery", "useQueries", "useInfiniteQuery", "useSuspenseQuery", "useSuspenseQueries", "useSuspenseInfiniteQuery", "useMutation"],
                 "message": "Put this query or mutation in its domain package as a named use\u2026Query/use\u2026Mutation hook with a declared result type, and call that hook here. useQueryClient stays allowed."
               }
             ],
@@ -276,9 +236,7 @@
       }
     },
     {
-      "files": [
-        "src/components/core/**"
-      ],
+      "files": ["src/components/core/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -302,9 +260,7 @@
               },
               {
                 "name": "decimal.js",
-                "importNames": [
-                  "default"
-                ],
+                "importNames": ["default"],
                 "message": "Import the named { Decimal } from decimal.js."
               }
             ],
@@ -319,9 +275,7 @@
       }
     },
     {
-      "files": [
-        "src/brand/**"
-      ],
+      "files": ["src/brand/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -345,9 +299,7 @@
               },
               {
                 "name": "decimal.js",
-                "importNames": [
-                  "default"
-                ],
+                "importNames": ["default"],
                 "message": "Import the named { Decimal } from decimal.js."
               }
             ]
@@ -371,9 +323,7 @@
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -387,9 +337,7 @@
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -406,9 +354,7 @@
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -423,21 +369,13 @@
       }
     },
     {
-      "files": [
-        "src/modules/*/index.ts",
-        "src/modules/*/routes/index.ts",
-        "src/modules/*/routes/index.tsx",
-        "src/modules/*/shell.ts",
-        "src/modules/*/web.ts"
-      ],
+      "files": ["src/modules/*/index.ts", "src/modules/*/routes/index.ts", "src/modules/*/routes/index.tsx", "src/modules/*/shell.ts", "src/modules/*/web.ts"],
       "rules": {
         "pera/module-entry-named-exports": "error"
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -452,9 +390,7 @@
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -468,9 +404,7 @@
       }
     },
     {
-      "files": [
-        "src/**/*.tsx"
-      ],
+      "files": ["src/**/*.tsx"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -484,10 +418,7 @@
       }
     },
     {
-      "files": [
-        "src/modules/**/*.tsx",
-        "src/components/**/*.tsx"
-      ],
+      "files": ["src/modules/**/*.tsx", "src/components/**/*.tsx"],
       "excludeFiles": [
         "src/components/core/**",
         "src/**/__tests__/**",
@@ -502,10 +433,7 @@
       }
     },
     {
-      "files": [
-        "src/modules/**",
-        "src/components/**"
-      ],
+      "files": ["src/modules/**", "src/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -538,17 +466,13 @@
       "files": [
         "src/**/*.{ts,tsx}"
       ],
-      "excludeFiles": [
-        "src/components/core/**"
-      ],
+      "excludeFiles": ["src/components/core/**"],
       "rules": {
         "pera/test-id-prop": "error"
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -564,9 +488,7 @@
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -606,9 +528,7 @@
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -627,9 +547,7 @@
       }
     },
     {
-      "files": [
-        "src/**"
-      ],
+      "files": ["src/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",

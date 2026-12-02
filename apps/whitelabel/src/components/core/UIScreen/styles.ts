@@ -26,6 +26,9 @@ export const useStyles = makeStyles((theme, { top, bottom }: StyleProps) => ({
         alignItems: 'center',
         paddingHorizontal: theme.spacing.lg,
     },
+    title: {
+        flex: 1,
+    },
     headerSide: {
         width: theme.controlHeight.md,
     },

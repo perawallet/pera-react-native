@@ -20,11 +20,13 @@ export const parseAmountInput = (
     text: string,
     decimals: number,
 ): Nullable<{ text: string; value: Optional<Decimal> }> => {
-    if (!AMOUNT_SHAPE.test(text)) return null
-    if (text === '') return { text: '', value: undefined }
+    // decimal-pad shows "," on comma-decimal locales.
+    const normalised = text.replace(/,/g, '.')
+    if (!AMOUNT_SHAPE.test(normalised)) return null
+    if (normalised === '') return { text: '', value: undefined }
 
-    const hasPoint = text.includes('.')
-    const [integerPart, fraction = ''] = text.split('.')
+    const hasPoint = normalised.includes('.')
+    const [integerPart, fraction = ''] = normalised.split('.')
     if (hasPoint && (decimals === 0 || fraction.length > decimals)) return null
 
     const integer = integerPart.replace(/^0+(?=\d)/, '') || '0'

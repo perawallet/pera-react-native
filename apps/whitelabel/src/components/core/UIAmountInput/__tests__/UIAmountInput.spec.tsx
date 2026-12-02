@@ -23,6 +23,7 @@ describe('UIAmountInput', () => {
                 onChange={onChange}
                 decimals={2}
                 symbol='ALGO'
+                label='Amount'
                 testID='amount'
             />,
         )
@@ -35,5 +36,6 @@ describe('UIAmountInput', () => {
         const last = onChange.mock.calls.at(-1)?.[0]
         expect(last.equals(new Decimal('1.23'))).toBe(true)
         expect(screen.getByText('ALGO')).toBeTruthy()
+        expect(input.getAttribute('accessibilityLabel')).toBe('Amount')
     })
 })

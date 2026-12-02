@@ -55,6 +55,14 @@ describe('parseAmountInput', () => {
         expect(parseAmountInput('1.', 0)).toBeNull()
     })
 
+    it('treats a comma as the decimal separator', () => {
+        const result = parseAmountInput('1,5', 6)
+
+        expect(result?.text).toBe('1.5')
+        expect(result?.value?.equals(new Decimal('1.5'))).toBe(true)
+        expect(parseAmountInput('1,2,3', 6)).toBeNull()
+    })
+
     it('rejects negative amounts', () => {
         expect(parseAmountInput('-1', 6)).toBeNull()
     })

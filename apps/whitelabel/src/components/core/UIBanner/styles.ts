@@ -11,16 +11,11 @@
  */
 
 import { makeStyles } from '@rneui/themed'
-import type { UIBannerTone } from './UIBanner'
+import type { ColorRole } from '../../../brand/types'
 
-type StyleProps = { tone: UIBannerTone }
+type StyleProps = { accent: ColorRole }
 
-export const useStyles = makeStyles((theme, { tone }: StyleProps) => {
-    const accent: Record<UIBannerTone, string> = {
-        info: theme.colors.primary,
-        warning: theme.colors.warning,
-        negative: theme.colors.negative,
-    }
+export const useStyles = makeStyles((theme, { accent }: StyleProps) => {
     return {
         banner: {
             flexDirection: 'row',
@@ -28,7 +23,7 @@ export const useStyles = makeStyles((theme, { tone }: StyleProps) => {
             padding: theme.spacing.md,
             borderRadius: theme.radius.md,
             borderWidth: 1,
-            borderColor: accent[tone],
+            borderColor: theme.colors[accent],
             backgroundColor: theme.colors.surface,
         },
         text: {

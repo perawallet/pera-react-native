@@ -46,10 +46,13 @@ export const UIBanner = ({
     actionLabel,
     onAction,
 }: UIBannerProps) => {
-    const styles = useStyles({ tone })
+    const styles = useStyles({ accent: TONE_COLOR[tone] })
 
     return (
-        <View style={styles.banner}>
+        <View
+            style={styles.banner}
+            accessibilityRole='alert'
+        >
             <UIIcon
                 name={TONE_ICON[tone]}
                 color={TONE_COLOR[tone]}

@@ -15,13 +15,18 @@ import { UIIcon } from '../UIIcon'
 import { UIText } from '../UIText'
 import { useStyles } from './styles'
 
+type BiometricProps =
+    | { onBiometricPress?: undefined; biometricLabel?: undefined }
+    | { onBiometricPress: () => void; biometricLabel: string }
+
 export type UIPinPadProps = {
     length: number
     value: string
     onChange: (v: string) => void
+    deleteLabel: string
+    progressLabel: (filled: number, length: number) => string
     isDisabled?: boolean
-    onBiometricPress?: () => void
-}
+} & BiometricProps
 
 const DIGIT_ROWS = [
     ['1', '2', '3'],
@@ -33,8 +38,11 @@ export const UIPinPad = ({
     length,
     value,
     onChange,
+    deleteLabel,
+    progressLabel,
     isDisabled = false,
     onBiometricPress,
+    biometricLabel,
 }: UIPinPadProps) => {
     const styles = useStyles()
 
@@ -49,7 +57,11 @@ export const UIPinPad = ({
 
     return (
         <View style={styles.container}>
-            <View style={styles.dots}>
+            <View
+                style={styles.dots}
+                accessible
+                aria-label={progressLabel(value.length, length)}
+            >
                 {Array.from({ length }, (_, index) => (
                     <View
                         key={index}
@@ -79,15 +91,20 @@ export const UIPinPad = ({
                 </View>
             ))}
             <View style={styles.row}>
-                <TouchableOpacity
-                    style={styles.key}
-                    onPress={onBiometricPress}
-                    disabled={isDisabled || !onBiometricPress}
-                    accessibilityRole='button'
-                    testID='pin-key-biometric'
-                >
-                    {onBiometricPress ? <UIIcon name='fingerprint' /> : null}
-                </TouchableOpacity>
+                {onBiometricPress ? (
+                    <TouchableOpacity
+                        style={styles.key}
+                        onPress={onBiometricPress}
+                        disabled={isDisabled}
+                        accessibilityRole='button'
+                        accessibilityLabel={biometricLabel}
+                        testID='pin-key-biometric'
+                    >
+                        <UIIcon name='fingerprint' />
+                    </TouchableOpacity>
+                ) : (
+                    <View style={styles.key} />
+                )}
                 <TouchableOpacity
                     style={styles.key}
                     onPress={() => handleDigit('0')}
@@ -102,6 +119,7 @@ export const UIPinPad = ({
                     onPress={handleDelete}
                     disabled={isDisabled}
                     accessibilityRole='button'
+                    accessibilityLabel={deleteLabel}
                     testID='pin-key-delete'
                 >
                     <UIIcon name='delete' />

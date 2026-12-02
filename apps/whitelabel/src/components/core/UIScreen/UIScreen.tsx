@@ -15,20 +15,25 @@ import { ScrollView, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { UIIcon } from '../UIIcon'
 import { UIText } from '../UIText'
+import { BACK_HIT_SLOP } from './constants'
 import { useStyles } from './styles'
+
+type BackProps =
+    | { onBack?: undefined; backLabel?: undefined }
+    | { onBack: () => void; backLabel: string }
 
 export type UIScreenProps = {
     title?: string
-    onBack?: () => void
     headerRight?: ReactNode
     isScrollable?: boolean
     footer?: ReactNode
     children: ReactNode
-}
+} & BackProps
 
 export const UIScreen = ({
     title,
     onBack,
+    backLabel,
     headerRight,
     isScrollable = false,
     footer,
@@ -47,19 +52,23 @@ export const UIScreen = ({
                             <TouchableOpacity
                                 onPress={onBack}
                                 accessibilityRole='button'
+                                accessibilityLabel={backLabel}
+                                hitSlop={BACK_HIT_SLOP}
                                 testID='ui-screen-back'
                             >
                                 <UIIcon name='arrow-left' />
                             </TouchableOpacity>
                         ) : null}
                     </View>
-                    <UIText
-                        variant='bodyStrong'
-                        align='center'
-                        numberOfLines={1}
-                    >
-                        {title ?? ''}
-                    </UIText>
+                    <View style={styles.title}>
+                        <UIText
+                            variant='bodyStrong'
+                            align='center'
+                            numberOfLines={1}
+                        >
+                            {title ?? ''}
+                        </UIText>
+                    </View>
                     <View style={[styles.headerSide, styles.headerRight]}>
                         {headerRight}
                     </View>

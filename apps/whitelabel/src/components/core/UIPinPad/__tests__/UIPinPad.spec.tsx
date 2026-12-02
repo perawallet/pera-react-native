@@ -14,6 +14,9 @@ import { useState } from 'react'
 import { fireEvent, render, screen } from '@test-utils/render'
 import { UIPinPad } from '../UIPinPad'
 
+const progressLabel = (filled: number, length: number) =>
+    `${filled} of ${length}`
+
 type HarnessProps = {
     onChange: (v: string) => void
     isDisabled?: boolean
@@ -25,6 +28,8 @@ const Harness = ({ onChange, isDisabled }: HarnessProps) => {
         <UIPinPad
             length={6}
             value={value}
+            deleteLabel='Delete'
+            progressLabel={progressLabel}
             isDisabled={isDisabled}
             onChange={next => {
                 setValue(next)
@@ -86,14 +91,49 @@ describe('UIPinPad', () => {
         render(
             <UIPinPad
                 length={6}
-                value=''
+                value='12'
                 onChange={vi.fn()}
+                deleteLabel='Delete'
+                progressLabel={progressLabel}
                 onBiometricPress={onBiometricPress}
+                biometricLabel='Use biometrics'
             />,
         )
 
         fireEvent.click(screen.getByTestId('pin-key-biometric'))
 
         expect(onBiometricPress).toHaveBeenCalledTimes(1)
+    })
+
+    it('labels the icon-only keys and announces progress', () => {
+        render(
+            <UIPinPad
+                length={6}
+                value='12'
+                onChange={vi.fn()}
+                deleteLabel='Delete'
+                progressLabel={progressLabel}
+                onBiometricPress={vi.fn()}
+                biometricLabel='Use biometrics'
+            />,
+        )
+
+        expect(screen.getByLabelText('Delete')).toBeTruthy()
+        expect(screen.getByLabelText('Use biometrics')).toBeTruthy()
+        expect(screen.getByLabelText('2 of 6')).toBeTruthy()
+    })
+
+    it('exposes no biometric control without a handler', () => {
+        render(
+            <UIPinPad
+                length={6}
+                value=''
+                onChange={vi.fn()}
+                deleteLabel='Delete'
+                progressLabel={progressLabel}
+            />,
+        )
+
+        expect(screen.queryByTestId('pin-key-biometric')).toBeNull()
     })
 })

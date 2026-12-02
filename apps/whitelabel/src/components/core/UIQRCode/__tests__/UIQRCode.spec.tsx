@@ -10,7 +10,11 @@
  limitations under the License
  */
 
+import { ThemeProvider } from '@rneui/themed'
 import { render, screen } from '@test-utils/render'
+import { brand } from '../../../../brand'
+import { buildTheme } from '../../../../theme/buildTheme'
+import { QR_COLORS } from '../../../../theme/qr'
 import { UIQRCode } from '../UIQRCode'
 
 describe('UIQRCode', () => {
@@ -25,5 +29,22 @@ describe('UIQRCode', () => {
         expect(screen.getByTestId('QRCode').getAttribute('data-value')).toBe(
             'algorand://ADDRESS',
         )
+    })
+
+    it('draws the fixed dark-on-light pair under a dark theme', () => {
+        render(
+            <ThemeProvider theme={buildTheme(brand, 'dark')}>
+                <UIQRCode
+                    value='x'
+                    size={200}
+                    accessibilityLabel='Address QR'
+                />
+            </ThemeProvider>,
+        )
+
+        const qr = screen.getByTestId('QRCode')
+        expect(qr.getAttribute('data-color')).toBe(QR_COLORS.foreground)
+        expect(qr.getAttribute('data-background')).toBe(QR_COLORS.background)
+        expect(screen.getByLabelText('Address QR')).toBeTruthy()
     })
 })

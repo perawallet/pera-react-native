@@ -18,19 +18,29 @@ import { useStyles } from './styles'
 export type UIQRCodeProps = {
     value: string
     size: number
+    accessibilityLabel?: string
 }
 
-export const UIQRCode = ({ value, size }: UIQRCodeProps) => {
+export const UIQRCode = ({
+    value,
+    size,
+    accessibilityLabel,
+}: UIQRCodeProps) => {
     const { theme } = useTheme()
     const styles = useStyles()
 
     return (
-        <View style={styles.frame}>
+        <View
+            style={styles.frame}
+            accessible
+            accessibilityRole='image'
+            aria-label={accessibilityLabel}
+        >
             <QRCode
                 value={value}
                 size={size}
-                color={theme.colors.textPrimary}
-                backgroundColor={theme.colors.background}
+                color={theme.qr.foreground}
+                backgroundColor={theme.qr.background}
             />
         </View>
     )

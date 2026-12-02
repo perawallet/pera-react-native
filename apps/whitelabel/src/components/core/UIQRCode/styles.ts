@@ -17,6 +17,6 @@ export const useStyles = makeStyles(theme => ({
         alignSelf: 'center',
         padding: theme.spacing.md,
         borderRadius: theme.radius.md,
-        backgroundColor: theme.colors.background,
+        backgroundColor: theme.qr.background,
     },
 }))

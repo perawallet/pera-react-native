@@ -55,6 +55,7 @@ export const UIButton = ({
             onPress={isInactive ? undefined : onPress}
             disabled={isInactive}
             accessibilityRole='button'
+            accessibilityLabel={title}
             accessibilityState={{ disabled: isInactive, busy: isLoading }}
             testID={testID}
         >

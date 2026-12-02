@@ -20,12 +20,13 @@ describe('UIScreen', () => {
             <UIScreen
                 title='Settings'
                 onBack={onBack}
+                backLabel='Back'
             >
                 {null}
             </UIScreen>,
         )
 
-        fireEvent.click(screen.getByTestId('ui-screen-back'))
+        fireEvent.click(screen.getByLabelText('Back'))
 
         expect(onBack).toHaveBeenCalledTimes(1)
     })

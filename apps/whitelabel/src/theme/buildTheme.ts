@@ -13,6 +13,7 @@
 import { createTheme, type Theme } from '@rneui/themed'
 import type { BrandConfig } from '../brand/types'
 import type { ColorMode } from './colorMode'
+import { QR_COLORS } from './qr'
 import { buildTypography } from './typography'
 
 const CONTROL_HEIGHT = { md: 48, lg: 56 }
@@ -38,5 +39,6 @@ export const buildTheme = (brand: BrandConfig, mode: ColorMode): Theme => {
         radius,
         typography: buildTypography(typography.fontFamily),
         controlHeight: CONTROL_HEIGHT,
+        qr: QR_COLORS,
     }) as Theme
 }

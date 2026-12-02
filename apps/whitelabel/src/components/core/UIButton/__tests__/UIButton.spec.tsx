@@ -44,6 +44,9 @@ describe('UIButton', () => {
         expect(onPress).not.toHaveBeenCalled()
         expect(screen.queryByText('Send')).toBeNull()
         expect(screen.getByTestId('activity-indicator')).toBeTruthy()
+        expect(screen.getByTestId('btn').getAttribute('aria-label')).toBe(
+            'Send',
+        )
     })
 
     it('ignores presses while disabled', () => {

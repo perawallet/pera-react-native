@@ -58,6 +58,8 @@ vi.mock('react-native-qrcode-svg', () => {
             React.createElement('svg', {
                 'data-testid': 'QRCode',
                 'data-value': props.value,
+                'data-color': props.color,
+                'data-background': props.backgroundColor,
             }),
     }
 })

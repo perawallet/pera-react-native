@@ -24,6 +24,7 @@ export type UIAmountInputProps = {
     onChange: (v: Optional<Decimal>) => void
     decimals: number
     symbol: string
+    label: string
     error?: string
     testID?: string
 }
@@ -33,6 +34,7 @@ export const UIAmountInput = ({
     onChange,
     decimals,
     symbol,
+    label,
     error,
     testID,
 }: UIAmountInputProps) => {
@@ -72,6 +74,7 @@ export const UIAmountInput = ({
                     placeholder='0'
                     placeholderTextColor={theme.colors.textMuted}
                     keyboardType='decimal-pad'
+                    accessibilityLabel={label}
                     testID={testID}
                 />
                 <UIText
