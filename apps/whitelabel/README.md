@@ -2,7 +2,8 @@
 
 A cut-down, rebrandable wallet built on Pera's `packages/*` and the platform driver in
 `extensions/`. One codebase produces a differently named, coloured and worded app per brand. It
-runs on iOS and Android; there are no web or extension builds.
+targets iOS and Android, and iOS is the platform it is exercised on. There are no web or extension
+builds.
 
 It deliberately leaves out: WalletConnect and dApps, onramp, cards, swaps, staking, rekeying, NFTs,
 contacts, Discover and the browser, the notifications inbox, the ASA inbox, gift cards, Ledger,
@@ -82,8 +83,10 @@ unknown to the base file, no "Pera" in any value). Run `pnpm --filter whitelabel
 
 These must survive edits:
 
-- PIN and recovery-phrase handling stays transient: no secret in React state, route params, logs or
-  a long-lived string.
+- No PIN or recovery phrase goes into route params, logs or persisted storage. PIN digits are held
+  in a ref while they are entered. While shown, the phrase is held only as a word-index buffer that
+  is zeroed when the screen lets it go; the verification quiz keeps just the few words it asks
+  about.
 - Screens showing a PIN or phrase prevent screen capture (`usePreventScreenCapture`).
 - The auto-lock covers sheets: `BottomSheetModalProvider` sits inside `AutoLockGuard` in
   `RootComponent`.
@@ -92,7 +95,10 @@ These must survive edits:
 
 ## Known gaps
 
-- Android has not been verified on a build.
 - Enabling Face ID needs a physical device.
 - `useSigningActorLifecycle` is not exported from `@perawallet/wallet-core-signing`, so the app
   mounts `useSigningRequest` (`SigningLifecycle`) to start the signing actor.
+- Pera names ship inside every brand's binary where `extensions/platform-react-native` fixes them:
+  the native modules `PeraBiometricBinding` and `PeraMonotonicClock` (Android package
+  `com.algorand.perarn`), and the `pera_<os>_<version>` token that `services/device.ts` appends to
+  the user agent. None is visible in the UI.

@@ -13,7 +13,6 @@
 import { updateBackendHeaders } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
-/** Shared by the native bootstrap and the web shell. */
 export const updateQueryHeaders = (): void => {
     const deviceInfo = getProvider().deviceInfo
     const headers = new Map<string, string>()

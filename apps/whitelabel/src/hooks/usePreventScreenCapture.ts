@@ -21,7 +21,7 @@ import { logger, toError } from '@perawallet/wallet-core-shared'
 // One shared native lock, ref-counted in JS (prevent on 0->1, allow on 1->0):
 // expo fires a native prevent per DISTINCT tag and iOS `preventScreenshots()`
 // isn't idempotent, so overlapping screens with different tags black-screened.
-export const SECURE_SCREEN_CAPTURE_TAG = 'pera-secure-screen'
+export const SECURE_SCREEN_CAPTURE_TAG = 'secure-screen'
 
 let activeHolders = 0
 let captureLock: Promise<void> = Promise.resolve()

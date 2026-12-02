@@ -30,8 +30,16 @@ if (appEnv !== 'development' && appEnv !== 'staging') {
 
 // oxlint-disable-next-line typescript/no-require-imports
 const brand = parseBrand(require(path.join(brandDir, 'brand.ts')).brand)
+const brandFolder = path.basename(brandDir)
+// Metro and `@brand` resolve the folder, so a mismatched id would ship one
+// brand's code under another brand's icon, splash and slug.
+if (brand.id !== brandFolder) {
+    throw new Error(
+        `brands/${brandFolder}/brand.ts has id "${brand.id}"; it must match its folder name`,
+    )
+}
 const identity = brandIdentity(brand, appEnv)
-const assets = `./brands/${brand.id}/assets`
+const assets = `./brands/${brandFolder}/assets`
 const { palette, typography } = brand.theme
 
 const config: ExpoConfig = {

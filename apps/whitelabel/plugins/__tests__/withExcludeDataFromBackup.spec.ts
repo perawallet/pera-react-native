@@ -16,7 +16,7 @@ import {
     setAndroidBackupAttributes,
 } from '../withExcludeDataFromBackup'
 
-const CALL = 'excludePeraDataFromBackupIfNeeded()'
+const CALL = 'excludeAppDataFromBackupIfNeeded()'
 
 // Minimal stand-in for the Expo iOS AppDelegate.swift template carrying the two
 // anchors the plugin relies on.
@@ -42,7 +42,7 @@ describe('injectBackupExclusion', () => {
         expect(result).toContain('isExcludedFromBackup = true')
         // Call is inserted as the first statement of the launch handler.
         expect(result).toMatch(
-            /\) -> Bool \{\n\s*excludePeraDataFromBackupIfNeeded\(\)/,
+            /\) -> Bool \{\n\s*excludeAppDataFromBackupIfNeeded\(\)/,
         )
         // Function is declared above the AppDelegate class.
         expect(result.indexOf(`func ${CALL.replace('()', '')}`)).toBeLessThan(
@@ -95,11 +95,9 @@ describe('setAndroidBackupAttributes', () => {
 
         expect(app?.['android:allowBackup']).toBe('false')
         expect(app?.['android:dataExtractionRules']).toBe(
-            '@xml/pera_data_extraction_rules',
+            '@xml/app_data_extraction_rules',
         )
-        expect(app?.['android:fullBackupContent']).toBe(
-            '@xml/pera_backup_rules',
-        )
+        expect(app?.['android:fullBackupContent']).toBe('@xml/app_backup_rules')
     })
 
     it('throws loudly if the <application> node is missing', () => {

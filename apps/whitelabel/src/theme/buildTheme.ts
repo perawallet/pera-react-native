@@ -27,6 +27,7 @@ export const buildTheme = (brand: BrandConfig, mode: ColorMode): Theme => {
 
     return createTheme({
         colors,
+        // The app has already resolved the mode; rneui must not pick a palette.
         lightColors: colors,
         darkColors: colors,
         mode,

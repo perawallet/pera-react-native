@@ -31,6 +31,12 @@ describe('shipped brands', () => {
         expect(() => parseBrand(brand)).not.toThrow()
     })
 
+    it.each(folders)('%s has an id matching its folder name', async folder => {
+        const brand = await load(folder)
+
+        expect(brand.id).toBe(folder)
+    })
+
     it('default is Algorand-only and light-only', async () => {
         const brand = await load('default')
 

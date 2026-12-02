@@ -305,12 +305,12 @@ describe('AsyncStorage stub', () => {
         member => {
             const store: Record<string, () => unknown> = asyncStorageUnavailable
 
-            expect(() => store[member]()).toThrow(/not available in Pera/i)
+            expect(() => store[member]()).toThrow(/not available in this app/i)
         },
     )
 
     it('throws from the v3 factory and hook entry points', () => {
-        expect(() => createAsyncStorage()).toThrow(/not available in Pera/i)
-        expect(() => useAsyncStorage()).toThrow(/not available in Pera/i)
+        expect(() => createAsyncStorage()).toThrow(/not available in this app/i)
+        expect(() => useAsyncStorage()).toThrow(/not available in this app/i)
     })
 })

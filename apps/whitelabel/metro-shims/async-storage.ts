@@ -11,7 +11,7 @@
  */
 
 // Build-time stand-in for @react-native-async-storage/async-storage, which
-// Pera does not ship. @walletconnect/keyvaluestorage's react-native entry
+// this app does not ship. @walletconnect/keyvaluestorage's react-native entry
 // requires it at module scope and @walletconnect/core loads that entry even
 // when a custom `storage` is supplied, so the specifier reaches the bundler
 // whatever the wallet actually persists with.
@@ -23,7 +23,7 @@
 
 const unavailable = (member: string): never => {
     throw new Error(
-        `AsyncStorage is not available in Pera Wallet (${member}). ` +
+        `AsyncStorage is not available in this app (${member}). ` +
             'Pass the MMKV key-value store explicitly, e.g. Core({ storage }).',
     )
 }

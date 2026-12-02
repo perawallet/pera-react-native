@@ -47,12 +47,14 @@ const fs = require('fs');
 const path = require('path');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-const CALL = 'excludePeraDataFromBackupIfNeeded()';
+const CALL = 'excludeAppDataFromBackupIfNeeded()';
+const DATA_EXTRACTION_RULES = 'app_data_extraction_rules';
+const FULL_BACKUP_RULES = 'app_backup_rules';
 
 // Top-level Swift function. Foundation symbols (FileManager, Bundle, URL,
 // URLResourceValues, NSLog) are available via the existing Expo/UIKit imports
 // — no extra import needed.
-const FUNCTION = `// @pera begin exclude-data-from-backup
+const FUNCTION = `// @app begin exclude-data-from-backup
 /// Marks the local data stores as excluded from iOS backups
 /// (NSURLIsExcludedFromBackupKey). See plugins/withExcludeDataFromBackup.js.
 /// Runs every launch; idempotent. Creates each dir first so the flag sticks
@@ -88,11 +90,11 @@ func ${CALL.replace('()', '')}() {
     do {
       try mutableURL.setResourceValues(resourceValues)
     } catch {
-      NSLog("[Pera] exclude-from-backup failed for \\(target.lastPathComponent): \\(error.localizedDescription)")
+      NSLog("[Backup] exclude-from-backup failed for \\(target.lastPathComponent): \\(error.localizedDescription)")
     }
   }
 }
-// @pera end exclude-data-from-backup
+// @app end exclude-data-from-backup
 
 `;
 
@@ -177,8 +179,8 @@ function setAndroidBackupAttributes(androidManifest) {
     throw new Error('withExcludeDataFromBackup: no <application> in AndroidManifest');
   }
   application.$['android:allowBackup'] = 'false';
-  application.$['android:dataExtractionRules'] = '@xml/pera_data_extraction_rules';
-  application.$['android:fullBackupContent'] = '@xml/pera_backup_rules';
+  application.$['android:dataExtractionRules'] = `@xml/${DATA_EXTRACTION_RULES}`;
+  application.$['android:fullBackupContent'] = `@xml/${FULL_BACKUP_RULES}`;
   return androidManifest;
 }
 
@@ -193,11 +195,11 @@ const withAndroidBackupRuleFiles = (config) =>
       );
       fs.mkdirSync(xmlDir, { recursive: true });
       fs.writeFileSync(
-        path.join(xmlDir, 'pera_data_extraction_rules.xml'),
+        path.join(xmlDir, `${DATA_EXTRACTION_RULES}.xml`),
         DATA_EXTRACTION_RULES_XML,
       );
       fs.writeFileSync(
-        path.join(xmlDir, 'pera_backup_rules.xml'),
+        path.join(xmlDir, `${FULL_BACKUP_RULES}.xml`),
         FULL_BACKUP_CONTENT_XML,
       );
       return config;
