@@ -12,7 +12,6 @@
 
 import { useCallback, type ReactNode } from 'react'
 import {
-    useAccountHoldingSources,
     useSelectedAccount,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -25,10 +24,8 @@ import { useBottomSheet } from '@modules/bottom-sheet'
 import { useAccountDrawerControls } from '@modules/accounts/components/AccountDrawer'
 import { useAccountSwitcherActions } from '@modules/accounts/hooks/useAccountSwitcherActions'
 import type { StyleProp, TouchableOpacityProps, ViewStyle } from 'react-native'
-import {
-    AccountDisplay,
-    type AccountDisplayCard,
-} from '@components/AccountDisplay'
+import type { AccountDisplayCard } from '@components/AccountDisplay'
+import { AccountHeaderDisplay } from '@components/AccountHeaderDisplay'
 import type { AccountIconProps } from '@components/AccountIcon'
 import {
     type PWIconProps,
@@ -36,7 +33,6 @@ import {
     PWTouchableOpacity,
 } from '@components/core'
 import { CopyableText } from '@components/CopyableText'
-import { useUniqueAccountName } from '@hooks/useUniqueAccountName'
 import { useAccountSelectionCopy } from './useAccountSelectionCopy'
 
 export type AccountSelectionProps = {
@@ -74,10 +70,7 @@ export const AccountSelection = ({
 }: AccountSelectionProps) => {
     const styles = useStyles()
     const account = useSelectedAccount()
-    const isMultiChain = useAccountHoldingSources(account).length > 1
     const copy = useAccountSelectionCopy(account)
-    const { hasDuplicateName } = useUniqueAccountName()
-    const isNameShared = !!account && hasDuplicateName(account)
     const { request: requestBottomSheet } = useBottomSheet()
     const drawerControls = useAccountDrawerControls()
     const {
@@ -174,16 +167,13 @@ export const AccountSelection = ({
     }
 
     const display = (
-        <AccountDisplay
-            account={account ?? undefined}
+        <AccountHeaderDisplay
+            account={account}
             card={card}
-            style={[styles.container, triggerStyle]}
+            style={triggerStyle}
             iconProps={triggerIconProps}
             chevronProps={triggerChevronProps}
             textProps={triggerTextProps}
-            // An account on several chains has no single address to show, so the header names it without picking one; a shared name keeps it, as the only way to tell the accounts apart.
-            shouldShowSecondaryLabel={!isMultiChain || isNameShared}
-            noBorder
         />
     )
 
