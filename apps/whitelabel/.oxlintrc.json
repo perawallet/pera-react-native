@@ -66,7 +66,7 @@
     },
     {
       "files": [
-        "src/**/*.{ts,tsx}"
+        "src/**/*.{ts,tsx}", "brands/*/ui-overrides/**/*.{ts,tsx}", "brands/*/components/**/*.{ts,tsx}"
       ],
       "rules": {
         "pera/no-platform-os-web": "error",
@@ -85,7 +85,7 @@
     },
     {
       "files": [
-        "src/**/*.{ts,tsx}"
+        "src/**/*.{ts,tsx}", "brands/*/ui-overrides/**/*.{ts,tsx}", "brands/*/components/**/*.{ts,tsx}"
       ],
       "excludeFiles": [
         "src/modules/settings/screens/developer/**",
@@ -100,7 +100,7 @@
       }
     },
     {
-      "files": ["src/**"],
+      "files": ["src/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -188,7 +188,7 @@
       }
     },
     {
-      "files": ["src/modules/**"],
+      "files": ["src/modules/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -309,7 +309,7 @@
     },
     {
       "files": [
-        "src/**/*.{ts,tsx}"
+        "src/**/*.{ts,tsx}", "brands/*/ui-overrides/**/*.{ts,tsx}", "brands/*/components/**/*.{ts,tsx}"
       ],
       "excludeFiles": [
         "src/**/__tests__/**",
@@ -323,7 +323,7 @@
       }
     },
     {
-      "files": ["src/**"],
+      "files": ["src/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -337,7 +337,7 @@
       }
     },
     {
-      "files": ["src/**"],
+      "files": ["src/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -354,7 +354,7 @@
       }
     },
     {
-      "files": ["src/**"],
+      "files": ["src/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -375,7 +375,7 @@
       }
     },
     {
-      "files": ["src/**"],
+      "files": ["src/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -390,7 +390,7 @@
       }
     },
     {
-      "files": ["src/**"],
+      "files": ["src/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -404,7 +404,7 @@
       }
     },
     {
-      "files": ["src/**/*.tsx"],
+      "files": ["src/**/*.tsx", "brands/*/ui-overrides/**/*.tsx", "brands/*/components/**/*.tsx"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -418,7 +418,7 @@
       }
     },
     {
-      "files": ["src/modules/**/*.tsx", "src/components/**/*.tsx"],
+      "files": ["src/modules/**/*.tsx", "src/components/**/*.tsx", "brands/*/ui-overrides/**/*.tsx", "brands/*/components/**/*.tsx"],
       "excludeFiles": [
         "src/components/core/**",
         "src/**/__tests__/**",
@@ -433,7 +433,7 @@
       }
     },
     {
-      "files": ["src/modules/**", "src/components/**"],
+      "files": ["src/modules/**", "src/components/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -448,7 +448,7 @@
     },
     {
       "files": [
-        "src/**/*.{ts,tsx}"
+        "src/**/*.{ts,tsx}", "brands/*/ui-overrides/**/*.{ts,tsx}", "brands/*/components/**/*.{ts,tsx}"
       ],
       "excludeFiles": [
         "src/**/__tests__/**",
@@ -464,7 +464,7 @@
     },
     {
       "files": [
-        "src/**/*.{ts,tsx}"
+        "src/**/*.{ts,tsx}", "brands/*/ui-overrides/**/*.{ts,tsx}", "brands/*/components/**/*.{ts,tsx}"
       ],
       "excludeFiles": ["src/components/core/**"],
       "rules": {
@@ -472,7 +472,7 @@
       }
     },
     {
-      "files": ["src/**"],
+      "files": ["src/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -488,7 +488,7 @@
       }
     },
     {
-      "files": ["src/**"],
+      "files": ["src/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",
@@ -528,7 +528,7 @@
       }
     },
     {
-      "files": ["src/**"],
+      "files": ["src/**", "brands/*/ui-overrides/**", "brands/*/components/**"],
       "excludeFiles": [
         "src/**/__tests__/**",
         "src/**/__mocks__/**",

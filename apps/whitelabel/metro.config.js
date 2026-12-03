@@ -15,6 +15,7 @@ const { getDefaultConfig } = require('expo/metro-config');
 const path = require('path');
 const fs = require('fs');
 const { buildStubs } = require('./metro-stubs');
+const { applyOverride, collectOverrides } = require('./brand-overrides');
 
 // ponytail: no EVM build gates (mobile's metro-build-gates.js), so viem and
 // every chain package ship even in an Algorand-only brand. Port the gates
@@ -29,6 +30,9 @@ const brandsRoot = path.resolve(projectRoot, 'brands');
 if (!fs.readdirSync(brandsRoot).includes(brandId)) {
     throw new Error(`Unknown BRAND "${brandId}"`);
 }
+const srcRoot = path.resolve(projectRoot, 'src');
+// Read once: adding or removing an override needs a Metro restart.
+const brandOverrides = collectOverrides(path.resolve(brandsRoot, brandId), srcRoot);
 
 const defaultConfig = getDefaultConfig(projectRoot);
 
@@ -47,6 +51,8 @@ const { assetExts, sourceExts } = defaultConfig.resolver;
 
 const aliasMap = {
     '@brand': path.resolve(brandsRoot, brandId),
+    // The shared file even when the brand overrides it, so an override can wrap it.
+    '@base': srcRoot,
     '@components': path.resolve(projectRoot, 'src/components'),
     '@modules': path.resolve(projectRoot, 'src/modules'),
     '@hooks': path.resolve(projectRoot, 'src/hooks'),
@@ -240,7 +246,8 @@ const resolveRequest = (context, moduleName, platform) => {
     const resolved = customResolveRequest(context, moduleName, platform);
     if (resolved?.type !== 'sourceFile') return resolved;
     const stub = buildStubs[resolved.filePath];
-    return stub ? { type: 'sourceFile', filePath: stub } : resolved;
+    if (stub) return { type: 'sourceFile', filePath: stub };
+    return applyOverride(brandOverrides, moduleName, resolved);
 };
 
 /** @type {import('expo/metro-config').MetroConfig} */

@@ -314,3 +314,17 @@ describe('AsyncStorage stub', () => {
         expect(() => useAsyncStorage()).toThrow(/not available in this app/i)
     })
 })
+
+describe('metro resolver: @base', () => {
+    it('resolves into src/, where brand overrides do not apply', () => {
+        const context = makeContext()
+
+        resolveRequest(context, '@base/modules/home/index', 'ios')
+
+        expect(context.resolveRequest).toHaveBeenCalledWith(
+            context,
+            path.resolve(__dirname, '../src/modules/home/index'),
+            'ios',
+        )
+    })
+})

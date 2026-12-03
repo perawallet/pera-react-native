@@ -45,13 +45,16 @@ brands/<id>/
   brand.ts           export const brand = defineBrand({...})
   assets/            icon.png, adaptive-icon.png, splash.png, logo.svg, fonts
   locales/en.json    overrides of src/i18n/locales/en.json
+  ui-overrides/      optional: views replacing src/ files at the same path
+  components/        optional: brand-only components the overrides use
 ```
 
 `BrandConfig` (`src/brand/types.ts`, validated by `parseBrand`):
 
 - `id`, `displayName`: the folder name and the user-visible name.
 - `ios.bundleId`, `android.package`: development and staging builds get a suffix (`brandIdentity`).
-- `theme`: light palette (dark is optional), typography with font files, radius scale, spacing unit.
+- `theme`: light palette (dark is optional), `appearance` to lock one palette instead of following
+  the system, typography with font files, radius scale, spacing unit.
   Components read tokens, never a brand id.
 - `chains`: ordered `ChainId`s. Every one must be enabled at config-generation time.
 - `links`: terms, privacy and support URLs.
@@ -62,6 +65,24 @@ Locale files override the base `en.json` by key. Brand copy must not name Pera; 
 
 Tests guard every brand folder: `brands.spec.ts` (schema), `brandLocales.spec.ts` (no override key
 unknown to the base file, no "Pera" in any value). Run `pnpm --filter whitelabel test`.
+
+### Replacing a view
+
+A file at `brands/<id>/ui-overrides/<path>` replaces `src/<path>` in that brand's bundle; the Metro
+resolver swaps it (`brand-overrides.js`), so `src/` never knows about brands. `aurora` replaces
+`modules/home/screens/HomeScreen/HomeScreen.tsx` and its `styles.ts` this way.
+
+- Only views can be replaced: PascalCase `.tsx` components and `styles.ts`. The override calls the
+  shared hook (`useHomeScreen`), so data, navigation and every guard stay shared. Bootstrap,
+  navigation, theme, i18n and the security module can't be replaced at all.
+- `@base/<path>` always resolves to the shared file, so an override can import the shared hook or
+  wrap the component it replaces. Reach brand-only components by a relative path.
+- Metro refuses to start if an override has no `src/` original (a rename would otherwise drop it
+  silently) or exports different names. `brand-overrides.spec.ts` runs the same check per brand.
+  Props are not compared: import the original's prop types where they exist.
+- Overrides are read when Metro starts; restart it after adding or removing one. The typecheck and
+  lint cover override files, but unit tests run the shared views, so check an override on the
+  brand's build.
 
 ## Decisions
 

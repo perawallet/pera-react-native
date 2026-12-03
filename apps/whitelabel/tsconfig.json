@@ -8,6 +8,7 @@
     "types": ["vitest", "vitest/globals"],
     "paths": {
       "@brand/*": ["./brands/default/*"],
+      "@base/*": ["./src/*"],
       "@components/*": ["./src/components/*"],
       "@modules/*": ["./src/modules/*"],
       "@hooks/*": ["./src/hooks/*"],
