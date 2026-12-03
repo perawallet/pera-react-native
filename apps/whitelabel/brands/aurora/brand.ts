@@ -50,6 +50,7 @@ export const brand = defineBrand({
                 overlay: '#000000AA',
             },
         },
+        appearance: 'dark',
         typography: {
             fontFamily: {
                 regular: 'Poppins-Regular',
@@ -65,7 +66,6 @@ export const brand = defineBrand({
         radius: { sm: 8, md: 16, lg: 24, pill: 999 },
         spacingUnit: 4,
     },
-    // base is an EVM chain with a sepolia testnet, which development builds use.
     chains: ['algorand', 'base'],
     links: {
         terms: 'https://example.com/aurora/terms',

@@ -38,24 +38,30 @@ export const brandSchema = z.object({
     displayName: z.string().min(1),
     ios: z.object({ bundleId: z.string().min(1) }),
     android: z.object({ package: z.string().min(1) }),
-    theme: z.object({
-        palette: z.object({ light: palette, dark: palette.optional() }),
-        typography: z.object({
-            fontFamily: z.object({
-                regular: z.string().optional(),
-                medium: z.string().optional(),
-                bold: z.string().optional(),
+    theme: z
+        .object({
+            palette: z.object({ light: palette, dark: palette.optional() }),
+            appearance: z.enum(['light', 'dark']).optional(),
+            typography: z.object({
+                fontFamily: z.object({
+                    regular: z.string().optional(),
+                    medium: z.string().optional(),
+                    bold: z.string().optional(),
+                }),
+                fontFiles: z.array(z.string()).optional(),
             }),
-            fontFiles: z.array(z.string()).optional(),
+            radius: z.object({
+                sm: radius,
+                md: radius,
+                lg: radius,
+                pill: radius,
+            }),
+            spacingUnit: z.number().positive(),
+        })
+        .refine(theme => theme.appearance !== 'dark' || theme.palette.dark, {
+            message: 'appearance "dark" needs palette.dark',
+            path: ['appearance'],
         }),
-        radius: z.object({
-            sm: radius,
-            md: radius,
-            lg: radius,
-            pill: radius,
-        }),
-        spacingUnit: z.number().positive(),
-    }),
     // Validated against ChainId by the BrandConfig type at the brand file, not here.
     chains: z.array(z.string().min(1)).nonempty(),
     links: z.object({

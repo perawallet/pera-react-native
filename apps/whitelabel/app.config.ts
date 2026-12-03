@@ -47,7 +47,8 @@ const config: ExpoConfig = {
     slug: `whitelabel-${brand.id}`,
     version: '0.0.1',
     orientation: 'portrait',
-    userInterfaceStyle: palette.dark ? 'automatic' : 'light',
+    userInterfaceStyle:
+        brand.theme.appearance ?? (palette.dark ? 'automatic' : 'light'),
     icon: `${assets}/icon.png`,
     ios: {
         bundleIdentifier: identity.iosBundleId,
@@ -74,8 +75,8 @@ const config: ExpoConfig = {
             'expo-splash-screen',
             {
                 image: `${assets}/splash.png`,
-                resizeMode: 'contain',
                 imageWidth: 120,
+                resizeMode: 'contain',
                 backgroundColor: (palette.dark ?? palette.light).background,
             },
         ],

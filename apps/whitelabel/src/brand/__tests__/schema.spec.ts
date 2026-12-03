@@ -46,6 +46,14 @@ describe('parseBrand', () => {
         expect(() => parseBrand(input)).toThrow(/chains/)
     })
 
+    it('rejects a dark appearance without a dark palette', () => {
+        const input = clone()
+        input.theme.palette.dark = undefined
+        input.theme.appearance = 'dark'
+
+        expect(() => parseBrand(input)).toThrow(/theme\.appearance/)
+    })
+
     it('rejects a zero spacing unit', () => {
         const input = clone()
         input.theme.spacingUnit = 0

@@ -38,4 +38,14 @@ describe('resolveColorMode', () => {
     it('is light when the system scheme is unknown', () => {
         expect(resolveColorMode(withDark(true), null)).toBe('light')
     })
+
+    it('ignores the system scheme when the brand locks its appearance', () => {
+        const dark = withDark(true)
+        const locked = {
+            ...dark,
+            theme: { ...dark.theme, appearance: 'dark' as const },
+        }
+        expect(resolveColorMode(locked, 'light')).toBe('dark')
+        expect(resolveColorMode(locked, null)).toBe('dark')
+    })
 })

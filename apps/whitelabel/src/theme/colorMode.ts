@@ -20,4 +20,5 @@ export const resolveColorMode = (
     brand: BrandConfig,
     system: Nullable<ColorSchemeName>,
 ): ColorMode =>
-    brand.theme.palette.dark && system === 'dark' ? 'dark' : 'light'
+    brand.theme.appearance ??
+    (brand.theme.palette.dark && system === 'dark' ? 'dark' : 'light')

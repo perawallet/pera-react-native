@@ -36,6 +36,8 @@ export type BrandConfig = {
     android: { package: string }
     theme: {
         palette: { light: BrandPalette; dark?: BrandPalette }
+        /** Locks the app to one palette; unset follows the system when `dark` exists. */
+        appearance?: 'light' | 'dark'
         typography: {
             fontFamily: { regular?: string; medium?: string; bold?: string }
             fontFiles?: string[]
