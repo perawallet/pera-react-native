@@ -160,6 +160,24 @@ export const eligibleChains = (account: WalletAccount): ChainId[] => {
 }
 
 /**
+ * Whether the account's custody can also produce an address on a chain of
+ * another family than `chainId`'s, enabled there yet or not: such a key is
+ * shared across families, so what authorizes it on `chainId` does not reach
+ * them.
+ */
+export const reachesOtherChainFamilies = (
+    account: WalletAccount,
+    chainId: ChainId,
+): boolean => {
+    const { chains } = getProvider()
+    if (!chains.has(chainId)) return false
+    const { family } = chains.get(chainId).descriptor
+    return eligibleChains(account).some(
+        id => chains.get(id).descriptor.family !== family,
+    )
+}
+
+/**
  * The eligible chains in a family the account is already enabled in: what a
  * first use or a discovery probe may add without crossing chain families. A
  * new family stays an explicit step, so an existing single-family account
