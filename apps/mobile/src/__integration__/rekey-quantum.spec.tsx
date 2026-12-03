@@ -344,6 +344,28 @@ describe('rekey quantum account', () => {
         })
     })
 
+    it('Given an Algo25 source, when the user opens the quantum intro, then it shows the Algorand lead and no other-networks point', async () => {
+        const { source } = await seedRekeyInAccounts()
+
+        renderWithNavigation(
+            RekeyToQuantumIntroScreen,
+            'RekeyToQuantumIntro',
+            {
+                initialParams: { sourceAddress: addressOf(source) },
+                additionalScreens: QUANTUM_REKEY_SCREENS,
+            },
+        )
+
+        expect(
+            await screen.findByText('rekey.to_quantum.intro.lead'),
+        ).toBeTruthy()
+        expect(
+            screen.queryByText(
+                'rekey.to_quantum.intro.expect_other_networks_title',
+            ),
+        ).toBeNull()
+    })
+
     it('Given no Quantum account exists, when the user opens the rekey-to-quantum picker, then it offers to create one', async () => {
         const { source } = await seedRekeyInAccounts()
         useAccountsStore.getState().setAccounts([source])
