@@ -682,7 +682,8 @@
         "rekey_option_standard_title": "Zu einem Standard-Konto",
         "rekey_option_standard_description": "Transaktionen werden von einem anderen Konto in deinem Wallet autorisiert.",
         "rekey_option_quantum_title": "Zu einem Quantum-Konto",
-        "rekey_option_quantum_description": "Transaktionen werden von einem quantensicheren Konto in deinem Wallet autorisiert.",
+        "rekey_option_quantum_description": "Schütze deine Algorand-Transaktionen mit einem quantensicheren Konto in deinem Wallet. Basiert auf den nativen Post-Quanten-Signaturen von Algorand.",
+        "quantum_secure_algorand": "Quantensicher · Algorand",
         "export_share_account": "Konto exportieren/teilen",
         "scan_rekeyed": "Nach rekeyed Konten suchen",
         "rename_account": "Konto umbenennen",
@@ -748,6 +749,7 @@
         "type_quantum": "Quantum-Konto",
         "type_rekeyed": "Rekeyed Konto",
         "type_rekeyed_signer": "Rekeyed (Signiert von {{to}})",
+        "type_rekeyed_on_algorand_signer": "Rekeyed auf Algorand (Signiert von {{to}})",
         "rekey_signer_standard": "einem Standard-Konto",
         "rekey_signer_ledger": "einem Ledger-Konto",
         "rekey_signer_watch": "einem Beobachtungskonto",
@@ -771,7 +773,7 @@
         "rekeyed_shared_description": "Dein Konto ist zu einem Gemeinschaftskonto rekeyed. Transaktionen für dieses Konto werden vom Gemeinschaftskonto autorisiert.",
         "rekeyed_ledger_description": "Dein Konto ist zu einem Konto auf einem Ledger-Hardware-Gerät rekeyed. Transaktionen für dieses Konto müssen auf dem Ledger-Gerät autorisiert werden.",
         "rekeyed_ledger_to_ledger_description": "Dein Ledger-Konto ist zu einem Konto auf einem anderen Ledger-Hardware-Gerät rekeyed. Transaktionen für dieses Konto werden vom anderen Ledger-Gerät autorisiert.",
-        "rekeyed_quantum_description": "Dein Konto ist zu einem Quantum-Konto in deinem Wallet rekeyed. Transaktionen für dieses Konto werden von diesem Konto mit Post-Quanten-Kryptografie autorisiert.",
+        "rekeyed_quantum_description": "Die Algorand-Adresse deines Kontos ist zu einem Quantum-Konto in deinem Wallet rekeyed. Algorand-Transaktionen für dieses Konto werden von diesem Konto mit Post-Quanten-Kryptografie autorisiert.",
         "hd_wallet_title": "Universal Wallet",
         "hd_wallet_description": "Ein Wallet, mit dem du neue Konten ableiten kannst, die alle denselben Schlüssel verwenden.",
         "multisig_title": "Gemeinschaftskonto",
@@ -3059,13 +3061,16 @@
         "to_quantum": {
             "intro": {
                 "title": "Zu Quantum-Konto rekeyen",
-                "body": "Beim Rekeyen wird ein neuer Schlüssel zum Signieren der künftigen Transaktionen dieses Kontos festgelegt, ohne Guthaben zu verschieben oder die Adresse zu ändern.",
+                "lead": "Quantensicherheit dank Algorand.",
+                "body": "Algorand unterstützt Post-Quanten-Signaturen (Falcon) nativ, sodass dein Algorand-Konto schon heute gegen künftige Quantencomputer geschützt werden kann. Beim Rekeyen wird ein neuer Schlüssel zum Signieren der künftigen Transaktionen dieses Kontos festgelegt, ohne Guthaben zu verschieben oder die Adresse zu ändern.",
                 "learn_more": "Mehr erfahren",
                 "expect_label": "Was dich erwartet",
-                "expect_1": "Künftige Transaktionen dieses Kontos können nur noch mit dem Post-Quanten-Schlüssel des Quantum-Kontos signiert werden.",
+                "expect_1": "Künftige Algorand-Transaktionen dieses Kontos können nur noch mit dem Post-Quanten-Schlüssel des Quantum-Kontos signiert werden.",
                 "expect_2": "Sichere die 25-Wort-Wiederherstellungsphrase dieses Kontos, bevor du fortfährst. Verlierst du sie, verlierst du die Möglichkeit, für dieses Konto zu signieren, auch wenn sonst alles daran unverändert bleibt.",
                 "expect_3": "Die Adresse, die Guthaben und die Konfiguration deines Kontos ändern sich nicht.",
                 "expect_4": "Künftige Transaktionen zahlen eine höhere Mindest-Netzwerkgebühr, und ein späteres Rekey zurück zu einem Standard-Konto erfordert selbst eine quantensignierte Transaktion.",
+                "expect_other_networks_title": "Das schützt deine Algorand-Adresse.",
+                "expect_other_networks_body": "Quantensicherheit ist eine Algorand-Funktion. Ethereum, Base, BNB Chain und die anderen EVM-Netzwerke unterstützen noch keine Post-Quanten-Signaturen, daher verwenden deine EVM-Adressen in diesem Wallet weiterhin deinen aktuellen Schlüssel.",
                 "cta": "Vorgang starten"
             },
             "select": {
@@ -3091,8 +3096,9 @@
                 }
             },
             "success": {
-                "title": "Konto erfolgreich rekeyed",
+                "title": "Dein Algorand-Konto ist jetzt quantensicher",
                 "body": "Das Konto <0>{{source}}</0> wurde erfolgreich rekeyed.",
+                "body_other_networks": "Das Konto <0>{{source}}</0> wurde erfolgreich rekeyed. Deine EVM-Adressen in diesem Wallet bleiben unverändert.",
                 "cta": "Fertig"
             }
         },

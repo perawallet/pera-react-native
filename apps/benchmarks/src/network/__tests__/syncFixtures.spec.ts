@@ -15,6 +15,7 @@ import { benchWatchAccounts } from '../../data/generators'
 import type { BenchScale } from '../../runner/types'
 import { startFixtureNetwork, type FixtureNetwork } from '../fixtureNetwork'
 import { syncFixtureHandlers, type FixtureAmounts } from '../syncFixtures'
+import { urlsParsedDuring } from './urlsParsedDuring'
 
 // The real modules load package code that needs native modules.
 vi.mock('../../data/addresses', async () => ({
@@ -31,6 +32,7 @@ vi.mock('../handlers', async () => {
 
 const ALGORAND = 'algorand'
 const ALGOD = 'https://algod.test/v2/accounts'
+const BACKEND = 'https://backend.test'
 
 // Account 0 holds all 1001 assets, one past algod's inline cap.
 const SCALE: BenchScale = {
@@ -44,35 +46,88 @@ const SCALE: BenchScale = {
 
 type Holding = { amount: number }
 
+const startSyncFixtures = (amounts: FixtureAmounts = { variant: 0 }) => {
+    const accounts = benchWatchAccounts(SCALE.accounts, [ALGORAND])
+    const heavy = accounts[0].chains.algorand?.address ?? ''
+    const light = accounts[1].chains.algorand?.address ?? ''
+    const network = startFixtureNetwork()
+    network.use(
+        ...syncFixtureHandlers(
+            {
+                accounts,
+                heavyAddress: heavy,
+                heldAssetIds: [],
+                chainIds: [ALGORAND],
+            },
+            SCALE,
+            { refresh: true, amounts },
+        ),
+    )
+    return { network, heavy, light }
+}
+
+const realFetch = globalThis.fetch
+
+afterEach(() => {
+    globalThis.fetch = realFetch
+})
+
+// The generated universe starts at asset id 10000000.
+describe('syncFixtureHandlers reads by id list', () => {
+    beforeEach(() => {
+        startSyncFixtures()
+    })
+
+    it('prices the ids asked, every third one unpriced, without parsing the URL', async () => {
+        let body: unknown
+
+        const parsed = await urlsParsedDuring(async () => {
+            const response = await fetch(
+                `${BACKEND}/api/v3/asset-prices?asset_ids=10000000%2C10000001%2C10000002%2C10000003`,
+            )
+            body = await response.json()
+        })
+
+        expect(body).toEqual([
+            { asset_id: '10000000', price: null, currency: 'USD' },
+            { asset_id: '10000001', price: '0.5', currency: 'USD' },
+            { asset_id: '10000002', price: '0.5', currency: 'USD' },
+            { asset_id: '10000003', price: null, currency: 'USD' },
+        ])
+        expect(parsed).toEqual([])
+    })
+
+    it('returns the assets asked by id without parsing the URL', async () => {
+        let body: { results: { asset_id: string }[]; next: unknown } = {
+            results: [],
+            next: undefined,
+        }
+
+        const parsed = await urlsParsedDuring(async () => {
+            const response = await fetch(
+                `${BACKEND}/v1/assets/?asset_ids=10000000%2C10000004&include_deleted=true`,
+            )
+            body = await response.json()
+        })
+
+        expect(body.results.map(asset => asset.asset_id)).toEqual([
+            '10000000',
+            '10000004',
+        ])
+        expect(body.next).toBeNull()
+        expect(parsed).toEqual([])
+    })
+})
+
 describe('syncFixtureHandlers account reads', () => {
-    const realFetch = globalThis.fetch
     let network: FixtureNetwork
     let amounts: FixtureAmounts
     let heavy: string
     let light: string
 
     beforeEach(() => {
-        const accounts = benchWatchAccounts(SCALE.accounts, [ALGORAND])
-        heavy = accounts[0].chains.algorand?.address ?? ''
-        light = accounts[1].chains.algorand?.address ?? ''
         amounts = { variant: 0 }
-        network = startFixtureNetwork()
-        network.use(
-            ...syncFixtureHandlers(
-                {
-                    accounts,
-                    heavyAddress: heavy,
-                    heldAssetIds: [],
-                    chainIds: [ALGORAND],
-                },
-                SCALE,
-                { refresh: true, amounts },
-            ),
-        )
-    })
-
-    afterEach(() => {
-        globalThis.fetch = realFetch
+        ;({ network, heavy, light } = startSyncFixtures(amounts))
     })
 
     it('refuses a full read past the cap and pages the holdings from the indexer instead', async () => {

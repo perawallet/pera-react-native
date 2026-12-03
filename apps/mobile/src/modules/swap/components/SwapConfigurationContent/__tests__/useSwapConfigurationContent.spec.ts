@@ -14,6 +14,7 @@ import { renderHook, act } from '@test-utils/render'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useSwapConfigurationContent } from '../useSwapConfigurationContent'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { CUSTOM_SLIPPAGE_KEY } from '../constants'
 
 let mockSlippage: Nullable<string> = null
 let mockIsLocalCurrencyInput = false
@@ -27,15 +28,8 @@ vi.mock('@perawallet/wallet-core-swaps', () => ({
     }),
 }))
 
-const mockHaptics = vi.hoisted(() => ({ selection: vi.fn() }))
-
-vi.mock('@hooks/useHaptics', () => ({
-    useHaptics: () => mockHaptics,
-}))
-
 describe('useSwapConfigurationContent', () => {
     beforeEach(() => {
-        mockHaptics.selection.mockClear()
         mockSlippage = null
         mockIsLocalCurrencyInput = false
     })
@@ -52,43 +46,159 @@ describe('useSwapConfigurationContent', () => {
         expect(result.current.isApplyEnabled).toBe(true)
     })
 
-    it('selects a slippage option with a selection haptic', () => {
+    it('selects no balance preset for empty or non-matching text', () => {
         const { result } = renderHook(() =>
             useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
         )
 
+        expect(result.current.selectedBalancePreset).toBeNull()
+
         act(() => {
-            result.current.selectSlippageOption('1')
+            result.current.setBalanceText('40')
         })
 
-        expect(result.current.slippageText).toBe('1')
-        expect(mockHaptics.selection).toHaveBeenCalledTimes(1)
+        expect(result.current.selectedBalancePreset).toBeNull()
     })
 
-    it('plays no haptic when the option already selected is tapped again', () => {
-        mockSlippage = '1'
+    it('selects the balance preset that the typed text matches', () => {
         const { result } = renderHook(() =>
             useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
         )
 
         act(() => {
-            result.current.selectSlippageOption('1')
+            result.current.setBalanceText('50')
         })
+        expect(result.current.selectedBalancePreset).toBe(50)
 
-        expect(mockHaptics.selection).not.toHaveBeenCalled()
+        act(() => {
+            result.current.setBalanceText('100')
+        })
+        expect(result.current.selectedBalancePreset).toBe(100)
     })
 
-    it('plays no haptic while slippage is typed', () => {
+    it('choosing a balance preset fills the field and applies it', () => {
+        const onApply = vi.fn()
+        const { result } = renderHook(() =>
+            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+        )
+
+        act(() => {
+            result.current.selectBalancePreset(75)
+        })
+
+        expect(result.current.balanceText).toBe('75')
+        expect(result.current.selectedBalancePreset).toBe(75)
+
+        act(() => {
+            result.current.handleApply()
+        })
+        expect(onApply).toHaveBeenCalledWith(
+            expect.objectContaining({ balancePercentage: 75 }),
+        )
+    })
+
+    it('selects no slippage preset for empty or non-matching text', () => {
+        const { result } = renderHook(() =>
+            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+        )
+
+        expect(result.current.selectedSlippagePreset).toBeNull()
+
+        act(() => {
+            result.current.setSlippageText('3')
+        })
+
+        expect(result.current.selectedSlippagePreset).toBeNull()
+    })
+
+    it('selects the slippage preset that the typed text matches, however it is written', () => {
         const { result } = renderHook(() =>
             useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
         )
 
         act(() => {
-            result.current.setSlippageText('1,5')
+            result.current.setSlippageText('0,50')
+        })
+        expect(result.current.selectedSlippagePreset).toBe(0.5)
+
+        act(() => {
+            result.current.setSlippageText('1.')
+        })
+        expect(result.current.selectedSlippagePreset).toBe(1)
+    })
+
+    it('starts with the persisted slippage preset selected, or none for a custom value', () => {
+        mockSlippage = '2'
+        const first = renderHook(() =>
+            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+        )
+        expect(first.result.current.selectedSlippagePreset).toBe(2)
+
+        mockSlippage = '3'
+        const second = renderHook(() =>
+            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+        )
+        expect(second.result.current.selectedSlippagePreset).toBeNull()
+    })
+
+    it('choosing a slippage preset fills the field and applies it', () => {
+        const onApply = vi.fn()
+        const { result } = renderHook(() =>
+            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+        )
+
+        act(() => {
+            result.current.selectSlippageOption(2)
         })
 
-        expect(result.current.slippageText).toBe('1.5')
-        expect(mockHaptics.selection).not.toHaveBeenCalled()
+        expect(result.current.slippageText).toBe('2')
+        expect(result.current.selectedSlippagePreset).toBe(2)
+
+        act(() => {
+            result.current.handleApply()
+        })
+        expect(onApply).toHaveBeenCalledWith(
+            expect.objectContaining({ slippageTolerance: '2' }),
+        )
+    })
+
+    it('choosing Custom clears the slippage field and selects nothing', () => {
+        const onApply = vi.fn()
+        const { result } = renderHook(() =>
+            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+        )
+
+        act(() => {
+            result.current.selectSlippageOption(1)
+        })
+        act(() => {
+            result.current.selectSlippageOption(CUSTOM_SLIPPAGE_KEY)
+        })
+
+        expect(result.current.slippageText).toBe('')
+        expect(result.current.selectedSlippagePreset).toBeNull()
+
+        act(() => {
+            result.current.handleApply()
+        })
+        expect(onApply).toHaveBeenCalledWith(
+            expect.objectContaining({ slippageTolerance: null }),
+        )
+    })
+
+    it('typing a value that matches no preset deselects the slippage preset', () => {
+        const { result } = renderHook(() =>
+            useSwapConfigurationContent({ scope: SCOPE, onApply: vi.fn() }),
+        )
+
+        act(() => {
+            result.current.selectSlippageOption(1)
+        })
+        act(() => {
+            result.current.setSlippageText('1.5')
+        })
+
+        expect(result.current.selectedSlippagePreset).toBeNull()
     })
 
     it('initializes slippageText from persisted slippage', () => {
@@ -142,6 +252,7 @@ describe('useSwapConfigurationContent', () => {
         })
 
         expect(result.current.isBalanceError).toBe(true)
+        expect(result.current.selectedBalancePreset).toBeNull()
         expect(result.current.isApplyEnabled).toBe(false)
 
         act(() => {
@@ -161,6 +272,7 @@ describe('useSwapConfigurationContent', () => {
         })
 
         expect(result.current.isSlippageError).toBe(true)
+        expect(result.current.selectedSlippagePreset).toBeNull()
         expect(result.current.isApplyEnabled).toBe(false)
     })
 

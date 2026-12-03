@@ -105,3 +105,7 @@ Add it to a file under `src/scenarios/` and to that file's exported list. A scen
 (`seeded()` does the common case), a `run` that holds only the work being timed, and a `teardown`
 that removes anything it minted in the keystore. Call production code through package exports and
 hooks; never copy the logic being measured.
+
+A fixture answers inside the timed `run`, so what it costs is part of the sample. Answer a GET whose
+query carries an id list with `directGet`, not an MSW handler: `src/network/fixtureNetwork.ts` says
+why.

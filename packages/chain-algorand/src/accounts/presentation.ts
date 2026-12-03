@@ -134,7 +134,10 @@ const transitionLabel = (
 ): Optional<AuthorityTransitionLabel> => {
     if (!isAccountType(from) || !isAccountType(to)) return undefined
     return {
-        labelKey: i18nKey('account_info.type_rekeyed_signer'),
+        labelKey:
+            to === AccountTypes.quantum
+                ? i18nKey('account_info.type_rekeyed_on_algorand_signer')
+                : i18nKey('account_info.type_rekeyed_signer'),
         signerKey: SIGNER_KEY[to],
         descriptionKey: transitionDescriptionKey(from, to),
         supportUrl: KIND_COPY[to].supportUrl,

@@ -57,6 +57,7 @@ import {
     isEnabledByDefault,
     nextChainPosition,
     preferDefaultChain,
+    reachesOtherChainFamilies,
     seedMintableScheme,
 } from '../eligibility'
 
@@ -690,6 +691,58 @@ describe('eligibleChains', () => {
         })
 
         expect(eligibleChains(key)).toEqual([ETHEREUM])
+    })
+})
+
+describe('reachesOtherChainFamilies', () => {
+    const ALGORAND = 'algorand' as ChainId
+    const onAlgorand = {
+        [ALGORAND]: { address: ALGORAND_ADDRESS, keyPairId: 'k' },
+    }
+
+    beforeEach(() => {
+        ledgerApps.clear()
+        registerChainFamilies()
+    })
+
+    test('an HD account enabled on Algorand alone still reaches the EVM family', () => {
+        const hd = buildTestAccount(TEST_CUSTODY.hd, onAlgorand)
+
+        expect(reachesOtherChainFamilies(hd, ALGORAND)).toBe(true)
+    })
+
+    test('an HD account does not when only Algorand is registered', () => {
+        registerChainFamilies([ALGORAND])
+        const hd = buildTestAccount(TEST_CUSTODY.hd, onAlgorand)
+
+        expect(reachesOtherChainFamilies(hd, ALGORAND)).toBe(false)
+    })
+
+    test('Algorand-only key types and multisig do not', () => {
+        const algo25 = buildTestAccount(TEST_CUSTODY.local, onAlgorand)
+        const quantum = buildTestAccount(TEST_CUSTODY.explicit, onAlgorand)
+        const multisig = buildTestAccount(TEST_CUSTODY.multisig, onAlgorand)
+
+        expect(reachesOtherChainFamilies(algo25, ALGORAND)).toBe(false)
+        expect(reachesOtherChainFamilies(quantum, ALGORAND)).toBe(false)
+        expect(reachesOtherChainFamilies(multisig, ALGORAND)).toBe(false)
+    })
+
+    test('a hardware account does when a device app exists for another family', () => {
+        ledgerApps.add(ETHEREUM)
+        const ledger = buildTestAccount(TEST_CUSTODY.hardware, {
+            [ALGORAND]: { address: ALGORAND_ADDRESS },
+        })
+
+        expect(reachesOtherChainFamilies(ledger, ALGORAND)).toBe(true)
+    })
+
+    test('is false for a chain that is not registered', () => {
+        const hd = buildTestAccount(TEST_CUSTODY.hd, onAlgorand)
+
+        expect(reachesOtherChainFamilies(hd, 'unregistered' as ChainId)).toBe(
+            false,
+        )
     })
 })
 

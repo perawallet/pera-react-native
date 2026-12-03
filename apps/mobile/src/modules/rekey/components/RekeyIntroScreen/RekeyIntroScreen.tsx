@@ -15,20 +15,26 @@ import type { I18nKey } from '@perawallet/wallet-core-chain-contract'
 import heroImage from '@assets/images/rekey-hero.jpg'
 import { PWButton, PWImage, PWScreen, PWText, PWView } from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
-import { NumberedList } from '@components/NumberedList'
+import { NumberedList, type NumberedListItem } from '@components/NumberedList'
 import {
     useRekeyIntroScreen,
     type RekeyIntroNavConfig,
 } from './useRekeyIntroScreen'
 import { useStyles } from './styles'
 
+export type RekeyIntroExpectation =
+    | I18nKey
+    | { titleKey: I18nKey; descriptionKey: I18nKey }
+
 export type RekeyIntroCopy = {
     titleKey: I18nKey
+    /** A bold sentence that opens the body paragraph. */
+    leadKey?: I18nKey
     bodyKey: I18nKey
     learnMoreKey: I18nKey
     expectLabelKey: I18nKey
     ctaKey: I18nKey
-    expectationKeys: readonly I18nKey[]
+    expectationKeys: readonly RekeyIntroExpectation[]
 }
 
 export type RekeyIntroScreenProps = {
@@ -46,7 +52,15 @@ export const RekeyIntroScreen = ({
     const { t } = useLanguage()
 
     const expectations = useMemo(
-        () => copy.expectationKeys.map(key => t(key)),
+        () =>
+            copy.expectationKeys.map((expectation): NumberedListItem =>
+                typeof expectation === 'string'
+                    ? t(expectation)
+                    : {
+                          title: t(expectation.titleKey),
+                          description: t(expectation.descriptionKey),
+                      },
+            ),
         [copy.expectationKeys, t],
     )
 
@@ -84,6 +98,15 @@ export const RekeyIntroScreen = ({
                     variant='bodyLarge'
                     style={styles.bodyText}
                 >
+                    {copy.leadKey && (
+                        <PWText
+                            variant='bodyLarge'
+                            weight={600}
+                            style={styles.lead}
+                        >
+                            {t(copy.leadKey)}{' '}
+                        </PWText>
+                    )}
                     {t(copy.bodyKey)}{' '}
                     <PWText
                         variant='bodyLarge'

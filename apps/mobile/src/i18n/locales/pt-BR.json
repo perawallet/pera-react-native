@@ -682,7 +682,8 @@
         "rekey_option_standard_title": "Para uma conta padrão",
         "rekey_option_standard_description": "As transações serão autorizadas por outra conta da sua wallet.",
         "rekey_option_quantum_title": "Para uma conta Quantum",
-        "rekey_option_quantum_description": "As transações serão autorizadas por uma conta Quantum da sua wallet.",
+        "rekey_option_quantum_description": "Proteja suas transações da Algorand com uma conta quântica segura da sua wallet. Baseada nas assinaturas pós-quânticas nativas da Algorand.",
+        "quantum_secure_algorand": "Segurança quântica · Algorand",
         "export_share_account": "Exportar/compartilhar conta",
         "scan_rekeyed": "Buscar contas com rekey",
         "rename_account": "Renomear conta",
@@ -748,6 +749,7 @@
         "type_quantum": "Conta Quantum",
         "type_rekeyed": "Conta com rekey",
         "type_rekeyed_signer": "Rekey (Assinada por {{to}})",
+        "type_rekeyed_on_algorand_signer": "Rekey na Algorand (Assinada por {{to}})",
         "rekey_signer_standard": "uma conta padrão",
         "rekey_signer_ledger": "uma conta Ledger",
         "rekey_signer_watch": "uma conta de observação",
@@ -771,7 +773,7 @@
         "rekeyed_shared_description": "Sua conta passou por rekey para uma conta compartilhada. As transações desta conta serão autorizadas pela conta compartilhada.",
         "rekeyed_ledger_description": "Sua conta passou por rekey para uma conta em um dispositivo de hardware Ledger. As transações desta conta precisam ser autorizadas no dispositivo Ledger.",
         "rekeyed_ledger_to_ledger_description": "Sua conta Ledger passou por rekey para uma conta em outro dispositivo de hardware Ledger. As transações desta conta serão autorizadas pelo outro dispositivo Ledger.",
-        "rekeyed_quantum_description": "Sua conta passou por rekey para uma conta Quantum que está na sua wallet. As transações desta conta serão autorizadas por essa conta, com criptografia pós-quântica.",
+        "rekeyed_quantum_description": "O endereço Algorand da sua conta passou por rekey para uma conta Quantum que está na sua wallet. As transações Algorand desta conta serão autorizadas por essa conta, com criptografia pós-quântica.",
         "hd_wallet_title": "Universal Wallet",
         "hd_wallet_description": "Wallet que permite derivar novas contas, todas usando a mesma chave.",
         "multisig_title": "Conta compartilhada",
@@ -3082,13 +3084,16 @@
         "to_quantum": {
             "intro": {
                 "title": "Fazer rekey para conta Quantum",
-                "body": "O rekey atribui uma nova chave para assinar as futuras transações desta conta, sem mover fundos nem alterar o endereço dela.",
+                "lead": "Segurança quântica, com a tecnologia da Algorand.",
+                "body": "A Algorand oferece suporte nativo a assinaturas pós-quânticas (Falcon), então sua conta Algorand já pode ser protegida hoje contra os futuros computadores quânticos. O rekey atribui uma nova chave para assinar as futuras transações desta conta, sem mover fundos nem alterar o endereço dela.",
                 "learn_more": "Saiba mais",
                 "expect_label": "O que esperar",
-                "expect_1": "As futuras transações desta conta só poderão ser assinadas com a chave pós-quântica da conta Quantum.",
+                "expect_1": "As futuras transações Algorand desta conta só poderão ser assinadas com a chave pós-quântica da conta Quantum.",
                 "expect_2": "Faça backup da passphrase de recuperação de 25 palavras dessa conta antes de continuar. Perdê-la significa perder a capacidade de assinar por esta conta, mesmo que todo o resto continue intacto.",
                 "expect_3": "O endereço, os saldos e as configurações da sua conta não vão mudar.",
                 "expect_4": "As futuras transações pagarão uma taxa mínima de rede mais alta, e um rekey de volta para uma conta padrão exigirá, por sua vez, uma transação assinada com a chave quântica.",
+                "expect_other_networks_title": "Isso protege o seu endereço Algorand.",
+                "expect_other_networks_body": "A segurança quântica é um recurso da Algorand. Ethereum, Base, BNB Chain e as demais redes EVM ainda não oferecem suporte a assinaturas pós-quânticas, então seus endereços EVM nesta wallet continuam usando sua chave atual.",
                 "cta": "Iniciar processo"
             },
             "select": {
@@ -3114,8 +3119,9 @@
                 }
             },
             "success": {
-                "title": "Rekey da conta concluído com sucesso",
+                "title": "Sua conta Algorand agora tem segurança quântica",
                 "body": "O rekey da conta <0>{{source}}</0> foi concluído com sucesso.",
+                "body_other_networks": "O rekey da conta <0>{{source}}</0> foi concluído com sucesso. Seus endereços EVM nesta wallet não mudaram.",
                 "cta": "Concluir"
             }
         },
