@@ -614,3 +614,66 @@ export const additionalDetailsSchema = createAdditionalDetailsSchema({
 export type AdditionalDetailsFormValues = z.infer<
     typeof additionalDetailsBaseSchema
 >
+
+const taxIdBaseSchema = z.object({
+    tin: z.string().trim().max(TIN_MAX_LENGTH),
+    tinCountry: z.string(),
+    /** Display format `XXX-XX-XXXX`; empty unless the residence is the US. */
+    ssn: z.string(),
+})
+
+/**
+ * The tax ID a verified user adds before a card can be ordered, when
+ * onboarding never asked for one. A US resident gives the SSN; anyone else a
+ * TIN and the country that issued it, which Baanx refuses to be the US.
+ */
+export const createTaxIdSchema = ({
+    isUsResident,
+}: {
+    isUsResident: boolean
+}) =>
+    taxIdBaseSchema.superRefine((values, ctx) => {
+        if (isUsResident) {
+            if (!SSN_DISPLAY_PATTERN.test(values.ssn)) {
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ['ssn'],
+                    message: 'ssn-invalid',
+                })
+            }
+            return
+        }
+        if (!values.tin) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['tin'],
+                message: 'tin-required',
+            })
+        }
+        if (values.tinCountry.length !== 2) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['tinCountry'],
+                message: 'tin-country-required',
+            })
+        } else if (values.tinCountry === US_ISO) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['tinCountry'],
+                message: 'tin-country-unsupported',
+            })
+        }
+    })
+
+export type TaxIdFormValues = z.infer<typeof taxIdBaseSchema>
+
+/** Body of `PATCH /v1/user/tax-id`: the SSN, or a TIN with its issuing country. */
+export type TaxIdInput = { ssn: string } | { tin: string; tinCountry: string }
+
+export const toTaxIdInput = (
+    values: TaxIdFormValues,
+    isUsResident: boolean,
+): TaxIdInput =>
+    isUsResident
+        ? { ssn: ssnToApi(values.ssn) }
+        : { tin: values.tin.trim(), tinCountry: values.tinCountry }

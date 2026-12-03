@@ -1807,7 +1807,10 @@
             "auto_funding_unavailable_title": "Auto Funding isn't available yet",
             "auto_funding_unavailable_body": "This card can't be authorized for Auto Funding right now. You can keep using Manual Funding.",
             "auto_funding_rejected_title": "Auto Funding authorization rejected",
-            "auto_funding_rejected_body": "The authorization couldn't be verified. Try again, or keep using Manual Funding."
+            "auto_funding_rejected_body": "The authorization couldn't be verified. Try again, or keep using Manual Funding.",
+            "issuance_tax_id_title": "Add your tax ID",
+            "issuance_tax_id_body": "Your card can be issued once your tax identification number is added.",
+            "issuance_tax_id_button": "Add Tax ID"
         },
         "rewards": {
             "navigation_title": "Rewards",
@@ -2339,6 +2342,20 @@
             "subtitle": "To get started, connect the wallet you would like to use to set up your account.",
             "change": "Change",
             "create_account": "Create Account"
+        },
+        "tax_id": {
+            "navigation_title": "Tax ID",
+            "body": "Enter the tax identification number issued by your country of tax residence. It's needed to issue your card.",
+            "body_us": "Enter your Social Security Number. It's needed to issue your card.",
+            "continue_button": "Continue",
+            "tin_rejected": "This doesn't match the tax ID format for {{country}}. Check it and try again.",
+            "ssn_rejected": "This Social Security Number wasn't accepted. Check it and try again.",
+            "confirm_title": "Confirm your tax ID",
+            "confirm_body": "You can't change it after saving. If it's wrong, contact support to correct it.",
+            "confirm_button": "Save Tax ID",
+            "edit_button": "Edit",
+            "error_title": "Couldn't save your tax ID",
+            "error_body": "Try again in a moment."
         }
     },
     "notifications": {

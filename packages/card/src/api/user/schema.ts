@@ -27,6 +27,7 @@ export const userResponseSchema = z.object({
     // implied by it: a passed identity check can still be `ineligible`.
     cardEligibilityStatus: z.string().optional().nullable(),
     cardEligibilityReason: z.string().optional().nullable(),
+    hasTin: z.boolean().optional().nullable(),
 })
 export type UserApiResponse = z.infer<typeof userResponseSchema>
 

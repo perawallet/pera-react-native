@@ -48,6 +48,8 @@ export type PeraCardFlowParamList = {
     CardWithdrawStatus: undefined
     CardWalletBalance: { kind: CardWalletKind }
     CardWalletBalanceWithdraw: { kind: CardWalletKind }
+    /** Adds the tax ID a card order needs, when onboarding didn't collect one. */
+    CardTaxId: undefined
 }
 
 /**

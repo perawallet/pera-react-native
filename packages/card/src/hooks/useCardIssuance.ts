@@ -48,6 +48,8 @@ export const CardIssuanceState = {
     VerificationRejected: 'VERIFICATION_REJECTED',
     /** Order in flight or accepted, or the card is provisioning (PENDING). */
     Issuing: 'ISSUING',
+    /** KYC is VERIFIED but no tax ID is on file, which an order needs. */
+    TaxIdRequired: 'TAX_ID_REQUIRED',
     /** The order attempt failed for a non-KYC reason: offer a retry. */
     OrderFailed: 'ORDER_FAILED',
     /** The Baanx card exists: the dashboard can show real card affordances. */
@@ -58,7 +60,7 @@ export type CardIssuanceState =
 
 export type UseCardIssuanceResult = {
     state: CardIssuanceState
-    /** Fires a fresh order after a failed attempt (OrderFailed only). */
+    /** Fires a fresh order: after a failed attempt, or once a tax ID is added. */
     retryOrder: () => void
     /** The Baanx card, once the status query has one. `null` when there is no
      *  card yet, `undefined` while the first fetch is in flight. */
@@ -181,13 +183,16 @@ export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
     })
     const verificationState = userQuery.data?.verificationState
     const isVerified = isKycVerified(verificationState ?? null)
+    // Strict false: an unknown `hasTin` must not hold the order back.
+    const needsTaxId = isVerified && userQuery.data?.hasTin === false
 
     const orderMutation = useOrderCardMutation(scope)
     const { mutate: mutateOrder } = orderMutation
 
     const hasBlockingAttempt =
         latestAttempt !== undefined && isBlockingAttempt(latestAttempt)
-    const shouldAutoOrder = hasNoCard && isVerified && !hasBlockingAttempt
+    const shouldAutoOrder =
+        hasNoCard && isVerified && !needsTaxId && !hasBlockingAttempt
 
     // One auto-attempt per verified window. The ref latch resets only when
     // the user leaves VERIFIED, which breaks the pathological loop where
@@ -234,6 +239,10 @@ export const useCardIssuance = (scope: ChainScope): UseCardIssuanceResult => {
         // Succeeded-but-still-404 bridges the gap until the invalidated
         // status query sees the provisioning card.
         state = CardIssuanceState.Issuing
+    } else if (needsTaxId) {
+        // Ahead of OrderFailed: an order refused for the missing tax ID is
+        // fixed by adding one, not by retrying.
+        state = CardIssuanceState.TaxIdRequired
     } else if (hasBlockingAttempt) {
         // Only a settled non-KYC failure can reach here.
         state = CardIssuanceState.OrderFailed

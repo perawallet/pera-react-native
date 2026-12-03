@@ -1807,7 +1807,10 @@
             "auto_funding_unavailable_title": "La financiación automática aún no está disponible",
             "auto_funding_unavailable_body": "Esta tarjeta no se puede autorizar para financiación automática ahora. Puedes seguir usando la financiación manual.",
             "auto_funding_rejected_title": "Autorización de financiación automática rechazada",
-            "auto_funding_rejected_body": "No pudimos verificar la autorización. Inténtalo de nuevo o sigue usando la financiación manual."
+            "auto_funding_rejected_body": "No pudimos verificar la autorización. Inténtalo de nuevo o sigue usando la financiación manual.",
+            "issuance_tax_id_title": "Agrega tu número de identificación fiscal",
+            "issuance_tax_id_body": "Podremos emitir tu tarjeta en cuanto agregues tu número de identificación fiscal.",
+            "issuance_tax_id_button": "Agregar NIF"
         },
         "rewards": {
             "navigation_title": "Recompensas",
@@ -2339,6 +2342,20 @@
             "subtitle": "Para empezar, conecta la wallet que quieras usar para configurar tu cuenta.",
             "change": "Cambiar",
             "create_account": "Crear cuenta"
+        },
+        "tax_id": {
+            "navigation_title": "Identificación fiscal",
+            "body": "Ingresa el número de identificación fiscal que emitió tu país de residencia fiscal. Lo necesitamos para emitir tu tarjeta.",
+            "body_us": "Ingresa tu número de Seguro Social. Lo necesitamos para emitir tu tarjeta.",
+            "continue_button": "Continuar",
+            "tin_rejected": "No coincide con el formato del NIF de {{country}}. Revísalo e inténtalo de nuevo.",
+            "ssn_rejected": "No se aceptó este número de Seguro Social. Revísalo e inténtalo de nuevo.",
+            "confirm_title": "Confirma tu NIF",
+            "confirm_body": "No podrás cambiarlo después de guardarlo. Si es incorrecto, contacta al soporte para corregirlo.",
+            "confirm_button": "Guardar NIF",
+            "edit_button": "Editar",
+            "error_title": "No pudimos guardar tu NIF",
+            "error_body": "Inténtalo de nuevo en un momento."
         }
     },
     "notifications": {

@@ -26,6 +26,8 @@ import {
     createAdditionalDetailsSchema,
     ESTIMATED_ANNUAL_INCOME_BANDS,
     isEstimatedAnnualIncome,
+    createTaxIdSchema,
+    toTaxIdInput,
 } from '../onboarding'
 
 const parse = (password: string, confirmPassword = password) =>
@@ -483,5 +485,63 @@ describe('additionalDetailsSchema', () => {
             'occupation',
             'businessSector',
         ])
+    })
+})
+
+describe('createTaxIdSchema', () => {
+    const blank = { tin: '', tinCountry: '', ssn: '' }
+    const issuePaths = (
+        schema: ReturnType<typeof createTaxIdSchema>,
+        values: typeof blank,
+    ) => {
+        const result = schema.safeParse(values)
+        return result.success
+            ? []
+            : result.error.issues.map(issue => issue.path.join('.'))
+    }
+
+    it('asks a non-US resident for a TIN and a non-US issuing country', () => {
+        const schema = createTaxIdSchema({ isUsResident: false })
+
+        expect(issuePaths(schema, blank)).toEqual(['tin', 'tinCountry'])
+        expect(
+            schema.safeParse({ ...blank, tin: 'DE123', tinCountry: 'DE' })
+                .success,
+        ).toBe(true)
+        expect(
+            schema.safeParse({
+                ...blank,
+                tin: 'X'.repeat(21),
+                tinCountry: 'DE',
+            }).success,
+        ).toBe(false)
+        const usTin = schema.safeParse({ ...blank, tin: '1', tinCountry: 'US' })
+        expect(usTin.success ? null : usTin.error.issues[0].message).toBe(
+            'tin-country-unsupported',
+        )
+    })
+
+    it('asks a US resident for a full SSN only', () => {
+        const schema = createTaxIdSchema({ isUsResident: true })
+
+        expect(issuePaths(schema, { ...blank, ssn: '123-45' })).toEqual(['ssn'])
+        expect(schema.safeParse({ ...blank, ssn: '123-45-6789' }).success).toBe(
+            true,
+        )
+    })
+})
+
+describe('toTaxIdInput', () => {
+    const values = { tin: ' DE123 ', tinCountry: 'DE', ssn: '123-45-6789' }
+
+    it('sends the trimmed TIN and its country for a non-US resident', () => {
+        expect(toTaxIdInput(values, false)).toEqual({
+            tin: 'DE123',
+            tinCountry: 'DE',
+        })
+    })
+
+    it('sends only the SSN digits for a US resident', () => {
+        expect(toTaxIdInput(values, true)).toEqual({ ssn: '123456789' })
     })
 })
