@@ -13,12 +13,11 @@
 import { toUnsignedAlgorandTransactions } from '../../signing/unsignedTransaction'
 import { decodeAddress } from 'algosdk'
 import { populateAppCallResources } from '@algorandfoundation/algokit-utils'
-import { AlgoAmount } from '@algorandfoundation/algokit-utils/types/amount'
 import type { Arc56Contract } from '@algorandfoundation/algokit-utils/types/app-arc56'
-import { FALLBACK_MIN_TXN_FEE } from '../../blockchain'
 import { type UnsignedTransaction } from '@perawallet/wallet-core-chain-contract'
 import { cardAlgorandClient } from '../client'
 import { algorandCardConfig } from '../config'
+import { buildCardBoxName } from './cards'
 import { isAlgodNotFoundError } from '../../blockchain/utils/algodErrors'
 import killswitchArc56 from './killswitch-arc56.json'
 import { algorandScope, type AlgorandNetworkId } from '../../network-id'
@@ -96,37 +95,34 @@ export const algorandAutoDraw: AlgorandAutoDraw = {
     buildEnable: async ({ network, sender, cardAddress, asset }) => {
         const algokit = cardAlgorandClient(network)
         const appClient = getAppClient(network, sender)
+        const { killswitchAppId, mainAppId } = algorandCardConfig(network)
+        const assetId = BigInt(asset)
+        const w3CardAppId = BigInt(mainAppId)
 
         const composer = algokit.newGroup()
         composer.addAppCallMethodCall(
             await appClient.params.call({
                 method: 'enable',
-                args: [cardAddress, BigInt(asset)],
-                // The call reaches the card's asset holding, which resource
-                // population would otherwise discover as unnamed and then
-                // place by JSON-stringifying every transaction field — a
-                // path that throws on algosdk's native bigints (algokit
-                // 9.2.x). Naming the pair short-circuits that scan.
+                args: [cardAddress, assetId],
+                // Named rather than simulated: the funding account may hold
+                // 0 ALGO until the sponsor tops it up, which simulate rejects
+                // as overspend. getCardData (inner call) reads the card box.
                 accountReferences: [cardAddress],
-                assetReferences: [BigInt(asset)],
-                // Simulate-only, and stripped after populating. The
-                // resource-population simulate validates like a real
-                // submission with no fee waiver, so a zero-fee group dies
-                // with "group fee too small" before any resources are
-                // discovered.
-                staticFee: AlgoAmount.MicroAlgo(
-                    Number(FALLBACK_MIN_TXN_FEE) * 2,
-                ),
+                assetReferences: [assetId],
+                appReferences: [w3CardAppId],
+                boxReferences: [
+                    {
+                        appId: BigInt(killswitchAppId),
+                        name: buildAccountAssetBoxName(sender, assetId),
+                    },
+                    { appId: w3CardAppId, name: buildCardBoxName(cardAddress) },
+                ],
             }),
         )
 
         const { atc } = await composer.build()
-        const populated = await populateAppCallResources(
-            atc,
-            algokit.client.algod,
-        )
-        const transactions = populated.buildGroup().map(({ txn }) => {
-            // Fee-delegated: drop the simulate-only fee and any group id.
+        const transactions = atc.buildGroup().map(({ txn }) => {
+            // Fee-delegated: drop the suggested fee and any group id.
             // The backend re-groups the txns with the sponsor's fee/MBR
             // payment, recomputing the group id, so neither survives.
             txn.fee = 0n
