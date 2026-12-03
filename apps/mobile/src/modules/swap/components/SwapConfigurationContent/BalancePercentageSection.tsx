@@ -10,82 +10,87 @@
  limitations under the License
  */
 
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { PWIcon, PWInput, PWText, PWView } from '@components/core'
+import { FilterSelection } from '@components/FilterSelection'
 import { useLanguage } from '@hooks/useLanguage'
-import { ConfigurationChip } from './ConfigurationChip'
 import {
     BALANCE_PRESETS,
     MAX_BALANCE_PERCENT,
     MIN_BALANCE_PERCENT,
+    type BalancePreset,
 } from './constants'
 import { useStyles } from './styles'
 
 type BalancePercentageSectionProps = {
     text: string
     onTextChange: (text: string) => void
+    selectedPreset: Nullable<BalancePreset>
+    onPresetSelect: (preset: BalancePreset) => void
     isError: boolean
 }
 
 export const BalancePercentageSection = ({
     text,
     onTextChange,
+    selectedPreset,
+    onPresetSelect,
     isError,
 }: BalancePercentageSectionProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
 
-    const selectedValue = Number(text)
+    const options = BALANCE_PRESETS.map(preset => ({
+        value: preset,
+        label: preset === 100 ? t('swap.configuration.max') : `${preset}%`,
+        testID: `swap-config-balance-chip-${preset}`,
+    }))
+
+    const handleSelect = (preset: Nullable<BalancePreset>) => {
+        if (preset !== null) onPresetSelect(preset)
+    }
 
     return (
-        <PWView style={styles.section}>
-            <PWInput
-                label={t('swap.configuration.balance_percentage')}
-                variant='body'
-                value={text}
-                onChangeText={onTextChange}
-                keyboardType='number-pad'
-                placeholder={t('swap.configuration.balance_custom_hint')}
-                containerStyle={styles.inputContainer}
-                inputContainerStyle={styles.inputInnerContainer}
-                inputStyle={styles.input}
-                renderErrorMessage={false}
-                testID='swap-config-balance-input'
-            />
-            {isError && (
-                <PWView style={styles.errorRow}>
-                    <PWIcon
-                        name='warning'
-                        variant='error'
-                        size='sm'
-                    />
-                    <PWText
-                        variant='caption'
-                        style={styles.errorText}
-                    >
-                        {t('swap.configuration.balance_error', {
-                            min: MIN_BALANCE_PERCENT,
-                            max: MAX_BALANCE_PERCENT,
-                        })}
-                    </PWText>
-                </PWView>
-            )}
-            <PWView style={styles.chipRow}>
-                {BALANCE_PRESETS.map(preset => {
-                    const label =
-                        preset === 100
-                            ? t('swap.configuration.max')
-                            : `${preset}%`
-                    return (
-                        <ConfigurationChip
-                            key={preset}
-                            label={label}
-                            isSelected={selectedValue === preset}
-                            onPress={() => onTextChange(String(preset))}
-                            testID={`swap-config-balance-chip-${preset}`}
+        <PWView>
+            <PWView style={styles.section}>
+                <PWInput
+                    label={t('swap.configuration.balance_percentage')}
+                    variant='body'
+                    value={text}
+                    onChangeText={onTextChange}
+                    keyboardType='number-pad'
+                    placeholder={t('swap.configuration.balance_custom_hint')}
+                    containerStyle={styles.inputContainer}
+                    inputContainerStyle={styles.inputInnerContainer}
+                    inputStyle={styles.input}
+                    renderErrorMessage={false}
+                    testID='swap-config-balance-input'
+                />
+                {isError && (
+                    <PWView style={styles.errorRow}>
+                        <PWIcon
+                            name='warning'
+                            variant='error'
+                            size='sm'
                         />
-                    )
-                })}
+                        <PWText
+                            variant='caption'
+                            style={styles.errorText}
+                        >
+                            {t('swap.configuration.balance_error', {
+                                min: MIN_BALANCE_PERCENT,
+                                max: MAX_BALANCE_PERCENT,
+                            })}
+                        </PWText>
+                    </PWView>
+                )}
             </PWView>
+            <FilterSelection<Nullable<BalancePreset>>
+                options={options}
+                selectedValue={selectedPreset}
+                onSelect={handleSelect}
+                contentContainerStyle={styles.optionRow}
+            />
         </PWView>
     )
 }
