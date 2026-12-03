@@ -1364,6 +1364,9 @@ importers:
       expo-clipboard:
         specifier: 58.0.4
         version: 58.0.4(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.13)(@react-native/metro-config@0.88.0(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      expo-dev-client:
+        specifier: 58.0.21
+        version: 58.0.21(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.13)(@react-native/metro-config@0.88.0(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))
       expo-device:
         specifier: 'catalog:'
         version: 58.0.5(expo@58.0.17)

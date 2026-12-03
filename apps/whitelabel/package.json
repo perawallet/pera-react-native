@@ -57,6 +57,7 @@
     "expo-application": "catalog:",
     "expo-build-properties": "58.0.11",
     "expo-clipboard": "58.0.4",
+    "expo-dev-client": "58.0.21",
     "expo-device": "catalog:",
     "expo-font": "58.0.9",
     "expo-local-authentication": "catalog:",

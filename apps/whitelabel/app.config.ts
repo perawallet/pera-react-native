@@ -75,6 +75,7 @@ const config: ExpoConfig = {
             {
                 image: `${assets}/splash.png`,
                 resizeMode: 'contain',
+                imageWidth: 120,
                 backgroundColor: (palette.dark ?? palette.light).background,
             },
         ],
