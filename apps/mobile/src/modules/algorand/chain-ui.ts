@@ -31,6 +31,7 @@ import { AssetSecurityTags } from './components/AssetSecurityTags'
 import { AssetVerificationCard } from './components/AssetVerificationCard'
 import { FeeDisplay } from './components/FeeDisplay'
 import { GroupTransactionsPanel } from './components/transaction-details/GroupTransactionsPanel'
+import { useAlgorandSecurityLabel } from './hooks/useAlgorandSecurityLabel'
 import { useAlgorandTransactionDetail } from './hooks/useAlgorandTransactionDetail'
 
 // ALGO's backend link points at Algoscan, which the descriptor's explorer builders can't express.
@@ -97,6 +98,7 @@ export const algorandChainUi: ChainUi = {
     accountOptions: {
         ExpandedSection: AlgorandAccountSection,
         useHasExpandedSection: useHasAlgorandAccountSection,
+        useSecurityLabel: useAlgorandSecurityLabel,
     },
     watchAccountCopy: {
         optionDescriptionKey: i18nKey(

@@ -51,6 +51,7 @@ export {
     isEnabledByDefault,
     nextChainPosition,
     preferDefaultChain,
+    reachesOtherChainFamilies,
     seedMintableScheme,
 } from './eligibility'
 export {

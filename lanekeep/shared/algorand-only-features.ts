@@ -83,6 +83,7 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/rekey/components/RekeySuccessScreen/useRekeySuccessScreen.ts',
         'apps/mobile/src/modules/rekey/components/RekeySummaryRow/RekeySummaryRow.tsx',
         'apps/mobile/src/modules/rekey/hooks/useRekeyConfirmScreen.tsx',
+        'apps/mobile/src/modules/rekey/hooks/useRekeySourceReachesOtherNetworks.ts',
         'apps/mobile/src/modules/rekey/screens/rekey-to-ledger/RekeyToLedgerSelectTargetScreen/useRekeyToLedgerSelectTargetScreen.ts',
         'apps/mobile/src/modules/rekey/screens/rekey-to-quantum/RekeyToQuantumSelectTargetScreen/useRekeyToQuantumSelectTargetScreen.ts',
         'apps/mobile/src/modules/rekey/screens/rekey-to-shared/RekeyToSharedSelectTargetScreen/useRekeyToSharedSelectTargetScreen.ts',
