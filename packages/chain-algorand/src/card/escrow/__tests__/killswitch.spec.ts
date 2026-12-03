@@ -11,7 +11,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
-import { generateAccount } from 'algosdk'
+import { decodeAddress, generateAccount } from 'algosdk'
+import { populateAppCallResources } from '@algorandfoundation/algokit-utils'
 
 const { getAlgorandClient } = vi.hoisted(() => ({
     getAlgorandClient: vi.fn(),
@@ -98,35 +99,49 @@ describe('algorandAutoDraw.isConfigured', () => {
 })
 
 describe('algorandAutoDraw', () => {
-    it('buildEnable calls enable(card, asset) fee-delegation-ready (simulate fee stripped, no self-funding)', async () => {
+    it('buildEnable names every resource enable touches, so a 0-ALGO funding account needs no simulate', async () => {
+        algorandCardConfig.mockReturnValue({
+            killswitchAppId: '222',
+            mainAppId: '111',
+        })
+        const sender = generateAccount().addr.toString()
+        const card = generateAccount().addr.toString()
+
         const txns = await autoDraw.buildEnable({
             network: 'testnet',
-            sender: 'SENDER',
-            cardAddress: 'CARD',
+            sender,
+            cardAddress: card,
             asset: '10458941',
         })
 
+        // A resource-population simulate would run as the funding account,
+        // which may hold 0 ALGO before the sponsor tops it up.
+        expect(populateAppCallResources).not.toHaveBeenCalled()
         // No self-funded MBR payment: the accounts-box MBR is funded by the
         // Killswitch app account, and the group's fees by the sponsor.
         expect(addPayment).not.toHaveBeenCalled()
-        expect(paramsCall).toHaveBeenCalledWith(
-            expect.objectContaining({
-                method: 'enable',
-                args: ['CARD', 10458941n],
-                // Naming the card's account and asset keeps resource population
-                // off its unnamed-assetHolding path, which places the resource by
-                // JSON-stringifying transaction fields and throws on algosdk's
-                // native bigints (algokit 9.2.x).
-                accountReferences: ['CARD'],
-                assetReferences: [10458941n],
-            }),
-        )
-        // The build carries a simulate-only fee (call + one inner txn) so the
-        // resource-population simulate passes algod's min-fee validation...
-        expect(paramsCall.mock.calls[0][0].staticFee.microAlgo).toBe(2000n)
+
+        const accountsBox = new Uint8Array(40)
+        accountsBox.set(decodeAddress(sender).publicKey, 0)
+        new DataView(accountsBox.buffer).setBigUint64(32, 10458941n)
+        const cardBox = new Uint8Array([
+            ...new TextEncoder().encode('cf'),
+            ...decodeAddress(card).publicKey,
+        ])
+        expect(paramsCall).toHaveBeenCalledWith({
+            method: 'enable',
+            args: [card, 10458941n],
+            accountReferences: [card],
+            assetReferences: [10458941n],
+            appReferences: [111n],
+            boxReferences: [
+                { appId: 222n, name: accountsBox },
+                { appId: 111n, name: cardBox },
+            ],
+        })
         expect(addAppCallMethodCall).toHaveBeenCalledWith(ENABLE_CALL)
-        // ...but the returned txns are zero-fee and ungrouped: the
-        // fee-delegation sponsor pays, and the backend re-groups.
+        // Zero-fee and ungrouped: the fee-delegation sponsor pays, and the
+        // backend re-groups.
         expect(txns.map(payloadTransactionOf)).toEqual([
             { id: 'txn-1', sender: 'SENDER', fee: 0n, group: undefined },
         ])
