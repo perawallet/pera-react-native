@@ -30,6 +30,9 @@ export const useStyles = makeStyles(theme => ({
     bodyText: {
         color: theme.colors.textGray,
     },
+    lead: {
+        color: theme.colors.textMain,
+    },
     learnMore: {
         color: theme.colors.linkPrimary,
     },

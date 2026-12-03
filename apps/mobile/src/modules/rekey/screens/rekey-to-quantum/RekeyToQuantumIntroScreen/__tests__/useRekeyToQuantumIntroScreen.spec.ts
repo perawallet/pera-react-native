@@ -10,13 +10,31 @@
  limitations under the License
  */
 
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
+import { useRekeySourceReachesOtherNetworks } from '@modules/rekey/hooks/useRekeySourceReachesOtherNetworks'
 import { useRekeyToQuantumIntroScreen } from '../useRekeyToQuantumIntroScreen'
 
 import en from '@i18n/locales/en.json'
 
+vi.mock('@react-navigation/native', () => ({
+    useRoute: () => ({ params: { sourceAddress: 'SRC' } }),
+}))
+
+vi.mock('@modules/rekey/hooks/useRekeySourceReachesOtherNetworks', () => ({
+    useRekeySourceReachesOtherNetworks: vi.fn(() => false),
+}))
+
+const OTHER_NETWORKS = {
+    titleKey: 'rekey.to_quantum.intro.expect_other_networks_title',
+    descriptionKey: 'rekey.to_quantum.intro.expect_other_networks_body',
+}
+
 describe('useRekeyToQuantumIntroScreen', () => {
+    beforeEach(() => {
+        vi.mocked(useRekeySourceReachesOtherNetworks).mockReturnValue(false)
+    })
+
     // Order only: an extra expect_N in en.json fails no-unused-translation-keys.
     it('lists every expect_N line in en.json, in order', () => {
         const { result } = renderHook(() => useRekeyToQuantumIntroScreen())
@@ -36,8 +54,40 @@ describe('useRekeyToQuantumIntroScreen', () => {
 
         expect(result.current.copy).toMatchObject({
             titleKey: 'rekey.to_quantum.intro.title',
+            leadKey: 'rekey.to_quantum.intro.lead',
             bodyKey: 'rekey.to_quantum.intro.body',
             ctaKey: 'rekey.to_quantum.intro.cta',
         })
+    })
+
+    it('opens the expectations with the other-networks point when the source reaches them', () => {
+        vi.mocked(useRekeySourceReachesOtherNetworks).mockReturnValue(true)
+
+        const { result } = renderHook(() => useRekeyToQuantumIntroScreen())
+
+        expect(result.current.copy.expectationKeys).toEqual([
+            OTHER_NETWORKS,
+            'rekey.to_quantum.intro.expect_1',
+            'rekey.to_quantum.intro.expect_2',
+            'rekey.to_quantum.intro.expect_3',
+            'rekey.to_quantum.intro.expect_4',
+        ])
+    })
+
+    it('keeps the Algorand lead when the source does not reach other networks', () => {
+        const { result } = renderHook(() => useRekeyToQuantumIntroScreen())
+
+        expect(result.current.copy.leadKey).toBe(
+            'rekey.to_quantum.intro.lead',
+        )
+        expect(result.current.copy.expectationKeys).not.toContainEqual(
+            OTHER_NETWORKS,
+        )
+    })
+
+    it('asks about the source address from the route', () => {
+        renderHook(() => useRekeyToQuantumIntroScreen())
+
+        expect(useRekeySourceReachesOtherNetworks).toHaveBeenCalledWith('SRC')
     })
 })

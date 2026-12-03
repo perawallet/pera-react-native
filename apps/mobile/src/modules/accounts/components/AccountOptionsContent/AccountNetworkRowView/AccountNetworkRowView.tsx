@@ -11,13 +11,16 @@
  */
 
 import {
+    PWBadge,
     PWButton,
     PWIcon,
     PWText,
     PWTouchableOpacity,
     PWView,
 } from '@components/core'
+import type { I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import { ChainIcon, chainUiFor } from '@modules/chain-ui'
 import type { AccountChainSectionProps } from '@modules/accounts/types/account-options-display'
@@ -31,6 +34,10 @@ import type {
 const CHAIN_ICON_SIZE = 40
 
 const useNoExpandedSection = (_props: AccountChainSectionProps) => false
+
+const useNoSecurityLabel = (
+    _props: AccountChainSectionProps,
+): Nullable<I18nKey> => null
 
 export type AccountNetworkRowViewProps = {
     row: AccountNetworkRow
@@ -52,6 +59,8 @@ export const AccountNetworkRowView = ({
     const useHasExpandedSection =
         slot?.useHasExpandedSection ?? useNoExpandedSection
     const hasSection = useHasExpandedSection(sectionProps)
+    const useSecurityLabel = slot?.useSecurityLabel ?? useNoSecurityLabel
+    const securityLabelKey = useSecurityLabel(sectionProps)
     const isExpandable = row.isEnabled && hasSection && slot !== undefined
     const isExpanded = isExpandable && networks.expandedChainId === chainId
     const ExpandedSection = slot?.ExpandedSection
@@ -83,6 +92,17 @@ export const AccountNetworkRowView = ({
                             {row.address}
                         </PWText>
                     ) : null}
+                    {row.isEnabled && securityLabelKey && (
+                        <PWView
+                            style={styles.securityLabel}
+                            testID={`${testID}_security_label`}
+                        >
+                            <PWBadge
+                                variant='positive'
+                                value={t(securityLabelKey)}
+                            />
+                        </PWView>
+                    )}
                 </PWView>
                 {row.isEnabled ? (
                     <PWView style={styles.networkActions}>
