@@ -19,3 +19,9 @@ export const BALANCE_PRESETS = [25, 50, 75, 100] as const
 export const SLIPPAGE_PRESETS = [0.5, 1, 2, 5] as const
 
 export const CUSTOM_SLIPPAGE_KEY = 'custom'
+
+/** Percent of the balance; 100 shows as MAX. */
+export type BalancePreset = (typeof BALANCE_PRESETS)[number]
+/** Percent. */
+export type SlippagePreset = (typeof SLIPPAGE_PRESETS)[number]
+export type SlippageOption = SlippagePreset | typeof CUSTOM_SLIPPAGE_KEY
