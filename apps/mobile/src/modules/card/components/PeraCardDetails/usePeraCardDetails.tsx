@@ -26,6 +26,7 @@ import {
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { trackEvent, CardEvent } from '@analytics'
+import { useAppNavigation } from '@hooks/useAppNavigation'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
 import { useBottomSheet } from '@modules/bottom-sheet'
@@ -108,6 +109,8 @@ type UsePeraCardDetailsResult = {
     onRetryOrder: () => void
     /** Opens support for the terminal VERIFICATION_REJECTED notice. */
     onContactSupport: () => void
+    /** Opens the tax ID screen from the TAX_ID_REQUIRED notice. */
+    onAddTaxId: () => void
     /** True when there is no connectivity (device offline, or the status query
      * is paused pending reconnect) — drives disabling the offline-unsafe card
      * actions (set PIN, freeze/unfreeze, reveal). */
@@ -141,6 +144,7 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
     const { pushWebView } = useWebView()
     const { request } = useBottomSheet()
     const { requirePinVerification } = useRequirePinVerification()
+    const navigation = useAppNavigation()
 
     const panLast4 = useCardStore(state => state.lastKnownPanLast4)
     const fundingAddress = useCardStore(
@@ -466,6 +470,10 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
     // Rejected KYC is terminal, so the notice's only action is support.
     const onContactSupport = useOpenCardSupport()
 
+    const onAddTaxId = useCallback(() => {
+        navigation.navigate('CardTaxId')
+    }, [navigation])
+
     const { start: startReportSuspicious } = useReportSuspiciousFlow()
     const onReportSuspicious = useCallback(() => {
         trackEvent(CardEvent.DetailsReportSusCard)
@@ -486,6 +494,7 @@ export const usePeraCardDetails = (): UsePeraCardDetailsResult => {
         eligibilityReason,
         onRetryOrder,
         onContactSupport,
+        onAddTaxId,
         isOffline,
         isFrozen,
         freezeLabel: isFrozen

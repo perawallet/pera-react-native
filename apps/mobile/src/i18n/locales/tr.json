@@ -1809,7 +1809,10 @@
             "auto_funding_unavailable_title": "Otomatik fonlama henüz kullanılamıyor",
             "auto_funding_unavailable_body": "Bu kart şu anda otomatik fonlama için yetkilendirilemiyor. Manuel fonlamayı kullanmaya devam edebilirsin.",
             "auto_funding_rejected_title": "Otomatik fonlama yetkilendirmesi reddedildi",
-            "auto_funding_rejected_body": "Yetkilendirme doğrulanamadı. Tekrar dene veya manuel fonlamayı kullanmaya devam et."
+            "auto_funding_rejected_body": "Yetkilendirme doğrulanamadı. Tekrar dene veya manuel fonlamayı kullanmaya devam et.",
+            "issuance_tax_id_title": "Vergi kimlik numaranı ekle",
+            "issuance_tax_id_body": "Vergi kimlik numaranı eklediğinde kartın oluşturulabilir.",
+            "issuance_tax_id_button": "Vergi numarası ekle"
         },
         "rewards": {
             "navigation_title": "Ödüller",
@@ -2341,6 +2344,20 @@
             "subtitle": "Başlamak için hesabını kurmak üzere kullanmak istediğin cüzdanı bağla.",
             "change": "Değiştir",
             "create_account": "Hesap oluştur"
+        },
+        "tax_id": {
+            "navigation_title": "Vergi kimlik numarası",
+            "body": "Vergi mukimi olduğun ülkenin verdiği vergi kimlik numarasını gir. Kartının oluşturulması için gerekli.",
+            "body_us": "Sosyal Güvenlik Numaranı gir. Kartının oluşturulması için gerekli.",
+            "continue_button": "Devam et",
+            "tin_rejected": "Bu numara şu ülkenin vergi numarası biçimine uymuyor: {{country}}. Kontrol edip tekrar dene.",
+            "ssn_rejected": "Bu Sosyal Güvenlik Numarası kabul edilmedi. Kontrol edip tekrar dene.",
+            "confirm_title": "Vergi kimlik numaranı onayla",
+            "confirm_body": "Kaydettikten sonra değiştiremezsin. Yanlışsa düzeltmek için destek ekibiyle iletişime geç.",
+            "confirm_button": "Vergi numarasını kaydet",
+            "edit_button": "Düzenle",
+            "error_title": "Vergi numaran kaydedilemedi",
+            "error_body": "Birazdan tekrar dene."
         }
     },
     "notifications": {

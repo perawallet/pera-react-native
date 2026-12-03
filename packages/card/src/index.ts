@@ -81,6 +81,7 @@ export {
     CardUserUnavailableError,
 } from './api/card-creation'
 export { CardOrderNotVerifiedError } from './api/card'
+export { CardTaxIdInvalidError } from './api/user'
 export {
     CardEscrowNotConfiguredError,
     CardOwnerMismatchError,

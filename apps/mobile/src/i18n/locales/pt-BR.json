@@ -1809,7 +1809,10 @@
             "auto_funding_unavailable_title": "O financiamento automático ainda não está disponível",
             "auto_funding_unavailable_body": "Este cartão não pode ser autorizado para financiamento automático agora. Você pode continuar usando o financiamento manual.",
             "auto_funding_rejected_title": "Autorização de financiamento automático recusada",
-            "auto_funding_rejected_body": "Não foi possível verificar a autorização. Tente novamente ou continue usando o financiamento manual."
+            "auto_funding_rejected_body": "Não foi possível verificar a autorização. Tente novamente ou continue usando o financiamento manual.",
+            "issuance_tax_id_title": "Adicione seu número de identificação fiscal",
+            "issuance_tax_id_body": "Seu cartão poderá ser emitido assim que você adicionar seu número de identificação fiscal.",
+            "issuance_tax_id_button": "Adicionar TIN"
         },
         "rewards": {
             "navigation_title": "Recompensas",
@@ -2343,6 +2346,20 @@
             "subtitle": "Para começar, conecte a wallet que você quer usar para configurar sua conta.",
             "change": "Alterar",
             "create_account": "Criar conta"
+        },
+        "tax_id": {
+            "navigation_title": "Identificação fiscal",
+            "body": "Digite o número de identificação fiscal emitido pelo seu país de residência fiscal. Ele é necessário para emitir seu cartão.",
+            "body_us": "Digite seu número do Seguro Social. Ele é necessário para emitir seu cartão.",
+            "continue_button": "Continuar",
+            "tin_rejected": "Isso não corresponde ao formato de TIN de {{country}}. Confira e tente novamente.",
+            "ssn_rejected": "Este número do Seguro Social não foi aceito. Confira e tente novamente.",
+            "confirm_title": "Confirme seu TIN",
+            "confirm_body": "Não será possível alterá-lo depois de salvar. Se estiver errado, entre em contato com o suporte para corrigi-lo.",
+            "confirm_button": "Salvar TIN",
+            "edit_button": "Editar",
+            "error_title": "Não conseguimos salvar seu TIN",
+            "error_body": "Tente novamente em instantes."
         }
     },
     "notifications": {

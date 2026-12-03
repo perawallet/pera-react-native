@@ -1809,7 +1809,10 @@
             "auto_funding_unavailable_title": "Le financement automatique n’est pas encore disponible",
             "auto_funding_unavailable_body": "Cette carte ne peut pas être autorisée pour le financement automatique pour le moment. Vous pouvez continuer à utiliser le financement manuel.",
             "auto_funding_rejected_title": "Autorisation de financement automatique refusée",
-            "auto_funding_rejected_body": "L’autorisation n’a pas pu être vérifiée. Réessayez ou continuez à utiliser le financement manuel."
+            "auto_funding_rejected_body": "L’autorisation n’a pas pu être vérifiée. Réessayez ou continuez à utiliser le financement manuel.",
+            "issuance_tax_id_title": "Ajoutez votre numéro d’identification fiscale",
+            "issuance_tax_id_body": "Votre carte pourra être émise dès que votre numéro d’identification fiscale sera ajouté.",
+            "issuance_tax_id_button": "Ajouter le NIF"
         },
         "rewards": {
             "navigation_title": "Récompenses",
@@ -2341,6 +2344,20 @@
             "subtitle": "Pour commencer, connectez le wallet que vous souhaitez utiliser pour configurer votre compte.",
             "change": "Modifier",
             "create_account": "Créer un compte"
+        },
+        "tax_id": {
+            "navigation_title": "Identifiant fiscal",
+            "body": "Saisissez le numéro d’identification fiscale délivré par votre pays de résidence fiscale. Il est nécessaire pour émettre votre carte.",
+            "body_us": "Saisissez votre numéro de sécurité sociale. Il est nécessaire pour émettre votre carte.",
+            "continue_button": "Continuer",
+            "tin_rejected": "Ce numéro ne correspond pas au format du NIF de ce pays : {{country}}. Vérifiez-le et réessayez.",
+            "ssn_rejected": "Ce numéro de sécurité sociale n’a pas été accepté. Vérifiez-le et réessayez.",
+            "confirm_title": "Confirmez votre NIF",
+            "confirm_body": "Vous ne pourrez plus le modifier après l’enregistrement. S’il est incorrect, contactez le support pour le faire corriger.",
+            "confirm_button": "Enregistrer le NIF",
+            "edit_button": "Modifier",
+            "error_title": "Impossible d’enregistrer votre NIF",
+            "error_body": "Réessayez dans un instant."
         }
     },
     "notifications": {

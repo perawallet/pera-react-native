@@ -1801,7 +1801,10 @@
             "auto_funding_unavailable_title": "Auto-Funding ist noch nicht verfügbar",
             "auto_funding_unavailable_body": "Diese Karte kann derzeit nicht für Auto-Funding autorisiert werden. Du kannst weiterhin die manuelle Finanzierung nutzen.",
             "auto_funding_rejected_title": "Auto-Funding-Autorisierung abgelehnt",
-            "auto_funding_rejected_body": "Die Autorisierung konnte nicht bestätigt werden. Versuche es erneut oder nutze weiterhin die manuelle Finanzierung."
+            "auto_funding_rejected_body": "Die Autorisierung konnte nicht bestätigt werden. Versuche es erneut oder nutze weiterhin die manuelle Finanzierung.",
+            "issuance_tax_id_title": "Steuer-ID hinzufügen",
+            "issuance_tax_id_body": "Deine Karte kann ausgestellt werden, sobald deine Steuer-Identifikationsnummer hinterlegt ist.",
+            "issuance_tax_id_button": "Steuer-ID hinzufügen"
         },
         "rewards": {
             "navigation_title": "Prämien",
@@ -2333,6 +2336,20 @@
             "subtitle": "Verbinde zunächst das Wallet, das du zur Einrichtung deines Kontos verwenden möchtest.",
             "change": "Ändern",
             "create_account": "Konto erstellen"
+        },
+        "tax_id": {
+            "navigation_title": "Steuer-ID",
+            "body": "Gib die Steuer-Identifikationsnummer ein, die dir das Land deines steuerlichen Wohnsitzes ausgestellt hat. Sie wird für die Ausstellung deiner Karte benötigt.",
+            "body_us": "Gib deine Sozialversicherungsnummer ein. Sie wird für die Ausstellung deiner Karte benötigt.",
+            "continue_button": "Weiter",
+            "tin_rejected": "Das entspricht nicht dem Format der Steuer-ID für {{country}}. Prüfe sie und versuche es erneut.",
+            "ssn_rejected": "Diese Sozialversicherungsnummer wurde nicht akzeptiert. Prüfe sie und versuche es erneut.",
+            "confirm_title": "Steuer-ID bestätigen",
+            "confirm_body": "Nach dem Speichern kannst du sie nicht mehr ändern. Falls sie falsch ist, wende dich an den Support, um sie korrigieren zu lassen.",
+            "confirm_button": "Steuer-ID speichern",
+            "edit_button": "Bearbeiten",
+            "error_title": "Steuer-ID konnte nicht gespeichert werden",
+            "error_body": "Versuche es gleich noch einmal."
         }
     },
     "notifications": {

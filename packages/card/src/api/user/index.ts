@@ -13,6 +13,9 @@
 export {
     fetchUser,
     fetchVerificationSession,
+    setUserTaxId,
     type FetchUserParams,
     type FetchVerificationSessionParams,
+    type SetUserTaxIdParams,
 } from './endpoints'
+export { CardTaxIdInvalidError } from './errors'
