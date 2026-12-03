@@ -52,7 +52,7 @@ import { useBottomSheet } from '@modules/bottom-sheet'
 import { RekeyToQuantumIntroScreen } from '@modules/rekey/screens/rekey-to-quantum/RekeyToQuantumIntroScreen'
 
 import { seedHdAccount, SheetHost } from './__fixtures__/accountOptions'
-import { HD_TEST_ADDRESS } from './__fixtures__/onboarding'
+import { ALGO25_TEST_ADDRESS, HD_TEST_ADDRESS } from './__fixtures__/onboarding'
 import { QUANTUM_TEST_ADDRESS } from './__fixtures__/quantum'
 import { SLOW_WAIT_TIMEOUT_MS } from './__fixtures__/timeouts'
 
@@ -142,6 +142,18 @@ const withEthereum = (account: WalletAccount): WalletAccount => ({
     },
 })
 
+const ALGO25_ACCOUNT: WalletAccount = {
+    id: 'algo25-source',
+    custody: { kind: 'local', seed: null },
+    chains: {
+        algorand: {
+            address: ALGO25_TEST_ADDRESS,
+            keyPairId: 'algo25-source-key',
+        },
+    },
+    name: 'Algo25 source',
+}
+
 const QUANTUM_ACCOUNT: WalletAccount = {
     id: 'quantum-authority',
     custody: { kind: 'local', seed: 'quantum' },
@@ -213,6 +225,26 @@ describe('Flow: quantum security on a Universal Wallet account', () => {
                 Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy()
         expect(screen.getByText('rekey.to_quantum.intro.lead')).toBeTruthy()
+    })
+
+    it('Given an Algo25 account while Ethereum is enabled, when the user opens the quantum intro, then it shows the Algorand lead and no other-networks point', async () => {
+        useAccountsStore
+            .getState()
+            .setAccounts([ALGO25_ACCOUNT, QUANTUM_ACCOUNT])
+
+        renderWithNavigation(RekeyToQuantumIntroScreen, 'RekeyToQuantumIntro', {
+            initialParams: { sourceAddress: ALGO25_TEST_ADDRESS },
+            additionalScreens: QUANTUM_REKEY_SCREENS,
+        })
+
+        expect(
+            await screen.findByText('rekey.to_quantum.intro.lead'),
+        ).toBeTruthy()
+        expect(
+            screen.queryByText(
+                'rekey.to_quantum.intro.expect_other_networks_title',
+            ),
+        ).toBeNull()
     })
 
     it('Given a Universal Wallet account rekeyed to a quantum account, when the account options sheet opens, then only the Algorand row shows the quantum-secure label', async () => {

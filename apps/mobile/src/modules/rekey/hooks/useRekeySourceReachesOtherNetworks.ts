@@ -26,7 +26,7 @@ export const useRekeySourceReachesOtherNetworks = (
     const { chainId } = scope
 
     return useMemo(
-        () => !!source && reachesOtherChainFamilies(source, chainId),
+        () => source !== null && reachesOtherChainFamilies(source, chainId),
         [source, chainId],
     )
 }

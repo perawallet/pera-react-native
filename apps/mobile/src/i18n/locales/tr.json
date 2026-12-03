@@ -773,7 +773,7 @@
         "rekeyed_shared_description": "Hesabın, paylaşılan bir hesaba rekey yapılmış durumda. Bu hesaba ait işlemler paylaşılan hesap tarafından yetkilendirilecek.",
         "rekeyed_ledger_description": "Hesabın, bir Ledger hardware wallet üzerindeki hesaba rekey yapılmış durumda. Bu hesaba ait işlemlerin Ledger cihazında yetkilendirilmesi gerekir.",
         "rekeyed_ledger_to_ledger_description": "Ledger hesabın, başka bir Ledger hardware wallet üzerindeki hesaba rekey yapılmış durumda. Bu hesaba ait işlemler diğer Ledger cihazı tarafından yetkilendirilecek.",
-        "rekeyed_quantum_description": "Hesabının Algorand adresine, cüzdanındaki bir Quantum hesabına rekey yapılmış durumda. Bu hesaba ait Algorand işlemleri kuantum sonrası kriptografi kullanılarak o hesap tarafından yetkilendirilecek.",
+        "rekeyed_quantum_description": "Hesabının Algorand adresi, cüzdanındaki bir Quantum hesabına rekey yapılmış durumda. Bu hesaba ait Algorand işlemleri kuantum sonrası kriptografi kullanılarak o hesap tarafından yetkilendirilecek.",
         "hd_wallet_title": "Universal Wallet",
         "hd_wallet_description": "Hepsi aynı anahtarı kullanan yeni hesaplar türetmeni sağlayan cüzdan.",
         "multisig_title": "Paylaşılan hesap",
