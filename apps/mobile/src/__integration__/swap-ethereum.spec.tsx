@@ -708,6 +708,50 @@ describe('Flow: Swap from an Ethereum account', () => {
         expect(error.textContent).toBe('swap.quote.no_route')
     })
 
+    it('Given no amount typed, when the form opens, then the receive fiat line shows a zero instead of ---', async () => {
+        await typeAmountOnTokenToEtherForm()
+
+        renderWithNavigation(SwapFormHost, 'SwapFormHost')
+        await waitFor(() => expect(host).not.toBeNull())
+
+        const fiat = await screen.findByTestId(
+            'swap-receive-fiat-value',
+            undefined,
+            FORM_TIMEOUT,
+        )
+        expect(fiat.textContent).toContain('0.00')
+        expect(fiat.textContent).not.toContain('---')
+    })
+
+    it('Given a quote with no fiat value, when the receive amount fills, then the receive fiat line is hidden', async () => {
+        await typeAmountOnTokenToEtherForm()
+        server.use(
+            mockCreateSwapQuotes({
+                response: { results: [tokenToEtherOffer] },
+            }),
+        )
+
+        await renderFormAndType()
+
+        await waitFor(
+            () =>
+                expect(
+                    screen.getByTestId('swap-receive-amount').textContent,
+                ).not.toBe('0.00'),
+            FORM_TIMEOUT,
+        )
+        // The price lookup starts once the amount fills; wait for its skeleton to go so a null line means hidden.
+        await waitFor(
+            () =>
+                expect(
+                    screen.queryByTestId('swap-receive-fiat-value-skeleton'),
+                ).toBeNull(),
+            FORM_TIMEOUT,
+        )
+        expect(screen.queryByTestId('swap-receive-fiat-value')).toBeNull()
+        expect(screen.queryByText('---')).toBeNull()
+    })
+
     it('Given an account on two chains, when it picks an Ethereum asset in the pay picker, then the form moves to Ethereum and stays there', async () => {
         await selectTwoChainAccount()
         await seedSenderEther('10000000000000000000')

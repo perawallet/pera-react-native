@@ -12,20 +12,18 @@
 
 import { makeStyles } from '@rneui/themed'
 
-export const useStyles = makeStyles(theme => ({
-    pill: {
-        alignItems: 'center',
-        paddingVertical: theme.spacing.xs,
-        paddingHorizontal: theme.spacing.lg,
-        borderWidth: theme.borders.sm,
-        borderColor: theme.colors.layerGray,
-        borderRadius: theme.borderRadius.full,
-    },
-    display: {
-        maxWidth: '100%',
-        gap: theme.spacing.xs,
-    },
-    name: {
-        color: theme.colors.textGrayLighter,
-    },
-}))
+export const useStyles = makeStyles(theme => {
+    return {
+        container: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingRight: theme.spacing.md,
+            paddingLeft: theme.spacing.xs,
+            gap: theme.spacing.sm,
+            // Full radius so the trigger stays pill-shaped when the account
+            // renders two lines (name/address + name-service name).
+            borderRadius: theme.borderRadius.full,
+            backgroundColor: theme.colors.background,
+        },
+    }
+})

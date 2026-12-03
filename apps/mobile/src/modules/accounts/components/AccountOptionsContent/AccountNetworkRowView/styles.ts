@@ -33,6 +33,10 @@ export const useStyles = makeStyles(theme => ({
     networkAddress: {
         color: theme.colors.textGray,
     },
+    securityLabel: {
+        alignSelf: 'flex-start',
+        marginTop: theme.spacing.xs,
+    },
     networkActions: {
         flexDirection: 'row',
         gap: theme.spacing.sm,

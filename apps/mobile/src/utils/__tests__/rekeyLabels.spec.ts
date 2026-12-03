@@ -91,7 +91,7 @@ describe('authorityTransitionLabel on Algorand', () => {
 
     it('names the quantum signer for a rekey to a Quantum auth account', () => {
         expect(transitionLabel({ from: 'watch', to: 'quantum' })).toEqual({
-            labelKey: 'account_info.type_rekeyed_signer',
+            labelKey: 'account_info.type_rekeyed_on_algorand_signer',
             signerKey: 'account_info.rekey_signer_quantum',
             descriptionKey: 'account_type_info.rekeyed_quantum_description',
         })

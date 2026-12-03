@@ -1046,6 +1046,7 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         ),
         invalidateAccountQueriesForAddresses: vi.fn(),
         useFindAccountByAddress: vi.fn(() => null),
+        reachesOtherChainFamilies: vi.fn(() => false),
         useLocalKeyTransactionSigner: vi.fn(() => ({
             signTransactions: vi.fn().mockResolvedValue([]),
         })),

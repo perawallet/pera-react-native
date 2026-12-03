@@ -15,6 +15,7 @@ import type { PeraAsset } from '@perawallet/wallet-core-assets'
 import type { SeededWallet } from '../data/seedWallet'
 import { assetsHeldBy, benchAssets } from '../data/generators'
 import type { BenchScale } from '../runner/types'
+import { directGet, queryParam, type FixtureHandler } from './fixtureNetwork'
 import { evmRpcHandlers, mockShouldRefresh, peraEvmHandlers } from './handlers'
 
 const ALGO_TOTAL_SUPPLY = '10000000000000000'
@@ -76,6 +77,16 @@ const idsFromBody = (body: string): string[] => {
         : []
 }
 
+const idsFromQuery = (query: string): string[] =>
+    (queryParam(query, 'asset_ids') ?? '').split(',').filter(Boolean)
+
+// Not `HttpResponse.json`: it sizes the body with a `Blob`, which on React
+// Native is another pass over the text and a native call for every response.
+const jsonResponse = (body: unknown): Response =>
+    new Response(JSON.stringify(body), {
+        headers: { 'Content-Type': 'application/json' },
+    })
+
 /**
  * The Pera backend's asset, price and history endpoints, answering from the
  * generated universe: each request gets exactly the ids it asked for, in the
@@ -84,7 +95,7 @@ const idsFromBody = (body: string): string[] => {
  */
 const peraBackendHandlers = (
     universe: readonly PeraAsset[],
-): RequestHandler[] => {
+): FixtureHandler[] => {
     const byId = new Map(universe.map(asset => [asset.assetId, asset]))
     const assetsFor = (ids: string[]) => ({
         results: ids.flatMap(id => {
@@ -95,14 +106,8 @@ const peraBackendHandlers = (
     })
 
     return [
-        http.get('*/v1/assets/', ({ request }) =>
-            HttpResponse.json(
-                assetsFor(
-                    (new URL(request.url).searchParams.get('asset_ids') ?? '')
-                        .split(',')
-                        .filter(Boolean),
-                ),
-            ),
+        directGet('/v1/assets/', query =>
+            jsonResponse(assetsFor(idsFromQuery(query))),
         ),
         http.post('*/v2/assets/', async ({ request }) =>
             HttpResponse.json(assetsFor(idsFromBody(await request.text()))),
@@ -131,21 +136,17 @@ const peraBackendHandlers = (
             }),
         ),
         // Every third asset has no price, as the seeded prices leave it.
-        http.get('*/api/v3/asset-prices', ({ request }) =>
-            HttpResponse.json(
-                (new URL(request.url).searchParams.get('asset_ids') ?? '')
-                    .split(',')
-                    .filter(Boolean)
-                    .map(id => ({
-                        asset_id: id,
-                        price:
-                            (Number(id) - Number(universe[0]?.assetId ?? 0)) %
-                                3 ===
-                            0
-                                ? null
-                                : '0.5',
-                        currency: 'USD',
-                    })),
+        directGet('/api/v3/asset-prices', query =>
+            jsonResponse(
+                idsFromQuery(query).map(id => ({
+                    asset_id: id,
+                    price:
+                        (Number(id) - Number(universe[0]?.assetId ?? 0)) % 3 ===
+                        0
+                            ? null
+                            : '0.5',
+                    currency: 'USD',
+                })),
             ),
         ),
         http.get('*/v1/accounts/:address/transactions/', () =>
@@ -253,7 +254,7 @@ export const syncFixtureHandlers = (
     wallet: SeededWallet,
     scale: BenchScale,
     { refresh, amounts = { variant: 0 } }: SyncFixtureOptions,
-): RequestHandler[] => {
+): FixtureHandler[] => {
     const universe = benchAssets(scale.heavyAccountAssets)
 
     const heldByAddress = new Map(

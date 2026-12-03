@@ -197,6 +197,7 @@ auditConfig:
     - GHSA-3g3m-2fjr-6pw4 # glob: AbortSignal cancellation bypass
     - GHSA-qxr8-q827-836c # glob: `ignore` patterns skip the brace-expansion limit (fixed in 14.0.6)
     - GHSA-g3hv-75wg-m249 # minimatch: denial of service via globparts amplification
+    - GHSA-c859-jr93-m5j4 # minimatch: escape() output can match more or less than the literal (fixed in 11.0.8)
     # The advisory covers every picomatch up to 4.0.7 and names 4.0.8 as the fix,
     # which is not on npm yet (latest is 4.0.7), so no override can reach it. Its consumers are build and test tooling only
     # (@expo/cli, @expo/metro-config, micromatch, anymatch, tinyglobby, fdir,
@@ -263,6 +264,10 @@ minimumReleaseAgeExclude:
   # Windows cmd.exe escaping path. Pinned so it stops applying once 7.1.0
   # clears the gate on its own.
   - cross-spawn@7.1.0
+  # The websocket-driver audit floor (see the override). Same sole maintainer
+  # (jcoglan) as 0.7.5, no install scripts, and 0.8.1/0.8.2 only change frame
+  # buffering. Pinned so it stops applying once 0.8.2 clears the gate on its own.
+  - websocket-driver@0.8.2
   # The node-forge audit floor (see the override). Same three Digital Bazaar
   # maintainers as 1.4.0, no install scripts, no dependencies. Pinned to the
   # version so it stops applying once 1.4.1 clears the gate on its own.
@@ -535,10 +540,17 @@ overrides:
   react-native-quick-base64: 3.0.1
   react-native-quick-crypto: 1.1.9
   # Eight advisories patched in 8.12.2 (TLS validation, cache poisoning, DoS).
+  # GHSA-6jpm-p5cq-9q44 (input sourcemap sourcesContent leaks), patched in 5.51.3.
+  terser@>=5.0.0 <5.51.3: 5.51.3
   undici@>=8.0.0 <8.12.2: 8.12.2
   uuid@<14: 14.0.0
-  ws@>=7.0.0 <7.5.11: 7.5.11
-  ws@>=8.0.0 <8.20.1: '>=8.20.1'
+  # The 0.8.x advisories (message corruption, header crash, unbounded
+  # buffering), the last of them patched in 0.8.2. Reached only through
+  # firebase's faye-websocket client, which never uses the draft-75/76 paths
+  # 0.8.0 turns off by default; pinned to the lowest version that clears all.
+  websocket-driver@<0.8.2: 0.8.2
+  ws@>=7.0.0 <7.5.14: 7.5.14
+  ws@>=8.0.0 <8.23.0: '>=8.23.0'
   yaml@2: 2.8.3
   # GHSA-mrhx-c7xc-m3w5 floor for every 4.x copy, so that advisory's audit
   # ignore can only ever cover the unpatchable 3.x line.

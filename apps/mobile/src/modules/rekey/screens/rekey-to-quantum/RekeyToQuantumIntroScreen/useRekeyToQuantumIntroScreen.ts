@@ -10,21 +10,37 @@
  limitations under the License
  */
 
+import { useMemo } from 'react'
+import { useRoute, type RouteProp } from '@react-navigation/native'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import type { RekeyIntroCopy } from '@modules/rekey/components/RekeyIntroScreen'
+import type {
+    RekeyIntroCopy,
+    RekeyIntroExpectation,
+} from '@modules/rekey/components/RekeyIntroScreen'
+import { useRekeySourceReachesOtherNetworks } from '@modules/rekey/hooks/useRekeySourceReachesOtherNetworks'
+import type { RekeyToQuantumStackParamList } from '@modules/rekey/routes/rekey-to-quantum/types'
 
-const COPY: RekeyIntroCopy = {
+const BASE_COPY: Omit<RekeyIntroCopy, 'expectationKeys'> = {
     titleKey: i18nKey('rekey.to_quantum.intro.title'),
+    leadKey: i18nKey('rekey.to_quantum.intro.lead'),
     bodyKey: i18nKey('rekey.to_quantum.intro.body'),
     learnMoreKey: i18nKey('rekey.to_quantum.intro.learn_more'),
     expectLabelKey: i18nKey('rekey.to_quantum.intro.expect_label'),
     ctaKey: i18nKey('rekey.to_quantum.intro.cta'),
-    expectationKeys: [
-        i18nKey('rekey.to_quantum.intro.expect_1'),
-        i18nKey('rekey.to_quantum.intro.expect_2'),
-        i18nKey('rekey.to_quantum.intro.expect_3'),
-        i18nKey('rekey.to_quantum.intro.expect_4'),
-    ],
+}
+
+const EXPECTATIONS: readonly RekeyIntroExpectation[] = [
+    i18nKey('rekey.to_quantum.intro.expect_1'),
+    i18nKey('rekey.to_quantum.intro.expect_2'),
+    i18nKey('rekey.to_quantum.intro.expect_3'),
+    i18nKey('rekey.to_quantum.intro.expect_4'),
+]
+
+const OTHER_NETWORKS_EXPECTATION: RekeyIntroExpectation = {
+    titleKey: i18nKey('rekey.to_quantum.intro.expect_other_networks_title'),
+    descriptionKey: i18nKey(
+        'rekey.to_quantum.intro.expect_other_networks_body',
+    ),
 }
 
 export type UseRekeyToQuantumIntroScreenResult = {
@@ -32,4 +48,23 @@ export type UseRekeyToQuantumIntroScreenResult = {
 }
 
 export const useRekeyToQuantumIntroScreen =
-    (): UseRekeyToQuantumIntroScreenResult => ({ copy: COPY })
+    (): UseRekeyToQuantumIntroScreenResult => {
+        const { sourceAddress } =
+            useRoute<
+                RouteProp<RekeyToQuantumStackParamList, 'RekeyToQuantumIntro'>
+            >().params
+        const reachesOtherNetworks =
+            useRekeySourceReachesOtherNetworks(sourceAddress)
+
+        const copy = useMemo<RekeyIntroCopy>(
+            () => ({
+                ...BASE_COPY,
+                expectationKeys: reachesOtherNetworks
+                    ? [OTHER_NETWORKS_EXPECTATION, ...EXPECTATIONS]
+                    : EXPECTATIONS,
+            }),
+            [reachesOtherNetworks],
+        )
+
+        return { copy }
+    }

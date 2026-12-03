@@ -23,6 +23,9 @@ export const useStyles = makeStyles(theme => {
             paddingTop: theme.spacing.lg,
             gap: theme.spacing.md,
         },
+        account: {
+            alignSelf: 'flex-start',
+        },
         // Gap between the pay and receive sections (the absolutely-positioned
         // controls row sits on top and is out of flow). Part of the shared
         // layout.

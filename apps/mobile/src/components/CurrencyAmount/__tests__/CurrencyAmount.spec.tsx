@@ -66,6 +66,71 @@ describe('CurrencyAmount', () => {
         expect(container.textContent).toContain('---')
     })
 
+    describe('shouldHideWhenUnknown', () => {
+        it('renders nothing for an unknown value', () => {
+            const { container } = render(
+                <CurrencyAmount
+                    value={null}
+                    currency='USD'
+                    assetId={null}
+                    chainId={null}
+                    precision='compact'
+                    shouldHideWhenUnknown
+                />,
+            )
+            expect(container.textContent).toBe('')
+            expect(container.textContent).not.toContain('---')
+        })
+
+        it('keeps the skeleton while the value loads, under a testID derived from the amount', () => {
+            const { container } = render(
+                <CurrencyAmount
+                    value={null}
+                    currency='USD'
+                    assetId={null}
+                    chainId={null}
+                    precision='compact'
+                    shouldHideWhenUnknown
+                    isLoading
+                    testID='fiat'
+                />,
+            )
+            expect(screen.getByTestId('fiat-skeleton')).toBeTruthy()
+            expect(container.textContent).not.toContain('---')
+        })
+
+        it('still renders a known value', () => {
+            const { container } = render(
+                <CurrencyAmount
+                    value={new Decimal(100)}
+                    currency='USD'
+                    assetId={null}
+                    chainId={null}
+                    precision='compact'
+                    shouldHideWhenUnknown
+                />,
+            )
+            expect(container.textContent).toContain('100')
+        })
+
+        it('renders nothing for an unknown value in privacy mode', () => {
+            vi.mocked(useSettings).mockReturnValueOnce({
+                privacyMode: true,
+            } as ReturnType<typeof useSettings>)
+            const { container } = render(
+                <CurrencyAmount
+                    value={null}
+                    currency='USD'
+                    assetId={null}
+                    chainId={null}
+                    precision='compact'
+                    shouldHideWhenUnknown
+                />,
+            )
+            expect(container.textContent).toBe('')
+        })
+    })
+
     it('applies prefix when provided', () => {
         const { container } = render(
             <CurrencyAmount
