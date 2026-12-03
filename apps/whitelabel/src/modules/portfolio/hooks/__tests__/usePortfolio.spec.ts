@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
     isHoldingsPending: false,
     unreadChainIds: new Set<string>(),
     assets: new Map<string, unknown>(),
+    natives: new Map<string, unknown>(),
     usdToPreferred: vi.fn(),
     useAccountValueTotalsQuery: vi.fn(),
     useAccountHoldingSources: vi.fn(),
@@ -46,6 +47,10 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
     addressOn: () => 'ADDR',
     assetFromHoldingLiteRow: (row: { assetId: string }) =>
         mocks.assets.get(row.assetId) ?? null,
+}))
+
+vi.mock('@perawallet/wallet-core-assets', () => ({
+    findNativeAsset: (chainId: string) => mocks.natives.get(chainId),
 }))
 
 vi.mock('@perawallet/wallet-core-currencies', () => ({
@@ -85,6 +90,7 @@ describe('usePortfolio', () => {
         mocks.rows = []
         mocks.isHoldingsPending = false
         mocks.unreadChainIds = new Set()
+        mocks.natives = new Map()
         mocks.assets = new Map<string, unknown>([
             [
                 '0',
@@ -184,6 +190,54 @@ describe('usePortfolio', () => {
 
     it('leaves out a row whose asset metadata has not synced', () => {
         mocks.rows = [row('999', '5', null)]
+
+        const { result } = renderHook(() => usePortfolio())
+
+        expect(result.current.holdings).toEqual([])
+    })
+
+    it("lists each source chain's native coin even when no row was read for it", () => {
+        const baseScope = { chainId: 'base', networkId: 'sepolia' }
+        mocks.useAccountHoldingSources.mockReturnValue([
+            ...SOURCES,
+            { address: '0xADDR', scope: baseScope },
+        ])
+        mocks.natives = new Map<string, unknown>([
+            ['algorand', mocks.assets.get('0')],
+            [
+                'base',
+                {
+                    assetId: 'eth',
+                    name: 'Ether',
+                    unitName: 'ETH',
+                    decimals: 18,
+                },
+            ],
+        ])
+        mocks.rows = [row('0', '1500000', '0.25')]
+
+        const { result } = renderHook(() => usePortfolio())
+
+        expect(result.current.holdings.map(h => h.key)).toEqual([
+            'algorand:0',
+            'base:eth',
+        ])
+        const eth = result.current.holdings[1]!
+        expect(eth).toEqual(
+            expect.objectContaining({
+                symbol: 'ETH',
+                decimals: 18,
+                fiatValue: null,
+            }),
+        )
+        expect(eth.balance).toEqual(new Decimal(0))
+    })
+
+    it('adds no native rows while holdings are still loading', () => {
+        mocks.natives = new Map<string, unknown>([
+            ['algorand', mocks.assets.get('0')],
+        ])
+        mocks.isHoldingsPending = true
 
         const { result } = renderHook(() => usePortfolio())
 

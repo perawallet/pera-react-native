@@ -11,7 +11,7 @@
  */
 
 import { useMemo } from 'react'
-import type { Decimal } from 'decimal.js'
+import { Decimal } from 'decimal.js'
 import {
     addressOn,
     assetFromHoldingLiteRow,
@@ -21,9 +21,11 @@ import {
     useEnsureAccountEnriched,
     useSelectedAccount,
     useUnreadHoldingChainIds,
+    type AccountHoldingSource,
     type AccountHoldingsFilters,
     type AccountHoldingsLiteRow,
 } from '@perawallet/wallet-core-accounts'
+import { findNativeAsset } from '@perawallet/wallet-core-assets'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import { useCurrency } from '@perawallet/wallet-core-currencies'
 import {
@@ -105,6 +107,33 @@ const toHoldingRowModel = (
     ]
 }
 
+// A chain's read writes no native row for an address that never held the
+// coin, yet every enabled chain should still list it. Its value is unknown.
+const missingNativeRows = (
+    sources: readonly AccountHoldingSource[],
+    holdings: readonly HoldingRowModel[],
+): HoldingRowModel[] =>
+    sources.flatMap(({ scope: { chainId } }) => {
+        const native = findNativeAsset(chainId)
+        if (!native) return []
+        const key = `${chainId}:${native.assetId}`
+        if (holdings.some(holding => holding.key === key)) return []
+        return [
+            {
+                key,
+                assetId: native.assetId,
+                chainId,
+                name: native.name || native.unitName || native.assetId,
+                symbol: native.unitName ?? '',
+                logoUri: native.peraMetadata?.logo ?? undefined,
+                logoSvg: native.peraMetadata?.logoSvg ?? undefined,
+                balance: new Decimal(0),
+                decimals: native.decimals,
+                fiatValue: null,
+            },
+        ]
+    })
+
 export const usePortfolio = (): UsePortfolioResult => {
     const account = useSelectedAccount()
     const scope = useHomeChainScope()
@@ -130,13 +159,14 @@ export const usePortfolio = (): UsePortfolioResult => {
         useAccountAssetsQuery(sources, { filters: HOLDINGS_FILTERS })
     const unreadChainIds = useUnreadHoldingChainIds(sources)
 
-    const holdings = useMemo(
-        () =>
-            rows.flatMap(row =>
-                toHoldingRowModel(row, unreadChainIds, usdToPreferred),
-            ),
-        [rows, unreadChainIds, usdToPreferred],
-    )
+    const holdings = useMemo(() => {
+        const read = rows.flatMap(row =>
+            toHoldingRowModel(row, unreadChainIds, usdToPreferred),
+        )
+        return isHoldingsPending
+            ? read
+            : [...read, ...missingNativeRows(sources, read)]
+    }, [rows, unreadChainIds, usdToPreferred, sources, isHoldingsPending])
 
     const totalFiat = useMemo(
         () => (hasFiatTotal ? usdToPreferred(portfolioFiatValue) : null),
