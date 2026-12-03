@@ -10,12 +10,12 @@
  limitations under the License
  */
 
-import { addressOn, useDelegatedAccount } from '@perawallet/wallet-core-accounts'
-import { isQuantumAccount } from '@perawallet/wallet-core-chain-algorand/accounts'
 import {
-    i18nKey,
-    type I18nKey,
-} from '@perawallet/wallet-core-chain-contract'
+    addressOn,
+    useDelegatedAccount,
+    usesNonPrimaryScheme,
+} from '@perawallet/wallet-core-accounts'
+import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import type { AccountChainSectionProps } from '@modules/accounts'
 
@@ -28,7 +28,8 @@ export const useAlgorandSecurityLabel = ({
         scope.chainId,
     )
 
-    return delegated !== null && isQuantumAccount(delegated)
+    // Algorand's post-quantum scheme is its only non-primary one.
+    return delegated !== null && usesNonPrimaryScheme(delegated, scope.chainId)
         ? i18nKey('account_options.quantum_secure_algorand')
         : null
 }

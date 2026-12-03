@@ -13,7 +13,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { useDelegatedAccount } from '@perawallet/wallet-core-accounts'
+import {
+    useDelegatedAccount,
+    usesNonPrimaryScheme,
+} from '@perawallet/wallet-core-accounts'
 import { accountForType } from '@test-utils/accountCustody'
 import { useAlgorandSecurityLabel } from '../useAlgorandSecurityLabel'
 
@@ -22,6 +25,7 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
         typeof import('@perawallet/wallet-core-accounts')
     >()),
     useDelegatedAccount: vi.fn(() => null),
+    usesNonPrimaryScheme: vi.fn(() => false),
 }))
 
 const SCOPE: ChainScope = { chainId: 'algorand', networkId: 'mainnet' }
@@ -39,25 +43,26 @@ const labelFor = () =>
 describe('useAlgorandSecurityLabel', () => {
     beforeEach(() => {
         vi.mocked(useDelegatedAccount).mockReturnValue(null)
+        vi.mocked(usesNonPrimaryScheme).mockReturnValue(false)
     })
 
     it('labels an Algorand address rekeyed to a quantum account', () => {
-        vi.mocked(useDelegatedAccount).mockReturnValue(
-            accountForType('quantum'),
-        )
+        const quantum = accountForType('quantum')
+        vi.mocked(useDelegatedAccount).mockReturnValue(quantum)
+        vi.mocked(usesNonPrimaryScheme).mockReturnValue(true)
 
         expect(labelFor()).toBe('account_options.quantum_secure_algorand')
         expect(useDelegatedAccount).toHaveBeenCalledWith('HD_ADDR', 'algorand')
+        expect(usesNonPrimaryScheme).toHaveBeenCalledWith(quantum, 'algorand')
     })
 
-    it.each(['standalone', 'hardware', 'hdWallet', 'multisig'] as const)(
-        'has no label for a rekey to a %s account',
-        kind => {
-            vi.mocked(useDelegatedAccount).mockReturnValue(accountForType(kind))
+    it('has no label for a rekey to an account signing with the primary scheme', () => {
+        vi.mocked(useDelegatedAccount).mockReturnValue(
+            accountForType('standalone'),
+        )
 
-            expect(labelFor()).toBeNull()
-        },
-    )
+        expect(labelFor()).toBeNull()
+    })
 
     it('has no label when the address is not rekeyed to an account in the wallet', () => {
         expect(labelFor()).toBeNull()

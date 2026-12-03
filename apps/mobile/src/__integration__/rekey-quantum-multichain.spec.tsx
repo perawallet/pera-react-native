@@ -228,7 +228,9 @@ describe('Flow: quantum security on a Universal Wallet account', () => {
 
         render(optionsSheetOf(hd))
 
-        const algorandRow = await screen.findByTestId('account_network_algorand')
+        const algorandRow = await screen.findByTestId(
+            'account_network_algorand',
+        )
         await waitFor(
             () =>
                 expect(

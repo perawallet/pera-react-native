@@ -696,7 +696,9 @@ describe('eligibleChains', () => {
 
 describe('reachesOtherChainFamilies', () => {
     const ALGORAND = 'algorand' as ChainId
-    const onAlgorand = { [ALGORAND]: { address: ALGORAND_ADDRESS, keyPairId: 'k' } }
+    const onAlgorand = {
+        [ALGORAND]: { address: ALGORAND_ADDRESS, keyPairId: 'k' },
+    }
 
     beforeEach(() => {
         ledgerApps.clear()

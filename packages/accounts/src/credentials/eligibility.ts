@@ -171,10 +171,11 @@ export const reachesOtherChainFamilies = (
 ): boolean => {
     const { chains } = getProvider()
     if (!chains.has(chainId)) return false
-    const { family } = chains.get(chainId).descriptor
-    return eligibleChains(account).some(
-        id => chains.get(id).descriptor.family !== family,
+    const families = new Set(
+        eligibleChains(account).map(id => chains.get(id).descriptor.family),
     )
+    families.delete(chains.get(chainId).descriptor.family)
+    return families.size > 0
 }
 
 /**

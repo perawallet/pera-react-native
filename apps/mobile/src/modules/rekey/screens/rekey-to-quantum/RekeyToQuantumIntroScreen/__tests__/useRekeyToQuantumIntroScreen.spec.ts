@@ -77,9 +77,7 @@ describe('useRekeyToQuantumIntroScreen', () => {
     it('keeps the Algorand lead when the source does not reach other networks', () => {
         const { result } = renderHook(() => useRekeyToQuantumIntroScreen())
 
-        expect(result.current.copy.leadKey).toBe(
-            'rekey.to_quantum.intro.lead',
-        )
+        expect(result.current.copy.leadKey).toBe('rekey.to_quantum.intro.lead')
         expect(result.current.copy.expectationKeys).not.toContainEqual(
             OTHER_NETWORKS,
         )

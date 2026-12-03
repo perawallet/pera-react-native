@@ -38,7 +38,9 @@ const EXPECTATIONS: readonly RekeyIntroExpectation[] = [
 
 const OTHER_NETWORKS_EXPECTATION: RekeyIntroExpectation = {
     titleKey: i18nKey('rekey.to_quantum.intro.expect_other_networks_title'),
-    descriptionKey: i18nKey('rekey.to_quantum.intro.expect_other_networks_body'),
+    descriptionKey: i18nKey(
+        'rekey.to_quantum.intro.expect_other_networks_body',
+    ),
 }
 
 export type UseRekeyToQuantumIntroScreenResult = {

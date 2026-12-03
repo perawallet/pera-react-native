@@ -53,14 +53,13 @@ export const RekeyIntroScreen = ({
 
     const expectations = useMemo(
         () =>
-            copy.expectationKeys.map(
-                (expectation): NumberedListItem =>
-                    typeof expectation === 'string'
-                        ? t(expectation)
-                        : {
-                              title: t(expectation.titleKey),
-                              description: t(expectation.descriptionKey),
-                          },
+            copy.expectationKeys.map((expectation): NumberedListItem =>
+                typeof expectation === 'string'
+                    ? t(expectation)
+                    : {
+                          title: t(expectation.titleKey),
+                          description: t(expectation.descriptionKey),
+                      },
             ),
         [copy.expectationKeys, t],
     )

@@ -347,14 +347,10 @@ describe('rekey quantum account', () => {
     it('Given an Algo25 source, when the user opens the quantum intro, then it shows the Algorand lead and no other-networks point', async () => {
         const { source } = await seedRekeyInAccounts()
 
-        renderWithNavigation(
-            RekeyToQuantumIntroScreen,
-            'RekeyToQuantumIntro',
-            {
-                initialParams: { sourceAddress: addressOf(source) },
-                additionalScreens: QUANTUM_REKEY_SCREENS,
-            },
-        )
+        renderWithNavigation(RekeyToQuantumIntroScreen, 'RekeyToQuantumIntro', {
+            initialParams: { sourceAddress: addressOf(source) },
+            additionalScreens: QUANTUM_REKEY_SCREENS,
+        })
 
         expect(
             await screen.findByText('rekey.to_quantum.intro.lead'),
