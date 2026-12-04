@@ -10,17 +10,14 @@
  limitations under the License
  */
 
-import { AppError, ErrorCategory } from '@perawallet/wallet-core-shared'
-
 /** A non-2xx answer; `code` is the contract's Problem code, such as `action_signature_invalid`. */
-export class PqeApiError extends AppError {
+// oxlint-disable-next-line pera/typed-domain-errors -- this extension stays free of Pera packages so it can be handed to the PQ Enterprise team
+export class PqeApiError extends Error {
     readonly status: number
     readonly code?: string
 
     constructor(status: number, code?: string, detail?: string) {
-        super(detail ?? code ?? `PQ Enterprise answered ${status}`, {
-            category: ErrorCategory.NETWORK,
-        })
+        super(detail ?? code ?? `PQ Enterprise answered ${status}`)
         this.name = 'PqeApiError'
         this.status = status
         this.code = code
@@ -53,7 +50,7 @@ export const pqeFetch = async <T>({
     if (token) headers.Authorization = `Bearer ${token}`
     if (action) headers['Fractal-Action'] = action
 
-    // oxlint-disable-next-line no-restricted-globals -- the client of a customer's own PQ Enterprise host, not a Pera API
+    // oxlint-disable-next-line no-restricted-globals -- the client of a customer's own PQ Enterprise host
     const response = await fetch(`${apiUrl.replace(/\/$/, '')}${path}`, {
         method,
         headers,

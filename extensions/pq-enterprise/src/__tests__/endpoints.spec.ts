@@ -14,7 +14,7 @@ import { Decimal } from 'decimal.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { requestTransfer, toPqeTransaction } from '../endpoints'
 import { signedRequest } from '../flows'
-import type { PqeSessionContext } from '../session'
+import type { PqeSessionContext } from '../models'
 
 vi.mock('../flows', () => ({ signedRequest: vi.fn() }))
 

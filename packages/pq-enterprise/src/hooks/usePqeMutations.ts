@@ -11,22 +11,24 @@
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { keystoreSubtle } from '@perawallet/wallet-extension-provider'
 import {
-    createWallet,
-    grantSelfApprover,
+    decideApproval,
+    registerWithWorkspace,
     requestTransfer,
     submitTransaction,
+    type PqeConnectRequest,
+    type PqeDecision,
     type PqeTransferRequest,
-} from '../api/endpoints'
-import { decideApproval, registerWithWorkspace } from '../api/flows'
+} from '@perawallet/wallet-extension-pq-enterprise'
+import { keystoreSubtle } from '@perawallet/wallet-extension-provider'
 import {
     forgetOpenedKey,
     rememberOpenedKey,
     withPqeSession,
 } from '../api/session'
-import type { PqeConnectRequest, PqeDecision } from '../models'
+import { createDefaultWallet, grantSelfApprover } from '../api/workspace'
 import { sealPasskey } from '../passkey/sealedKey'
+import { registerPasskey } from '../passkey/softwarePasskey'
 import { usePqeStore } from '../store/store'
 import { PQE_QUERY_PREFIX } from './querykeys'
 
@@ -39,10 +41,12 @@ export const useConnectPqeMutation = () => {
     const invalidate = useInvalidatePqe()
     return useMutation({
         mutationFn: async (request: PqeConnectRequest) => {
-            const registration = await registerWithWorkspace(
-                request,
-                keystoreSubtle,
-            )
+            const registration = await registerWithWorkspace(request, {
+                credentialName: 'Pera Wallet',
+                createPasskey: input =>
+                    registerPasskey({ ...input, subtle: keystoreSubtle }),
+            })
+            const { key, pkcs8 } = registration.created
             usePqeStore.getState().setConnection(
                 {
                     apiUrl: request.apiUrl,
@@ -50,19 +54,16 @@ export const useConnectPqeMutation = () => {
                     credentialId: registration.credentialId,
                     principalId: registration.principalId,
                     principalName: registration.principalName,
-                    passkey: await sealPasskey(
-                        registration.key,
-                        registration.pkcs8,
-                    ),
+                    passkey: await sealPasskey(key, pkcs8),
                 },
                 registration.session,
             )
-            rememberOpenedKey(registration.credentialId, registration.key)
+            rememberOpenedKey(registration.credentialId, key)
             // A workspace Pera created is Pera's to run: it may submit, and it starts with a wallet.
             if (request.mode === 'create') {
                 await withPqeSession(async context => {
                     await grantSelfApprover(context)
-                    await createWallet(context)
+                    await createDefaultWallet(context)
                 })
             }
         },
@@ -82,7 +83,7 @@ export const useDisconnectPqe = () => {
 export const useCreatePqeWalletMutation = () => {
     const invalidate = useInvalidatePqe()
     return useMutation({
-        mutationFn: () => withPqeSession(createWallet),
+        mutationFn: () => withPqeSession(createDefaultWallet),
         onSuccess: invalidate,
     })
 }

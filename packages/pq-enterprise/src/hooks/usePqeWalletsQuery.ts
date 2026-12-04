@@ -12,7 +12,10 @@
 
 import { skipToken, useQuery } from '@tanstack/react-query'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { fetchWalletBalances, fetchWallets } from '../api/endpoints'
+import {
+    fetchWalletBalances,
+    fetchWallets,
+} from '@perawallet/wallet-extension-pq-enterprise'
 import { withPqeSession } from '../api/session'
 import type { PqeBalance, PqeWallet } from '../models'
 import { usePqeStore } from '../store/store'

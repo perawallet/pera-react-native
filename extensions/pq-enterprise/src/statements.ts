@@ -11,7 +11,7 @@
  */
 
 import { sha256 } from '@noble/hashes/sha2.js'
-import { encodeToBase64 } from '@perawallet/wallet-core-shared'
+import { fromByteArray } from 'base64-js'
 
 const ACTION_TAG = 'fractal/action/v1'
 const APPROVAL_TAG = 'fractal/approval/v1'
@@ -42,7 +42,7 @@ export const actionChallenge = (input: {
                     challenge: input.challenge,
                     method: input.method,
                     path: input.path,
-                    bodySha256: encodeToBase64(bodySha256(input.body)),
+                    bodySha256: fromByteArray(bodySha256(input.body)),
                     origin: input.origin,
                 }),
         ),

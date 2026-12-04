@@ -20,10 +20,14 @@ import {
     type KeystoreSigner,
     type SerializedAssertionResponse,
     type SerializedAttestationResponse,
-    type SerializedCreateOptions,
 } from '@perawallet/wallet-core-passkeys/webauthn'
+import type {
+    PqeAssertion,
+    PqeAttestation,
+    PqeCreationOptions,
+    PqePasskey,
+} from '@perawallet/wallet-extension-pq-enterprise'
 import { encodeToBase64 } from '@perawallet/wallet-core-shared'
-import type { PqeAssertion } from '../models'
 
 const ECDSA_P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const
 const ES256 = { name: 'ECDSA', hash: 'SHA-256' } as const
@@ -125,17 +129,12 @@ export const importPasskeyKey = async (
  */
 export const registerPasskey = async (input: {
     subtle: SubtleCrypto
-    creationOptions: SerializedCreateOptions
+    creationOptions: PqeCreationOptions
     origin: string
 }): Promise<{
     key: PqePasskeyKey
     pkcs8: Uint8Array
-    attestation: {
-        credentialId: string
-        attestationObject: string
-        clientDataJSON: string
-        transports: string[]
-    }
+    attestation: PqeAttestation
 }> => {
     const { key, pkcs8 } = await generatePasskeyKey(
         input.subtle,
@@ -189,3 +188,12 @@ export const assertPasskey = async (input: {
         userHandle: response.userHandle && b64urlToStd(response.userHandle),
     }
 }
+
+export const toPqePasskey = (
+    subtle: SubtleCrypto,
+    key: PqePasskeyKey,
+): PqePasskey => ({
+    publicKey: Uint8Array.of(0x04, ...key.publicKeyXY),
+    assert: ({ challenge, origin }) =>
+        assertPasskey({ subtle, key, challenge, origin }),
+})

@@ -11,7 +11,10 @@
  */
 
 import { skipToken, useQuery } from '@tanstack/react-query'
-import { fetchPendingApprovals, fetchTransactions } from '../api/endpoints'
+import {
+    fetchPendingApprovals,
+    fetchTransactions,
+} from '@perawallet/wallet-extension-pq-enterprise'
 import { withPqeSession } from '../api/session'
 import type { PqeApproval, PqeTransaction } from '../models'
 import { usePqeStore } from '../store/store'

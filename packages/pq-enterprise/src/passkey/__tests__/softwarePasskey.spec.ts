@@ -15,25 +15,21 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToB64url } from '@perawallet/wallet-core-passkeys/webauthn'
 import { decodeFromBase64 } from '@perawallet/wallet-core-shared'
 import { describe, expect, it } from 'vitest'
-import { assertPasskey, generatePasskeyKey } from '../softwarePasskey'
+import { generatePasskeyKey, toPqePasskey } from '../softwarePasskey'
 
 const subtle = webcrypto.subtle as unknown as SubtleCrypto
 const ORIGIN = 'http://localhost:3000'
 
-describe('assertPasskey', () => {
+describe('toPqePasskey', () => {
     it('produces an ES256 assertion the server can verify against the stored key', async () => {
         const { key } = await generatePasskeyKey(
             subtle,
             bytesToB64url(Uint8Array.of(1, 2, 3)),
         )
         const challenge = sha256(new TextEncoder().encode('challenge'))
+        const passkey = toPqePasskey(subtle, key)
 
-        const assertion = await assertPasskey({
-            subtle,
-            key,
-            challenge,
-            origin: ORIGIN,
-        })
+        const assertion = await passkey.assert({ challenge, origin: ORIGIN })
 
         const clientDataJSON = decodeFromBase64(assertion.clientDataJSON)
         const clientData = JSON.parse(new TextDecoder().decode(clientDataJSON))
@@ -47,14 +43,17 @@ describe('assertPasskey', () => {
             sha256(new TextEncoder().encode('localhost')),
         )
         expect(authenticatorData[32] & 0x05).toBe(0x05)
+        expect(passkey.publicKey[0]).toBe(0x04)
         const publicKey = createPublicKey({
             key: {
                 kty: 'EC',
                 crv: 'P-256',
-                x: Buffer.from(key.publicKeyXY.slice(0, 32)).toString(
+                x: Buffer.from(passkey.publicKey.slice(1, 33)).toString(
                     'base64url',
                 ),
-                y: Buffer.from(key.publicKeyXY.slice(32)).toString('base64url'),
+                y: Buffer.from(passkey.publicKey.slice(33)).toString(
+                    'base64url',
+                ),
             },
             format: 'jwk',
         })

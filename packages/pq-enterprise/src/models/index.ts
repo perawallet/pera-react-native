@@ -10,17 +10,17 @@
  limitations under the License
  */
 
-import type { Decimal } from 'decimal.js'
-import type { Nullable } from '@perawallet/wallet-core-shared'
-
-/** The WebAuthn assertion fields the PQ Enterprise contract carries: the id in base64url, the bytes in standard base64. */
-export type PqeAssertion = {
-    credentialId: string
-    authenticatorData: string
-    clientDataJSON: string
-    signature: string
-    userHandle: Nullable<string>
-}
+export type {
+    PqeApproval,
+    PqeAssertion,
+    PqeBalance,
+    PqeConnectRequest,
+    PqeDecision,
+    PqeSession,
+    PqeTransaction,
+    PqeTransferRequest,
+    PqeWallet,
+} from '@perawallet/wallet-extension-pq-enterprise'
 
 /** Pera's passkey for one workspace, as kept at rest. */
 export type PqeStoredPasskey = {
@@ -43,69 +43,3 @@ export interface PqeConnection {
     principalName: string
     passkey: PqeStoredPasskey
 }
-
-export type PqeSession = {
-    token: string
-    /** Epoch ms. */
-    expiresAt: number
-}
-
-export interface PqeWallet {
-    id: string
-    vaultId: string
-    name?: string
-    network: string
-    address: string
-    mode: string
-    status: string
-}
-
-export interface PqeBalance {
-    /** `<network>:native` or `<network>:asa:<id>`. */
-    asset: string
-    /** Base units. */
-    amount: Decimal
-    decimals: number
-}
-
-export interface PqeTransaction {
-    id: string
-    status: string
-    subStatus?: string
-    walletId: string
-    destinationAddress?: string
-    asset?: string
-    /** Base units. */
-    amount?: Decimal
-    approvalId?: string
-    txHash?: string
-    createdAt: string
-}
-
-export interface PqeApproval {
-    id: string
-    status: string
-    subjectId: string
-    subjectType: string
-    /** Standard padded base64 of SHA-256 over the subject's canonical bytes, as the API carries it. */
-    subjectDigest: string
-    expiresAt: string
-}
-
-export type PqeDecision = 'approve' | 'deny'
-
-export type PqeConnectRequest =
-    | {
-          mode: 'invitation'
-          apiUrl: string
-          origin: string
-          invitationToken: string
-      }
-    | {
-          mode: 'create'
-          apiUrl: string
-          origin: string
-          workspaceName: string
-          adminName: string
-          adminEmail: string
-      }

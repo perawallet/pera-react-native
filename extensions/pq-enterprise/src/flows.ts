@@ -10,18 +10,17 @@
  limitations under the License
  */
 
-import {
-    b64urlToBytes,
-    type SerializedCreateOptions,
-} from '@perawallet/wallet-core-passkeys/webauthn'
-import { encodeToBase64, type Nullable } from '@perawallet/wallet-core-shared'
-import type { PqeConnectRequest, PqeDecision, PqeSession } from '../models'
-import {
-    assertPasskey,
-    registerPasskey,
-    type PqePasskeyKey,
-} from '../passkey/softwarePasskey'
+import { fromByteArray, toByteArray } from 'base64-js'
 import { pqeFetch } from './client'
+import type {
+    PqeAttestation,
+    PqeConnectRequest,
+    PqeContext,
+    PqeCreationOptions,
+    PqeDecision,
+    PqeSession,
+    PqeSessionContext,
+} from './models'
 import {
     actionChallenge,
     approvalChallenge,
@@ -29,13 +28,13 @@ import {
     decisionTimestamp,
 } from './statements'
 
-/** Everything a signed call needs: where to send it, the origin the passkey signs for, and the opened key. */
-export type PqeSigningContext = {
-    apiUrl: string
-    origin: string
-    subtle: SubtleCrypto
-    key: PqePasskeyKey
-}
+const b64urlToBytes = (value: string): Uint8Array =>
+    toByteArray(
+        value
+            .replace(/-/g, '+')
+            .replace(/_/g, '/')
+            .padEnd(Math.ceil(value.length / 4) * 4, '='),
+    )
 
 type SessionTokenResponse = { token: string; expiresAt: string }
 
@@ -44,20 +43,35 @@ const toSession = ({ token, expiresAt }: SessionTokenResponse): PqeSession => ({
     expiresAt: Date.parse(expiresAt),
 })
 
-export type PqeRegistration = {
-    key: PqePasskeyKey
-    pkcs8: Uint8Array
+export type PqeRegistration<P> = {
+    /** Whatever `createPasskey` returned, so the caller can keep the key it made. */
+    created: P
     credentialId: string
     principalId: string
     principalName: string
     session: PqeSession
 }
 
-/** Creates Pera's passkey and joins the workspace with it, by invitation or by signing a new workspace up. */
-export const registerWithWorkspace = async (
+/**
+ * Has `createPasskey` answer the registration challenge and joins the
+ * workspace with that passkey, by invitation or by signing a new workspace up.
+ */
+export const registerWithWorkspace = async <
+    P extends { attestation: PqeAttestation },
+>(
     request: PqeConnectRequest,
-    subtle: SubtleCrypto,
-): Promise<PqeRegistration> => {
+    {
+        credentialName,
+        createPasskey,
+    }: {
+        /** The name the workspace shows for this credential. */
+        credentialName: string
+        createPasskey: (input: {
+            creationOptions: PqeCreationOptions
+            origin: string
+        }) => Promise<P>
+    },
+): Promise<PqeRegistration<P>> => {
     const { apiUrl, origin } = request
     const { termsVersion } = await pqeFetch<{ termsVersion: string }>({
         apiUrl,
@@ -65,7 +79,7 @@ export const registerWithWorkspace = async (
     })
     const challenge = await pqeFetch<{
         challengeId: string
-        publicKey: SerializedCreateOptions
+        publicKey: PqeCreationOptions
     }>({
         apiUrl,
         method: 'POST',
@@ -82,12 +96,15 @@ export const registerWithWorkspace = async (
                   },
         ),
     })
-    const { key, pkcs8, attestation } = await registerPasskey({
-        subtle,
+    const created = await createPasskey({
         creationOptions: challenge.publicKey,
         origin,
     })
-    const credential = { kind: 'passkey', name: 'Pera Wallet', attestation }
+    const credential = {
+        kind: 'passkey',
+        name: credentialName,
+        attestation: created.attestation,
+    }
 
     type RegistrationResponse = {
         principal?: { id: string; name: string }
@@ -144,8 +161,7 @@ export const registerWithWorkspace = async (
         throw new Error('PQ Enterprise registered no passkey credential')
     }
     return {
-        key,
-        pkcs8,
+        created,
         credentialId,
         principalId: me.id,
         principalName: me.name,
@@ -153,10 +169,11 @@ export const registerWithWorkspace = async (
     }
 }
 
-export const signIn = async (
-    context: PqeSigningContext,
-): Promise<PqeSession> => {
-    const { apiUrl } = context
+export const signIn = async ({
+    apiUrl,
+    origin,
+    passkey,
+}: PqeContext): Promise<PqeSession> => {
     const challenge = await pqeFetch<{
         challengeId: string
         publicKey: { challenge: string }
@@ -166,9 +183,9 @@ export const signIn = async (
         path: '/v1/auth/passkey/challenge',
         body: '{}',
     })
-    const assertion = await assertPasskey({
-        ...context,
+    const assertion = await passkey.assert({
         challenge: b64urlToBytes(challenge.publicKey.challenge),
+        origin,
     })
     return toSession(
         await pqeFetch<SessionTokenResponse>({
@@ -185,7 +202,7 @@ export const signIn = async (
 
 /** Sends a request that changes something, with a single-use `Fractal-Action` token signed by the passkey. */
 export const signedRequest = async <T>(
-    context: PqeSigningContext & { token: string; credentialId: string },
+    context: PqeSessionContext,
     method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     body = '',
@@ -202,11 +219,11 @@ export const signedRequest = async <T>(
         body: JSON.stringify({
             method,
             path,
-            bodySha256: encodeToBase64(bodySha256(body)),
+            bodySha256: fromByteArray(bodySha256(body)),
         }),
     })
-    const assertion = await assertPasskey({
-        ...context,
+    const assertion = await context.passkey.assert({
+        origin,
         challenge: actionChallenge({
             challenge: challenge.challenge,
             method,
@@ -241,7 +258,7 @@ export const signedRequest = async <T>(
  * approver key's signature once it has verified this assertion.
  */
 export const decideApproval = async (
-    context: PqeSigningContext & { token: string },
+    context: PqeContext & { token: string },
     approvalId: string,
     value: PqeDecision,
 ): Promise<void> => {
@@ -257,14 +274,13 @@ export const decideApproval = async (
             custody: string
             status: string
             publicKey: string
-            pairedPasskeyKeyId?: Nullable<string>
+            // oxlint-disable-next-line pera/prefer-nullable-alias -- this extension stays free of Pera packages so it can be handed to the PQ Enterprise team
+            pairedPasskeyKeyId?: string | null
         }[]
     }>({ apiUrl, path: '/v1/keys?purpose=approver', token })
-    // The passkey is itself a key record (uncompressed SEC1 point), and the
-    // enclave approver key points at that record, not at the credential.
-    const passkeyPublicKey = encodeToBase64(
-        Uint8Array.of(0x04, ...context.key.publicKeyXY),
-    )
+    // The passkey is itself a key record, and the enclave approver key
+    // points at that record, not at the credential.
+    const passkeyPublicKey = fromByteArray(context.passkey.publicKey)
     const passkeyKeyId = keys.items.find(
         key => key.publicKey === passkeyPublicKey,
     )?.id
@@ -285,9 +301,9 @@ export const decideApproval = async (
         value,
         decidedAt,
     }
-    const passkeyAssertion = await assertPasskey({
-        ...context,
+    const passkeyAssertion = await context.passkey.assert({
         challenge: approvalChallenge(statement),
+        origin: context.origin,
     })
     await pqeFetch({
         apiUrl,

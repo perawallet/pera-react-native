@@ -10,23 +10,17 @@
  limitations under the License
  */
 
+import {
+    withPqeSession as withSession,
+    type PqeSession,
+    type PqeSessionContext,
+} from '@perawallet/wallet-extension-pq-enterprise'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { keystoreSubtle } from '@perawallet/wallet-extension-provider'
 import type { PqeConnection } from '../models'
 import { openPasskey } from '../passkey/sealedKey'
-import type { PqePasskeyKey } from '../passkey/softwarePasskey'
+import { toPqePasskey, type PqePasskeyKey } from '../passkey/softwarePasskey'
 import { usePqeStore } from '../store/store'
-import { PqeApiError } from './client'
-import { signIn, type PqeSigningContext } from './flows'
-
-export type PqeSessionContext = PqeSigningContext & {
-    token: string
-    credentialId: string
-    connection: PqeConnection
-}
-
-// Session tokens are refreshed a minute early so a call never leaves with one about to lapse.
-const EXPIRY_MARGIN_MS = 60_000
 
 // ponytail: one opened key cached for the process; a second workspace would need a map keyed by credential.
 let openedKey: Optional<{ credentialId: string; key: PqePasskeyKey }>
@@ -52,48 +46,26 @@ export const forgetOpenedKey = (): void => {
     openedKey = undefined
 }
 
-const freshToken = async (
-    context: PqeSigningContext,
-    force: boolean,
-): Promise<string> => {
-    const { session, setSession } = usePqeStore.getState()
-    if (
-        !force &&
-        session &&
-        session.expiresAt - EXPIRY_MARGIN_MS > Date.now()
-    ) {
-        return session.token
-    }
-    const next = await signIn(context)
-    setSession(next)
-    return next.token
+const sessionStore = {
+    get: () => usePqeStore.getState().session ?? undefined,
+    set: (session: PqeSession) => usePqeStore.getState().setSession(session),
 }
 
-/** Runs `call` with a live session, signing in with the passkey when there is none or the custodian refuses the one held. */
+/** Runs `call` against the connected workspace with a live session. */
 export const withPqeSession = async <T>(
     call: (context: PqeSessionContext) => Promise<T>,
 ): Promise<T> => {
     const connection = usePqeStore.getState().connection
     if (!connection) throw new Error('No PQ Enterprise workspace is connected')
-    const signing: PqeSigningContext = {
-        apiUrl: connection.apiUrl,
-        origin: connection.origin,
-        subtle: keystoreSubtle,
-        key: await keyFor(connection),
-    }
-    const run = async (force: boolean) =>
-        call({
-            ...signing,
-            connection,
+    const passkey = toPqePasskey(keystoreSubtle, await keyFor(connection))
+    return withSession(
+        {
+            apiUrl: connection.apiUrl,
+            origin: connection.origin,
             credentialId: connection.credentialId,
-            token: await freshToken(signing, force),
-        })
-    try {
-        return await run(false)
-    } catch (error) {
-        if (error instanceof PqeApiError && error.status === 401) {
-            return run(true)
-        }
-        throw error
-    }
+            passkey,
+        },
+        sessionStore,
+        call,
+    )
 }

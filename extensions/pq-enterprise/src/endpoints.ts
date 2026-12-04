@@ -11,15 +11,18 @@
  */
 
 import { Decimal } from 'decimal.js'
+import { pqeFetch } from './client'
+import { signedRequest } from './flows'
 import type {
     PqeApproval,
     PqeBalance,
+    PqeMe,
+    PqeNetwork,
+    PqeSessionContext,
     PqeTransaction,
+    PqeTransferRequest,
     PqeWallet,
-} from '../models'
-import { pqeFetch } from './client'
-import { signedRequest } from './flows'
-import type { PqeSessionContext } from './session'
+} from './models'
 
 type List<T> = { items: T[] }
 
@@ -110,14 +113,6 @@ export const fetchPendingApprovals = async (
         await get<List<ApiApproval>>(context, '/v1/approvals?status=pending')
     ).items.map(toPqeApproval)
 
-export type PqeTransferRequest = {
-    walletId: string
-    destination: string
-    asset: string
-    /** Base units. */
-    amount: Decimal
-}
-
 /** The approvers sign the fee ceiling, so it comes from the custodian's own estimate, as the console does it. */
 export const requestTransfer = async (
     context: PqeSessionContext,
@@ -158,46 +153,45 @@ export const submitTransaction = (
 ): Promise<unknown> =>
     signedRequest(context, 'POST', `/v1/transactions/${transactionId}/submit`)
 
-/** A new workspace has one vault and no wallet; the PoC creates a native Falcon wallet on the first network that takes one. */
-export const createWallet = async (
+export const fetchVaults = async (
     context: PqeSessionContext,
-): Promise<PqeWallet> => {
-    const vaults = await get<List<{ id: string }>>(context, '/v1/vaults')
-    const networks = await get<List<{ id: string; modes: { mode: string }[] }>>(
-        context,
-        '/v1/networks',
-    )
-    // `walletModes` leaves out preview modes, and native Falcon is one.
-    const network = networks.items.find(item =>
-        item.modes.some(entry => entry.mode === 'pq'),
-    )?.id
-    if (!network) throw new Error('No network on this host takes a PQ wallet')
-    return signedRequest<PqeWallet>(
+): Promise<{ id: string }[]> =>
+    (await get<List<{ id: string }>>(context, '/v1/vaults')).items
+
+export const fetchNetworks = async (
+    context: PqeSessionContext,
+): Promise<PqeNetwork[]> =>
+    (await get<List<PqeNetwork>>(context, '/v1/networks')).items
+
+export const fetchMe = (context: PqeSessionContext): Promise<PqeMe> =>
+    get<PqeMe>(context, '/v1/me')
+
+export const createWallet = (
+    context: PqeSessionContext,
+    wallet: {
+        vaultId: string
+        network: string
+        mode: string
+        /** Required for a preview mode such as `pq`. */
+        acceptPreview?: boolean
+    },
+): Promise<PqeWallet> =>
+    signedRequest<PqeWallet>(
         context,
         'POST',
         '/v1/wallets',
-        JSON.stringify({
-            vaultId: vaults.items[0]?.id,
-            network,
-            mode: 'pq',
-            acceptPreview: true,
-        }),
+        JSON.stringify(wallet),
     )
-}
 
-/** Submitting needs the approver role on the vault; a workspace's first admin starts with `admin` alone. */
-export const grantSelfApprover = async (
+/** Replaces the principal's whole role list. */
+export const setRoles = (
     context: PqeSessionContext,
-): Promise<void> => {
-    const me = await get<{ id: string; roles: { role: string }[] }>(
-        context,
-        '/v1/me',
-    )
-    if (me.roles.some(grant => grant.role === 'approver')) return
-    await signedRequest(
+    principalId: string,
+    roles: PqeMe['roles'],
+): Promise<unknown> =>
+    signedRequest(
         context,
         'PUT',
-        `/v1/principals/${me.id}/roles`,
-        JSON.stringify({ roles: [...me.roles, { role: 'approver' }] }),
+        `/v1/principals/${principalId}/roles`,
+        JSON.stringify({ roles }),
     )
-}
