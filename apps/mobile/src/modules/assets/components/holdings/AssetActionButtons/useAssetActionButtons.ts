@@ -12,6 +12,8 @@
 
 import {
     chainAccountOf,
+    sendsThroughCustodian,
+    useCanSignWith,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import {
@@ -26,6 +28,8 @@ import { useSwapScope } from '@perawallet/wallet-core-swaps'
 import { unvettedTierOf } from '@modules/assets/utils/verification'
 
 export type UseAssetActionButtonsResult = {
+    /** Nothing held signs for the account here and no custodian sends for it: a watch account's buttons. */
+    isReadOnly: boolean
     canSwap: boolean
     canBuy: boolean
     canSend: boolean
@@ -37,6 +41,8 @@ export const useAssetActionButtons = (
     chainId: ChainId,
     asset?: DisplayableAsset,
 ): UseAssetActionButtonsResult => {
+    const canSign = useCanSignWith(account ?? null, chainId)
+    const isCustodied = !!account && sendsThroughCustodian(account, chainId)
     const canSwapOnChain = useSwapScope(account ?? null, chainId) !== null
     const canBuy = useCanBuyAsset({
         account: account ?? null,
@@ -53,7 +59,9 @@ export const useAssetActionButtons = (
         asset !== undefined &&
         unvettedTierOf(asset, chainId) === PeraAssetVerificationTier.suspicious
     return {
-        canSwap: canSwapOnChain && !isSuspicious,
+        isReadOnly: !canSign && !isCustodied,
+        // A custodian takes transfers only, so a swap still needs a signer here.
+        canSwap: canSwapOnChain && canSign && !isSuspicious,
         canBuy,
         canSend: canSendOnChain && isOnChain,
         canReceive: canReceiveOnChain && isOnChain,

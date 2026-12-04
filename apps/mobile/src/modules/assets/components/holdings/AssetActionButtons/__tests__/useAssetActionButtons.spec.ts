@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClientWrapper, renderHook } from '@test-utils/render'
 import {
     useAccountCapabilityScope,
+    useCanSignWith,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
@@ -72,15 +73,51 @@ describe('useAssetActionButtons', () => {
         vi.mocked(useAccountCapabilityScope).mockImplementation(
             actual.useAccountCapabilityScope,
         )
+        // These cases are about capabilities, so the account signs unless a case says not.
+        vi.mocked(useCanSignWith).mockReturnValue(true)
         registerEthereumChain()
         useRemoteConfigStore.getState().resetState()
         registerAlgorandRampAdapter()
+    })
+
+    it('sends from a PQ Enterprise account through its custodian, but never swaps', () => {
+        const custodied: WalletAccount = {
+            id: 'pqe',
+            name: '',
+            custody: { kind: 'pqEnterprise', walletId: 'wal_1' },
+            chains: { algorand: { address: 'PQE_ADDRESS' } },
+        }
+        vi.mocked(useCanSignWith).mockReturnValue(false)
+
+        const { result } = renderButtons(custodied, 'algorand')
+
+        expect(result.current).toMatchObject({
+            isReadOnly: false,
+            canSend: true,
+            canReceive: true,
+            canSwap: false,
+        })
+    })
+
+    it('leaves a watch account read-only', () => {
+        const watched: WalletAccount = {
+            id: 'watch',
+            name: '',
+            custody: { kind: 'watch' },
+            chains: { algorand: { address: 'WATCH_ADDRESS' } },
+        }
+        vi.mocked(useCanSignWith).mockReturnValue(false)
+
+        const { result } = renderButtons(watched, 'algorand')
+
+        expect(result.current.isReadOnly).toBe(true)
     })
 
     it('offers every action at the Algorand defaults', () => {
         const { result } = renderButtons(account, 'algorand')
 
         expect(result.current).toEqual({
+            isReadOnly: false,
             canSwap: true,
             canBuy: true,
             canSend: true,
@@ -112,7 +149,7 @@ describe('useAssetActionButtons', () => {
 
             const { result } = renderButtons(account, 'algorand')
 
-            expect(result.current).toEqual(expected)
+            expect(result.current).toEqual({ isReadOnly: false, ...expected })
         },
     )
 
@@ -128,6 +165,7 @@ describe('useAssetActionButtons', () => {
         const { result } = renderButtons(onBoth, 'ethereum')
 
         expect(result.current).toEqual({
+            isReadOnly: false,
             canSwap: true,
             canBuy: false,
             canSend: true,
