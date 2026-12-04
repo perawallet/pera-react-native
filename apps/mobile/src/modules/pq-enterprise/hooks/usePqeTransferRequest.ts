@@ -24,7 +24,7 @@ import {
     useRequestPqeTransferMutation,
 } from '@perawallet/wallet-core-pq-enterprise'
 import { displayUnitsToBaseUnits } from '@perawallet/wallet-core-shared'
-import { useAppNavigation } from '@hooks/useAppNavigation'
+import { navigateToScreen } from '@modules/deeplink/core'
 import { useRequirePinVerification } from '@modules/security'
 
 export type PqeTransferInput = {
@@ -44,7 +44,6 @@ export type UsePqeTransferRequestResult = {
 
 /** The send flow's path for an account whose custodian builds and signs the transfer. */
 export const usePqeTransferRequest = (): UsePqeTransferRequestResult => {
-    const navigation = useAppNavigation()
     const { requirePinVerification } = useRequirePinVerification()
     const { mutateAsync } = useRequestPqeTransferMutation()
 
@@ -77,13 +76,14 @@ export const usePqeTransferRequest = (): UsePqeTransferRequestResult => {
         [requirePinVerification, mutateAsync],
     )
 
+    // The send flow runs in its own navigator inside a sheet, which has no PqEnterprise route.
     const openApprovals = useCallback(
         (accountId: string) =>
-            navigation.navigate('PqEnterprise', {
+            navigateToScreen(false, 'PqEnterprise', {
                 screen: 'PqEnterpriseApprovals',
                 params: { accountId },
             }),
-        [navigation],
+        [],
     )
 
     return { requestTransfer, openApprovals }

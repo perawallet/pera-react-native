@@ -35,9 +35,8 @@ vi.mock('@modules/security', () => ({
         requirePinVerification: mocks.requirePinVerification,
     }),
 }))
-vi.mock('@react-navigation/native', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    useNavigation: () => ({ navigate: mocks.navigate }),
+vi.mock('@modules/deeplink/core', () => ({
+    navigateToScreen: mocks.navigate,
 }))
 
 const account = {
@@ -116,12 +115,12 @@ describe('usePqeTransferRequest', () => {
         expect(mocks.mutateAsync).not.toHaveBeenCalled()
     })
 
-    it("opens the account's approvals", () => {
+    it("opens the account's approvals on the root navigator, which the send sheet's navigator can't reach", () => {
         const { result } = renderHook(() => usePqeTransferRequest())
 
         act(() => result.current.openApprovals('acc_1'))
 
-        expect(mocks.navigate).toHaveBeenCalledWith('PqEnterprise', {
+        expect(mocks.navigate).toHaveBeenCalledWith(false, 'PqEnterprise', {
             screen: 'PqEnterpriseApprovals',
             params: { accountId: 'acc_1' },
         })
