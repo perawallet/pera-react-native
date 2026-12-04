@@ -48,6 +48,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => {
     }
     return {
         getProvider: () => provider,
+        getKeystoreStore: () => ({ state: { keys: [] } }),
         keystoreSubtle: globalThis.crypto.subtle,
     }
 })
