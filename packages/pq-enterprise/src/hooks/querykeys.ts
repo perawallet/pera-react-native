@@ -17,4 +17,6 @@ export const pqeQueryKeys = {
         [PQE_QUERY_PREFIX, credentialId, 'transactions'] as const,
     approvals: (credentialId?: string) =>
         [PQE_QUERY_PREFIX, credentialId, 'approvals'] as const,
+    me: (credentialId?: string) =>
+        [PQE_QUERY_PREFIX, credentialId, 'me'] as const,
 }

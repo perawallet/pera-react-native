@@ -10,4 +10,4 @@
  limitations under the License
  */
 
-export { PqeTransfersRow, type PqeTransfersRowProps } from './PqeTransfersRow'
+export { PqEnterpriseInviteScreen } from './PqEnterpriseInviteScreen'

@@ -42,6 +42,7 @@ export {
     fetchVaults,
     fetchWalletBalances,
     fetchWallets,
+    inviteUser,
     requestTransfer,
     setRoles,
     submitTransaction,

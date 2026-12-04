@@ -16,10 +16,12 @@ export {
     type PqePendingTransfer,
     type UsePqeActivityQueryResult,
 } from './usePqeActivityQuery'
+export { usePqeMeQuery, type UsePqeMeQueryResult } from './usePqeMeQuery'
 export {
     useConnectPqeMutation,
     useDecidePqeApprovalMutation,
     useDisconnectPqe,
+    useInvitePqeUserMutation,
     useRequestPqeTransferMutation,
     useSubmitPqeTransactionMutation,
 } from './usePqeMutations'

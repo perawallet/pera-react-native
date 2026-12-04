@@ -16,6 +16,8 @@ import { signedRequest } from './flows'
 import type {
     PqeApproval,
     PqeBalance,
+    PqeInvitation,
+    PqeInviteRequest,
     PqeMe,
     PqeNetwork,
     PqeSessionContext,
@@ -190,6 +192,30 @@ export const createWallet = (
         '/v1/wallets',
         JSON.stringify(wallet),
     )
+
+type ApiInvitedUser = {
+    id: string
+    invitation: { token: string; expiresAt: string }
+}
+
+export const inviteUser = async (
+    context: PqeSessionContext,
+    request: PqeInviteRequest,
+): Promise<PqeInvitation> => {
+    const { id, invitation } = await signedRequest<ApiInvitedUser>(
+        context,
+        'POST',
+        '/v1/users',
+        JSON.stringify(request),
+    )
+    const link = new URL('/register', context.origin)
+    link.searchParams.set('token', invitation.token)
+    return {
+        userId: id,
+        link: link.toString(),
+        expiresAt: invitation.expiresAt,
+    }
+}
 
 /** Replaces the principal's whole role list. */
 export const setRoles = (

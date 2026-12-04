@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-export { PqeTransfersRow } from './components/PqeTransfersRow'
 export {
     usePqeTransferRequest,
     type PqeTransferInput,

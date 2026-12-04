@@ -62,6 +62,10 @@ export const useStyles = makeStyles(theme => {
         accountTypeQualifier: {
             color: theme.colors.textGray,
         },
+        passkeyPill: {
+            alignSelf: 'flex-start',
+            marginTop: theme.spacing.xs,
+        },
         labelText: {
             color: theme.colors.textGray,
         },

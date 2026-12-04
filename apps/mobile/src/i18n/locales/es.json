@@ -647,6 +647,7 @@
             "swap": "Swap",
             "send": "Enviar",
             "receive": "Recibir",
+            "approve": "Aprobar",
             "more": "Más"
         },
         "watch_button_panel": {
@@ -690,6 +691,7 @@
         "mute_notifications": "Silenciar notificaciones",
         "unmute_notifications": "Activar notificaciones",
         "remove_account": "Eliminar cuenta",
+        "invite": "Invitar",
         "rename_title": "Renombrar cuenta",
         "rename_label": "Nombre de la cuenta",
         "rename_save": "Listo",
@@ -748,6 +750,7 @@
         "type_multisig_signers": "Compartida · {{threshold}} de {{total}} firmantes",
         "type_quantum": "Cuenta cuántica",
         "type_pq_enterprise": "Cuenta PQ Enterprise",
+        "passkey_secured": "Protegida con una passkey ML-DSA-87",
         "type_rekeyed": "Cuenta con rekey",
         "type_rekeyed_signer": "Con rekey (Firmada por {{to}})",
         "type_rekeyed_on_algorand_signer": "Con rekey en Algorand (Firmada por {{to}})",
@@ -5525,9 +5528,7 @@
             "switch_to_join": "Unirse con un enlace de invitación"
         },
         "approvals": {
-            "title": "Transferencias",
-            "pending_section": "Esperando tu aprobación",
-            "transfers_section": "Transferencias",
+            "title": "Aprobaciones",
             "transfer_summary": "{{amount}} a {{address}}",
             "transfer_unknown": "Transferencia",
             "expires": "Vence {{time}}",
@@ -5537,9 +5538,26 @@
             "empty_title": "Aún no hay transferencias",
             "empty_body": "Las transferencias que envíes desde esta cuenta aparecen aquí mientras el espacio de trabajo las aprueba."
         },
-        "transfers_row": {
-            "title": "Transferencias PQ Enterprise",
-            "pending": "Transferencias pendientes de aprobación ({{total}})"
+        "invite": {
+            "title": "Invitar al espacio de trabajo",
+            "description": "Se unen con una passkey, desde Pera o desde la consola de PQ Enterprise.",
+            "name_label": "Nombre",
+            "email_label": "Correo electrónico",
+            "role_label": "Rol",
+            "roles": {
+                "approver": "Aprobador",
+                "initiator": "Iniciador",
+                "viewer": "Observador",
+                "auditor": "Auditor",
+                "admin": "Administrador"
+            },
+            "invite_button": "Enviar invitación",
+            "link_title": "Enlace de invitación listo",
+            "link_body": "Comparte este enlace con {{name}}. Caduca el {{time}}.",
+            "copy_button": "Copiar enlace",
+            "share_button": "Compartir enlace",
+            "done_button": "Listo",
+            "share_message": "Te han invitado a un espacio de trabajo de PQ Enterprise. Únete aquí: {{link}}"
         }
     }
 }

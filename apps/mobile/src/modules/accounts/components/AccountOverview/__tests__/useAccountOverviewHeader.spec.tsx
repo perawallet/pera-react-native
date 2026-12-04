@@ -322,6 +322,22 @@ describe('useAccountOverviewHeader', () => {
         expect(result.current.canSign).toBe(false)
     })
 
+    it('marks a PQ Enterprise account as custodied, which signs on no chain itself', () => {
+        const { result } = renderHook(
+            () =>
+                useAccountOverviewHeader(
+                    {
+                        ...mockAccount,
+                        custody: { kind: 'pqEnterprise', walletId: 'wal_1' },
+                    },
+                    false,
+                ),
+            { wrapper },
+        )
+
+        expect(result.current.isCustodied).toBe(true)
+    })
+
     it("shows the account's fiat total across its chains", async () => {
         const { useAccountValueTotalsQuery } =
             await import('@perawallet/wallet-core-accounts')

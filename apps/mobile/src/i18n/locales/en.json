@@ -647,6 +647,7 @@
             "swap": "Swap",
             "send": "Send",
             "receive": "Receive",
+            "approve": "Approve",
             "more": "More"
         },
         "watch_button_panel": {
@@ -690,6 +691,7 @@
         "mute_notifications": "Mute Notifications",
         "unmute_notifications": "Unmute Notifications",
         "remove_account": "Remove Account",
+        "invite": "Invite",
         "rename_title": "Rename Account",
         "rename_label": "Account name",
         "rename_save": "Done",
@@ -748,6 +750,7 @@
         "type_multisig_signers": "Shared · {{threshold}} of {{total}} signers",
         "type_quantum": "Quantum Account",
         "type_pq_enterprise": "PQ Enterprise Account",
+        "passkey_secured": "Secured with an ML-DSA-87 passkey",
         "type_rekeyed": "Rekeyed Account",
         "type_rekeyed_signer": "Rekeyed (Signed by {{to}})",
         "type_rekeyed_on_algorand_signer": "Rekeyed on Algorand (Signed by {{to}})",
@@ -5525,9 +5528,7 @@
             "switch_to_join": "Join with an invite link instead"
         },
         "approvals": {
-            "title": "Transfers",
-            "pending_section": "Waiting for your approval",
-            "transfers_section": "Transfers",
+            "title": "Approvals",
             "transfer_summary": "{{amount}} to {{address}}",
             "transfer_unknown": "Transfer",
             "expires": "Expires {{time}}",
@@ -5537,9 +5538,26 @@
             "empty_title": "No transfers yet",
             "empty_body": "Transfers you send from this account show here while the workspace approves them."
         },
-        "transfers_row": {
-            "title": "PQ Enterprise transfers",
-            "pending": "Transfers waiting for approval ({{total}})"
+        "invite": {
+            "title": "Invite to the workspace",
+            "description": "They join with a passkey, from Pera or the PQ Enterprise console.",
+            "name_label": "Name",
+            "email_label": "Email",
+            "role_label": "Role",
+            "roles": {
+                "approver": "Approver",
+                "initiator": "Initiator",
+                "viewer": "Viewer",
+                "auditor": "Auditor",
+                "admin": "Admin"
+            },
+            "invite_button": "Send invite",
+            "link_title": "Invite link ready",
+            "link_body": "Share this link with {{name}}. It expires {{time}}.",
+            "copy_button": "Copy link",
+            "share_button": "Share link",
+            "done_button": "Done",
+            "share_message": "You're invited to a PQ Enterprise workspace. Join it here: {{link}}"
         }
     }
 }

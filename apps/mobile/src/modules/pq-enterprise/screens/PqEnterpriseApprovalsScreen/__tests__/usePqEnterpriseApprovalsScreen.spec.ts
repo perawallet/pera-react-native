@@ -72,11 +72,31 @@ describe('usePqEnterpriseApprovalsScreen', () => {
         ] as never)
     })
 
-    it("reads the account's wallet activity", () => {
+    it("lists the account's wallet transfers once, a pending one as an approval only", () => {
+        mocks.activity.mockReturnValue({
+            pending: [pendingTransfer],
+            transfers: [{ id: 'tx_1' }, { id: 'tx_0' }],
+            isLoading: false,
+        })
+
         const { result } = renderHook(() => usePqEnterpriseApprovalsScreen())
 
         expect(mocks.activity).toHaveBeenCalledWith('wal_1')
-        expect(result.current.accountName).toBe('Treasury')
+        expect(result.current.pending).toEqual([pendingTransfer])
+        expect(result.current.transfers).toEqual([{ id: 'tx_0' }])
+        expect(result.current.isEmpty).toBe(false)
+    })
+
+    it('is empty once the wallet has no transfers at all', () => {
+        mocks.activity.mockReturnValue({
+            pending: [],
+            transfers: [],
+            isLoading: false,
+        })
+
+        const { result } = renderHook(() => usePqEnterpriseApprovalsScreen())
+
+        expect(result.current.isEmpty).toBe(true)
     })
 
     it('decides behind the PIN, naming the transfer so an approval can submit it', async () => {

@@ -154,6 +154,29 @@ export type PqeMe = {
     roles: { role: string }[]
 }
 
+export const PQE_ROLES = [
+    'admin',
+    'approver',
+    'initiator',
+    'viewer',
+    'auditor',
+] as const
+
+export type PqeRole = (typeof PQE_ROLES)[number]
+
+export type PqeInviteRequest = {
+    name: string
+    email: string
+    roles: { role: PqeRole }[]
+}
+
+export type PqeInvitation = {
+    userId: string
+    /** The console's register link, which Pera's join screen also takes. */
+    link: string
+    expiresAt: string
+}
+
 export type PqeNetwork = {
     id: string
     /** Every mode the network knows, preview ones included; `walletModes` leaves those out. */

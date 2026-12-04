@@ -16,12 +16,15 @@ import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import {
     decideApproval,
     fetchTransaction,
+    inviteUser,
     registerMlDsaPasskey,
     registerWithWorkspace,
     requestTransfer,
     submitTransaction,
     type PqeConnectRequest,
     type PqeDecision,
+    type PqeInvitation,
+    type PqeInviteRequest,
     type PqeTransaction,
     type PqeTransferRequest,
 } from '@perawallet/wallet-extension-pq-enterprise'
@@ -128,6 +131,12 @@ export const useDecidePqeApprovalMutation = () => {
         onSuccess: invalidate,
     })
 }
+
+export const useInvitePqeUserMutation = () =>
+    useMutation({
+        mutationFn: (request: PqeInviteRequest): Promise<PqeInvitation> =>
+            withPqeSession(context => inviteUser(context, request)),
+    })
 
 export const useSubmitPqeTransactionMutation = () => {
     const invalidate = useInvalidatePqe()

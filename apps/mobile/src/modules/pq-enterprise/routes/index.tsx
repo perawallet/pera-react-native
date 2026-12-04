@@ -16,6 +16,7 @@ import { NavigationHeader } from '@components/NavigationHeader'
 import { createAppStackNavigator } from '@routes/createAppStackNavigator'
 import { screenListeners } from '@routes/listeners'
 import { PqEnterpriseApprovalsScreen } from '../screens/PqEnterpriseApprovalsScreen'
+import { PqEnterpriseInviteScreen } from '../screens/PqEnterpriseInviteScreen'
 import type { PqEnterpriseStackParamList } from './types'
 
 export type { PqEnterpriseStackParamList } from './types'
@@ -39,6 +40,11 @@ export const PqEnterpriseStackNavigator = () => (
             name='PqEnterpriseApprovals'
             options={{ title: '' }}
             component={PqEnterpriseApprovalsScreen}
+        />
+        <PqEnterpriseStack.Screen
+            name='PqEnterpriseInvite'
+            options={{ title: '' }}
+            component={PqEnterpriseInviteScreen}
         />
     </PqEnterpriseStack.Navigator>
 )

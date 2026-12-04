@@ -13,10 +13,6 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
-    section: {
-        marginTop: theme.spacing.xl,
-        marginBottom: theme.spacing.sm,
-    },
     card: {
         gap: theme.spacing.sm,
         padding: theme.spacing.lg,

@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useRoute, type RouteProp } from '@react-navigation/native'
 import {
     isPqEnterpriseAccount,
@@ -30,10 +30,11 @@ import { useRequirePinVerification } from '@modules/security'
 import type { PqEnterpriseStackParamList } from '../../routes/types'
 
 export type UsePqEnterpriseApprovalsScreenResult = {
-    accountName: string
     pending: PqePendingTransfer[]
+    /** The rest of the wallet's transfers, newest first; a pending one is in `pending` alone. */
     transfers: PqeTransaction[]
     isLoading: boolean
+    isEmpty: boolean
     busyId?: string
     handleDecide: (
         pendingTransfer: PqePendingTransfer,
@@ -58,6 +59,12 @@ export const usePqEnterpriseApprovalsScreen =
                 ? account.custody.walletId
                 : undefined
         const { pending, transfers, isLoading } = usePqeActivityQuery(walletId)
+        const settled = useMemo(() => {
+            const pendingIds = new Set(
+                pending.map(({ transaction }) => transaction.id),
+            )
+            return transfers.filter(transfer => !pendingIds.has(transfer.id))
+        }, [pending, transfers])
         const decide = useDecidePqeApprovalMutation()
         const submit = useSubmitPqeTransactionMutation()
 
@@ -99,10 +106,10 @@ export const usePqEnterpriseApprovalsScreen =
         else if (submit.isPending) busyId = submit.variables
 
         return {
-            accountName: account?.name ?? '',
             pending,
-            transfers,
+            transfers: settled,
             isLoading,
+            isEmpty: !isLoading && transfers.length === 0,
             busyId,
             handleDecide,
             handleSubmit,

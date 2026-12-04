@@ -12,7 +12,7 @@
 
 import { Decimal } from 'decimal.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { requestTransfer, toPqeTransaction } from '../endpoints'
+import { inviteUser, requestTransfer, toPqeTransaction } from '../endpoints'
 import { signedRequest } from '../flows'
 import type { PqeSessionContext } from '../models'
 
@@ -72,6 +72,34 @@ describe('requestTransfer', () => {
             amount: '2500000',
             feeCeiling: '1000',
             validityLimit: 1000,
+        })
+    })
+})
+
+describe('inviteUser', () => {
+    it("links the invitation on the console's register page", async () => {
+        vi.mocked(signedRequest).mockResolvedValue({
+            id: 'usr_1',
+            invitation: { token: 'a/b+c', expiresAt: '2026-12-11T00:00:00Z' },
+        })
+
+        const invitation = await inviteUser(
+            { ...context, origin: 'http://localhost:3000' },
+            {
+                name: 'Bob',
+                email: 'bob@example.com',
+                roles: [{ role: 'approver' }],
+            },
+        )
+
+        expect(vi.mocked(signedRequest).mock.lastCall?.slice(1, 3)).toEqual([
+            'POST',
+            '/v1/users',
+        ])
+        expect(invitation).toEqual({
+            userId: 'usr_1',
+            link: 'http://localhost:3000/register?token=a%2Fb%2Bc',
+            expiresAt: '2026-12-11T00:00:00Z',
         })
     })
 })

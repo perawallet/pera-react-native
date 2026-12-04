@@ -647,6 +647,7 @@
             "swap": "Tauschen",
             "send": "Senden",
             "receive": "Empfangen",
+            "approve": "Genehmigen",
             "more": "Mehr"
         },
         "watch_button_panel": {
@@ -690,6 +691,7 @@
         "mute_notifications": "Mitteilungen aus",
         "unmute_notifications": "Mitteilungen ein",
         "remove_account": "Konto entfernen",
+        "invite": "Einladen",
         "rename_title": "Konto umbenennen",
         "rename_label": "Kontoname",
         "rename_save": "Fertig",
@@ -748,6 +750,7 @@
         "type_multisig_signers": "Gemeinsam · {{threshold}} von {{total}} Signierern",
         "type_quantum": "Quantum-Konto",
         "type_pq_enterprise": "PQ-Enterprise-Konto",
+        "passkey_secured": "Gesichert mit einem ML-DSA-87-Passkey",
         "type_rekeyed": "Rekeyed Konto",
         "type_rekeyed_signer": "Rekeyed (Signiert von {{to}})",
         "type_rekeyed_on_algorand_signer": "Rekeyed auf Algorand (Signiert von {{to}})",
@@ -5525,9 +5528,7 @@
             "switch_to_join": "Stattdessen mit einem Einladungslink beitreten"
         },
         "approvals": {
-            "title": "Überweisungen",
-            "pending_section": "Wartet auf deine Freigabe",
-            "transfers_section": "Überweisungen",
+            "title": "Freigaben",
             "transfer_summary": "{{amount}} an {{address}}",
             "transfer_unknown": "Überweisung",
             "expires": "Läuft ab {{time}}",
@@ -5537,9 +5538,26 @@
             "empty_title": "Noch keine Überweisungen",
             "empty_body": "Überweisungen von diesem Konto erscheinen hier, während der Workspace sie freigibt."
         },
-        "transfers_row": {
-            "title": "PQ-Enterprise-Überweisungen",
-            "pending": "Überweisungen warten auf Freigabe ({{total}})"
+        "invite": {
+            "title": "In den Workspace einladen",
+            "description": "Der Beitritt erfolgt mit einem Passkey, in Pera oder in der PQ Enterprise-Konsole.",
+            "name_label": "Name",
+            "email_label": "E-Mail",
+            "role_label": "Rolle",
+            "roles": {
+                "approver": "Genehmiger",
+                "initiator": "Initiator",
+                "viewer": "Betrachter",
+                "auditor": "Prüfer",
+                "admin": "Admin"
+            },
+            "invite_button": "Einladung senden",
+            "link_title": "Einladungslink bereit",
+            "link_body": "Teile diesen Link mit {{name}}. Er läuft am {{time}} ab.",
+            "copy_button": "Link kopieren",
+            "share_button": "Link teilen",
+            "done_button": "Fertig",
+            "share_message": "Du bist zu einem PQ Enterprise-Workspace eingeladen. Tritt hier bei: {{link}}"
         }
     }
 }

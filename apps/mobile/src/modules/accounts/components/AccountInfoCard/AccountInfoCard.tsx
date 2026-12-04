@@ -12,6 +12,7 @@
 
 import type { ReactNode } from 'react'
 import {
+    PWChip,
     PWDivider,
     PWIcon,
     PWText,
@@ -57,6 +58,7 @@ export const AccountInfoCard = ({
     const { t } = useLanguage()
     const {
         isExpanded,
+        isPasskeySecured,
         handleToggleExpanded,
         accountType,
         showStructure,
@@ -97,6 +99,15 @@ export const AccountInfoCard = ({
                 >
                     {typeQualifier}
                 </PWText>
+            )}
+            {isPasskeySecured && (
+                <PWChip
+                    title={t('account_info.passkey_secured')}
+                    variant='helper'
+                    paddingStyle='dense'
+                    forceUppercase={false}
+                    style={styles.passkeyPill}
+                />
             )}
         </PWView>
     )

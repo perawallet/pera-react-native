@@ -647,6 +647,7 @@
             "swap": "Swap",
             "send": "Gönder",
             "receive": "Al",
+            "approve": "Onayla",
             "more": "Daha fazla"
         },
         "watch_button_panel": {
@@ -690,6 +691,7 @@
         "mute_notifications": "Bildirimleri sessize al",
         "unmute_notifications": "Bildirim sesini aç",
         "remove_account": "Hesabı kaldır",
+        "invite": "Davet et",
         "rename_title": "Hesabı yeniden adlandır",
         "rename_label": "Hesap adı",
         "rename_save": "Bitti",
@@ -748,6 +750,7 @@
         "type_multisig_signers": "Paylaşılan · {{threshold}}/{{total}} imzalayan",
         "type_quantum": "Quantum hesabı",
         "type_pq_enterprise": "PQ Enterprise Hesabı",
+        "passkey_secured": "ML-DSA-87 geçiş anahtarıyla korunuyor",
         "type_rekeyed": "Rekey yapılmış hesap",
         "type_rekeyed_signer": "Rekey yapıldı ({{to}} imzalıyor)",
         "type_rekeyed_on_algorand_signer": "Algorand’da rekey yapıldı ({{to}} imzalıyor)",
@@ -5525,9 +5528,7 @@
             "switch_to_join": "Bunun yerine davet bağlantısıyla katıl"
         },
         "approvals": {
-            "title": "Transferler",
-            "pending_section": "Onayını bekliyor",
-            "transfers_section": "Transferler",
+            "title": "Onaylar",
             "transfer_summary": "Tutar: {{amount}} · Alıcı: {{address}}",
             "transfer_unknown": "Transfer",
             "expires": "Bitiş: {{time}}",
@@ -5537,9 +5538,26 @@
             "empty_title": "Henüz transfer yok",
             "empty_body": "Bu hesaptan gönderdiğin transferler, çalışma alanı onaylarken burada görünür."
         },
-        "transfers_row": {
-            "title": "PQ Enterprise transferleri",
-            "pending": "Onay bekleyen transferler ({{total}})"
+        "invite": {
+            "title": "Çalışma alanına davet et",
+            "description": "Davet edilen kişi Pera veya PQ Enterprise konsolundan bir geçiş anahtarıyla katılır.",
+            "name_label": "Ad",
+            "email_label": "E-posta",
+            "role_label": "Rol",
+            "roles": {
+                "approver": "Onaylayıcı",
+                "initiator": "Başlatıcı",
+                "viewer": "Görüntüleyici",
+                "auditor": "Denetçi",
+                "admin": "Yönetici"
+            },
+            "invite_button": "Davet gönder",
+            "link_title": "Davet bağlantısı hazır",
+            "link_body": "Bu bağlantıyı {{name}} ile paylaş. Geçerlilik süresi: {{time}}.",
+            "copy_button": "Bağlantıyı kopyala",
+            "share_button": "Bağlantıyı paylaş",
+            "done_button": "Bitti",
+            "share_message": "Bir PQ Enterprise çalışma alanına davet edildin. Buradan katıl: {{link}}"
         }
     }
 }

@@ -15,5 +15,8 @@ export const name = '@perawallet/wallet-core-pq-enterprise'
 export * from './hooks'
 export * from './models'
 export { usePqeStore, type PqeStore } from './store/store'
-export { PqeApiError } from '@perawallet/wallet-extension-pq-enterprise'
+export {
+    PQE_ROLES,
+    PqeApiError,
+} from '@perawallet/wallet-extension-pq-enterprise'
 export { PQE_CHAIN_ID, pqeAssetOf, pqeNetworkOf } from './network'

@@ -13,7 +13,20 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
+    fields: {
+        gap: theme.spacing.lg,
+    },
+    linkCard: {
+        padding: theme.spacing.lg,
+        marginBottom: theme.spacing.lg,
+        borderRadius: theme.borderRadius.lg,
+        backgroundColor: theme.colors.layerGrayLighter,
+    },
     row: {
-        marginTop: theme.spacing.lg,
+        flexDirection: 'row',
+        gap: theme.spacing.sm,
+    },
+    flex: {
+        flex: 1,
     },
 }))

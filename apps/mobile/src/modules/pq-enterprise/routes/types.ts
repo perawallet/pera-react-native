@@ -12,4 +12,5 @@
 
 export type PqEnterpriseStackParamList = {
     PqEnterpriseApprovals: { accountId: string }
+    PqEnterpriseInvite: undefined
 }

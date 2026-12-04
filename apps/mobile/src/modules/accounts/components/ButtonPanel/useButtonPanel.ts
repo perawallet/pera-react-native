@@ -20,6 +20,7 @@ import {
     useAccountCapabilityScope,
     useAccountChainOptionsResolver,
     useAccountHoldingSources,
+    isPqEnterpriseAccount,
     sendsThroughCustodian,
     useCanSignWithCheck,
 } from '@perawallet/wallet-core-accounts'
@@ -33,9 +34,11 @@ export type UseButtonPanelResult = {
     canSwap: boolean
     canSend: boolean
     canReceive: boolean
+    canApprove: boolean
     handleSwap: () => void
     handleSend: () => void
     handleReceive: () => void
+    handleApprove: () => void
     handleMore: () => void
 }
 
@@ -80,6 +83,7 @@ export const useButtonPanel = (): UseButtonPanelResult => {
         [sendOptionsOf, canSignOn, account],
     )
     const canReceive = useAccountCapabilityScope(account, 'receive') !== null
+    const canApprove = isPqEnterpriseAccount(account)
 
     const handleSwap = useCallback(() => {
         if (!swapChainId) return
@@ -100,13 +104,24 @@ export const useButtonPanel = (): UseButtonPanelResult => {
         })
     }, [swapChainId, startChainId, setSwapAccountId, account.id, navigation])
 
+    const handleApprove = useCallback(
+        () =>
+            navigation.navigate('PqEnterprise', {
+                screen: 'PqEnterpriseApprovals',
+                params: { accountId: account.id },
+            }),
+        [navigation, account.id],
+    )
+
     return {
         canSwap,
         canSend,
         canReceive,
+        canApprove,
         handleSwap,
         handleSend: openSendFunds,
         handleReceive: openReceiveFunds,
+        handleApprove,
         handleMore: openAccountOptions,
     }
 }

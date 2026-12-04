@@ -131,29 +131,9 @@ export const PqEnterpriseApprovalsScreen = () => {
 
     return (
         <PWScreen>
-            <ScreenHeader
-                title={t('pq_enterprise.approvals.title')}
-                description={screen.accountName}
-            />
+            <ScreenHeader title={t('pq_enterprise.approvals.title')} />
             {screen.isLoading && <PWLoadingIndicator />}
-            {screen.pending.length > 0 && (
-                <>
-                    <PWText
-                        variant='h4'
-                        style={styles.section}
-                    >
-                        {t('pq_enterprise.approvals.pending_section')}
-                    </PWText>
-                    {screen.pending.map(renderPending)}
-                </>
-            )}
-            <PWText
-                variant='h4'
-                style={styles.section}
-            >
-                {t('pq_enterprise.approvals.transfers_section')}
-            </PWText>
-            {!screen.isLoading && screen.transfers.length === 0 ? (
+            {screen.isEmpty ? (
                 <EmptyState
                     visual='transactions'
                     placement='inline'
@@ -161,7 +141,10 @@ export const PqEnterpriseApprovalsScreen = () => {
                     body={t('pq_enterprise.approvals.empty_body')}
                 />
             ) : (
-                screen.transfers.map(renderTransfer)
+                <>
+                    {screen.pending.map(renderPending)}
+                    {screen.transfers.map(renderTransfer)}
+                </>
             )}
         </PWScreen>
     )
