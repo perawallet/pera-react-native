@@ -33,6 +33,19 @@ export const LAUNCH_BUTTON_ID = 'pera-extension-injected-launch-button'
 const ACCORDION_ITEM_CLASS = 'pera-wallet-accordion-item'
 const ACCORDION_ITEM_ACTIVE_CLASS = 'pera-wallet-accordion-item--active'
 
+const COLLAPSE_STYLE_ID = 'pera-extension-injected-row-style'
+
+// @perawallet/connect 1.6.1 and older open every option once config.json hides Pera Web, expecting
+// a single option to be left. With our row there are two, so inactive ones get the SDK's collapsed
+// look back; `:not(--active)` makes these outrank the SDK's rules.
+const INACTIVE_ITEM_WITH_WEB_WALLET_HIDDEN =
+    '.pera-wallet-connect-modal-desktop-mode--default .pera-wallet-connect-modal-desktop-mode__default-view--web-wallet-not-avaliable .pera-wallet-accordion-item:not(.pera-wallet-accordion-item--active)'
+const COLLAPSE_INACTIVE_ITEMS_CSS = `
+${INACTIVE_ITEM_WITH_WEB_WALLET_HIDDEN} .pera-wallet-accordion-toggle { padding: 12px 24px; border-radius: 24px; }
+${INACTIVE_ITEM_WITH_WEB_WALLET_HIDDEN} .pera-wallet-accordion-item__content { height: 0; }
+${INACTIVE_ITEM_WITH_WEB_WALLET_HIDDEN} .pera-wallet-accordion-icon { transform: none; }
+`
+
 // The container the SDK appends its own connect options to
 // (`desktopModeDefaultView` in PeraWalletConnectModalDesktopMode.ts). Kept as
 // a list so connect DOM drift across 1.x versions degrades to "no row"
@@ -259,5 +272,13 @@ export const injectExtensionRow = (
     // when extension support is enabled (renderConnectOptions appends
     // extensionWalletOption before the mobile/web options).
     container.prepend(row)
+
+    if (!root.getElementById(COLLAPSE_STYLE_ID)) {
+        const style = document.createElement('style')
+        style.id = COLLAPSE_STYLE_ID
+        style.textContent = COLLAPSE_INACTIVE_ITEMS_CSS
+        root.appendChild(style)
+    }
+
     return true
 }

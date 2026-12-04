@@ -50,6 +50,7 @@ const makeModal = (
         containerClassName?: string | null
         skipDesktopMode?: boolean
         shouldDisplayNewBadge?: boolean
+        isWebWalletHidden?: boolean
     } = {},
 ): HTMLDivElement => {
     const wrapper = document.createElement('div')
@@ -78,7 +79,19 @@ const makeModal = (
         if (containerClassName !== null) {
             const list = document.createElement('div')
             list.className = containerClassName
-            desktopRoot.appendChild(list)
+            if (options.isWebWalletHidden) {
+                // What the SDK's checkWebWalletAvaliability renders when config.json turns Pera Web off
+                const view = document.createElement('div')
+                view.className =
+                    'pera-wallet-connect-modal-desktop-mode pera-wallet-connect-modal-desktop-mode--default'
+                list.classList.add(
+                    `${PRIMARY_CONTAINER_CLASS}--web-wallet-not-avaliable`,
+                )
+                view.appendChild(list)
+                desktopRoot.appendChild(view)
+            } else {
+                desktopRoot.appendChild(list)
+            }
         }
         root.appendChild(desktopMode)
     }
@@ -177,6 +190,38 @@ const attachRealHandleAccordion = (root: ShadowRoot): void => {
         })
         accordionItem.classList.toggle('pera-wallet-accordion-item--active')
     })
+}
+
+// jsdom doesn't parse a <style> inside a shadow root, so the rules are parsed by a copy in the
+// document and matched by selector against the shadow-root elements.
+const cssRulesOf = (style: HTMLStyleElement): CSSRule[] => {
+    const copy = document.createElement('style')
+    copy.textContent = style.textContent
+    document.head.appendChild(copy)
+    const rules = [...(copy.sheet?.cssRules ?? [])]
+    copy.remove()
+    return rules
+}
+
+// The panel height the stylesheets in `root` give `item`, or null if none sets one.
+const panelHeightFromStyles = (
+    root: ShadowRoot,
+    item: Element,
+): string | null => {
+    const panel = item.querySelector('.pera-wallet-accordion-item__content')
+    if (!panel) throw new Error('test fixture item has no panel')
+
+    const heights = [...root.querySelectorAll('style')]
+        .flatMap(cssRulesOf)
+        .filter(
+            (rule): rule is CSSStyleRule =>
+                'selectorText' in rule &&
+                panel.matches((rule as CSSStyleRule).selectorText),
+        )
+        .map(rule => rule.style.getPropertyValue('height'))
+        .filter(height => height !== '')
+
+    return heights.at(-1) ?? null
 }
 
 // The innermost descendant of `element` — i.e. the node a real click at any
@@ -614,6 +659,49 @@ describe('injectExtensionRow', () => {
             ).toBe(false)
             expect(container.children.length).toBe(2)
             expect(onClick).not.toHaveBeenCalled()
+        })
+    })
+
+    // @perawallet/connect 1.6.1 and older open every option once Pera Web is hidden, ignoring `--active`.
+    describe('when the SDK has hidden Pera Web', () => {
+        it('collapses every option but the active one as the SDK’s accordion moves', () => {
+            const wrapper = makeModal({
+                uri: VALID_URI,
+                isWebWalletHidden: true,
+            })
+            const root = getDesktopModeRoot(wrapper) as ShadowRoot
+            attachRealHandleAccordion(root)
+            const mobileItem = appendAccordionItem(getContainer(wrapper), {
+                id: 'mobile-wallet-option',
+                active: true,
+            })
+
+            injectExtensionRow(wrapper, vi.fn())
+            const row = root.getElementById(INJECTED_ROW_ID) as Element
+
+            expect(panelHeightFromStyles(root, row)).toBeNull()
+            expect(panelHeightFromStyles(root, mobileItem)).toBe('0px')
+
+            deepestChild(mobileItem).dispatchEvent(
+                new MouseEvent('click', { bubbles: true }),
+            )
+
+            expect(panelHeightFromStyles(root, mobileItem)).toBeNull()
+            expect(panelHeightFromStyles(root, row)).toBe('0px')
+        })
+
+        it('adds its stylesheet once when the row has to be injected again', () => {
+            const wrapper = makeModal({
+                uri: VALID_URI,
+                isWebWalletHidden: true,
+            })
+            const root = getDesktopModeRoot(wrapper) as ShadowRoot
+
+            injectExtensionRow(wrapper, vi.fn())
+            root.getElementById(INJECTED_ROW_ID)?.remove()
+            expect(injectExtensionRow(wrapper, vi.fn())).toBe(true)
+
+            expect(root.querySelectorAll('style')).toHaveLength(1)
         })
     })
 })
