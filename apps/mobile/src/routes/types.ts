@@ -40,6 +40,7 @@ import type {
 } from '@modules/card'
 import type { BackupStackParamList } from '@modules/backup'
 import type { SearchStackParamsList } from '@modules/search'
+import type { PqEnterpriseStackParamList } from '@modules/pq-enterprise/routes'
 import type {
     RekeyToLedgerStackParamList,
     RekeyToQuantumStackParamList,
@@ -62,6 +63,7 @@ export type RootStackParamList = {
     Search: NavigatorScreenParams<SearchStackParamsList>
     Multisig: NavigatorScreenParams<MultisigStackParamList>
     PeraCard: NavigatorScreenParams<PeraCardStackParamList>
+    PqEnterprise: NavigatorScreenParams<PqEnterpriseStackParamList>
     BackupWallet: NavigatorScreenParams<BackupStackParamList>
     RekeyToStandard: NavigatorScreenParams<RekeyToStandardStackParamList>
     RekeyToLedger: NavigatorScreenParams<RekeyToLedgerStackParamList>
@@ -118,6 +120,7 @@ export type AppStackParamList = RootStackParamList &
     AccountStackParamsList &
     MultisigStackParamList &
     PeraCardStackParamList &
+    PqEnterpriseStackParamList &
     CardOnboardingStackParamList &
     BackupStackParamList &
     RekeyToStandardStackParamList &

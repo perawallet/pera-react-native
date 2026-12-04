@@ -2793,7 +2793,9 @@
             "create_multisig_option_description": "Create a new Algorand multi-sig account with enhanced security that requires multiple signers",
             "pera_card_option_title": "Add Pera Card Account",
             "pera_card_option_description": "Spend your crypto in the real world with the Pera Card",
-            "see_other_options": "See other options"
+            "see_other_options": "See other options",
+            "pq_enterprise_option_title": "PQ Enterprise account",
+            "pq_enterprise_option_description": "Connect to a quantum-safe PQ Enterprise workspace to see its wallets and approve transfers."
         },
         "add_account_options": {
             "title": "Add Account",
@@ -5500,5 +5502,49 @@
             "bridge_payout_body": "The app sets the token and amount you get on the other network, and Pera can't see that network to check them. Only continue if you trust this app."
         },
         "simulation": {}
+    },
+    "pq_enterprise": {
+        "connect": {
+            "title": "Connect PQ Enterprise",
+            "join_description": "Paste the invite link an admin of your workspace sent you. Pera creates a passkey for this workspace and keeps it on this device.",
+            "create_description": "Create a new workspace with Pera as its first admin. Pera creates a passkey for it and keeps it on this device.",
+            "invitation_label": "Invite link",
+            "invitation_placeholder": "http://localhost:3000/register?token=…",
+            "workspace_label": "Workspace name",
+            "name_label": "Your name",
+            "email_label": "Your email",
+            "api_url_label": "API address",
+            "origin_label": "Console address",
+            "join_button": "Join workspace",
+            "create_button": "Create workspace",
+            "switch_to_create": "Create a new workspace instead",
+            "switch_to_join": "Join with an invite link instead"
+        },
+        "workspace": {
+            "title": "PQ Enterprise",
+            "signed_in_as": "{{name}} on {{host}}",
+            "wallets_title": "Wallets",
+            "falcon_badge": "Falcon",
+            "send_button": "Request transfer",
+            "no_wallets_title": "No wallets yet",
+            "no_wallets_body": "This workspace has no wallets you can see.",
+            "create_wallet": "Create a Falcon wallet",
+            "approvals_title": "Waiting for your approval",
+            "transfer_summary": "{{amount}} to {{address}}",
+            "transfer_unknown": "Transfer",
+            "expires": "Expires {{time}}",
+            "approve_button": "Approve",
+            "deny_button": "Deny",
+            "transfers_title": "Transfers",
+            "submit_button": "Submit to the network",
+            "disconnect_button": "Disconnect workspace"
+        },
+        "send": {
+            "title": "Request a transfer",
+            "available": "{{amount}} available. The workspace approvers review it before it is sent.",
+            "destination_label": "Destination address",
+            "amount_label": "Amount",
+            "request_button": "Request transfer"
+        }
     }
 }

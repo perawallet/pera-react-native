@@ -20,6 +20,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useWebView, withLanguageParam } from '@modules/webview'
 import { config, isDebug, isStaging } from '@perawallet/wallet-core-config'
 import { useCardSession } from '@perawallet/wallet-core-card'
+import { usePqeStore } from '@perawallet/wallet-core-pq-enterprise'
 import type { IconName } from '@components/core'
 import { useWatchableChainIds } from '@modules/onboarding/hooks'
 import { watchAccountCopyFor } from '@modules/onboarding/utils/watchAccountCopyFor'
@@ -102,6 +103,19 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
                 id: 'privacy-policy',
             }),
         [pushWebView, currentLanguage],
+    )
+
+    const isPqEnterpriseConnected = usePqeStore(
+        state => state.connection !== null,
+    )
+    const handleOpenPqEnterprise = useCallback(
+        () =>
+            navigation.navigate('PqEnterprise', {
+                screen: isPqEnterpriseConnected
+                    ? 'PqEnterpriseWorkspace'
+                    : 'PqEnterpriseConnect',
+            }),
+        [navigation, isPqEnterpriseConnected],
     )
 
     const handleWatchAddress = useCallback(
@@ -192,6 +206,17 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
                         isDisabled: isCreatingAccount,
                     },
                     ...createOptions.other,
+                    {
+                        testID: 'add_account_pq_enterprise_button',
+                        titleKey: i18nKey(
+                            'onboarding.add_account.pq_enterprise_option_title',
+                        ),
+                        descriptionKey: i18nKey(
+                            'onboarding.add_account.pq_enterprise_option_description',
+                        ),
+                        leftIcon: 'quantum' as IconName,
+                        onPress: handleOpenPqEnterprise,
+                    },
                 ] satisfies (AccountOption | false)[]
             ).filter((option): option is AccountOption => !!option),
         [
@@ -201,6 +226,7 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
             handleCreateUniversalWallet,
             createOptions,
             isCreatingAccount,
+            handleOpenPqEnterprise,
         ],
     )
 

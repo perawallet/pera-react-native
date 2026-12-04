@@ -258,7 +258,7 @@ describe('useAddAccountScreen', () => {
         ['with', [HD_ACCOUNT]],
         ['without', []],
     ])(
-        'otherOptions lists watch, universal wallet and algo25 %s an HD wallet',
+        'otherOptions lists watch, universal wallet, algo25 and PQ Enterprise %s an HD wallet',
         (_, accounts) => {
             mockUseAllAccounts.mockReturnValue(accounts)
 
@@ -268,9 +268,24 @@ describe('useAddAccountScreen', () => {
                 'add_account_watch_button',
                 'add_account_create_universal_wallet_button',
                 'add_account_create_algo25_button',
+                'add_account_pq_enterprise_button',
             ])
         },
     )
+
+    it('PQ Enterprise option opens the connect screen when no workspace is connected', () => {
+        const { result } = renderHook(() => useAddAccountScreen())
+
+        act(() => {
+            result.current.otherOptions
+                .find(o => o.testID === 'add_account_pq_enterprise_button')!
+                .onPress()
+        })
+
+        expect(mockNavigate).toHaveBeenCalledWith('PqEnterprise', {
+            screen: 'PqEnterpriseConnect',
+        })
+    })
 
     it('handleClose navigates back', () => {
         const { result } = renderHook(() => useAddAccountScreen())

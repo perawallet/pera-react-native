@@ -2793,7 +2793,9 @@
             "create_multisig_option_description": "Birden fazla imzacı gerektiren, gelişmiş güvenlikli yeni bir Algorand çoklu imza hesabı oluştur",
             "pera_card_option_title": "Pera Card hesabı ekle",
             "pera_card_option_description": "Pera Card ile kriptonu gerçek dünyada harca",
-            "see_other_options": "Diğer seçenekleri gör"
+            "see_other_options": "Diğer seçenekleri gör",
+            "pq_enterprise_option_title": "PQ Enterprise hesabı",
+            "pq_enterprise_option_description": "Cüzdanlarını görmek ve transferleri onaylamak için kuantum güvenli bir PQ Enterprise çalışma alanına bağlan."
         },
         "add_account_options": {
             "title": "Hesap ekle",
@@ -5500,5 +5502,49 @@
             "bridge_payout_body": "Diğer ağda alacağın token'ı ve tutarı uygulama belirler, Pera da bunları kontrol etmek için o ağı göremez. Yalnızca bu uygulamaya güveniyorsan devam et."
         },
         "simulation": {}
+    },
+    "pq_enterprise": {
+        "connect": {
+            "title": "PQ Enterprise'a bağlan",
+            "join_description": "Çalışma alanının bir yöneticisinin gönderdiği davet bağlantısını yapıştır. Pera bu çalışma alanı için bir geçiş anahtarı oluşturur ve bu cihazda saklar.",
+            "create_description": "Pera'nın ilk yönetici olduğu yeni bir çalışma alanı oluştur. Pera bunun için bir geçiş anahtarı oluşturur ve bu cihazda saklar.",
+            "invitation_label": "Davet bağlantısı",
+            "invitation_placeholder": "http://localhost:3000/register?token=…",
+            "workspace_label": "Çalışma alanı adı",
+            "name_label": "Adın",
+            "email_label": "E-postan",
+            "api_url_label": "API adresi",
+            "origin_label": "Konsol adresi",
+            "join_button": "Çalışma alanına katıl",
+            "create_button": "Çalışma alanı oluştur",
+            "switch_to_create": "Bunun yerine yeni bir çalışma alanı oluştur",
+            "switch_to_join": "Bunun yerine davet bağlantısıyla katıl"
+        },
+        "workspace": {
+            "title": "PQ Enterprise",
+            "signed_in_as": "{{host}} üzerinde {{name}}",
+            "wallets_title": "Cüzdanlar",
+            "falcon_badge": "Falcon",
+            "send_button": "Transfer iste",
+            "no_wallets_title": "Henüz cüzdan yok",
+            "no_wallets_body": "Bu çalışma alanında görebileceğin bir cüzdan yok.",
+            "create_wallet": "Falcon cüzdanı oluştur",
+            "approvals_title": "Onayını bekliyor",
+            "transfer_summary": "{{address}} adresine {{amount}}",
+            "transfer_unknown": "Transfer",
+            "expires": "Bitiş: {{time}}",
+            "approve_button": "Onayla",
+            "deny_button": "Reddet",
+            "transfers_title": "Transferler",
+            "submit_button": "Ağa gönder",
+            "disconnect_button": "Çalışma alanı bağlantısını kes"
+        },
+        "send": {
+            "title": "Transfer iste",
+            "available": "{{amount}} kullanılabilir. Çalışma alanının onaylayıcıları göndermeden önce inceler.",
+            "destination_label": "Hedef adres",
+            "amount_label": "Tutar",
+            "request_button": "Transfer iste"
+        }
     }
 }

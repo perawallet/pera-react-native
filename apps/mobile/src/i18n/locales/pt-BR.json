@@ -2797,7 +2797,9 @@
             "create_multisig_option_description": "Crie uma nova conta multisig da Algorand com segurança reforçada, que exige vários signatários",
             "pera_card_option_title": "Adicionar conta Pera Card",
             "pera_card_option_description": "Gaste suas criptomoedas no mundo real com o Pera Card",
-            "see_other_options": "Ver outras opções"
+            "see_other_options": "Ver outras opções",
+            "pq_enterprise_option_title": "Conta PQ Enterprise",
+            "pq_enterprise_option_description": "Conecte um workspace PQ Enterprise com segurança quântica para ver as carteiras e aprovar transferências."
         },
         "add_account_options": {
             "title": "Adicionar conta",
@@ -5528,5 +5530,49 @@
             "bridge_payout_body": "O app define o token e o valor que você recebe na outra rede, e o Pera não enxerga essa rede para conferi-los. Só continue se você confiar neste app."
         },
         "simulation": {}
+    },
+    "pq_enterprise": {
+        "connect": {
+            "title": "Conectar PQ Enterprise",
+            "join_description": "Cole o link de convite que um admin do seu workspace enviou. A Pera cria uma chave de acesso para este workspace e a guarda neste dispositivo.",
+            "create_description": "Crie um novo workspace com a Pera como primeiro admin. A Pera cria uma chave de acesso para ele e a guarda neste dispositivo.",
+            "invitation_label": "Link de convite",
+            "invitation_placeholder": "http://localhost:3000/register?token=…",
+            "workspace_label": "Nome do workspace",
+            "name_label": "Seu nome",
+            "email_label": "Seu e-mail",
+            "api_url_label": "Endereço da API",
+            "origin_label": "Endereço do console",
+            "join_button": "Entrar no workspace",
+            "create_button": "Criar workspace",
+            "switch_to_create": "Criar um novo workspace",
+            "switch_to_join": "Entrar com um link de convite"
+        },
+        "workspace": {
+            "title": "PQ Enterprise",
+            "signed_in_as": "{{name}} em {{host}}",
+            "wallets_title": "Carteiras",
+            "falcon_badge": "Falcon",
+            "send_button": "Solicitar transferência",
+            "no_wallets_title": "Nenhuma carteira ainda",
+            "no_wallets_body": "Este workspace não tem carteiras que você possa ver.",
+            "create_wallet": "Criar uma carteira Falcon",
+            "approvals_title": "Aguardando sua aprovação",
+            "transfer_summary": "{{amount}} para {{address}}",
+            "transfer_unknown": "Transferência",
+            "expires": "Expira {{time}}",
+            "approve_button": "Aprovar",
+            "deny_button": "Recusar",
+            "transfers_title": "Transferências",
+            "submit_button": "Enviar para a rede",
+            "disconnect_button": "Desconectar workspace"
+        },
+        "send": {
+            "title": "Solicitar uma transferência",
+            "available": "{{amount}} disponível. Os aprovadores do workspace revisam antes do envio.",
+            "destination_label": "Endereço de destino",
+            "amount_label": "Valor",
+            "request_button": "Solicitar transferência"
+        }
     }
 }
