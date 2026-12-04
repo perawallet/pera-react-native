@@ -53,12 +53,20 @@ export type WatchCustody = {
     kind: 'watch'
 }
 
+/** A wallet a PQ Enterprise custodian holds; it signs through the workspace's approvals, never on the device. */
+export type PqEnterpriseCustody = {
+    kind: 'pqEnterprise'
+    /** The custodian's wallet id (`Wallet.id`). */
+    walletId: string
+}
+
 /** How an account is held; the same on every chain. */
 export type AccountCustody =
     | LocalCustody
     | HardwareCustody
     | MultisigCustody
     | WatchCustody
+    | PqEnterpriseCustody
 
 /** What turned a chain on for an account. */
 export const CHAIN_ENABLED_BY = [

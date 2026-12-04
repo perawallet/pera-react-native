@@ -13,8 +13,6 @@
 export const PQE_QUERY_PREFIX = 'pq-enterprise'
 
 export const pqeQueryKeys = {
-    wallets: (credentialId?: string) =>
-        [PQE_QUERY_PREFIX, credentialId, 'wallets'] as const,
     transactions: (credentialId?: string) =>
         [PQE_QUERY_PREFIX, credentialId, 'transactions'] as const,
     approvals: (credentialId?: string) =>

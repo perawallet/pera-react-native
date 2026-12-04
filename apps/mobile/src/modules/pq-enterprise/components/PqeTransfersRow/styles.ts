@@ -10,15 +10,10 @@
  limitations under the License
  */
 
-import { describe, expect, it } from 'vitest'
-import { parseDisplayAmount } from '../usePqEnterpriseSendScreen'
+import { makeStyles } from '@rneui/themed'
 
-describe('parseDisplayAmount', () => {
-    it('reads a comma decimal separator', () => {
-        expect(parseDisplayAmount('1,5')?.toFixed()).toBe('1.5')
-    })
-
-    it.each(['', 'abc', '0', '-1'])('rejects %j', text => {
-        expect(parseDisplayAmount(text)).toBeNull()
-    })
-})
+export const useStyles = makeStyles(theme => ({
+    row: {
+        marginTop: theme.spacing.lg,
+    },
+}))

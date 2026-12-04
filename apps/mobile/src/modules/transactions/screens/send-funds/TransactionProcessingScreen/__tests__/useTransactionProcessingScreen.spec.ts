@@ -174,6 +174,18 @@ vi.mock('@modules/transactions/hooks', () => ({
     useSendFunds: () => ({ ...sendFundsState, onFinished: mockOnFinished }),
 }))
 
+const { mockRequestTransfer, mockOpenApprovals } = vi.hoisted(() => ({
+    mockRequestTransfer: vi.fn(),
+    mockOpenApprovals: vi.fn(),
+}))
+
+vi.mock('@modules/pq-enterprise', () => ({
+    usePqeTransferRequest: () => ({
+        requestTransfer: mockRequestTransfer,
+        openApprovals: mockOpenApprovals,
+    }),
+}))
+
 vi.mock('@components/core', () => ({
     bottomSheetNotifier: { current: null },
 }))
@@ -700,5 +712,60 @@ describe('useTransactionProcessingScreen', () => {
             'hardwareBackPress',
             expect.any(Function),
         )
+    })
+
+    describe('from a PQ Enterprise account', () => {
+        const custodied = {
+            id: 'acc_pqe',
+            name: 'Treasury',
+            custody: { kind: 'pqEnterprise', walletId: 'wal_1' },
+            chains: { algorand: { address: 'PQE-ADDR' } },
+        }
+
+        beforeEach(() => {
+            sendFundsState.amount = new Decimal('1')
+            vi.mocked(useSelectedAccount).mockReturnValue(custodied as never)
+            vi.mocked(useAssetsQuery).mockReturnValue({
+                data: new Map([['0', { assetId: '0', decimals: 6 }]]),
+            } as never)
+        })
+
+        it('requests the transfer from the workspace instead of signing, then opens its approvals', async () => {
+            mockRequestTransfer.mockResolvedValue(true)
+
+            renderHook(() => useTransactionProcessingScreen())
+
+            await waitFor(() =>
+                expect(mockOpenApprovals).toHaveBeenCalledWith('acc_pqe'),
+            )
+            expect(mockRequestTransfer).toHaveBeenCalledWith(
+                expect.objectContaining({ destination: 'dest-address' }),
+            )
+            expect(mockOnFinished).toHaveBeenCalled()
+            expect(mockExecute).not.toHaveBeenCalled()
+        })
+
+        it('returns to Confirm when the PIN is cancelled', async () => {
+            mockRequestTransfer.mockResolvedValue(false)
+
+            renderHook(() => useTransactionProcessingScreen())
+
+            await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
+            expect(mockOpenApprovals).not.toHaveBeenCalled()
+        })
+
+        it('shows the workspace refusing the request and returns to Confirm', async () => {
+            mockRequestTransfer.mockRejectedValue(
+                new Error('insufficient funds'),
+            )
+
+            renderHook(() => useTransactionProcessingScreen())
+
+            await waitFor(() => expect(mockGoBack).toHaveBeenCalled())
+            expect(mockShowToast).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'error' }),
+                expect.anything(),
+            )
+        })
     })
 })

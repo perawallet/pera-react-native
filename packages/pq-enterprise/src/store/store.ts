@@ -54,7 +54,9 @@ export const usePqeStore: UseBoundStore<
         {
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
-            version: 1,
+            version: 2,
+            // A v1 connection holds a P-256 key this build can no longer open; its owner reconnects.
+            migrate: () => ({ connection: null }),
             partialize: state => ({ connection: state.connection }),
         },
     ),

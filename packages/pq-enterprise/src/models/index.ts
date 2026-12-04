@@ -22,14 +22,13 @@ export type {
     PqeWallet,
 } from '@perawallet/wallet-extension-pq-enterprise'
 
-/** Pera's passkey for one workspace, as kept at rest. */
+/** Pera's ML-DSA-87 passkey for one workspace, as kept at rest. */
 export type PqeStoredPasskey = {
+    rpId: string
     /** The RP's `user.id`, base64url, returned as `userHandle` on every assertion. */
     userHandle: string
-    /** Uncompressed P-256 point without the `0x04` prefix, base64url. */
-    publicKeyXY: string
-    /** PKCS#8 private key sealed under the keystore master key (`sealData`). */
-    sealedPrivateKey: string
+    /** The 32-byte key seed, sealed under the keystore master key (`sealData`). */
+    sealedSeed: string
 }
 
 export interface PqeConnection {

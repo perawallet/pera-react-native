@@ -21,8 +21,10 @@
   "dependencies": {
     "@algorandfoundation/react-native-keystore": "catalog:",
     "@babel/runtime": "catalog:",
+    "@perawallet/wallet-core-accounts": "workspace:*",
+    "@perawallet/wallet-core-chain-contract": "workspace:*",
+    "@perawallet/wallet-core-chain-shared": "workspace:*",
     "@perawallet/wallet-core-kms": "workspace:*",
-    "@perawallet/wallet-core-passkeys": "workspace:*",
     "@perawallet/wallet-core-shared": "workspace:*",
     "@perawallet/wallet-extension-pq-enterprise": "workspace:*",
     "@perawallet/wallet-extension-provider": "workspace:*",
@@ -32,7 +34,6 @@
     "zustand": "catalog:"
   },
   "devDependencies": {
-    "@noble/hashes": "catalog:",
     "@perawallet/wallet-core-devtools": "workspace:*",
     "@testing-library/react": "catalog:",
     "@types/react": "catalog:",

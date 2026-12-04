@@ -12,34 +12,33 @@
 
 import {
     withPqeSession as withSession,
+    type PqePasskey,
     type PqeSession,
     type PqeSessionContext,
 } from '@perawallet/wallet-extension-pq-enterprise'
 import type { Optional } from '@perawallet/wallet-core-shared'
-import { keystoreSubtle } from '@perawallet/wallet-extension-provider'
 import type { PqeConnection } from '../models'
 import { openPasskey } from '../passkey/sealedKey'
-import { toPqePasskey, type PqePasskeyKey } from '../passkey/softwarePasskey'
 import { usePqeStore } from '../store/store'
 
-// ponytail: one opened key cached for the process; a second workspace would need a map keyed by credential.
-let openedKey: Optional<{ credentialId: string; key: PqePasskeyKey }>
+// ponytail: one opened passkey cached for the process; a second workspace would need a map keyed by credential.
+let openedKey: Optional<{ credentialId: string; passkey: PqePasskey }>
 
-const keyFor = async (connection: PqeConnection): Promise<PqePasskeyKey> => {
+const passkeyFor = async (connection: PqeConnection): Promise<PqePasskey> => {
     if (openedKey?.credentialId !== connection.credentialId) {
         openedKey = {
             credentialId: connection.credentialId,
-            key: await openPasskey(connection.passkey),
+            passkey: await openPasskey(connection.passkey),
         }
     }
-    return openedKey.key
+    return openedKey.passkey
 }
 
 export const rememberOpenedKey = (
     credentialId: string,
-    key: PqePasskeyKey,
+    passkey: PqePasskey,
 ): void => {
-    openedKey = { credentialId, key }
+    openedKey = { credentialId, passkey }
 }
 
 export const forgetOpenedKey = (): void => {
@@ -57,7 +56,7 @@ export const withPqeSession = async <T>(
 ): Promise<T> => {
     const connection = usePqeStore.getState().connection
     if (!connection) throw new Error('No PQ Enterprise workspace is connected')
-    const passkey = toPqePasskey(keystoreSubtle, await keyFor(connection))
+    const passkey = await passkeyFor(connection)
     return withSession(
         {
             apiUrl: connection.apiUrl,

@@ -20,6 +20,7 @@
   "dependencies": {
     "@babel/runtime": "catalog:",
     "@noble/hashes": "catalog:",
+    "@noble/post-quantum": "catalog:",
     "base64-js": "^1.5.1",
     "decimal.js": "catalog:"
   },

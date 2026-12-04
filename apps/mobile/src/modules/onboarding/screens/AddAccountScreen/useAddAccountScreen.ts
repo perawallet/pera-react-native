@@ -20,7 +20,6 @@ import { useLanguage } from '@hooks/useLanguage'
 import { useWebView, withLanguageParam } from '@modules/webview'
 import { config, isDebug, isStaging } from '@perawallet/wallet-core-config'
 import { useCardSession } from '@perawallet/wallet-core-card'
-import { usePqeStore } from '@perawallet/wallet-core-pq-enterprise'
 import type { IconName } from '@components/core'
 import { useWatchableChainIds } from '@modules/onboarding/hooks'
 import { watchAccountCopyFor } from '@modules/onboarding/utils/watchAccountCopyFor'
@@ -105,17 +104,9 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
         [pushWebView, currentLanguage],
     )
 
-    const isPqEnterpriseConnected = usePqeStore(
-        state => state.connection !== null,
-    )
     const handleOpenPqEnterprise = useCallback(
-        () =>
-            navigation.navigate('PqEnterprise', {
-                screen: isPqEnterpriseConnected
-                    ? 'PqEnterpriseWorkspace'
-                    : 'PqEnterpriseConnect',
-            }),
-        [navigation, isPqEnterpriseConnected],
+        () => navigation.push('PqEnterpriseConnect'),
+        [navigation],
     )
 
     const handleWatchAddress = useCallback(

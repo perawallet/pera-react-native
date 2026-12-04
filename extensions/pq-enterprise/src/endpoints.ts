@@ -106,6 +106,14 @@ export const fetchTransactions = async (
         toPqeTransaction,
     )
 
+export const fetchTransaction = async (
+    context: PqeSessionContext,
+    transactionId: string,
+): Promise<PqeTransaction> =>
+    toPqeTransaction(
+        await get<ApiTransaction>(context, `/v1/transactions/${transactionId}`),
+    )
+
 export const fetchPendingApprovals = async (
     context: PqeSessionContext,
 ): Promise<PqeApproval[]> =>

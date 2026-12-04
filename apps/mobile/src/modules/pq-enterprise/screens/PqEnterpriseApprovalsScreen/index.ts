@@ -10,4 +10,4 @@
  limitations under the License
  */
 
-export { PqEnterpriseSendScreen } from './PqEnterpriseSendScreen'
+export { PqEnterpriseApprovalsScreen } from './PqEnterpriseApprovalsScreen'

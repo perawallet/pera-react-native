@@ -24,6 +24,7 @@ import { EmptyState } from '@components/EmptyState'
 import { FilterSelection } from '@components/FilterSelection'
 import { SearchableList } from '@components/SearchableList'
 import { AssetRowSkeleton, groupedHoldingItemKey } from '@modules/assets'
+import { PqeTransfersRow } from '@modules/pq-enterprise'
 import { useLanguage } from '@hooks/useLanguage'
 import {
     ExpandableAssetGroup,
@@ -215,6 +216,7 @@ export const AccountAssetList = ({
                 ListHeaderComponent={listHeader}
                 ListFooterComponent={
                     <>
+                        <PqeTransfersRow account={account} />
                         <TokenInboxRow account={account} />
                         {fundingChainId !== null && (
                             <NetworkFundingState

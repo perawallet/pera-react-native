@@ -12,17 +12,12 @@
 
 export { pqeQueryKeys } from './querykeys'
 export {
-    usePqeWalletsQuery,
-    type PqeWalletWithBalances,
-    type UsePqeWalletsQueryResult,
-} from './usePqeWalletsQuery'
-export {
     usePqeActivityQuery,
+    type PqePendingTransfer,
     type UsePqeActivityQueryResult,
 } from './usePqeActivityQuery'
 export {
     useConnectPqeMutation,
-    useCreatePqeWalletMutation,
     useDecidePqeApprovalMutation,
     useDisconnectPqe,
     useRequestPqeTransferMutation,

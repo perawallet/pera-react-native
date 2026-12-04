@@ -747,6 +747,7 @@
         "type_multisig": "Shared Account",
         "type_multisig_signers": "Shared · {{threshold}} of {{total}} signers",
         "type_quantum": "Quantum Account",
+        "type_pq_enterprise": "PQ Enterprise Account",
         "type_rekeyed": "Rekeyed Account",
         "type_rekeyed_signer": "Rekeyed (Signed by {{to}})",
         "type_rekeyed_on_algorand_signer": "Rekeyed on Algorand (Signed by {{to}})",
@@ -755,6 +756,7 @@
         "rekey_signer_watch": "a watch account",
         "rekey_signer_shared": "a shared account",
         "rekey_signer_quantum": "a Quantum account",
+        "rekey_signer_pq_enterprise": "a PQ Enterprise account",
         "type_no_auth": "No Auth",
         "type_unknown": "Unknown Account"
     },
@@ -780,6 +782,8 @@
         "multisig_description": "Your account is a shared account. Transactions for this account must be approved by multiple signers.",
         "multisig_no_auth_description": "This is a shared account, but none of its signer accounts are in your wallet. You can't sign transactions for it. To sign, add one of its signer accounts to your wallet.",
         "quantum_title": "Quantum Account",
+        "pq_enterprise_title": "PQ Enterprise Account",
+        "pq_enterprise_description": "A wallet your PQ Enterprise workspace holds. Pera never has its keys: a send becomes a transfer request, and the workspace signs and sends it once its approvers approve.",
         "quantum_description": "A standard account protected with post-quantum cryptography, designed to keep your assets secure even against future quantum computers.",
         "private_key_title": "Private Key Account",
         "private_key_description": "Your account was added to your wallet with its private key. It has no recovery passphrase, so keep a copy of the private key somewhere safe.",
@@ -2795,7 +2799,7 @@
             "pera_card_option_description": "Spend your crypto in the real world with the Pera Card",
             "see_other_options": "See other options",
             "pq_enterprise_option_title": "PQ Enterprise account",
-            "pq_enterprise_option_description": "Connect to a quantum-safe PQ Enterprise workspace to see its wallets and approve transfers."
+            "pq_enterprise_option_description": "Connect a quantum-safe PQ Enterprise workspace and add its wallets as accounts."
         },
         "add_account_options": {
             "title": "Add Account",
@@ -5520,31 +5524,22 @@
             "switch_to_create": "Create a new workspace instead",
             "switch_to_join": "Join with an invite link instead"
         },
-        "workspace": {
-            "title": "PQ Enterprise",
-            "signed_in_as": "{{name}} on {{host}}",
-            "wallets_title": "Wallets",
-            "falcon_badge": "Falcon",
-            "send_button": "Request transfer",
-            "no_wallets_title": "No wallets yet",
-            "no_wallets_body": "This workspace has no wallets you can see.",
-            "create_wallet": "Create a Falcon wallet",
-            "approvals_title": "Waiting for your approval",
+        "approvals": {
+            "title": "Transfers",
+            "pending_section": "Waiting for your approval",
+            "transfers_section": "Transfers",
             "transfer_summary": "{{amount}} to {{address}}",
             "transfer_unknown": "Transfer",
             "expires": "Expires {{time}}",
             "approve_button": "Approve",
             "deny_button": "Deny",
-            "transfers_title": "Transfers",
-            "submit_button": "Submit to the network",
-            "disconnect_button": "Disconnect workspace"
+            "submit_button": "Send to the network",
+            "empty_title": "No transfers yet",
+            "empty_body": "Transfers you send from this account show here while the workspace approves them."
         },
-        "send": {
-            "title": "Request a transfer",
-            "available": "{{amount}} available. The workspace approvers review it before it is sent.",
-            "destination_label": "Destination address",
-            "amount_label": "Amount",
-            "request_button": "Request transfer"
+        "transfers_row": {
+            "title": "PQ Enterprise transfers",
+            "pending": "Transfers waiting for approval ({{total}})"
         }
     }
 }

@@ -747,6 +747,7 @@
         "type_multisig": "Conta compartilhada",
         "type_multisig_signers": "Compartilhada · {{threshold}} de {{total}} signatários",
         "type_quantum": "Conta Quantum",
+        "type_pq_enterprise": "Conta PQ Enterprise",
         "type_rekeyed": "Conta com rekey",
         "type_rekeyed_signer": "Rekey (Assinada por {{to}})",
         "type_rekeyed_on_algorand_signer": "Rekey na Algorand (Assinada por {{to}})",
@@ -755,6 +756,7 @@
         "rekey_signer_watch": "uma conta de observação",
         "rekey_signer_shared": "uma conta compartilhada",
         "rekey_signer_quantum": "uma conta Quantum",
+        "rekey_signer_pq_enterprise": "uma conta PQ Enterprise",
         "type_no_auth": "Sem autorização",
         "type_unknown": "Conta desconhecida"
     },
@@ -780,6 +782,8 @@
         "multisig_description": "Sua conta é uma conta compartilhada. As transações desta conta precisam ser aprovadas por vários signatários.",
         "multisig_no_auth_description": "Esta é uma conta compartilhada, mas nenhuma das contas signatárias está na sua wallet. Você não pode assinar transações por ela. Para assinar, adicione uma das contas signatárias à sua wallet.",
         "quantum_title": "Conta Quantum",
+        "pq_enterprise_title": "Conta PQ Enterprise",
+        "pq_enterprise_description": "Uma wallet que o seu workspace PQ Enterprise guarda. A Pera nunca tem as chaves dela: um envio vira uma solicitação de transferência, que o workspace assina e envia quando os aprovadores aprovam.",
         "quantum_description": "Uma conta padrão protegida com criptografia pós-quântica, projetada para manter seus ativos seguros mesmo contra futuros computadores quânticos.",
         "private_key_title": "Conta com chave privada",
         "private_key_description": "Sua conta foi adicionada à sua wallet com a chave privada. Ela não tem passphrase de recuperação, então guarde uma cópia da chave privada em um lugar seguro.",
@@ -2799,7 +2803,7 @@
             "pera_card_option_description": "Gaste suas criptomoedas no mundo real com o Pera Card",
             "see_other_options": "Ver outras opções",
             "pq_enterprise_option_title": "Conta PQ Enterprise",
-            "pq_enterprise_option_description": "Conecte um workspace PQ Enterprise com segurança quântica para ver as carteiras e aprovar transferências."
+            "pq_enterprise_option_description": "Conecte um workspace PQ Enterprise com segurança quântica e adicione as wallets dele como contas."
         },
         "add_account_options": {
             "title": "Adicionar conta",
@@ -5548,31 +5552,22 @@
             "switch_to_create": "Criar um novo workspace",
             "switch_to_join": "Entrar com um link de convite"
         },
-        "workspace": {
-            "title": "PQ Enterprise",
-            "signed_in_as": "{{name}} em {{host}}",
-            "wallets_title": "Carteiras",
-            "falcon_badge": "Falcon",
-            "send_button": "Solicitar transferência",
-            "no_wallets_title": "Nenhuma carteira ainda",
-            "no_wallets_body": "Este workspace não tem carteiras que você possa ver.",
-            "create_wallet": "Criar uma carteira Falcon",
-            "approvals_title": "Aguardando sua aprovação",
+        "approvals": {
+            "title": "Transferências",
+            "pending_section": "Aguardando sua aprovação",
+            "transfers_section": "Transferências",
             "transfer_summary": "{{amount}} para {{address}}",
             "transfer_unknown": "Transferência",
             "expires": "Expira {{time}}",
             "approve_button": "Aprovar",
             "deny_button": "Recusar",
-            "transfers_title": "Transferências",
             "submit_button": "Enviar para a rede",
-            "disconnect_button": "Desconectar workspace"
+            "empty_title": "Nenhuma transferência ainda",
+            "empty_body": "As transferências que você envia desta conta aparecem aqui enquanto o workspace as aprova."
         },
-        "send": {
-            "title": "Solicitar uma transferência",
-            "available": "{{amount}} disponível. Os aprovadores do workspace revisam antes do envio.",
-            "destination_label": "Endereço de destino",
-            "amount_label": "Valor",
-            "request_button": "Solicitar transferência"
+        "transfers_row": {
+            "title": "Transferências PQ Enterprise",
+            "pending": "Transferências aguardando aprovação ({{total}})"
         }
     }
 }

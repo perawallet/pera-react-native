@@ -11,7 +11,5 @@
  */
 
 export type PqEnterpriseStackParamList = {
-    PqEnterpriseConnect: undefined
-    PqEnterpriseWorkspace: undefined
-    PqEnterpriseSend: { walletId: string }
+    PqEnterpriseApprovals: { accountId: string }
 }

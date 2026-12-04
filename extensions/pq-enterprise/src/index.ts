@@ -28,10 +28,16 @@ export {
 } from './flows'
 export { withPqeSession, type PqeSessionStore } from './session'
 export {
+    mlDsaPasskey,
+    registerMlDsaPasskey,
+    type MlDsaPasskeySecret,
+} from './mldsaPasskey'
+export {
     createWallet,
     fetchMe,
     fetchNetworks,
     fetchPendingApprovals,
+    fetchTransaction,
     fetchTransactions,
     fetchVaults,
     fetchWalletBalances,

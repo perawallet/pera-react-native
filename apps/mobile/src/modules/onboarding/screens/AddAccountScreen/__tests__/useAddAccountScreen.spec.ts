@@ -273,7 +273,7 @@ describe('useAddAccountScreen', () => {
         },
     )
 
-    it('PQ Enterprise option opens the connect screen when no workspace is connected', () => {
+    it('PQ Enterprise option opens the connect screen', () => {
         const { result } = renderHook(() => useAddAccountScreen())
 
         act(() => {
@@ -282,9 +282,7 @@ describe('useAddAccountScreen', () => {
                 .onPress()
         })
 
-        expect(mockNavigate).toHaveBeenCalledWith('PqEnterprise', {
-            screen: 'PqEnterpriseConnect',
-        })
+        expect(mockPush).toHaveBeenCalledWith('PqEnterpriseConnect')
     })
 
     it('handleClose navigates back', () => {

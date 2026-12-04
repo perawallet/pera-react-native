@@ -15,21 +15,27 @@ import {
     fetchMe,
     fetchNetworks,
     fetchVaults,
+    fetchWallets,
     setRoles,
     type PqeSessionContext,
     type PqeWallet,
 } from '@perawallet/wallet-extension-pq-enterprise'
 
-/** A new workspace has one vault and no wallet; the PoC creates a native Falcon wallet on the first network that takes one. */
+/** A native Falcon wallet in the workspace's first vault, on `network`. */
 export const createDefaultWallet = async (
     context: PqeSessionContext,
+    network: string,
 ): Promise<PqeWallet> => {
+    const offered = (await fetchNetworks(context)).find(
+        item => item.id === network,
+    )
+    if (!offered?.modes.some(entry => entry.mode === 'pq')) {
+        throw new Error(
+            `This PQ Enterprise host has no Falcon wallets on ${network}`,
+        )
+    }
     const [vault] = await fetchVaults(context)
-    const network = (await fetchNetworks(context)).find(item =>
-        item.modes.some(entry => entry.mode === 'pq'),
-    )?.id
     if (!vault) throw new Error('This workspace has no vault')
-    if (!network) throw new Error('No network on this host takes a PQ wallet')
     return createWallet(context, {
         vaultId: vault.id,
         network,
@@ -45,4 +51,17 @@ export const grantSelfApprover = async (
     const me = await fetchMe(context)
     if (me.roles.some(grant => grant.role === 'approver')) return
     await setRoles(context, me.id, [...me.roles, { role: 'approver' }])
+}
+
+/** The wallets on `network`, with a Falcon wallet made when there are none. */
+export const ensureWallets = async (
+    context: PqeSessionContext,
+    network: string,
+): Promise<PqeWallet[]> => {
+    const held = (await fetchWallets(context)).filter(
+        wallet => wallet.network === network,
+    )
+    return held.length > 0
+        ? held
+        : [await createDefaultWallet(context, network)]
 }

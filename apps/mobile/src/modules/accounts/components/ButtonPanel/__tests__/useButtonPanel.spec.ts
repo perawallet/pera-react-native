@@ -209,6 +209,19 @@ describe('useButtonPanel', () => {
         expect(result.current.canSwap).toBe(false)
     })
 
+    it('offers send on a PQ Enterprise account, which nothing on the device signs for', () => {
+        vi.mocked(useCanSignWithCheck).mockReturnValue(() => false)
+        overview.account = {
+            ...onAlgorand,
+            custody: { kind: 'pqEnterprise', walletId: 'wal_1' },
+            chains: { algorand: { address: 'PQE-ADDR' } },
+        }
+
+        const { result } = renderHook(() => useButtonPanel())
+
+        expect(result.current.canSend).toBe(true)
+    })
+
     it('opens Swap on the network the chip narrows to', () => {
         registerEthereumChain()
         overview.account = {

@@ -16,13 +16,19 @@ import {
     sealData,
 } from '@algorandfoundation/react-native-keystore'
 import {
-    b64urlToBytes,
-    bytesToB64url,
-} from '@perawallet/wallet-core-passkeys/webauthn'
+    mlDsaPasskey,
+    type MlDsaPasskeySecret,
+    type PqePasskey,
+} from '@perawallet/wallet-extension-pq-enterprise'
 import { zeroBytes } from '@perawallet/wallet-core-kms'
+import {
+    decodeFromBase64,
+    encodeToBase64,
+} from '@perawallet/wallet-core-shared'
 import { keystoreSubtle } from '@perawallet/wallet-extension-provider'
 import type { PqeStoredPasskey } from '../models'
-import { importPasskeyKey, type PqePasskeyKey } from './softwarePasskey'
+
+const SEED_BYTES = 32
 
 const withMasterKey = async <T>(
     run: (masterKey: Uint8Array) => Promise<T>,
@@ -35,40 +41,38 @@ const withMasterKey = async <T>(
     }
 }
 
+export const newPasskeySeed = (): Uint8Array =>
+    crypto.getRandomValues(new Uint8Array(SEED_BYTES))
+
+/** Seals the seed under the keystore master key, then wipes it: build the passkey before sealing. */
 export const sealPasskey = async (
-    key: PqePasskeyKey,
-    pkcs8: Uint8Array,
+    secret: MlDsaPasskeySecret,
 ): Promise<PqeStoredPasskey> => {
     try {
-        const sealedPrivateKey = await withMasterKey(masterKey =>
-            sealData(keystoreSubtle, masterKey, bytesToB64url(pkcs8)),
+        const sealedSeed = await withMasterKey(masterKey =>
+            sealData(keystoreSubtle, masterKey, encodeToBase64(secret.seed)),
         )
-        return {
-            userHandle: key.userHandle,
-            publicKeyXY: bytesToB64url(key.publicKeyXY),
-            sealedPrivateKey,
-        }
+        return { rpId: secret.rpId, userHandle: secret.userHandle, sealedSeed }
     } finally {
-        zeroBytes(pkcs8)
+        zeroBytes(secret.seed)
     }
 }
 
 export const openPasskey = async (
     stored: PqeStoredPasskey,
-): Promise<PqePasskeyKey> => {
-    const pkcs8 = b64urlToBytes(
+): Promise<PqePasskey> => {
+    const seed = decodeFromBase64(
         await withMasterKey(masterKey =>
-            openData(keystoreSubtle, masterKey, stored.sealedPrivateKey),
+            openData(keystoreSubtle, masterKey, stored.sealedSeed),
         ),
     )
     try {
-        return await importPasskeyKey(
-            keystoreSubtle,
-            pkcs8,
-            b64urlToBytes(stored.publicKeyXY),
-            stored.userHandle,
-        )
+        return mlDsaPasskey({
+            seed,
+            rpId: stored.rpId,
+            userHandle: stored.userHandle,
+        })
     } finally {
-        zeroBytes(pkcs8)
+        zeroBytes(seed)
     }
 }

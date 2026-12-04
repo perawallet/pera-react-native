@@ -20,6 +20,7 @@ import {
     useAccountCapabilityScope,
     useAccountChainOptionsResolver,
     useAccountHoldingSources,
+    sendsThroughCustodian,
     useCanSignWithCheck,
 } from '@perawallet/wallet-core-accounts'
 import { nativeAssetFor } from '@perawallet/wallet-core-assets'
@@ -72,7 +73,9 @@ export const useButtonPanel = (): UseButtonPanelResult => {
         () =>
             sendOptionsOf(account).some(
                 option =>
-                    option.isEnabled && canSignOn(account, option.chainId),
+                    option.isEnabled &&
+                    (canSignOn(account, option.chainId) ||
+                        sendsThroughCustodian(account, option.chainId)),
             ),
         [sendOptionsOf, canSignOn, account],
     )

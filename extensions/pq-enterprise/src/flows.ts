@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { fromByteArray, toByteArray } from 'base64-js'
+import { fromBase64Url, toBase64 } from './base64'
 import { pqeFetch } from './client'
 import type {
     PqeAttestation,
@@ -27,14 +27,6 @@ import {
     bodySha256,
     decisionTimestamp,
 } from './statements'
-
-const b64urlToBytes = (value: string): Uint8Array =>
-    toByteArray(
-        value
-            .replace(/-/g, '+')
-            .replace(/_/g, '/')
-            .padEnd(Math.ceil(value.length / 4) * 4, '='),
-    )
 
 type SessionTokenResponse = { token: string; expiresAt: string }
 
@@ -184,7 +176,7 @@ export const signIn = async ({
         body: '{}',
     })
     const assertion = await passkey.assert({
-        challenge: b64urlToBytes(challenge.publicKey.challenge),
+        challenge: fromBase64Url(challenge.publicKey.challenge),
         origin,
     })
     return toSession(
@@ -219,7 +211,7 @@ export const signedRequest = async <T>(
         body: JSON.stringify({
             method,
             path,
-            bodySha256: fromByteArray(bodySha256(body)),
+            bodySha256: toBase64(bodySha256(body)),
         }),
     })
     const assertion = await context.passkey.assert({
@@ -280,7 +272,7 @@ export const decideApproval = async (
     }>({ apiUrl, path: '/v1/keys?purpose=approver', token })
     // The passkey is itself a key record, and the enclave approver key
     // points at that record, not at the credential.
-    const passkeyPublicKey = fromByteArray(context.passkey.publicKey)
+    const passkeyPublicKey = toBase64(context.passkey.publicKey)
     const passkeyKeyId = keys.items.find(
         key => key.publicKey === passkeyPublicKey,
     )?.id

@@ -13,6 +13,7 @@
 import { useCallback, useState } from 'react'
 import { Platform } from 'react-native'
 import {
+    PQE_CHAIN_ID,
     useConnectPqeMutation,
     type PqeConnectRequest,
 } from '@perawallet/wallet-core-pq-enterprise'
@@ -121,8 +122,13 @@ export const usePqEnterpriseConnectScreen =
                           adminEmail,
                       }
             try {
-                await mutateAsync(request)
-                navigation.replace('PqEnterpriseWorkspace')
+                const [account] = await mutateAsync(request)
+                if (account) {
+                    navigation.push('NameAccount', {
+                        account,
+                        chainId: PQE_CHAIN_ID,
+                    })
+                }
             } catch (error) {
                 showError(error)
             }
