@@ -187,11 +187,13 @@ const RECORDS: object[] = [
     },
 ]
 
-// Records preflight must NOT adopt: they carry top-level material and belong to
+// With upstream mocked, the HD root and entropy look exactly like records its
+// adoption stranded, so `repairs/0006` takes them.
+const READOPTED = ['root-1', 'entropy-1']
+
+// Records the chain must NOT adopt: they carry top-level material and belong to
 // upstream, or are passkeys the native providers read at their bare id.
 const LEFT_FLAT = [
-    'root-1',
-    'entropy-1',
     'algo25-seed',
     'algo25-child',
     'pera.pinCode',
@@ -297,6 +299,12 @@ describe('canary.13 migration chain (preflight + repairs; upstream mocked)', () 
             expect(storage.getString(id)).toBe(flatBefore[id])
             expect(storage.getString(METADATA_PREFIX + id)).toBeUndefined()
             expect(storage.getString(MATERIAL_PREFIX + id)).toBeUndefined()
+        }
+
+        for (const id of READOPTED) {
+            expect(storage.getString(id)).toBeUndefined()
+            expect(storage.getString(METADATA_PREFIX + id)).toBeDefined()
+            expect(storage.getString(MATERIAL_PREFIX + id)).toBeDefined()
         }
     })
 

@@ -67,6 +67,10 @@ import {
 } from '../../__fixtures__/keystoreFormats'
 import { SECRET_FIELDS } from '../../canary13'
 import { createDeclinedRegister } from '../../declined'
+import {
+    isModuleDeferred,
+    resetDeferredRevisions,
+} from '../../deferredRevisions'
 import { migration } from '../0002-lift-nested-material'
 import { PREFLIGHT_MODULE_ID, preflightMigrations } from '../index'
 
@@ -315,13 +319,11 @@ describe('0002-lift-nested-material', () => {
     })
 
     // Not a fresh install — that returns at `candidates.length === 0`, below.
-    // The fixture here *was* sealed: what makes resolving safe is that upstream
-    // takes the identical branch (`legacy.js:87-88`) and is ledgered too, so
-    // nothing adopts behind us — not any claim that nothing was ever sealed.
-    // Recording a decline would be just as wrong as writing, hence both
-    // assertions.
-    it('is a no-op when the master key is missing, not a throw', async () => {
+    // The fixture was sealed, so the read failed: defer rather than ledger, or
+    // a later adoption copies the record unlifted. No decline either.
+    it('defers to the next launch when the master key is missing, without throwing', async () => {
         const storage = await seeded(nestedAndTopLevel())
+        resetDeferredRevisions()
         const before = storage.entries()
         masterKeyForRead = vi.fn(async () => {
             throw new MasterKeyNotFoundError()

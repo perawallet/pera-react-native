@@ -33,6 +33,7 @@ import {
 } from '../canary13'
 import { createJournal, placeSecrets, sealAndVerify } from '../sealing'
 import { isFlatCandidate } from '../flatCandidate'
+import { deferRevisionToNextLaunch } from '../deferredRevisions'
 
 /**
  * `adopted` took the record; `declined` left it whole and flat by choice;
@@ -138,8 +139,7 @@ const adopt = async (
  *
  * MMKV keys are scanned before the master key is touched, so a device with
  * nothing to adopt raises no biometric prompt at launch. A missing master key
- * resolves rather than throwing, matching the branch upstream takes for the
- * same error — see the `MasterKeyNotFoundError` arm below.
+ * defers the revision to the next launch without failing boot.
  */
 export const migration: Migration<PeraMigrationContext> = {
     id: 2,
@@ -156,12 +156,17 @@ export const migration: Migration<PeraMigrationContext> = {
         try {
             masterKey = await context.masterKeyForRead()
         } catch (error) {
-            // Upstream reads a falsey Keychain result the same way
-            // (`legacy.js:87-88`): its revision returns, resolves and is
-            // ledgered too, so nothing adopts behind us. Parity is what makes
-            // resolving safe — not a guarantee that nothing was ever sealed
-            // (`crypto.js:27-29`: falsey can also mean a failed read).
-            if (error instanceof MasterKeyNotFoundError) return
+            // Flat records exist, so something was sealed: falsey here is a
+            // failed Keychain read, not a fresh install. Defer, never resolve:
+            // a ledgered revision would let a later adoption copy these records
+            // unlifted. `WithPeraKeystorePreflight` defers adoption with it.
+            if (error instanceof MasterKeyNotFoundError) {
+                deferRevisionToNextLaunch(
+                    utils.revision.module,
+                    utils.revision.id,
+                )
+                return
+            }
             // DO NOT turn this into a decline — third attempt, each wrong.
             // Unlike the per-record `failed` path below (one record, a
             // deterministic failure, where throwing would brick boot forever),

@@ -28,6 +28,13 @@ export const deferRevisionToNextLaunch = (
     if (held === undefined || revision < held) heldFrom.set(module, revision)
 }
 
+/** Whether any revision of `module` was deferred this launch. */
+export const isModuleDeferred = (module: string): boolean =>
+    heldFrom.has(module)
+
+/** Tests only: each simulated launch starts with nothing deferred. */
+export const resetDeferredRevisions = (): void => heldFrom.clear()
+
 export const withDeferredRevisions = (
     ledger: MigrationLedger,
 ): MigrationLedger => ({
