@@ -19,6 +19,7 @@ import {
     hardwareDeviceNameOf,
     hdIndexOf,
     isLedgerAccount,
+    isPqEnterpriseAccount,
     useCapabilityChainResolver,
     useHdSeedGroups,
     useLedgerDeviceGroups,
@@ -59,6 +60,8 @@ type UseAccountInfoCardParams = {
 
 type UseAccountInfoCardResult = {
     isExpanded: boolean
+    /** The account's custodian takes its orders signed with an ML-DSA-87 passkey Pera holds. */
+    isPasskeySecured: boolean
     handleToggleExpanded: () => void
     accountType: AccountTypeLabel
     showStructure: boolean
@@ -261,6 +264,7 @@ export const useAccountInfoCard = ({
 
     return {
         isExpanded,
+        isPasskeySecured: isPqEnterpriseAccount(account),
         handleToggleExpanded,
         accountType,
         showStructure,

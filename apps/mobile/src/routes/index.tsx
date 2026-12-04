@@ -67,6 +67,7 @@ import {
     UndoRekeyStackNavigator,
 } from '@modules/rekey'
 import { SearchStackNavigator } from '@modules/search'
+import { PqEnterpriseStackNavigator } from '@modules/pq-enterprise/routes'
 import { navigationRef } from './navigationRef'
 
 const RootStack = createNativeStackNavigator<RootStackParamList>()
@@ -152,6 +153,10 @@ export const MainRoutes = () => {
                         <RootStack.Screen
                             name='AddAccount'
                             component={AddAccountStackNavigator}
+                        />
+                        <RootStack.Screen
+                            name='PqEnterprise'
+                            component={PqEnterpriseStackNavigator}
                         />
                         {isAllowed({
                             platform: 'sharedAccounts',

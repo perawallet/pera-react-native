@@ -14,6 +14,7 @@ import {
     canSignWith,
     chainAccountOf,
     eligibleChainsInFamily,
+    sendsThroughCustodian,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
@@ -38,7 +39,8 @@ const canEnableToSend = (account: WalletAccount, chainId: ChainId): boolean =>
 
 /**
  * Which account a send on `chainId` goes out from: one enabled there that
- * signs, or one holding a key that chain can be enabled on. The selected
+ * signs or whose custodian sends for it, or one holding a key that chain can
+ * be enabled on. The selected
  * account wins only when it is one of those, so a link for another chain
  * never sends from whatever happens to be selected.
  */
@@ -49,7 +51,8 @@ export const resolveSendAccount = ({
 }: ResolveSendAccountParams): SendAccountResolution => {
     const senders = accounts.filter(account =>
         chainAccountOf(account, chainId)
-            ? canSignWith(account, accounts, chainId)
+            ? canSignWith(account, accounts, chainId) ||
+              sendsThroughCustodian(account, chainId)
             : canEnableToSend(account, chainId),
     )
     const selected = senders.find(account => account.id === selectedAccountId)

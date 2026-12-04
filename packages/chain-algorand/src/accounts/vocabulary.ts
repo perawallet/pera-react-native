@@ -33,6 +33,7 @@ export const AccountTypes = {
     multisig: 'multisig',
     watch: 'watch',
     quantum: 'quantum',
+    pqEnterprise: 'pqEnterprise',
 } as const
 
 export type AccountType = (typeof AccountTypes)[keyof typeof AccountTypes]

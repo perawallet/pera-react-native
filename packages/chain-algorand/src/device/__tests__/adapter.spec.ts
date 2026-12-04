@@ -52,9 +52,9 @@ describe('algorandDeviceAdapter', () => {
     })
 
     it('spells every account type the way the devices API expects', () => {
-        expect(Object.values(ALGORAND_DEVICE_ACCOUNT_TYPES).sort()).toEqual(
-            WIRE.map(([wire]) => wire).sort(),
-        )
+        expect(
+            [...new Set(Object.values(ALGORAND_DEVICE_ACCOUNT_TYPES))].sort(),
+        ).toEqual(WIRE.map(([wire]) => wire).sort())
     })
 
     it.each(WIRE)('registers as %s with rank %i', (wire, rank, account) => {

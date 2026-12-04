@@ -22,6 +22,7 @@ import {
     useAccountValueTotalsQuery,
     useAllAccounts,
     useCanSignOnAnyChain,
+    isPqEnterpriseAccount,
     useFailedFirstReadChainIds,
     type WalletAccount,
     useAccountScope,
@@ -79,6 +80,8 @@ export type UseAccountOverviewHeaderResult = {
     selectedPoint: Nullable<PortfolioValueHistoryItem>
     hasBalance: boolean
     canSign: boolean
+    /** Its custodian signs, so it gets the full button panel with nothing signing on the device. */
+    isCustodied: boolean
     togglePrivacyMode: () => void
     handleChartSelectionChange: (
         selected: Nullable<PortfolioValueHistoryItem>,
@@ -116,6 +119,7 @@ export const useAccountOverviewHeader = (
     const currencyScope = useHomeChainScope()
     const { usdToPreferred } = useCurrency(currencyScope)
     const canSign = useCanSignOnAnyChain(account)
+    const isCustodied = isPqEnterpriseAccount(account)
     // Cheap SQL aggregates — no full-holdings materialization for the header.
     const { nativeAmount, isComplete } = useAccountSummaryQuery(
         addressOn(account, scope),
@@ -212,6 +216,7 @@ export const useAccountOverviewHeader = (
         // for a lone, empty (0-ALGO) account.
         hasBalance: !isOnlyEmptyAccount,
         canSign,
+        isCustodied,
         togglePrivacyMode,
         handleChartSelectionChange,
     }

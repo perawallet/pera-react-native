@@ -647,6 +647,7 @@
             "swap": "Converter",
             "send": "Enviar",
             "receive": "Receber",
+            "approve": "Aprovar",
             "more": "Mais"
         },
         "watch_button_panel": {
@@ -690,6 +691,7 @@
         "mute_notifications": "Silenciar notificações",
         "unmute_notifications": "Reativar notificações",
         "remove_account": "Remover conta",
+        "invite": "Convidar",
         "rename_title": "Renomear conta",
         "rename_label": "Nome da conta",
         "rename_save": "Concluir",
@@ -747,6 +749,8 @@
         "type_multisig": "Conta compartilhada",
         "type_multisig_signers": "Compartilhada · {{threshold}} de {{total}} signatários",
         "type_quantum": "Conta Quantum",
+        "type_pq_enterprise": "Conta PQ Enterprise",
+        "passkey_secured": "Protegida por uma passkey ML-DSA-87",
         "type_rekeyed": "Conta com rekey",
         "type_rekeyed_signer": "Rekey (Assinada por {{to}})",
         "type_rekeyed_on_algorand_signer": "Rekey na Algorand (Assinada por {{to}})",
@@ -755,6 +759,7 @@
         "rekey_signer_watch": "uma conta de observação",
         "rekey_signer_shared": "uma conta compartilhada",
         "rekey_signer_quantum": "uma conta Quantum",
+        "rekey_signer_pq_enterprise": "uma conta PQ Enterprise",
         "type_no_auth": "Sem autorização",
         "type_unknown": "Conta desconhecida"
     },
@@ -780,6 +785,8 @@
         "multisig_description": "Sua conta é uma conta compartilhada. As transações desta conta precisam ser aprovadas por vários signatários.",
         "multisig_no_auth_description": "Esta é uma conta compartilhada, mas nenhuma das contas signatárias está na sua wallet. Você não pode assinar transações por ela. Para assinar, adicione uma das contas signatárias à sua wallet.",
         "quantum_title": "Conta Quantum",
+        "pq_enterprise_title": "Conta PQ Enterprise",
+        "pq_enterprise_description": "Uma wallet que o seu workspace PQ Enterprise guarda. A Pera nunca tem as chaves dela: um envio vira uma solicitação de transferência, que o workspace assina e envia quando os aprovadores aprovam.",
         "quantum_description": "Uma conta padrão protegida com criptografia pós-quântica, projetada para manter seus ativos seguros mesmo contra futuros computadores quânticos.",
         "private_key_title": "Conta com chave privada",
         "private_key_description": "Sua conta foi adicionada à sua wallet com a chave privada. Ela não tem passphrase de recuperação, então guarde uma cópia da chave privada em um lugar seguro.",
@@ -2797,7 +2804,9 @@
             "create_multisig_option_description": "Crie uma nova conta multisig da Algorand com segurança reforçada, que exige vários signatários",
             "pera_card_option_title": "Adicionar conta Pera Card",
             "pera_card_option_description": "Gaste suas criptomoedas no mundo real com o Pera Card",
-            "see_other_options": "Ver outras opções"
+            "see_other_options": "Ver outras opções",
+            "pq_enterprise_option_title": "Conta PQ Enterprise",
+            "pq_enterprise_option_description": "Conecte um workspace PQ Enterprise com segurança quântica e adicione as wallets dele como contas."
         },
         "add_account_options": {
             "title": "Adicionar conta",
@@ -5528,5 +5537,55 @@
             "bridge_payout_body": "O app define o token e o valor que você recebe na outra rede, e o Pera não enxerga essa rede para conferi-los. Só continue se você confiar neste app."
         },
         "simulation": {}
+    },
+    "pq_enterprise": {
+        "connect": {
+            "title": "Conectar PQ Enterprise",
+            "join_description": "Cole o link de convite que um admin do seu workspace enviou. A Pera cria uma chave de acesso para este workspace e a guarda neste dispositivo.",
+            "create_description": "Crie um novo workspace com a Pera como primeiro admin. A Pera cria uma chave de acesso para ele e a guarda neste dispositivo.",
+            "invitation_label": "Link de convite",
+            "invitation_placeholder": "http://localhost:3000/register?token=…",
+            "workspace_label": "Nome do workspace",
+            "name_label": "Seu nome",
+            "email_label": "Seu e-mail",
+            "api_url_label": "Endereço da API",
+            "origin_label": "Endereço do console",
+            "join_button": "Entrar no workspace",
+            "create_button": "Criar workspace",
+            "switch_to_create": "Criar um novo workspace",
+            "switch_to_join": "Entrar com um link de convite"
+        },
+        "approvals": {
+            "title": "Aprovações",
+            "transfer_summary": "{{amount}} para {{address}}",
+            "transfer_unknown": "Transferência",
+            "expires": "Expira {{time}}",
+            "approve_button": "Aprovar",
+            "deny_button": "Recusar",
+            "submit_button": "Enviar para a rede",
+            "empty_title": "Nenhuma transferência ainda",
+            "empty_body": "As transferências que você envia desta conta aparecem aqui enquanto o workspace as aprova."
+        },
+        "invite": {
+            "title": "Convidar para o workspace",
+            "description": "A pessoa entra com uma passkey, pela Pera ou pelo console do PQ Enterprise.",
+            "name_label": "Nome",
+            "email_label": "E-mail",
+            "role_label": "Função",
+            "roles": {
+                "approver": "Aprovador",
+                "initiator": "Iniciador",
+                "viewer": "Visualizador",
+                "auditor": "Auditor",
+                "admin": "Administrador"
+            },
+            "invite_button": "Enviar convite",
+            "link_title": "Link de convite pronto",
+            "link_body": "Compartilhe este link com {{name}}. Ele expira em {{time}}.",
+            "copy_button": "Copiar link",
+            "share_button": "Compartilhar link",
+            "done_button": "Concluir",
+            "share_message": "Você foi convidado para um workspace do PQ Enterprise. Entre aqui: {{link}}"
+        }
     }
 }

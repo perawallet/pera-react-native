@@ -18,7 +18,6 @@ import type { Nullable } from '@perawallet/wallet-core-shared'
 import { useLanguage } from '@hooks/useLanguage'
 import {
     useSelectedAccount,
-    useCanSignWith,
     HoldingRestrictions,
     type AssetWithAccountBalance,
 } from '@perawallet/wallet-core-accounts'
@@ -42,14 +41,10 @@ export const AssetActionButtons = ({
     const styles = useStyles()
     const { t } = useLanguage()
     const account = useSelectedAccount()
-    const isReadOnly = !useCanSignWith(account, chainId)
     const isFrozen =
         assetHolding?.restriction === HoldingRestrictions.transferBlocked
-    const { canSwap, canBuy, canSend, canReceive } = useAssetActionButtons(
-        account,
-        chainId,
-        asset,
-    )
+    const { isReadOnly, canSwap, canBuy, canSend, canReceive } =
+        useAssetActionButtons(account, chainId, asset)
     const {
         openReceiveFunds,
         handleSwap,

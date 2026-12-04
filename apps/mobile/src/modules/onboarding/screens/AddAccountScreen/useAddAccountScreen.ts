@@ -104,6 +104,11 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
         [pushWebView, currentLanguage],
     )
 
+    const handleOpenPqEnterprise = useCallback(
+        () => navigation.push('PqEnterpriseConnect'),
+        [navigation],
+    )
+
     const handleWatchAddress = useCallback(
         () => navigation.push('WatchInfo'),
         [navigation],
@@ -192,6 +197,17 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
                         isDisabled: isCreatingAccount,
                     },
                     ...createOptions.other,
+                    {
+                        testID: 'add_account_pq_enterprise_button',
+                        titleKey: i18nKey(
+                            'onboarding.add_account.pq_enterprise_option_title',
+                        ),
+                        descriptionKey: i18nKey(
+                            'onboarding.add_account.pq_enterprise_option_description',
+                        ),
+                        leftIcon: 'quantum' as IconName,
+                        onPress: handleOpenPqEnterprise,
+                    },
                 ] satisfies (AccountOption | false)[]
             ).filter((option): option is AccountOption => !!option),
         [
@@ -201,6 +217,7 @@ export const useAddAccountScreen = (): UseAddAccountScreenResult => {
             handleCreateUniversalWallet,
             createOptions,
             isCreatingAccount,
+            handleOpenPqEnterprise,
         ],
     )
 

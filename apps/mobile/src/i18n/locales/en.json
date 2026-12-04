@@ -647,6 +647,7 @@
             "swap": "Swap",
             "send": "Send",
             "receive": "Receive",
+            "approve": "Approve",
             "more": "More"
         },
         "watch_button_panel": {
@@ -690,6 +691,7 @@
         "mute_notifications": "Mute Notifications",
         "unmute_notifications": "Unmute Notifications",
         "remove_account": "Remove Account",
+        "invite": "Invite",
         "rename_title": "Rename Account",
         "rename_label": "Account name",
         "rename_save": "Done",
@@ -747,6 +749,8 @@
         "type_multisig": "Shared Account",
         "type_multisig_signers": "Shared · {{threshold}} of {{total}} signers",
         "type_quantum": "Quantum Account",
+        "type_pq_enterprise": "PQ Enterprise Account",
+        "passkey_secured": "Secured with an ML-DSA-87 passkey",
         "type_rekeyed": "Rekeyed Account",
         "type_rekeyed_signer": "Rekeyed (Signed by {{to}})",
         "type_rekeyed_on_algorand_signer": "Rekeyed on Algorand (Signed by {{to}})",
@@ -755,6 +759,7 @@
         "rekey_signer_watch": "a watch account",
         "rekey_signer_shared": "a shared account",
         "rekey_signer_quantum": "a Quantum account",
+        "rekey_signer_pq_enterprise": "a PQ Enterprise account",
         "type_no_auth": "No Auth",
         "type_unknown": "Unknown Account"
     },
@@ -780,6 +785,8 @@
         "multisig_description": "Your account is a shared account. Transactions for this account must be approved by multiple signers.",
         "multisig_no_auth_description": "This is a shared account, but none of its signer accounts are in your wallet. You can't sign transactions for it. To sign, add one of its signer accounts to your wallet.",
         "quantum_title": "Quantum Account",
+        "pq_enterprise_title": "PQ Enterprise Account",
+        "pq_enterprise_description": "A wallet your PQ Enterprise workspace holds. Pera never has its keys: a send becomes a transfer request, and the workspace signs and sends it once its approvers approve.",
         "quantum_description": "A standard account protected with post-quantum cryptography, designed to keep your assets secure even against future quantum computers.",
         "private_key_title": "Private Key Account",
         "private_key_description": "Your account was added to your wallet with its private key. It has no recovery passphrase, so keep a copy of the private key somewhere safe.",
@@ -2793,7 +2800,9 @@
             "create_multisig_option_description": "Create a new Algorand multi-sig account with enhanced security that requires multiple signers",
             "pera_card_option_title": "Add Pera Card Account",
             "pera_card_option_description": "Spend your crypto in the real world with the Pera Card",
-            "see_other_options": "See other options"
+            "see_other_options": "See other options",
+            "pq_enterprise_option_title": "PQ Enterprise account",
+            "pq_enterprise_option_description": "Connect a quantum-safe PQ Enterprise workspace and add its wallets as accounts."
         },
         "add_account_options": {
             "title": "Add Account",
@@ -5500,5 +5509,55 @@
             "bridge_payout_body": "The app sets the token and amount you get on the other network, and Pera can't see that network to check them. Only continue if you trust this app."
         },
         "simulation": {}
+    },
+    "pq_enterprise": {
+        "connect": {
+            "title": "Connect PQ Enterprise",
+            "join_description": "Paste the invite link an admin of your workspace sent you. Pera creates a passkey for this workspace and keeps it on this device.",
+            "create_description": "Create a new workspace with Pera as its first admin. Pera creates a passkey for it and keeps it on this device.",
+            "invitation_label": "Invite link",
+            "invitation_placeholder": "http://localhost:3000/register?token=…",
+            "workspace_label": "Workspace name",
+            "name_label": "Your name",
+            "email_label": "Your email",
+            "api_url_label": "API address",
+            "origin_label": "Console address",
+            "join_button": "Join workspace",
+            "create_button": "Create workspace",
+            "switch_to_create": "Create a new workspace instead",
+            "switch_to_join": "Join with an invite link instead"
+        },
+        "approvals": {
+            "title": "Approvals",
+            "transfer_summary": "{{amount}} to {{address}}",
+            "transfer_unknown": "Transfer",
+            "expires": "Expires {{time}}",
+            "approve_button": "Approve",
+            "deny_button": "Deny",
+            "submit_button": "Send to the network",
+            "empty_title": "No transfers yet",
+            "empty_body": "Transfers you send from this account show here while the workspace approves them."
+        },
+        "invite": {
+            "title": "Invite to the workspace",
+            "description": "They join with a passkey, from Pera or the PQ Enterprise console.",
+            "name_label": "Name",
+            "email_label": "Email",
+            "role_label": "Role",
+            "roles": {
+                "approver": "Approver",
+                "initiator": "Initiator",
+                "viewer": "Viewer",
+                "auditor": "Auditor",
+                "admin": "Admin"
+            },
+            "invite_button": "Send invite",
+            "link_title": "Invite link ready",
+            "link_body": "Share this link with {{name}}. It expires {{time}}.",
+            "copy_button": "Copy link",
+            "share_button": "Share link",
+            "done_button": "Done",
+            "share_message": "You're invited to a PQ Enterprise workspace. Join it here: {{link}}"
+        }
     }
 }

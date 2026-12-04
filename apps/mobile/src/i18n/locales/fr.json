@@ -647,6 +647,7 @@
             "swap": "Swap",
             "send": "Envoyer",
             "receive": "Recevoir",
+            "approve": "Approuver",
             "more": "Plus"
         },
         "watch_button_panel": {
@@ -690,6 +691,7 @@
         "mute_notifications": "Désactiver les notifications",
         "unmute_notifications": "Réactiver les notifications",
         "remove_account": "Supprimer le compte",
+        "invite": "Inviter",
         "rename_title": "Renommer le compte",
         "rename_label": "Nom du compte",
         "rename_save": "Terminé",
@@ -747,6 +749,8 @@
         "type_multisig": "Compte partagé",
         "type_multisig_signers": "Partagé · {{threshold}} signataires sur {{total}}",
         "type_quantum": "Compte quantique",
+        "type_pq_enterprise": "Compte PQ Enterprise",
+        "passkey_secured": "Sécurisé par une passkey ML-DSA-87",
         "type_rekeyed": "Compte rekeyé",
         "type_rekeyed_signer": "Rekeyé (Signé par {{to}})",
         "type_rekeyed_on_algorand_signer": "Rekeyé sur Algorand (Signé par {{to}})",
@@ -755,6 +759,7 @@
         "rekey_signer_watch": "un compte de suivi",
         "rekey_signer_shared": "un compte partagé",
         "rekey_signer_quantum": "un compte quantique",
+        "rekey_signer_pq_enterprise": "un compte PQ Enterprise",
         "type_no_auth": "Sans auth",
         "type_unknown": "Compte inconnu"
     },
@@ -780,6 +785,8 @@
         "multisig_description": "Votre compte est un compte partagé. Les transactions de ce compte doivent être approuvées par plusieurs signataires.",
         "multisig_no_auth_description": "Il s’agit d’un compte partagé, mais aucun de ses comptes signataires ne figure dans votre wallet. Vous ne pouvez pas signer de transactions pour ce compte. Pour signer, ajoutez l’un de ses comptes signataires à votre wallet.",
         "quantum_title": "Compte quantique",
+        "pq_enterprise_title": "Compte PQ Enterprise",
+        "pq_enterprise_description": "Une wallet que conserve votre espace de travail PQ Enterprise. Pera n'a jamais ses clés : un envoi devient une demande de transfert, que l'espace de travail signe et envoie une fois que ses approbateurs l'ont approuvée.",
         "quantum_description": "Un compte standard protégé par une cryptographie post-quantique, conçu pour garder vos actifs en sécurité même face aux futurs ordinateurs quantiques.",
         "private_key_title": "Compte à clé privée",
         "private_key_description": "Votre compte a été ajouté à votre wallet avec sa clé privée. Il n’a pas de passphrase de récupération : conservez donc une copie de la clé privée dans un endroit sûr.",
@@ -2793,7 +2800,9 @@
             "create_multisig_option_description": "Créez un nouveau compte multisignature Algorand à sécurité renforcée qui nécessite plusieurs signataires",
             "pera_card_option_title": "Ajouter un compte Pera Card",
             "pera_card_option_description": "Dépensez vos cryptos dans le monde réel avec la Pera Card",
-            "see_other_options": "Voir les autres options"
+            "see_other_options": "Voir les autres options",
+            "pq_enterprise_option_title": "Compte PQ Enterprise",
+            "pq_enterprise_option_description": "Connectez un espace de travail PQ Enterprise résistant au quantique et ajoutez ses wallets comme comptes."
         },
         "add_account_options": {
             "title": "Ajouter un compte",
@@ -5500,5 +5509,55 @@
             "bridge_payout_body": "L’application fixe le jeton et le montant que vous recevez sur l’autre réseau, et Pera ne peut pas voir ce réseau pour les vérifier. Ne continuez que si vous faites confiance à cette application."
         },
         "simulation": {}
+    },
+    "pq_enterprise": {
+        "connect": {
+            "title": "Connecter PQ Enterprise",
+            "join_description": "Collez le lien d'invitation qu'un administrateur de votre espace de travail vous a envoyé. Pera crée une clé d'accès pour cet espace et la conserve sur cet appareil.",
+            "create_description": "Créez un nouvel espace de travail avec Pera comme premier administrateur. Pera crée une clé d'accès pour celui-ci et la conserve sur cet appareil.",
+            "invitation_label": "Lien d'invitation",
+            "invitation_placeholder": "http://localhost:3000/register?token=…",
+            "workspace_label": "Nom de l'espace de travail",
+            "name_label": "Votre nom",
+            "email_label": "Votre e-mail",
+            "api_url_label": "Adresse de l'API",
+            "origin_label": "Adresse de la console",
+            "join_button": "Rejoindre l'espace de travail",
+            "create_button": "Créer l'espace de travail",
+            "switch_to_create": "Créer plutôt un nouvel espace de travail",
+            "switch_to_join": "Rejoindre plutôt avec un lien d'invitation"
+        },
+        "approvals": {
+            "title": "Approbations",
+            "transfer_summary": "{{amount}} vers {{address}}",
+            "transfer_unknown": "Transfert",
+            "expires": "Expire {{time}}",
+            "approve_button": "Approuver",
+            "deny_button": "Refuser",
+            "submit_button": "Envoyer au réseau",
+            "empty_title": "Aucun transfert pour le moment",
+            "empty_body": "Les transferts que vous envoyez depuis ce compte s'affichent ici pendant que l'espace de travail les approuve."
+        },
+        "invite": {
+            "title": "Inviter dans l'espace de travail",
+            "description": "L'invité rejoint avec une passkey, depuis Pera ou la console PQ Enterprise.",
+            "name_label": "Nom",
+            "email_label": "E-mail",
+            "role_label": "Rôle",
+            "roles": {
+                "approver": "Approbateur",
+                "initiator": "Initiateur",
+                "viewer": "Lecteur",
+                "auditor": "Auditeur",
+                "admin": "Administrateur"
+            },
+            "invite_button": "Envoyer l'invitation",
+            "link_title": "Lien d'invitation prêt",
+            "link_body": "Partagez ce lien avec {{name}}. Il expire le {{time}}.",
+            "copy_button": "Copier le lien",
+            "share_button": "Partager le lien",
+            "done_button": "Terminé",
+            "share_message": "Vous êtes invité dans un espace de travail PQ Enterprise. Rejoignez-le ici : {{link}}"
+        }
     }
 }

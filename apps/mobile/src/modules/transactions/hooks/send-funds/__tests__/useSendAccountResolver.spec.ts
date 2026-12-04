@@ -97,6 +97,21 @@ describe('resolveSendAccount', () => {
         expect(resolveOn('ethereum', [watched])).toEqual({ kind: 'none' })
     })
 
+    it('offers a PQ Enterprise account on its chain, which sends through its custodian rather than signing', () => {
+        const custodied = {
+            id: 'custodied',
+            custody: { kind: 'pqEnterprise', walletId: 'wal_1' },
+            chains: { algorand: { address: 'P' } },
+        } as WalletAccount
+        unsignable.add('custodied')
+
+        expect(resolveOn('algorand', [custodied])).toEqual({
+            kind: 'single',
+            account: custodied,
+        })
+        expect(resolveOn('ethereum', [custodied])).toEqual({ kind: 'none' })
+    })
+
     it('sends from the selected account when it is on the chain and can sign', () => {
         expect(resolveOn('ethereum', [ETH_A, ETH_B], 'eth-b')).toEqual({
             kind: 'selected',

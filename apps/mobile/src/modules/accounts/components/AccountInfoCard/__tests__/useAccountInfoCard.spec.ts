@@ -212,6 +212,25 @@ describe('useAccountInfoCard', () => {
         mockUseDelegatedTransition.mockReturnValue(null)
     })
 
+    test('marks a PQ Enterprise account as secured by its passkey, and no other account', () => {
+        const pqeAccount = {
+            id: 'pqe-account',
+            name: 'Treasury',
+            custody: { kind: 'pqEnterprise', walletId: 'wal_1' },
+            chains: { algorand: { address: 'PQE_ADDR' } },
+        } as WalletAccount
+
+        const pqe = renderHook(() =>
+            useAccountInfoCard({ account: pqeAccount, onClose: vi.fn() }),
+        )
+        const hd = renderHook(() =>
+            useAccountInfoCard({ account: hdAccount, onClose: vi.fn() }),
+        )
+
+        expect(pqe.result.current.isPasskeySecured).toBe(true)
+        expect(hd.result.current.isPasskeySecured).toBe(false)
+    })
+
     test('HD wallet account: showStructure true with wallet label and wallet icon', () => {
         const { result } = renderHook(() =>
             useAccountInfoCard({ account: hdAccount, onClose: vi.fn() }),

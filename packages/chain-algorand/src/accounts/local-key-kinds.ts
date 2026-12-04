@@ -62,6 +62,8 @@ const ACCOUNT_TYPE_RANK = {
     [AccountTypes.hdWallet]: 4,
     [AccountTypes.standalone]: 3,
     [AccountTypes.multisig]: 2,
+    // Registered as a watch account, so it ranks as one; the ranks are on the wire.
+    [AccountTypes.pqEnterprise]: 1,
     [AccountTypes.watch]: 1,
 } as const satisfies Record<AccountType, number>
 

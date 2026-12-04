@@ -23,8 +23,11 @@ import type {
 import { getChainDescriptor } from '@perawallet/wallet-core-chain-shared'
 import { CannotSignError } from '../../pipeline/errors'
 
-/** Picks the signing actor; a watch account has none. */
-export type SignerCustody = Exclude<AccountCustody['kind'], 'watch'>
+/** Picks the signing actor; a watch account has none, and a PQ Enterprise one signs through its custodian. */
+export type SignerCustody = Exclude<
+    AccountCustody['kind'],
+    'watch' | 'pqEnterprise'
+>
 
 /**
  * Custody picks the actor and scheme the primitive inside it, so a new scheme
@@ -53,7 +56,7 @@ export const resolveSignerCredential = (
 ): SignerCredential => {
     const custody = account.custody.kind
     const scheme = credentialScheme(account, getChainDescriptor(chainId))
-    if (custody === 'watch' || scheme === null) {
+    if (custody === 'watch' || custody === 'pqEnterprise' || scheme === null) {
         throw new CannotSignError(
             chainAccountOf(account, chainId)?.address ?? account.id,
             `No signing capability found for account custody: ${custody}`,
