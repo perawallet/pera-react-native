@@ -67,6 +67,34 @@ describe('PWTabBar', () => {
         expect(getAllByText('Second Tab')[0]).toBeTruthy()
     })
 
+    it('renders a single Holdings tab', async () => {
+        // The shared Animated mock does not validate interpolation ranges.
+        const { Animated: actualAnimated } =
+            await vi.importActual<typeof import('react-native')>('react-native')
+        const state = {
+            ...mockState,
+            routes: [{ key: 'holdings', name: 'Holdings' }],
+        }
+        const descriptors = { holdings: { options: { title: 'Holdings' } } }
+        const { getByTestId } = render(
+            <PWTabBar
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                state={state as any}
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                descriptors={descriptors as any}
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                navigation={mockNavigation as any}
+                position={new actualAnimated.Value(0)}
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                layout={{ width: 300, height: 50 } as any}
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                jumpTo={vi.fn() as any}
+            />,
+        )
+
+        expect(getByTestId('tab_holdings')).toBeTruthy()
+    })
+
     it('handles tab press', () => {
         const { getAllByText } = render(
             <PWTabBar
