@@ -42,12 +42,16 @@ export const PWTabBar = ({
     const tabCount = state.routes.length
     const tabWidth = containerWidth / tabCount
 
+    // Animated interpolation requires at least two positions.
+    const hasMultipleTabs = tabCount > 1
     const inputRange = state.routes.map((_, i) => i)
 
-    const indicatorTranslateX = position.interpolate({
-        inputRange,
-        outputRange: inputRange.map(i => i * tabWidth),
-    })
+    const indicatorTranslateX = hasMultipleTabs
+        ? position.interpolate({
+              inputRange,
+              outputRange: inputRange.map(i => i * tabWidth),
+          })
+        : 0
 
     return (
         <PWView style={styles.externalContainer}>
@@ -81,15 +85,23 @@ export const PWTabBar = ({
                     const isFocused = state.index === index
 
                     // Cross-fade opacity based on position directly
-                    const activeOpacity = position.interpolate({
-                        inputRange,
-                        outputRange: inputRange.map(i => (i === index ? 1 : 0)),
-                    })
+                    const activeOpacity = hasMultipleTabs
+                        ? position.interpolate({
+                              inputRange,
+                              outputRange: inputRange.map(i =>
+                                  i === index ? 1 : 0,
+                              ),
+                          })
+                        : 1
 
-                    const inactiveOpacity = position.interpolate({
-                        inputRange,
-                        outputRange: inputRange.map(i => (i === index ? 0 : 1)),
-                    })
+                    const inactiveOpacity = hasMultipleTabs
+                        ? position.interpolate({
+                              inputRange,
+                              outputRange: inputRange.map(i =>
+                                  i === index ? 0 : 1,
+                              ),
+                          })
+                        : 0
 
                     const onPress = () => {
                         const event = navigation.emit({
