@@ -18,7 +18,9 @@ import {
     useAccountChainStateStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { seedAuthority } from '../../../accounts/__tests__/seedAuthority'
+import { ALGORAND_CHAIN_ID } from '../../../chain-id'
 import {
     Arc60BadJsonError,
     Arc60DomainMismatchError,
@@ -216,7 +218,11 @@ describe('validateArc60AuthRequest', () => {
     })
 
     test('does not throw when the SIWA signer is a rekeyed auth-addr for account_address', () => {
-        seedAuthority('REKEYED_ADDR', SIGNER)
+        seedAuthority(
+            'REKEYED_ADDR',
+            SIGNER,
+            getSelectedScope(ALGORAND_CHAIN_ID),
+        )
         const { decodedData } = validateArc60AuthRequest(
             {
                 data: rekeyedData,
@@ -233,7 +239,7 @@ describe('validateArc60AuthRequest', () => {
     test('throws Arc60InvalidSignerError when account_address is the signer but that account is rekeyed', () => {
         // SIWA proves control of account_address, and on chain that control
         // moved to the auth address; the old key must not keep authenticating.
-        seedAuthority(SIGNER, 'AUTH_ADDR')
+        seedAuthority(SIGNER, 'AUTH_ADDR', getSelectedScope(ALGORAND_CHAIN_ID))
         const rekeyedSelf = [watchAccount(SIGNER)]
         expect(() =>
             validateArc60AuthRequest(
