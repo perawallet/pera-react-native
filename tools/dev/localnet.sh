@@ -2,7 +2,7 @@
 # tools/dev/localnet.sh
 # Manage a local Algorand LocalNet via the official AlgoKit CLI.
 # Purely container lifecycle — no app-config side effects. The app is pointed at
-# LocalNet at runtime via Settings > Developer > Node Settings > Custom network.
+# LocalNet at runtime via Settings > Developer Settings > Developer Mode > Algorand > Custom network.
 set -euo pipefail
 
 TOKEN="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -80,7 +80,7 @@ case "$cmd" in
     echo "  kmd     http://localhost:4002   (token: ${TOKEN})"
     echo "  algod image: ${PERA_LOCALNET_ALGOD_IMAGE:-$(pinned_algod_image)}"
     echo ""
-    echo "Next: in the app, Settings > Developer > Node Settings > Custom network"
+    echo "Next: in the app, Settings > Developer Settings > Developer Mode > Algorand > Custom network"
     ;;
   stop)
     require_algokit
