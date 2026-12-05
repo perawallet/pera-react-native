@@ -64,23 +64,39 @@ the AlgoKit CLI (`brew install algorandfoundation/tap/algokit`).
 ```sh
 pnpm localnet                          # start LocalNet (algod :4001, indexer :8980, kmd :4002)
 pnpm localnet:fund --new 100           # create + fund a throwaway account (prints mnemonic)
-pnpm localnet:fund --new-quantum 100   # same, for a quantum account (prints seed hex)
 pnpm ios                               # or: pnpm android
-pnpm localnet:stop
 ```
 
-Point the app at it from Settings, Developer, Node Settings: turn on Developer mode, then pick Custom network under Algorand. Selecting it opens a
-sheet for the algod and indexer URLs, their optional tokens, and the genesis hash and ID; **Fetch
-from node** fills the genesis values in. **Save and switch** applies the config at runtime, with no
-rebuild, no env rewrite, and MainNet and TestNet untouched.
+After onboarding, open **Settings → Developer Settings → Developer Mode**. Enable Developer mode
+and select **Custom network** under **Algorand**. If LocalNet runs on the same host as the simulator
+or emulator, use these URLs.
 
-Two things to watch:
+| Mobile test environment | Algod URL               | Indexer URL             |
+| ----------------------- | ----------------------- | ----------------------- |
+| iOS Simulator           | `http://127.0.0.1:4001` | `http://127.0.0.1:8980` |
+| Android Emulator        | `http://10.0.2.2:4001`  | `http://10.0.2.2:8980`  |
 
-- On a physical device, `localhost` resolves to the device, not your machine. Use the host's LAN
-  address (`http://192.168.1.50:4001`).
-- `pnpm localnet:reset` regenerates the genesis hash, so re-enter the custom config afterwards.
+Enter both URLs and the algod token printed by `pnpm localnet`. Leave **Indexer token** empty for the
+default LocalNet. Use **Fetch from node** to load the genesis hash and ID, then **Save and switch** to
+apply the configuration at runtime.
+
+For a physical device, use the host's LAN address for both URLs and ensure algod and the indexer
+are reachable on that interface. Loopback-only port bindings work with the simulator and emulator
+addresses in the table.
+
+After `pnpm localnet:reset`, fetch the new genesis values and save the custom network again. When
+you finish testing, stop LocalNet with `pnpm localnet:stop`.
 
 ### Quantum (post-quantum) verification
+
+`pnpm localnet:fund --new-quantum 100` creates and funds a Falcon-1024 account for CLI checks. It
+prints a 48-byte hex seed that CLI tools can pass to Falcon key generation.
+
+To test recovery on mobile, create a disposable Quantum account in the app and save its 25-word
+recovery passphrase. Fund its public address with `pnpm localnet:fund <ADDRESS> 100`. Use a separate
+test app instance for recovery because the app rejects an import when the account is already present.
+In that instance, finish onboarding and select the LocalNet custom network so account and rekey
+discovery use LocalNet. Then choose **Quantum Account** and enter the passphrase.
 
 ```sh
 pnpm localnet:quantum-check
