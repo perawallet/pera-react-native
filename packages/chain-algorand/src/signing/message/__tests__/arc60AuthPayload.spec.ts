@@ -18,6 +18,7 @@ import {
     useAccountChainStateStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
+import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { seedAuthority } from '../../../accounts/__tests__/seedAuthority'
 import type {
     AuthData,
@@ -238,7 +239,11 @@ describe('arc60AuthPayloadFor', () => {
             chains: atAddress(standaloneAccount, 'ORIG_ADDR'),
             rekeyAddress: 'AUTH_ADDR',
         } as unknown as WalletAccount
-        seedAuthority('ORIG_ADDR', 'AUTH_ADDR')
+        seedAuthority(
+            'ORIG_ADDR',
+            'AUTH_ADDR',
+            getSelectedScope(ALGORAND_CHAIN_ID),
+        )
 
         expect(() =>
             sign(
@@ -264,7 +269,11 @@ describe('arc60AuthPayloadFor', () => {
             },
             rekeyAddress: 'AUTH_ADDR',
         } as unknown as WalletAccount
-        seedAuthority('WATCH_ADDR', 'AUTH_ADDR')
+        seedAuthority(
+            'WATCH_ADDR',
+            'AUTH_ADDR',
+            getSelectedScope(ALGORAND_CHAIN_ID),
+        )
 
         expect(() =>
             sign(watchSource, {
@@ -321,7 +330,8 @@ describe('arc60AuthPayloadFor', () => {
             ...standaloneAccount,
             chains: atAddress(standaloneAccount, 'AUTH_ADDR'),
         } as unknown as WalletAccount
-        seedAuthority('ORIG_ADDR', 'AUTH_ADDR')
+        const scope = getSelectedScope(ALGORAND_CHAIN_ID)
+        seedAuthority('ORIG_ADDR', 'AUTH_ADDR', scope)
 
         // The message names ORIG_ADDR but the dApp asks AUTH_ADDR to sign, so
         // the rekey cross-check must confirm AUTH_ADDR is ORIG_ADDR's authority.
@@ -335,7 +345,7 @@ describe('arc60AuthPayloadFor', () => {
             sign(authAccount, sigData, validMetadata, [rekeyed]),
         ).toBeInstanceOf(Uint8Array)
 
-        seedAuthority('ORIG_ADDR', null)
+        seedAuthority('ORIG_ADDR', null, scope)
         expect(() =>
             sign(authAccount, sigData, validMetadata, [rekeyed]),
         ).toThrow(Arc60InvalidSignerError)
