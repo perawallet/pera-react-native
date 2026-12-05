@@ -21,6 +21,8 @@ branches, retired Jira `PERA-` keys and words like `super-12` are ignored.
 | Nightly or rc shipped green          | In QA          | assigned to Eric (QA)    | `linear-release-sync.yml` |
 | Store (`vX.Y.Z`) shipped green       | Done           | from In QA or later      | `linear-release-sync.yml` |
 
+A store release also adds the label `Release: vX.Y.Z` to every ticket it names, whatever its state.
+
 Only branch creation moves a ticket to In Progress; pushing review fixes to an
 open PR would otherwise drag it back out of In Code Review. Merging moves nothing:
 a ticket reaches In QA with the first green nightly or rc that contains it, so QA
@@ -102,17 +104,17 @@ which this repository's workflows do not use. Run them by hand for a change to s
 
 ## Scripts
 
-| Script                                    | Owns                                                   |
-| ----------------------------------------- | ------------------------------------------------------ |
-| `tools/linear-sync.sh`                    | every write to Linear: state moves and assignee        |
-| `tools/release/tickets.sh`                | which tickets a tag delivered                          |
-| `tools/release/previous-release-tag.sh`   | previous tag on the same channel, no fallback          |
-| `tools/release/range-start.sh`            | the above plus the prerelease-only fallback            |
-| `tools/release/publish-github-release.sh` | idempotent GitHub Release creation                     |
-| `tools/release/promote-rc-tag.sh`         | resolving an rc and tagging its commit as stable       |
-| `tools/release/cap-changelog.sh`          | keeping the Slack card under the 3000-char block limit |
-| `tools/qa/smoke-verdict.sh`               | the pass/fail verdict for a finished Robot smoke run   |
-| `tools/qa/notify-e2e-failure.sh`          | the Slack alert for a failed device E2E run            |
+| Script                                    | Owns                                                    |
+| ----------------------------------------- | ------------------------------------------------------- |
+| `tools/linear-sync.sh`                    | every write to Linear: state moves, assignee and labels |
+| `tools/release/tickets.sh`                | which tickets a tag delivered                           |
+| `tools/release/previous-release-tag.sh`   | previous tag on the same channel, no fallback           |
+| `tools/release/range-start.sh`            | the above plus the prerelease-only fallback             |
+| `tools/release/publish-github-release.sh` | idempotent GitHub Release creation                      |
+| `tools/release/promote-rc-tag.sh`         | resolving an rc and tagging its commit as stable        |
+| `tools/release/cap-changelog.sh`          | keeping the Slack card under the 3000-char block limit  |
+| `tools/qa/smoke-verdict.sh`               | the pass/fail verdict for a finished Robot smoke run    |
+| `tools/qa/notify-e2e-failure.sh`          | the Slack alert for a failed device E2E run             |
 
 `alpha` and `rc` interleave on `main`, so ranges are always per-channel: an
 unrestricted `git describe` would diff a Friday RC against Thursday's nightly.
