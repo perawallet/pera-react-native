@@ -36,6 +36,7 @@ import {
     WalletConnectInvalidNetworkError,
     WalletConnectInvalidSessionError,
     WalletConnectPermissionError,
+    WalletConnectDeclinedRequestError,
     WalletConnectSignRequestError,
 } from '../shared/errors'
 import {
@@ -358,6 +359,8 @@ export const createV1RequestHandlers = (deps: {
             return new WalletConnectInvalidNetworkError(reason)
         if (code === 'session-not-found')
             return new WalletConnectInvalidSessionError(reason)
+        if (code === 'invalid-request')
+            return new WalletConnectDeclinedRequestError(reason)
         return new WalletConnectSignRequestError(reason)
     }
 

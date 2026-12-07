@@ -229,3 +229,27 @@ describe('gateSignDataRequest', () => {
         })
     })
 })
+
+describe('a network whose v1 support vanishes after the chain-id check', () => {
+    // The chain-id check already needs v1 support (it reads it twice), so the
+    // later lookup can only miss when the registry changes in between; a getter
+    // that answers twice models that.
+    beforeEach(() => {
+        let reads = 0
+        const walletConnect = { ...fakeAdapter.walletConnect! }
+        Object.defineProperty(walletConnect, 'v1', {
+            get: () =>
+                reads++ < 2 ? fakeAdapter.walletConnect!.v1 : undefined,
+        })
+        dappRequestChainAdapters.reset()
+        dappRequestChainAdapters.register({ ...fakeAdapter, walletConnect })
+    })
+
+    it('answers the sign-transactions gate with its own code', () => {
+        const result = gateSignTxnRequest({
+            ...baseInput,
+            payload: signTxnPayload([[{ txn: 'dHhu' }]]),
+        })
+        expect(result).toMatchObject({ ok: false, code: 'no-signing-support' })
+    })
+})

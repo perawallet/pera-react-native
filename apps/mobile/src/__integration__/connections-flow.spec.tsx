@@ -92,7 +92,7 @@ import {
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import {
     AlgorandWalletConnectChainId,
-    WalletConnectSignRequestError,
+    WalletConnectDeclinedRequestError,
 } from '@perawallet/wallet-core-walletconnect'
 import { GenesisHashMismatchError } from '@perawallet/wallet-core-signing'
 import {
@@ -720,7 +720,7 @@ describe('Flow: ConnectionsProvider pair → approve → sign', () => {
         expect(connector.rejectRequestCalls[0].error?.message).toBe(
             'An error occurred during signing',
         )
-        expect(reported).toEqual([expect.any(WalletConnectSignRequestError)])
+        expect(reported).toEqual([expect.any(WalletConnectDeclinedRequestError)])
         expect(connector.approveRequestCalls).toHaveLength(0)
     })
 
