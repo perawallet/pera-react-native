@@ -15,6 +15,7 @@ import {
     AppError,
     ErrorCategory,
     ErrorSeverity,
+    isExpectedError,
 } from '@perawallet/wallet-core-shared'
 import {
     TransactionError,
@@ -189,6 +190,13 @@ describe('asset holding errors', () => {
     ])('%s declares its own user-facing copy', (_, error, base) => {
         expect(error.metadata.titleKey).toBe(`${base}.title`)
         expect(error.metadata.messageKey).toBe(`${base}.body`)
+    })
+
+    it.each([
+        new InsufficientBalanceForOptInError('0.1'),
+        new CreatorCannotOptOutError(),
+    ])('$name is an expected, user-caused outcome', error => {
+        expect(isExpectedError(error)).toBe(true)
     })
 
     it('carries the ALGO shortfall for interpolation', () => {
