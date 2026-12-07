@@ -350,9 +350,11 @@ Finish Account
     # the name screen" on the next, which made the suite's own results untrustworthy.
     VAR    ${left}    ${False}
     VAR    ${blocked}    ${False}
+    # Arriving on Home is the proof of leaving: the Finish button also drops out of the tree for a
+    # moment while the save is in flight, before the error toast of a blocked build.
     FOR    ${i}    IN RANGE    120
         ${left}=    Run Keyword And Return Status
-        ...    Page Should Not Contain Element    ${ACCOUNT_FINISH_BUTTON}
+        ...    Page Should Contain Element    ${MORE_BUTTON}    loglevel=NONE
         IF    ${left}    BREAK
         ${toast}=    Run Keyword And Return Status
         ...    Page Should Contain Text    An error occurred    loglevel=NONE
@@ -362,8 +364,7 @@ Finish Account
     END
     Skip If    ${blocked}    ${CREATION_BLOCKED}
     Should Be True    ${left}
-    ...    msg=Finish did not leave the name screen in 60s, and no backend error was shown either - so this is neither the known device-registration block nor a slow save.
-    Wait Until Page Contains Element    ${MORE_BUTTON}    timeout=30s
+    ...    msg=Finish did not reach Home in 60s, and no backend error was shown either - so this is neither the known device-registration block nor a slow save.
 
 Create Shared Account
     [Documentation]    Creates the account with the default threshold and returns its address. Pass

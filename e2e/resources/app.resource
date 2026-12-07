@@ -455,6 +455,7 @@ Scroll Until Tappable
     [Arguments]    ${locator}    ${toward}=end
     ${height}=    Get Window Height
     ${width}=    Get Window Width
+    ${bottom}=    Tappable Bottom Edge
     FOR    ${i}    IN RANGE    6
         ${present}=    Run Keyword And Return Status    Page Should Contain Element    ${locator}
         IF    ${present}
@@ -462,7 +463,7 @@ Scroll Until Tappable
             ${size}=    Get Element Size    ${locator}
             ${x}=    Evaluate    $location['x'] + $size['width'] / 2
             ${y}=    Evaluate    $location['y'] + $size['height'] / 2
-            IF    0 < $x < $width and $height * 0.1 < $y < $height * 0.95 and $size['width'] > 0 and $size['height'] > 0
+            IF    0 < $x < $width and $height * 0.1 < $y < $bottom and $size['width'] > 0 and $size['height'] > 0
                 ${element}=    Get Webelement    ${locator}
                 ${visible}=    Call Method    ${element}    is_displayed
                 IF    ${visible}    RETURN

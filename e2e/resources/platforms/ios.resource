@@ -132,6 +132,10 @@ Scroll Into View
     END
     Fail    ${test_id} never scrolled into view.
 
+Tappable Bottom Edge
+    ${height}=    Get Window Height
+    RETURN    ${{ ${height} * 0.95 }}
+
 Close Sheet
     # Modal sheets hide the drag handle and their scroll view swallows swipes; tap the backdrop above.
     ${w}=    Get Window Width
