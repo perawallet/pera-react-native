@@ -52,6 +52,12 @@ export type WalletConnectConnectorRegistry = {
      * delivery surfaces a genuine error if the socket is still down.
      */
     reconnectAll(timeoutMs?: number): void
+    /**
+     * Handler teardown: closes every socket without ending any session, so no
+     * tombstone. A recreation in flight rejects rather than resolving with a
+     * socket that is already closed.
+     */
+    closeAll(): void
 }
 
 export type CreateConnectorRegistryOptions = {
@@ -174,6 +180,12 @@ export const createConnectorRegistry = ({
             )
         }
 
+        // `closeAll` overtook this recreation; `fresh` is already closed.
+        if (connectors.get(clientId) !== fresh) {
+            teardownConnector(fresh)
+            throw new WalletConnectConnectionTimeoutError()
+        }
+
         return fresh
     }
 
@@ -224,6 +236,13 @@ export const createConnectorRegistry = ({
             forget(clientId)
         },
         ensureReady,
+        closeAll: () => {
+            for (const connector of connectors.values()) {
+                teardownConnector(connector)
+            }
+            connectors.clear()
+            readinessInFlight.clear()
+        },
         reconnectAll: (timeoutMs = WC_DELIVERY_TIMEOUT_MS) => {
             // Snapshotted: a recreation re-registers into the map mid-loop.
             for (const [clientId, connector] of [...connectors]) {
