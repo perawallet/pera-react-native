@@ -138,9 +138,9 @@ describe('isExpectedError', () => {
         })
 
         test('is false when the wrapped original error has a 4xx response', () => {
-            expect(
-                isExpectedError(appErrorWithOriginal(kyShaped(422))),
-            ).toBe(false)
+            expect(isExpectedError(appErrorWithOriginal(kyShaped(422)))).toBe(
+                false,
+            )
         })
     })
 

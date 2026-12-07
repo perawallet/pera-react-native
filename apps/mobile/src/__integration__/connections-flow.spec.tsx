@@ -720,7 +720,9 @@ describe('Flow: ConnectionsProvider pair → approve → sign', () => {
         expect(connector.rejectRequestCalls[0].error?.message).toBe(
             'An error occurred during signing',
         )
-        expect(reported).toEqual([expect.any(WalletConnectDeclinedRequestError)])
+        expect(reported).toEqual([
+            expect.any(WalletConnectDeclinedRequestError),
+        ])
         expect(connector.approveRequestCalls).toHaveLength(0)
     })
 
