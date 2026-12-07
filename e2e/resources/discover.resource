@@ -19,6 +19,23 @@ ${WEBVIEW_TIMEOUT}          tid=pw-webview-timeout
 ${WEBVIEW_UNAVAILABLE}      tid=pw-webview-unavailable
 # The web marker appears only after a successful main-frame document load.
 ${DISCOVER_LOADED}          xpath=//*[@name='discover_home_screen' or @resource-id='discover_home_screen' or @content-desc='discover_home_screen' or @name='pw-webview-loaded' or @resource-id='pw-webview-loaded' or @content-desc='pw-webview-loaded']
+${WEBVIEW_LOADED}           tid=pw-webview-loaded
+${DISCOVER_HOME_SCREEN}     tid=discover_home_screen
+${DISCOVER_HOME_SEARCH}     tid=discover_home_search
+${DISCOVER_SEARCH_INPUT}    tid=discover_search_input
+${DISCOVER_SEARCH_TYPED_URL}    tid=discover_search_typed_url
+${DISCOVER_SEARCH_CANCEL}   tid=discover_search_cancel
+${DISCOVER_DIRECTORY_BUTTON}    tid=discover_home_top_dapps_directory
+${DISCOVER_DAPPS_SCREEN}    tid=discover_dapps_screen
+${DISCOVER_DAPPS_ERROR}     tid=discover_dapps_error
+${DISCOVER_NEWS_DETAIL_SCREEN}    tid=discover_news_detail_screen
+${DISCOVER_NEWS_DETAIL_TITLE}    tid=discover_news_detail_title
+${DISCOVER_NEWS_DETAIL_ERROR}    tid=discover_news_detail_error
+# A top dApp's row container, not its star, open touchable, badge or the preview container sharing the prefix.
+${DISCOVER_HOME_DAPP_ROW}   xpath=//*[(starts-with(@resource-id,'discover_home_dapp_') or starts-with(@name,'discover_home_dapp_') or starts-with(@content-desc,'discover_home_dapp_')) and not(contains(@resource-id,'_star') or contains(@name,'_star') or contains(@content-desc,'_star') or contains(@resource-id,'_open') or contains(@name,'_open') or contains(@content-desc,'_open') or contains(@resource-id,'_details') or contains(@name,'_details') or contains(@content-desc,'_details') or contains(@resource-id,'_verified') or contains(@name,'_verified') or contains(@content-desc,'_verified') or contains(@resource-id,'_preview') or contains(@name,'_preview') or contains(@content-desc,'_preview'))]
+${DISCOVER_DAPPS_ROW_OR_STATE}    xpath=//*[starts-with(@resource-id,'discover_dapps_row_') or starts-with(@name,'discover_dapps_row_') or starts-with(@content-desc,'discover_dapps_row_') or @resource-id='discover_dapps_error' or @name='discover_dapps_error' or @resource-id='discover_dapps_empty' or @name='discover_dapps_empty']
+${DISCOVER_DAPPS_ROW}       xpath=//*[starts-with(@resource-id,'discover_dapps_row_') or starts-with(@name,'discover_dapps_row_') or starts-with(@content-desc,'discover_dapps_row_')]
+${DISCOVER_HOME_NEWS_CARD}    xpath=//*[(starts-with(@resource-id,'discover_home_news_') or starts-with(@name,'discover_home_news_') or starts-with(@content-desc,'discover_home_news_')) and not(contains(@resource-id,'_header') or contains(@name,'_header') or contains(@content-desc,'_header'))]
 # The Debug Tools row to Manage Cache has no testID.
 ${DEBUG_TOOLS_MANAGE_CACHE}     xpath=//*[@text='Manage Cache' or @label='Manage Cache']
 ${CLEAR_ONE_TIME_FLAGS}         tid=manage_cache_clear_flags_button
@@ -44,6 +61,34 @@ Open Past Age Gate
 
 Open Discover
     Open Past Age Gate    ${DISCOVER_TAB}    ${DISCOVER_LOADED}
+
+Require Native Discover
+    [Documentation]    The native home exists only on a multichain build; an Algorand-only one keeps the
+    ...                Discover web app, which the web cases cover.
+    Open Discover
+    ${native}=    Run Keyword And Return Status    Page Should Contain Element    ${DISCOVER_HOME_SCREEN}
+    Skip If    not ${native}    An Algorand-only build keeps the Discover web app, which has no native home.
+
+First Top Dapp Url
+    [Documentation]    The url of the first Top dApps row, or a skip when the backend serves none.
+    ${shown}=    Run Keyword And Return Status
+    ...    Wait Until Page Contains Element    ${DISCOVER_HOME_DAPP_ROW}    timeout=30s
+    Skip If    not ${shown}    The backend served no Top dApps, so there is no row to use.
+    ${row}=    Get WebElement    ${DISCOVER_HOME_DAPP_ROW}
+    ${id}=    Get Test ID    ${row}
+    RETURN    ${id.removeprefix('discover_home_dapp_')}
+
+Set Dapp Favorite
+    [Documentation]    Stars or unstars a Top dApps row, then waits for its tile in the Favorites section
+    ...                to match.
+    [Arguments]    ${url}    ${on}
+    ${now}=    Run Keyword And Return Status    Page Should Contain Element    tid=discover_home_favorite_${url}
+    IF    $now != $on    Tap    tid=discover_home_dapp_${url}_star
+    IF    ${on}
+        Wait Until Page Contains Element    tid=discover_home_favorite_${url}    timeout=15s
+    ELSE
+        Wait Until Page Does Not Contain Element    tid=discover_home_favorite_${url}    timeout=15s
+    END
 
 Discover Should Be Loaded
     Wait Until Page Contains Element    ${DISCOVER_LOADED}    timeout=60s

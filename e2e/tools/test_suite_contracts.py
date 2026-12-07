@@ -35,6 +35,15 @@ def test_every_scenario_has_a_unique_id_priority_and_cleanup():
                 assert not (set(test.tags) & {'slow', 'needs-funded', 'excludefromci', 'device-shell'})
 
 
+def test_the_coverage_map_names_every_scenario_and_only_existing_ones():
+    root = SuiteBuilder().build(str(E2E / 'tests'))
+    scenarios = {tag for suite in root.suites for test in suite.tests for tag in test.tags if tag.startswith('id:')}
+    mapped = set(re.findall(r'id:([a-z0-9_-]+(?:\.[a-z0-9_-]+)+)', (E2E / 'COVERAGE.md').read_text()))
+    mapped = {f'id:{name}' for name in mapped}
+    assert not scenarios - mapped, f'COVERAGE.md has no row for {sorted(scenarios - mapped)}'
+    assert not mapped - scenarios, f'COVERAGE.md names scenarios no suite has: {sorted(mapped - scenarios)}'
+
+
 def test_affected_flow_tables_reference_existing_suites():
     suites = load_suites()
     for mapping in (MODULES, PACKAGES):

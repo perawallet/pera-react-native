@@ -43,6 +43,8 @@ ${CB_VERIFY_WRONG_TOAST}            xpath=//*[contains(@text,'Incorrect selectio
 ${CB_STORE_KEY_SCREEN}              tid=cloud_backup_store_encryption_key_screen
 ${CB_STORE_KEY_CHECKBOX}            tid=cloud_backup_store_encryption_key_checkbox
 ${CB_STORE_KEY_ENABLE}              tid=cloud_backup_store_encryption_key_enable_button
+# The id sits on the field's container: on the key's own PWText getTestProps would replace the key with the id.
+${CB_ENCRYPTION_KEY_FIELD_ID}       cloud_backup_encryption_key_field
 
 ${CB_OVERVIEW_SCREEN}               tid=cloud_backup_overview_screen
 ${CB_OVERVIEW_ACCOUNTS}             tid=cloud_backup_overview_accounts
@@ -60,6 +62,13 @@ ${CB_CONTACTS_SCREEN}               tid=cloud_backup_contacts_screen
 ${CB_PASSKEYS_SCREEN}               tid=cloud_backup_passkeys_screen
 # The row id carries the address; the Back Up button shares the prefix, so it is excluded.
 ${CB_ACCOUNT_ROW_ANY}               xpath=//*[(starts-with(@resource-id,'cloud_backup_account_') and not(contains(@resource-id,'_back_up'))) or (starts-with(@name,'cloud_backup_account_') and not(contains(@name,'_back_up')))]
+${CB_RESTORE_SHEET_MANUAL}          tid=cloud_backup_restore_sheet_manual
+${CB_RESTORE_KEY_INPUT}             tid=cloud_backup_restore_key_input
+${CB_RESTORE_KEY_BUTTON}            tid=cloud_backup_restore_key_button
+${CB_RESTORE_PASSPHRASE_CONTINUE}   tid=cloud_backup_restore_passphrase_continue
+${CB_RESTORE_ACCOUNTS_SCREEN}       tid=cloud_backup_restore_accounts_screen
+${CB_RESTORE_ACCOUNTS_SELECTED}     tid=cloud_backup_restore_accounts_selected
+${CB_RESTORE_ACCOUNT_ROW_ANY}       xpath=//*[starts-with(@resource-id,'cloud_backup_restore_accounts_item_') or starts-with(@name,'cloud_backup_restore_accounts_item_')]
 ${CB_ACCOUNT_BACK_UP}               tid=cloud_backup_account_back_up
 ${CB_ACCOUNT_BACKED_UP}             tid=backup_account_row_backed_up
 ${CB_ACCOUNT_NOT_BACKED_UP}         tid=backup_account_row_not_backed_up
@@ -144,6 +153,50 @@ Start At Overview
     Tap    ${CB_STORE_KEY_ENABLE}
     Wait Until Page Contains Element    ${CB_OVERVIEW_SCREEN}    timeout=30s
 
+Start With Fresh Backup Credentials
+    [Documentation]    Activates a backup whose words and key this case has just read, whatever the
+    ...                device held before (Start At Choice turns an existing one off). Returns the
+    ...                words and the key, once the overview shows.
+    @{words}=    Start At Verify Quiz
+    Answer Verify Quiz    ${words}
+    Tap    ${CB_VERIFY_PROCEED}
+    Wait Until Page Contains Element    ${CB_STORE_KEY_SCREEN}    timeout=25s
+    ${key}=    Read Encryption Key
+    Acknowledge Store Key
+    Tap    ${CB_STORE_KEY_ENABLE}
+    Wait Until Page Contains Element    ${CB_OVERVIEW_SCREEN}    timeout=30s
+    RETURN    ${words}    ${key}
+
+Restore Manually
+    [Documentation]    From the choice screen to the account selection, with the words and key the
+    ...                backup was made with. Stops there: leaving the selection discards the
+    ...                restore, so nothing is imported.
+    [Arguments]    ${words}    ${key}
+    Tap    ${CB_RESTORE_OPTION}
+    Wait Until Settled    ${CB_RESTORE_SHEET_MANUAL}
+    Tap    ${CB_RESTORE_SHEET_MANUAL}
+    Wait Until Page Contains Element    tid=cloud_backup_restore_word_input_0    timeout=20s
+    ${level}=    Set Log Level    NONE
+    TRY
+        Enter Restore Passphrase    ${words}
+    FINALLY
+        Set Log Level    ${level}
+    END
+    Dismiss Keyboard
+    Tap    ${CB_RESTORE_PASSPHRASE_CONTINUE}
+    Wait Until Page Contains Element    ${CB_RESTORE_KEY_INPUT}    timeout=20s
+    ${level}=    Set Log Level    NONE
+    TRY
+        Input Text    ${CB_RESTORE_KEY_INPUT}    ${key}
+    FINALLY
+        Set Log Level    ${level}
+    END
+    Dismiss Keyboard
+    Tap    ${CB_RESTORE_KEY_BUTTON}
+    # Restore asks for the PIN when the wallet has one.
+    Unlock With Known Pins
+    Wait Until Page Contains Element    ${CB_RESTORE_ACCOUNTS_SCREEN}    timeout=90s
+
 Acknowledge Passphrase
     # Last row above the sticky footer: it never reaches the upper three quarters Swipe Until In View wants.
     Scroll Into View    cloud_backup_setup_checkbox
@@ -152,6 +205,21 @@ Acknowledge Passphrase
 Acknowledge Store Key
     Scroll Into View    cloud_backup_store_encryption_key_checkbox
     Tap    ${CB_STORE_KEY_CHECKBOX}
+
+Read Encryption Key
+    [Documentation]    The key text that follows the field's container in one page source, read the way
+    ...                Read Passphrase reads its words. The screen truncates the key on screen, so
+    ...                this relies on the accessibility tree holding all of it. The first long
+    ...                whitespace-free text is the key: labels have spaces, and an element's own id
+    ...                (iOS may echo it as a label) starts with cloud_backup_.
+    ${src}=    Get Source
+    @{found}=    Get Regexp Matches    ${src}    (?s)${CB_ENCRYPTION_KEY_FIELD_ID}"(.*)    1
+    Should Not Be Empty    ${found}    The encryption key field is not on the screen.
+    @{texts}=    Get Regexp Matches    ${found}[0]    \s(?:text|label|value)="([^"\s]{16,})"    1
+    FOR    ${text}    IN    @{texts}
+        IF    not $text.startswith('cloud_backup_')    RETURN    ${text}
+    END
+    Fail    The encryption key field exposes no key text, so a restore cannot be driven from it.
 
 Should Be Enabled
     [Arguments]    ${locator}    ${expected}    ${msg}

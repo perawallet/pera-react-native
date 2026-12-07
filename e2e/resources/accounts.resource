@@ -1,6 +1,7 @@
 *** Settings ***
 Library             Collections
 Resource            app.resource
+Resource            feature_flags.resource
 
 
 *** Variables ***
@@ -12,6 +13,12 @@ ${RECEIVE_COPY_ADDRESS_BUTTON}      tid=receive_copy_address_button
 ${MENU_SETTINGS_BUTTON}             tid=menu_settings_button
 ${MENU_STAKING_BUTTON}              tid=menu_staking_button
 ${MENU_CONTACTS_BUTTON}             tid=menu_contacts_button
+${MENU_SCREEN}                      tid=menu_screen
+${MENU_HELP_BUTTON}                 tid=menu_help_button
+${MENU_GIFT_CARD_BUTTON}            tid=menu_gift_card_button
+${MENU_RECEIVE_BUTTON}              tid=menu_receive_button
+${WEBVIEW_CLOSE_BUTTON}             tid=webview_close_button
+${GIFT_CARD_INTRO_BUY_BUTTON}       tid=bidali_intro_buy_button
 ${SETTINGS_SECURITY_ITEM}           tid=settings_item_security
 ${SETTINGS_DEVELOPER_ITEM}          tid=settings_item_developer_settings
 ${DEVELOPER_NODE_ITEM}              tid=developer_settings_node_item

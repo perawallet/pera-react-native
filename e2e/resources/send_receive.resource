@@ -35,6 +35,7 @@ ${TESTNET_RADIO}                    tid=node_settings_algorand_testnet_radio
 
 ${SEND_BUTTON}                      tid=send_button
 ${RECEIVE_BUTTON}                   tid=receive_button
+${RECEIVE_QR_CODE}                  tid=receive_qr_code
 ${RECEIVE_COPY_ADDRESS}             tid=receive_copy_address_button
 ${RECEIVE_SHARE_ADDRESS}            tid=receive_share_address_button
 ${COPIED_TOAST_TEXT}                Copied to clipboard

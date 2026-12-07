@@ -101,6 +101,13 @@ Enter Recovery Phrase
         Input Text    tid=import_account_word_input_${i}    ${word}
     END
 
+Enter Restore Passphrase
+    # Typing the whole phrase into one field breaks words apart on iOS, so fill each field.
+    [Arguments]    ${words}
+    FOR    ${i}    ${word}    IN ENUMERATE    @{words}
+        Input Text    tid=cloud_backup_restore_word_input_${i}    ${word}
+    END
+
 Get Text In Container
     [Arguments]    ${test_id}    ${n}
     ${text}=    Get Text    xpath=(//*[@name='${test_id}']//XCUIElementTypeStaticText)[${n}]

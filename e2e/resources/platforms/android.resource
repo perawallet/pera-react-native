@@ -79,6 +79,11 @@ Enter Recovery Phrase
     [Arguments]    ${phrase}
     Input Text    tid=import_account_word_input_0    ${phrase}
 
+Enter Restore Passphrase
+    # The restore screen spreads a pasted phrase across its word fields.
+    [Arguments]    ${words}
+    Input Text    tid=cloud_backup_restore_word_input_0    ${{ ' '.join($words) }}
+
 Get Text In Container
     # A testID-only container is a resource-id on Android, with its text in following siblings.
     [Arguments]    ${test_id}    ${n}

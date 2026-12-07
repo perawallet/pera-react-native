@@ -11,6 +11,7 @@ ${SETTINGS_ITEM_NOTIFICATIONS}          tid=settings_item_notifications
 ${SETTINGS_ITEM_WALLET_CONNECT}         tid=settings_item_walletconnect_sessions
 ${SETTINGS_ITEM_PASSKEYS}               tid=settings_item_passkeys
 ${SETTINGS_ITEM_CURRENCY}               tid=settings_item_currency
+${SETTINGS_ITEM_ADVANCED}               tid=settings_item_advanced_preferences
 ${SETTINGS_ITEM_THEME}                  tid=settings_item_theme
 ${SETTINGS_ITEM_LANGUAGE}               tid=settings_item_language
 ${LANGUAGE_SYSTEM_RADIO}                tid=settings_language_system_radio
@@ -43,10 +44,28 @@ ${THEME_SYSTEM_RADIO}                   tid=settings_theme_system_radio
 ${THEME_LIGHT_RADIO}                    tid=settings_theme_light_radio
 ${THEME_DARK_RADIO}                     tid=settings_theme_dark_radio
 
+${CURRENCY_OVERVIEW_SCREEN}             tid=settings_currency_overview_screen
+${CURRENCY_MAIN_ITEM}                   tid=settings_currency_main_item
+${CURRENCY_SECONDARY_TOGGLE}            tid=settings_currency_secondary_crypto_toggle
+${CURRENCY_CRYPTO_ITEM}                 tid=settings_currency_crypto_item
+# Either order of the portfolio's two lines carries one of these ids, and only while a crypto line is on.
+${PORTFOLIO_SECONDARY_TOTAL}            xpath=//*[@resource-id='portfolio_total_value_crypto_secondary' or @name='portfolio_total_value_crypto_secondary' or @content-desc='portfolio_total_value_crypto_secondary' or @resource-id='portfolio_total_value_fiat_secondary' or @name='portfolio_total_value_fiat_secondary' or @content-desc='portfolio_total_value_fiat_secondary']
 ${CURRENCY_SEARCH_INPUT}                tid=settings_currency_search_input
 ${CURRENCY_ITEM_USD}                    tid=settings_currency_item_usd
 ${CURRENCY_ITEM_EUR}                    tid=settings_currency_item_eur
 ${CURRENCY_ITEM_ALGO}                   tid=settings_currency_item_algo
+
+${ADVANCED_SCREEN}                      tid=settings_advanced_screen
+${ADVANCED_LAUNCH_ITEM}                 tid=settings_advanced_launch_item
+${ADVANCED_CONFIRMATION_ITEM}           tid=settings_advanced_confirmation_item
+${ADVANCED_HAPTICS_TOGGLE}              tid=settings_advanced_haptics_toggle
+${ADVANCED_ANALYTICS_TOGGLE}            tid=settings_advanced_analytics_toggle
+${LAUNCH_SCREEN}                        tid=settings_launch_screen
+${LAUNCH_LAST_USED_RADIO}               tid=settings_launch_last_used_radio
+${LAUNCH_SPECIFIC_RADIO}                tid=settings_launch_specific_radio
+${CONFIRMATION_SCREEN}                  tid=settings_confirmation_screen
+${CONFIRMATION_SLIDE_RADIO}             tid=settings_confirmation_slide_radio
+${CONFIRMATION_TAP_RADIO}               tid=settings_confirmation_tap_radio
 
 ${DEVELOPER_NODE_ITEM}                  tid=developer_settings_node_item
 ${DEVELOPER_DEBUG_TOOLS_ITEM}           tid=developer_settings_debug_tools_item
@@ -124,18 +143,44 @@ Current Theme
     END
     Fail    No theme radio is selected.
 
+Open Currency Overview
+    Open From Settings    ${SETTINGS_ITEM_CURRENCY}    ${CURRENCY_OVERVIEW_SCREEN}
+
 Open Currency Settings
     [Documentation]    Reaching the screen is the app's part; filling it is the backend's.
     ...                A currency list that never answers is an environment gap, so the cases that
     ...                need a currency to pick skip rather than report an app regression - the same
     ...                line the staking list already draws. The screen itself is still asserted, so
     ...                a broken navigation still fails.
-    Open From Settings    ${SETTINGS_ITEM_CURRENCY}    ${CURRENCY_SEARCH_INPUT}
+    Open Currency Overview
+    Tap    ${CURRENCY_MAIN_ITEM}
+    Wait Until Page Contains Element    ${CURRENCY_SEARCH_INPUT}    timeout=15s
     ${loaded}=    Run Keyword And Return Status
     ...    Wait Until Page Contains Element    ${CURRENCY_ITEM_ALGO}    timeout=30s
     IF    not ${loaded}    Capture Page Screenshot
     Skip If    not ${loaded}
     ...    Currency list did not load in 30s: the Pera backend's /v1/currencies/ did not answer (network or backend), so there is nothing to pick.
+
+Set Secondary Crypto
+    [Arguments]    ${on}
+    ${now}=    Switch Is On    ${CURRENCY_SECONDARY_TOGGLE}
+    IF    $now != $on    Tap    ${CURRENCY_SECONDARY_TOGGLE}
+    Switch Should Be    ${CURRENCY_SECONDARY_TOGGLE}    ${on}
+
+Open Advanced Preferences
+    Open From Settings    ${SETTINGS_ITEM_ADVANCED}    ${ADVANCED_SCREEN}
+
+Current Confirmation Action
+    FOR    ${action}    IN    slide    tap
+        ${selected}=    Switch Is On    tid=settings_confirmation_${action}_radio
+        IF    ${selected}    RETURN    ${action}
+    END
+    Fail    No confirmation action radio is selected.
+
+Choose Confirmation Action
+    [Arguments]    ${action}
+    Tap    tid=settings_confirmation_${action}_radio
+    Switch Should Be    tid=settings_confirmation_${action}_radio    ${True}
 
 Search Currency
     [Arguments]    ${term}
@@ -155,7 +200,7 @@ Main Currency Should Be
     [Documentation]    The screen's description names the saved preferred currency.
     [Arguments]    ${code}
     Wait Until Page Contains Element
-    ...    xpath=//*[contains(@text,'main currency is ${code}') or contains(@label,'main currency is ${code}')]
+    ...    xpath=//*[contains(@text,'asset values in ${code}') or contains(@label,'asset values in ${code}')]
     ...    timeout=10s
 
 Open Developer Settings

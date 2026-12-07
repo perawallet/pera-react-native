@@ -38,6 +38,15 @@ def test_a_suite_file_and_a_resource_select_their_suites():
     assert selected == {"stake", "send_receive", "assets", "transactions", "ethereum"}
 
 
+def test_the_gift_card_module_selects_the_menu_cases():
+    selected, reasons, everything = classify(
+        ["apps/mobile/src/modules/gift-card/screens/BidaliIntroScreen/BidaliIntroScreen.tsx"],
+        SUITES,
+        repo_dir="/nonexistent",
+    )
+    assert selected == {"accounts"} and reasons["accounts"] == ["module gift-card"] and not everything
+
+
 def test_shared_paths_select_everything():
     selected, _, everything = classify(["apps/mobile/src/routes/index.tsx"], SUITES)
     assert selected == set(SUITES) and everything == ["apps/mobile/src/routes/index.tsx"]

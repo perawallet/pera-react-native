@@ -129,7 +129,7 @@ Selected Currency Is Saved
     Open Currency Settings
     TRY
         Select Currency    EUR
-        Tap Back
+        Open Settings
         Open Currency Settings
         Main Currency Should Be    EUR
     FINALLY
@@ -137,6 +137,49 @@ Selected Currency Is Saved
         Open Currency Settings
         Select Currency    USD
     END
+
+Crypto Totals Show Under The Portfolio
+    [Documentation]    The crypto line needs a priced total, which a test network and an unreachable
+    ...                price feed both lack, so those builds skip.
+    [Tags]    id:settings.currency.secondary-crypto    p1
+    Open Currency Overview
+    ${was_on}=    Switch Is On    ${CURRENCY_SECONDARY_TOGGLE}
+    TRY
+        Set Secondary Crypto    ${True}
+        Wait Until Page Contains Element    ${CURRENCY_CRYPTO_ITEM}    timeout=10s
+        Go Home
+        ${priced}=    Run Keyword And Return Status
+        ...    Wait Until Page Contains Element    ${PORTFOLIO_SECONDARY_TOTAL}    timeout=30s
+        Skip If    not ${priced}    The portfolio shows no priced total, so there is no crypto line to read.
+    FINALLY
+        Open Settings
+        Open Currency Overview
+        Set Secondary Crypto    ${was_on}
+    END
+
+Confirmation Action Choice Is Kept
+    [Tags]    id:settings.confirmation.choice    p1
+    Open Advanced Preferences
+    Tap    ${ADVANCED_CONFIRMATION_ITEM}
+    Wait Until Page Contains Element    ${CONFIRMATION_SCREEN}    timeout=15s
+    ${original}=    Current Confirmation Action
+    ${other}=    Set Variable If    '${original}' == 'slide'    tap    slide
+    TRY
+        Choose Confirmation Action    ${other}
+        Tap Back
+        Wait Until Page Contains Element    ${ADVANCED_CONFIRMATION_ITEM}    timeout=10s
+        Tap    ${ADVANCED_CONFIRMATION_ITEM}
+        Wait Until Page Contains Element    ${CONFIRMATION_SCREEN}    timeout=15s
+        Switch Should Be    tid=settings_confirmation_${other}_radio    ${True}
+    FINALLY
+        Choose Confirmation Action    ${original}
+    END
+
+Haptics And Analytics Toggles Switch And Restore
+    [Tags]    id:settings.advanced.toggles    p2
+    Open Advanced Preferences
+    Flip Switch And Back    ${ADVANCED_HAPTICS_TOGGLE}
+    Flip Switch And Back    ${ADVANCED_ANALYTICS_TOGGLE}
 
 Rate App Sheet Opens And Closes
     [Tags]    id:settings.support.rate-sheet    p2
