@@ -1315,10 +1315,17 @@ describe('useConnectionSigningAdapter', () => {
             expect(mockAddSignRequest).not.toHaveBeenCalled()
         })
 
+        const refusal = expect.objectContaining({
+            code: 'signer-cannot-sign-data',
+            metadata: expect.objectContaining({
+                messageKey: 'errors.connections.signer_cannot_sign_data',
+            }),
+        })
+
         it('rejects a signer that cannot sign arbitrary data', () => {
             // A watch account: present and authorized, but keyless.
             mockAccounts = [mockAccount(PRIMARY_SIGNER, { canSignData: false })]
-            const { registry, send } = makeRegistry()
+            const { registry, reportError, send } = makeRegistry()
             renderHook(() => useConnectionSigningAdapter(registry, CHAIN_ID))
 
             const message = signDataMessage(
@@ -1333,7 +1340,30 @@ describe('useConnectionSigningAdapter', () => {
             )
             send(message)
 
-            expect(message.reject).toHaveBeenCalled()
+            expect(reportError).toHaveBeenCalledWith(refusal, expect.anything())
+            expect(message.reject).toHaveBeenCalledWith(refusal)
+            expect(mockAddSignRequest).not.toHaveBeenCalled()
+        })
+
+        it('refuses an authorized signer that is no longer in the wallet with the same code', () => {
+            mockAccounts = []
+            const { registry, reportError, send } = makeRegistry()
+            renderHook(() => useConnectionSigningAdapter(registry, CHAIN_ID))
+
+            const message = signDataMessage(
+                [
+                    {
+                        data: 'ZGF0YQ==',
+                        signer: PRIMARY_SIGNER,
+                        chainId: 4160,
+                    },
+                ],
+                [PRIMARY_SIGNER],
+            )
+            send(message)
+
+            expect(reportError).toHaveBeenCalledWith(refusal, expect.anything())
+            expect(message.reject).toHaveBeenCalledWith(refusal)
             expect(mockAddSignRequest).not.toHaveBeenCalled()
         })
 
@@ -1341,7 +1371,7 @@ describe('useConnectionSigningAdapter', () => {
             // A multisig account: present and authorized, but a threshold
             // signature can never be represented in a single ARC-60 response.
             mockAccounts = [mockAccount(PRIMARY_SIGNER, { canArc60: false })]
-            const { registry, send } = makeRegistry()
+            const { registry, reportError, send } = makeRegistry()
             renderHook(() => useConnectionSigningAdapter(registry, CHAIN_ID))
 
             const message = signDataMessage(
@@ -1359,7 +1389,8 @@ describe('useConnectionSigningAdapter', () => {
             )
             send(message)
 
-            expect(message.reject).toHaveBeenCalled()
+            expect(reportError).toHaveBeenCalledWith(refusal, expect.anything())
+            expect(message.reject).toHaveBeenCalledWith(refusal)
             expect(mockAddSignRequest).not.toHaveBeenCalled()
         })
 

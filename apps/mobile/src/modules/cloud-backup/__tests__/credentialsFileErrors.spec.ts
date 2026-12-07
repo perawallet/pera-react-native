@@ -23,6 +23,7 @@ import {
     ICloudUnavailableError,
     InvalidCredentialsFileError,
     NoBackupCredentialsError,
+    UnreadableCredentialsFileError,
     UnsupportedCredentialsFileError,
 } from '@perawallet/wallet-core-backup'
 import { isExpectedError } from '@perawallet/wallet-core-shared'
@@ -88,6 +89,10 @@ describe('backup credentials file errors', () => {
         [
             new InvalidCredentialsFileError(),
             'cloud_backup.restore.import_invalid_file',
+        ],
+        [
+            new UnreadableCredentialsFileError(new Error('no such file')),
+            'cloud_backup.restore.import_unreadable_file',
         ],
         [
             new UnsupportedCredentialsFileError(),
