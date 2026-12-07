@@ -165,4 +165,30 @@ describe('fetchAlgorandHoldingBalanceHistory', () => {
             ),
         ).resolves.toEqual([])
     })
+
+    it('answers an empty chart for a 404', async () => {
+        record('*/v1/accounts/ADDR/assets/7/*', { detail: 'Not found.' }, 404)
+
+        await expect(
+            fetchAlgorandHoldingBalanceHistory(
+                'ADDR',
+                '7',
+                'one-day',
+                'mainnet',
+            ),
+        ).resolves.toEqual([])
+    })
+
+    it('still rejects for a 400', async () => {
+        record('*/v1/accounts/ADDR/assets/7/*', { detail: 'Bad.' }, 400)
+
+        await expect(
+            fetchAlgorandHoldingBalanceHistory(
+                'ADDR',
+                '7',
+                'one-day',
+                'mainnet',
+            ),
+        ).rejects.toBeDefined()
+    })
 })
