@@ -14,7 +14,7 @@ import { useMutation } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { assertOnline } from '@perawallet/wallet-core-shared'
 import { createSwapOrder } from '../api'
-import { markSwapQuoteOrdered } from '../store'
+import { markSwapQuoteOrdered } from '../store/orderedSwapQuotesStore'
 
 export type CreateSwapOrderVariables = {
     quoteId: string
