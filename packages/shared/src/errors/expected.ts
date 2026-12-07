@@ -119,9 +119,9 @@ const isThrottleOrUpstreamStatus = (status: Optional<number>): boolean =>
  *
  * Classification is driven by types we own (`ErrorMetadata.expected`), a
  * 429/5xx status on any error, and structural fallbacks for throwables that
- * never reach one of our classes. Deliberately never a free-form message heuristic beyond
- * {@link isRawPlatformNetworkError}: a message-matching classifier can hide a
- * real defect permanently with no visible failure mode.
+ * never reach one of our classes. Deliberately never a free-form message
+ * heuristic beyond {@link isRawPlatformNetworkError}: a message-matching
+ * classifier can hide a real defect permanently with no visible failure mode.
  */
 export const isExpectedError = (error: unknown): boolean => {
     if (error instanceof AppError) {
