@@ -189,9 +189,8 @@ const declineStaleRequest = (
         reason,
     }
     if (reason === 'already-on-chain') {
-        // Error level so field occurrences reach crash reporting: a confirmed
-        // group re-presented is a redelivery the transport let through.
-        logger.error(
+        // Warn: the dApp re-sent a group that already settled, not our defect.
+        logger.warn(
             'Declined a dApp sign request whose group is already on chain',
             context,
         )
