@@ -47,6 +47,16 @@ const scrubString = (value: string): string =>
  * free-form containers Sentry would otherwise carry and redacts secret-shaped
  * text from the fields that remain.
  */
+// A PeraNetworkError's message is the ky error's own behind this prefix.
+const NETWORK_ERROR_PREFIX = /^\[network:\w+\](?: \d+)? /
+
+// ky names its error with a literal, which survives minification; a
+// PeraNetworkError's class name may not, but its message prefix does.
+const isHttpFailure = (error: Error): boolean =>
+    error.name === 'HTTPError' ||
+    (typeof error.message === 'string' &&
+        NETWORK_ERROR_PREFIX.test(error.message))
+
 const scrubEvent = (event: Sentry.ErrorEvent): Sentry.ErrorEvent => {
     // `extra`/`contexts` are arbitrary caller-supplied payloads and
     // breadcrumbs replay recent activity — none is worth the exfiltration risk
@@ -148,7 +158,24 @@ export class ChromeCrashReportingService implements CrashReportingService {
         const bare = new Error(report.message)
         bare.name = report.name
         bare.stack = report.stack
-        Sentry.captureException(bare)
+        if (!isHttpFailure(report)) {
+            Sentry.captureException(bare)
+            return
+        }
+        // ky builds every HTTPError, and the request layer every
+        // PeraNetworkError, at one place, so their stacks are identical and
+        // can't tell two endpoints apart. Without the prefix, the request
+        // hook's and the cache's report of one failure share an issue.
+        // Scrubbed first: the fingerprint is sent with the event.
+        Sentry.captureException(bare, {
+            fingerprint: [
+                'http-failure',
+                scrubString(String(report.message)).replace(
+                    NETWORK_ERROR_PREFIX,
+                    '',
+                ),
+            ],
+        })
     }
 
     logBreadcrumb(_message: string): void {

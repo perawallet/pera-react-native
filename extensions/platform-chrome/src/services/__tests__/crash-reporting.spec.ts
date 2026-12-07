@@ -122,6 +122,80 @@ describe('ChromeCrashReportingService', () => {
         expect(reported).not.toHaveProperty('data')
     })
 
+    describe('grouping HTTP failures', () => {
+        const report = (error: Error) => {
+            configMock.isDebug = false
+            configMock.config.sentryDsn = 'https://key@o0.ingest.sentry.io/0'
+            const service = new ChromeCrashReportingService()
+            service.initializeCrashReporting()
+            service.recordNonFatalError(error)
+            return captureExceptionMock.mock.calls[0][1] as
+                | { fingerprint?: string[] }
+                | undefined
+        }
+
+        // Every HTTPError is built inside ky, so the stack can't separate
+        // endpoints; the fingerprint does, without the query.
+        it('fingerprints an HTTPError by its scrubbed status, method and URL', () => {
+            const httpError = Object.assign(
+                new Error(
+                    'Request failed with status code 500 Internal Server Error: GET https://h.example/v1/assets/price-chart/?asset_id=123',
+                ),
+                { name: 'HTTPError' },
+            )
+
+            expect(report(httpError)?.fingerprint).toEqual([
+                'http-failure',
+                'Request failed with status code 500 Internal Server Error: GET https://h.example/v1/assets/price-chart/',
+            ])
+        })
+
+        it('fingerprints a PeraNetworkError by its message, whatever its minified name', () => {
+            const networkError = Object.assign(
+                new Error(
+                    '[network:client] 403 Request failed with status code 403 Forbidden: GET https://h.example/v1/ramp/regions/',
+                ),
+                { name: 't' },
+            )
+
+            expect(report(networkError)?.fingerprint).toEqual([
+                'http-failure',
+                'Request failed with status code 403 Forbidden: GET https://h.example/v1/ramp/regions/',
+            ])
+        })
+
+        // The request hook reports the HTTPError and the query cache the
+        // PeraNetworkError wrapping it: one failure, one issue.
+        it('gives both reports of one failure the same fingerprint', () => {
+            const httpError = Object.assign(
+                new Error(
+                    'Request failed with status code 400 Bad Request: GET https://h.example/v1/x/?q=1',
+                ),
+                { name: 'HTTPError' },
+            )
+            const networkError = new Error(
+                '[network:client] 400 Request failed with status code 400 Bad Request: GET https://h.example/v1/x/?q=1',
+            )
+
+            const fromHook = report(httpError)?.fingerprint
+            captureExceptionMock.mockClear()
+            const fromCache = report(networkError)?.fingerprint
+
+            expect(fromCache).toEqual(fromHook)
+        })
+
+        it('leaves any other error to the default grouping', () => {
+            expect(report(new TypeError('boom'))).toBeUndefined()
+        })
+
+        it('still reports an error whose message is not a string', () => {
+            const odd = Object.assign(new Error('x'), { message: 42 })
+
+            expect(report(odd as unknown as Error)).toBeUndefined()
+            expect(captureExceptionMock).toHaveBeenCalledTimes(1)
+        })
+    })
+
     it('wraps non-Error values before forwarding', () => {
         configMock.isDebug = false
         configMock.config.sentryDsn = 'https://key@o0.ingest.sentry.io/0'
