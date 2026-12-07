@@ -65,6 +65,7 @@ import {
 type DiagnosticContext = {
     startTime?: number
     abortReason?: string
+    expectedErrorCodes?: readonly string[]
 }
 
 const stringifyAbortReason = (reason: unknown): string => {
@@ -123,6 +124,20 @@ const isChainRefusalBody = (error: HTTPError): boolean => {
         error.response?.status === 422 &&
         typeof code === 'string' &&
         CHAIN_REFUSAL_CODES.includes(code)
+    )
+}
+
+const isExpectedRefusalBody = (
+    error: HTTPError,
+    codes: Optional<readonly string[]>,
+): boolean => {
+    const status = error.response?.status ?? 0
+    const code = (error.data as { code?: unknown } | undefined)?.code
+    return (
+        status >= 400 &&
+        status < 500 &&
+        typeof code === 'string' &&
+        (codes?.includes(code) ?? false)
     )
 }
 
@@ -189,6 +204,19 @@ const logError = ({ request, options, error }: BeforeErrorState): Error => {
     // query client stops asking about that scope once it has seen one.
     if (isHTTPError(error) && isChainRefusalBody(error)) {
         logger.info('Request refused chain', {
+            url: request?.url,
+            status: error.response?.status,
+            durationMs,
+            responseBody: error.data,
+        })
+        return error
+    }
+
+    if (
+        isHTTPError(error) &&
+        isExpectedRefusalBody(error, context.expectedErrorCodes)
+    ) {
+        logger.info('Request refused', {
             url: request?.url,
             status: error.response?.status,
             durationMs,
@@ -277,6 +305,14 @@ const createFetchClient = () => {
                 ...(requestConfig.retry !== undefined
                     ? { retry: requestConfig.retry }
                     : {}),
+                ...(requestConfig.expectedErrorCodes !== undefined
+                    ? {
+                          context: {
+                              expectedErrorCodes:
+                                  requestConfig.expectedErrorCodes,
+                          } satisfies DiagnosticContext,
+                      }
+                    : {}),
             })
 
             logger.debug('Received response', {
@@ -342,7 +378,10 @@ const createFetchClient = () => {
                 notifyIntegrityRefused(integrityRefusal)
                 throw integrityRefusal
             }
-            const normalized = await PeraNetworkError.fromKyErrorWithBody(error)
+            const normalized = await PeraNetworkError.fromKyErrorWithBody(
+                error,
+                requestConfig.expectedErrorCodes,
+            )
             const { scope } = requestConfig
             if (scope && isChainRefusedError(normalized)) {
                 // From here on the scope has no Pera services, so its adapters

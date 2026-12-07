@@ -219,6 +219,32 @@ describe('PeraNetworkError.fromKyErrorWithBody', () => {
         expect(result.backendCode).toBe('chain_not_enabled')
     })
 
+    it('marks a listed backend code expected and keeps it readable', async () => {
+        const error = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, { code: 'quote_already_used' }),
+            ['quote_already_used'],
+        )
+
+        expect(error.metadata.expected).toBe(true)
+        expect(isExpectedError(error)).toBe(true)
+        expect(error.backendCode).toBe('quote_already_used')
+    })
+
+    it('keeps an unlisted backend code reportable', async () => {
+        const body = { code: 'quote_already_used' }
+
+        const unlisted = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, body),
+            ['amount_too_low'],
+        )
+        const noList = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, body),
+        )
+
+        expect(isExpectedError(unlisted)).toBe(false)
+        expect(isExpectedError(noList)).toBe(false)
+    })
+
     it('leaves backendCode unset for a non-string code field', async () => {
         const error = await PeraNetworkError.fromKyErrorWithBody(
             makeHttpErrorWithBody(422, { code: 7 }),
