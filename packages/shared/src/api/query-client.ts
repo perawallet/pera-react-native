@@ -43,6 +43,7 @@ import {
     getActiveLocale,
     logger,
     parsePrecisionSafeJson,
+    type Optional,
 } from '../utils'
 import {
     CHAIN_REFUSAL_CODES,

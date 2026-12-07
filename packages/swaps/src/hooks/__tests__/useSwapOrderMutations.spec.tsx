@@ -26,6 +26,7 @@ import {
 import { useCreateSwapOrderMutation } from '../useCreateSwapOrderMutation'
 import { useReportSwapOrderMutation } from '../useReportSwapOrderMutation'
 import { createSwapOrder, reportSwapOrder } from '../../api'
+import { isSwapQuoteOrdered } from '../../store'
 
 vi.mock('../../api', () => ({
     createSwapOrder: vi.fn(),
@@ -86,6 +87,56 @@ describe('swaps/order mutations', () => {
         expect(result.current.error).toBeInstanceOf(NoConnectionError)
         expect(result.current.isPaused).toBe(false)
         expect(createSwapOrder).not.toHaveBeenCalled()
+    })
+
+    test.each([
+        ['succeeds', null],
+        [
+            'is refused with a 409',
+            Object.assign(new Error('409'), { status: 409 }),
+        ],
+        ['is lost to a 503', Object.assign(new Error('503'), { status: 503 })],
+    ])(
+        'marks the quote as ordered when the order %s',
+        async (_name, failure) => {
+            if (failure) vi.mocked(createSwapOrder).mockRejectedValue(failure)
+            else
+                vi.mocked(createSwapOrder).mockResolvedValue({
+                    orderId: 'order-1',
+                    status: 'pending',
+                    expiresAt: null,
+                    steps: [],
+                })
+            const quoteId = `quote-marked-${_name}`
+            const { result } = renderHook(() => useCreateSwapOrderMutation(), {
+                wrapper,
+            })
+
+            act(() => {
+                result.current.mutate({ quoteId, scope: SCOPE })
+            })
+
+            await waitFor(() =>
+                expect(result.current.isSuccess || result.current.isError).toBe(
+                    true,
+                ),
+            )
+            expect(isSwapQuoteOrdered(quoteId)).toBe(true)
+        },
+    )
+
+    test('does not mark the quote when offline', async () => {
+        onlineManager.setOnline(false)
+        const { result } = renderHook(() => useCreateSwapOrderMutation(), {
+            wrapper,
+        })
+
+        act(() => {
+            result.current.mutate({ quoteId: 'quote-offline', scope: SCOPE })
+        })
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(isSwapQuoteOrdered('quote-offline')).toBe(false)
     })
 
     test('reports the order on the scope', async () => {

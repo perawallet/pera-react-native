@@ -36,7 +36,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
 })
 
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { useSwapsStore } from '../store'
+import { migrateSwapsState, useSwapsStore } from '../store'
 
 describe('swaps/store', () => {
     beforeEach(() => {
@@ -450,6 +450,41 @@ describe('swaps/store', () => {
 
         expect(useSwapsStore.getState()).toMatchObject({
             toAssetScope: null,
+        })
+    })
+})
+
+describe('migrateSwapsState', () => {
+    test.each(['0', '1.234', '1.'])(
+        'drops the slippage "%s" the router would refuse',
+        slippage => {
+            expect(
+                migrateSwapsState({ slippage, isLocalCurrencyInput: false }, 0)
+                    .slippage,
+            ).toBeNull()
+        },
+    )
+
+    test('keeps a slippage the router accepts', () => {
+        expect(
+            migrateSwapsState(
+                { slippage: '0.5', isLocalCurrencyInput: false },
+                0,
+            ).slippage,
+        ).toBe('0.5')
+    })
+
+    test('keeps the local currency input choice', () => {
+        expect(
+            migrateSwapsState({ slippage: null, isLocalCurrencyInput: true }, 0)
+                .isLocalCurrencyInput,
+        ).toBe(true)
+    })
+
+    test('copes with no persisted state', () => {
+        expect(migrateSwapsState(null, 0)).toEqual({
+            slippage: null,
+            isLocalCurrencyInput: false,
         })
     })
 })
