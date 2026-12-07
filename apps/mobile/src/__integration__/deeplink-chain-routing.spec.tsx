@@ -69,6 +69,23 @@ const ALGORAND_SENDER: WalletAccount = {
     name: 'Algo sender',
 }
 
+const SECOND_ALGORAND_SENDER_ADDRESS =
+    '5CYNWZY5JO7RWAPEQLWOTDULMDSSKJ55PHXNRTGZXUR62B7PR7JIDJGHEA'
+const SECOND_ALGORAND_SENDER: WalletAccount = {
+    id: 'algo-second',
+    custody: { kind: 'local', seed: null },
+    chains: {
+        algorand: {
+            address: SECOND_ALGORAND_SENDER_ADDRESS,
+            keyPairId: 'algo-second-key',
+        },
+    },
+    name: 'Second algo sender',
+}
+// Algorand's zero address: well-formed, and no account in these specs holds it.
+const UNHELD_ALGORAND_ADDRESS =
+    'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
+
 type DeepLinkDispatch = ReturnType<typeof useDeepLink>['handleDeepLink']
 const captured: { handleDeepLink: Optional<DeepLinkDispatch> } = {
     handleDeepLink: undefined,
@@ -214,6 +231,43 @@ describe('Flow: deeplinks route by their own chain', () => {
             expect(useAccountsStore.getState().selectedAccountId).toBe(
                 'algo-sender',
             )
+        })
+    })
+
+    describe('Given two Algorand accounts are held and the first is selected', () => {
+        beforeEach(() => {
+            holdAccounts(
+                [ALGORAND_SENDER, SECOND_ALGORAND_SENDER],
+                'algo-sender',
+            )
+        })
+
+        it('When a transfer link names the second as its sender, then the send opens from the second account', async () => {
+            await scan(
+                `perawallet://${ALGORAND_RECEIVER}?amount=0&note=post&senderAddress=${SECOND_ALGORAND_SENDER_ADDRESS}`,
+            )
+
+            expect(useAccountsStore.getState().selectedAccountId).toBe(
+                'algo-second',
+            )
+            const send = useSendFundsStore.getState()
+            expect(send.destination).toBe(ALGORAND_RECEIVER)
+            expect(send.note).toBe('post')
+            expect(openedSheets()).toEqual([SendFundsContent])
+        })
+
+        it('When a transfer link names a sender outside the wallet, then the send opens from the selected account as before', async () => {
+            await scan(
+                `perawallet://app/asset-transfer/?receiverAddress=${ALGORAND_RECEIVER}&amount=0&senderAddress=${UNHELD_ALGORAND_ADDRESS}`,
+            )
+
+            expect(useAccountsStore.getState().selectedAccountId).toBe(
+                'algo-sender',
+            )
+            expect(useSendFundsStore.getState().destination).toBe(
+                ALGORAND_RECEIVER,
+            )
+            expect(openedSheets()).toEqual([SendFundsContent])
         })
     })
 

@@ -23,6 +23,8 @@ import { registerPeraLinkChain } from './peraLinkChain'
 // Test addresses from CSV
 const TEST_ADDRESS =
     '5CYNWZY5JO7RWAPEQLWOTDULMDSSKJ55PHXNRTGZXUR62B7PR7JIDJGHEA'
+const TEST_SENDER_ADDRESS =
+    'Z73KQDNF5X3OPYUJNKH77CWZTHAYBKDUYRJELNMVFKWWYUJH2V2Y54W4CM'
 
 beforeEach(() => {
     registerPeraLinkChain()
@@ -57,6 +59,18 @@ describe('Deeplink Parser - Old Format', () => {
                 expect(result.assetRef).toBeUndefined()
                 expect(result.amount?.toFixed()).toBe('99999')
                 expect(result.note).toBe('HELLO WORLD NOTE')
+            }
+        })
+
+        it('carries the sender the link names on a 0-ALGO note transfer', () => {
+            const result = parseDeeplink(
+                `perawallet://${TEST_ADDRESS}?amount=0&note=post&senderAddress=${TEST_SENDER_ADDRESS}`,
+            )
+
+            expect(result?.type).toBe(DeeplinkType.TRANSFER)
+            if (result?.type === DeeplinkType.TRANSFER) {
+                expect(result.receiverAddress).toBe(TEST_ADDRESS)
+                expect(result.senderAddress).toBe(TEST_SENDER_ADDRESS)
             }
         })
 

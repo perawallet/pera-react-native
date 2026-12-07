@@ -109,6 +109,11 @@ interface TransferDeeplinkFields extends ChainScopedDeeplink {
     note?: string
     label?: string
     chainData?: ChainPaymentData
+    /**
+     * The account the link asks to send from. Unverified: the app sends from it
+     * only when it is a wallet account that can send on the link's chain.
+     */
+    senderAddress?: string
 }
 
 /** Exactly one recipient: an address, or a name still to be resolved and checked. */

@@ -53,7 +53,7 @@ so a `chain=` on them changes nothing.
 | `receiver-account-selection`                                                                    | `address`                                                                                                                                | ✓        |
 | `address-actions`                                                                               | `address`, `label?`                                                                                                                      | ✓        |
 | `account-detail`                                                                                | `address`                                                                                                                                | ✓        |
-| `asset-transfer`                                                                                | `receiverAddress`, `assetId?` (absent: native asset), `amount?`, `note?`, `label?`, `xnote?` (Algorand)                                  | ✓        |
+| `asset-transfer`                                                                                | `receiverAddress`, `assetId?` (absent: native asset), `amount?`, `note?`, `label?`, `xnote?` (Algorand), `senderAddress?`                | ✓        |
 | `asset-opt-in`                                                                                  | `assetId`, `address?`                                                                                                                    | ✓        |
 | `asset-detail`                                                                                  | `address`, `assetId?` (absent: native asset), `transactionId?`                                                                           | ✓        |
 | `swap`                                                                                          | `address?`, `assetInId?`, `assetOutId?`                                                                                                  | ✓        |
@@ -79,6 +79,8 @@ Encoding rules:
   the chain's own id (lowercase hex for an EVM hash). The link falls back to the asset detail when
   `address` isn't a wallet account or the chain's history is off. The legacy
   `perawallet://asset/transactions` form ignores it.
+- `senderAddress` on `asset-transfer` opens Send from that account when it is a wallet account that
+  can send on the link's chain. Any other value is ignored and the sender is chosen as without it.
 - An unknown path, a missing required param, or a value the target chain can't read (a
   non-integer amount, an asset id in another chain's spelling) opens the home screen.
 
@@ -86,7 +88,8 @@ Encoding rules:
 
 `perawallet://<ADDRESS>?amount=…&asset=…&note=…` is the format the native apps issued before app
 links. It is Algorand-only, ignores `chain`, and is kept so printed QR codes keep working. Don't issue
-new ones; use the app-link paths above.
+new ones; use the app-link paths above. A transfer in this form also reads `senderAddress`, with the
+same rule as `asset-transfer`, because dApps still build these by hand.
 
 ## Chain URIs
 

@@ -56,7 +56,14 @@ const resolveOn = (
     chainId: 'algorand' | 'ethereum',
     accounts: WalletAccount[],
     selectedAccountId: string | null = null,
-) => resolveSendAccount({ accounts, selectedAccountId, chainId })
+    requestedSenderAddress?: string,
+) =>
+    resolveSendAccount({
+        accounts,
+        selectedAccountId,
+        chainId,
+        requestedSenderAddress,
+    })
 
 describe('resolveSendAccount', () => {
     beforeEach(() => {
@@ -134,6 +141,45 @@ describe('resolveSendAccount', () => {
             kind: 'none',
         })
     })
+
+    describe('with a requested sender', () => {
+        it('sends from the requested account over the selected one', () => {
+            expect(
+                resolveOn('ethereum', [ETH_A, ETH_B], 'eth-a', 'eth-b-address'),
+            ).toEqual({ kind: 'requested', account: ETH_B })
+        })
+
+        it('sends from the requested account where the picker would open', () => {
+            expect(
+                resolveOn('ethereum', [ETH_A, ETH_B], null, 'eth-b-address'),
+            ).toEqual({ kind: 'requested', account: ETH_B })
+        })
+
+        it('falls back to the selected account when no wallet account holds the address', () => {
+            expect(
+                resolveOn('ethereum', [ETH_A, ETH_B], 'eth-a', 'elsewhere'),
+            ).toEqual({ kind: 'selected', account: ETH_A })
+        })
+
+        it('falls back when the requested account cannot sign', () => {
+            unsignable.add('eth-b')
+
+            expect(
+                resolveOn('ethereum', [ETH_A, ETH_B], 'eth-a', 'eth-b-address'),
+            ).toEqual({ kind: 'selected', account: ETH_A })
+        })
+
+        it('falls back when the requested address is on another chain', () => {
+            expect(
+                resolveOn(
+                    'ethereum',
+                    [ALGO, ETH_A, ETH_B],
+                    null,
+                    'algo-address',
+                ),
+            ).toEqual({ kind: 'picker', accounts: [ETH_A, ETH_B] })
+        })
+    })
 })
 
 describe('useSendAccountResolver', () => {
@@ -157,6 +203,15 @@ describe('useSendAccountResolver', () => {
         expect(result.current.resolve('ethereum')).toEqual({
             kind: 'selected',
             account: ETH_A,
+        })
+    })
+
+    it('passes the requested sender through', () => {
+        const { result } = renderHook(() => useSendAccountResolver())
+
+        expect(result.current.resolve('ethereum', 'eth-b-address')).toEqual({
+            kind: 'requested',
+            account: ETH_B,
         })
     })
 
