@@ -65,6 +65,18 @@ import {
 type DiagnosticContext = {
     startTime?: number
     abortReason?: string
+    isExpectedFailure?: (error: unknown) => boolean
+}
+
+const matchesExpectedFailure = (
+    context: DiagnosticContext,
+    error: Error,
+): boolean => {
+    try {
+        return context.isExpectedFailure?.(error) === true
+    } catch {
+        return false
+    }
 }
 
 const stringifyAbortReason = (reason: unknown): string => {
@@ -197,22 +209,43 @@ const logError = ({ request, options, error }: BeforeErrorState): Error => {
         return error
     }
 
-    logger.error('Request error encountered', {
-        message: error.message,
-        name: error.name,
-        // safely attempt to get response info if available
-        status: error instanceof HTTPError ? error.response?.status : undefined,
-        url: request?.url,
-        method: request?.method,
-        durationMs,
-        abortReason: context.abortReason,
-        // Never JSON.stringify the error itself: ky's HTTPError carries the
-        // normalized options (whose `body` is the stringified request body) as
-        // an enumerable field, and pre-serialized JSON reaches the redactor as
-        // an escaped string its key regex cannot match. The parsed response
-        // body as a plain value gets walked and scrubbed by the logger.
-        responseBody: isHTTPError(error) ? error.data : undefined,
-    })
+    const status =
+        error instanceof HTTPError ? error.response?.status : undefined
+
+    if (matchesExpectedFailure(context, error)) {
+        logger.info('Request refused as expected', {
+            url: request?.url,
+            status,
+            durationMs,
+        })
+        return error
+    }
+
+    logger.error(
+        'Request error encountered',
+        {
+            message: error.message,
+            name: error.name,
+            status,
+            url: request?.url,
+            method: request?.method,
+            durationMs,
+            abortReason: context.abortReason,
+            // Never JSON.stringify the error yourself: ky's HTTPError carries
+            // the normalized options (whose `body` is the stringified request
+            // body) as an enumerable field, and pre-serialized JSON reaches the
+            // redactor as an escaped string its key regex cannot match. The
+            // parsed response body as a plain value gets walked and scrubbed.
+            responseBody: isHTTPError(error) ? error.data : undefined,
+            // Last, so a truncating reporter drops it first. Passed as an
+            // Error, the logger keeps only its name, message, code, cause and
+            // stack, and reporters without context receive it as the report.
+            error,
+        },
+        // A 5xx here was always reported; the context error would otherwise
+        // let the expected-error policy downgrade it.
+        { force: true },
+    )
     return error
 }
 
@@ -276,6 +309,14 @@ const createFetchClient = () => {
                     : {}),
                 ...(requestConfig.retry !== undefined
                     ? { retry: requestConfig.retry }
+                    : {}),
+                ...(requestConfig.isExpectedFailure !== undefined
+                    ? {
+                          context: {
+                              isExpectedFailure:
+                                  requestConfig.isExpectedFailure,
+                          } satisfies DiagnosticContext,
+                      }
                     : {}),
             })
 

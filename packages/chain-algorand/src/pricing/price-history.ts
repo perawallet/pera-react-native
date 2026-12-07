@@ -15,6 +15,7 @@ import { z } from 'zod'
 import type { PriceHistoryPoint } from '@perawallet/wallet-core-assets'
 import {
     CHART_QUERY_TIMEOUT_MS,
+    isNotFoundError,
     queryClient,
     type HistoryPeriod,
 } from '@perawallet/wallet-core-shared'
@@ -29,22 +30,30 @@ export const priceHistoryResponseSchema = z.array(
 
 export type PriceHistoryResponse = z.infer<typeof priceHistoryResponseSchema>
 
+/** Oldest first; `[]` for an asset the backend has no chart for, which it answers with a 404. */
 export const fetchPriceHistory = async (
     assetId: string,
     period: HistoryPeriod,
     network: AlgorandNetworkId,
 ): Promise<PriceHistoryPoint[]> => {
-    const res = await queryClient<PriceHistoryResponse, unknown>({
-        backend: 'pera',
-        scope: algorandScope(network),
-        method: 'GET',
-        url: '/v1/assets/price-chart/',
-        params: {
-            asset_id: assetId,
-            period,
-        },
-        timeout: CHART_QUERY_TIMEOUT_MS,
-    })
+    let res: { data: PriceHistoryResponse }
+    try {
+        res = await queryClient<PriceHistoryResponse, unknown>({
+            backend: 'pera',
+            scope: algorandScope(network),
+            method: 'GET',
+            url: '/v1/assets/price-chart/',
+            params: {
+                asset_id: assetId,
+                period,
+            },
+            timeout: CHART_QUERY_TIMEOUT_MS,
+            isExpectedFailure: isNotFoundError,
+        })
+    } catch (error) {
+        if (isNotFoundError(error)) return []
+        throw error
+    }
 
     return priceHistoryResponseSchema.parse(res.data).map(point => ({
         timestamp: Date.parse(point.datetime),

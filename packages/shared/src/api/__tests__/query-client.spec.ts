@@ -528,6 +528,27 @@ describe('queryClient', () => {
         )
     })
 
+    it('hands a per-request expected-failure check to the error hook through ky context', async () => {
+        const { queryClient } = await import('../query-client')
+        mockJson.mockResolvedValue({ success: true })
+        const isExpectedFailure = () => true
+
+        await queryClient({
+            backend: 'pera',
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+            url: '/v1/ramp/regions/',
+            method: 'GET',
+            isExpectedFailure,
+        })
+
+        expect(mockKy).toHaveBeenCalledWith(
+            'v1/ramp/regions/',
+            expect.objectContaining({
+                context: expect.objectContaining({ isExpectedFailure }),
+            }),
+        )
+    })
+
     it('omits retry so the client-level config applies when none is provided', async () => {
         const { queryClient } = await import('../query-client')
         mockJson.mockResolvedValue({ success: true })
@@ -1627,9 +1648,12 @@ describe('queryClient', () => {
 
             await runBeforeError(serverError as unknown as Error)
 
+            // Forced: with the 5xx as its context error, the logger's
+            // expected-error policy would otherwise stop reporting it.
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
-                expect.objectContaining({ status: 500 }),
+                expect.objectContaining({ status: 500, error: serverError }),
+                { force: true },
             )
         })
 
@@ -1651,9 +1675,86 @@ describe('queryClient', () => {
             await runBeforeError(httpError as unknown as Error)
 
             expect(mockLogger.error).toHaveBeenCalledTimes(1)
-            const serialized = JSON.stringify(mockLogger.error.mock.calls[0])
+            // The error itself rides along as an Error, which the logger
+            // serializes through its name/message/code/cause/stack allowlist
+            // (logging.spec covers that); every other field is logged as is.
+            const { error, ...fields } = mockLogger.error.mock
+                .calls[0][1] as Record<string, unknown>
+            expect(error).toBe(httpError)
+            const serialized = JSON.stringify(fields)
             expect(serialized).not.toContain('hunter2')
             expect(serialized).not.toContain('pkce-secret')
+        })
+
+        it('logs a refusal the request expects at info level, not error', async () => {
+            await import('../query-client')
+            const [beforeError] = capturedHooks.beforeError
+            const refused = new MockHTTPError(403)
+
+            const result = await beforeError({
+                request: { url: 'https://mainnet.pera.algo/v1/ramp/regions/' },
+                options: {
+                    context: {
+                        startTime: Date.now(),
+                        isExpectedFailure: (error: unknown) =>
+                            (error as MockHTTPError).response?.status === 403,
+                    },
+                },
+                error: refused,
+            })
+
+            expect(result).toBe(refused)
+            expect(mockLogger.info).toHaveBeenCalledWith(
+                'Request refused as expected',
+                expect.objectContaining({ status: 403 }),
+            )
+            expect(mockLogger.error).not.toHaveBeenCalled()
+        })
+
+        it('still reports a failure the request check does not recognise', async () => {
+            await import('../query-client')
+            const [beforeError] = capturedHooks.beforeError
+
+            await beforeError({
+                request: { url: 'https://mainnet.pera.algo/v1/ramp/regions/' },
+                options: {
+                    context: {
+                        startTime: Date.now(),
+                        isExpectedFailure: () => false,
+                    },
+                },
+                error: new MockHTTPError(400),
+            })
+
+            expect(mockLogger.error).toHaveBeenCalledWith(
+                'Request error encountered',
+                expect.objectContaining({ status: 400 }),
+                { force: true },
+            )
+        })
+
+        it('still reports the failure when the request check throws', async () => {
+            await import('../query-client')
+            const [beforeError] = capturedHooks.beforeError
+
+            await beforeError({
+                request: { url: 'https://mainnet.pera.algo/v1/ramp/regions/' },
+                options: {
+                    context: {
+                        startTime: Date.now(),
+                        isExpectedFailure: () => {
+                            throw new Error('broken check')
+                        },
+                    },
+                },
+                error: new MockHTTPError(403),
+            })
+
+            expect(mockLogger.error).toHaveBeenCalledWith(
+                'Request error encountered',
+                expect.anything(),
+                { force: true },
+            )
         })
 
         // As a parsed value (not a pre-serialized string) the logger's own
@@ -1676,6 +1777,7 @@ describe('queryClient', () => {
                         detail: 'code expired',
                     },
                 }),
+                { force: true },
             )
         })
 
@@ -1688,6 +1790,7 @@ describe('queryClient', () => {
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
                 expect.objectContaining({ message: 'boom' }),
+                { force: true },
             )
         })
     })

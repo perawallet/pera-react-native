@@ -11,11 +11,18 @@
  */
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
-import { queryClient } from '@perawallet/wallet-core-shared'
+import { getHttpStatus, queryClient } from '@perawallet/wallet-core-shared'
 
 import type { RampRegion } from '../../models'
 import { rampRegionResponseSchema, type RampRegionApiResponse } from './schema'
 import { transformRampRegion } from './transformers'
+
+/**
+ * The region endpoint answers 403 where Pera offers no ramp. The request
+ * carries no input of ours, so a 403 here is never a bad request we sent.
+ */
+export const isRampRegionRefusal = (error: unknown): boolean =>
+    getHttpStatus(error) === 403
 
 export const getRampRegion = async (scope: ChainScope): Promise<RampRegion> => {
     const response = await queryClient<RampRegionApiResponse>({
@@ -23,6 +30,7 @@ export const getRampRegion = async (scope: ChainScope): Promise<RampRegion> => {
         scope,
         method: 'GET',
         url: '/v1/ramp/regions/',
+        isExpectedFailure: isRampRegionRefusal,
     })
 
     const parsed = rampRegionResponseSchema.parse(response.data)

@@ -56,11 +56,31 @@ export const setOnPeraBackendUnavailable = (
     }
 }
 
+/**
+ * A query or mutation that handles some of its failures itself says so in
+ * `meta.isExpectedFailure`: `true` for every failure, or a check that picks out
+ * its known refusals so anything else it hits still reports. A check that
+ * throws counts as no, so a broken check can't hide a failure.
+ */
+const isExpectedFailure = (
+    meta: Optional<Record<string, unknown>>,
+    error: unknown,
+): boolean => {
+    const expected = meta?.isExpectedFailure
+    if (expected === true) return true
+    if (typeof expected !== 'function') return false
+    try {
+        return expected(error) === true
+    } catch {
+        return false
+    }
+}
+
 const cache = new QueryCache({
     onError: (error, query) => {
-        // A query that marks its failure as an expected outcome has already
-        // handled it, so it must not fire a crash report and a dev RedBox.
-        if (query.meta?.isExpectedFailure) {
+        // A failure the query handles itself must not fire a crash report and
+        // a dev RedBox.
+        if (isExpectedFailure(query.meta, error)) {
             return
         }
         // Transient connectivity errors are already logged at warn level by
@@ -90,8 +110,11 @@ const cache = new QueryCache({
 
 const mutationCache = new MutationCache({
     onError: (error, _variables, _context, mutation) => {
-        // Same transient- and not-deployed-skip rationale as the query cache
-        // above.
+        // Same expected-, transient- and not-deployed-skip rationale as the
+        // query cache above.
+        if (isExpectedFailure(mutation.meta, error)) {
+            return
+        }
         if (isTransientNetworkError(error)) {
             return
         }

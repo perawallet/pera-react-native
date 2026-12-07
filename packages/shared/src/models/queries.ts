@@ -62,6 +62,12 @@ export type RequestConfiguration<TData = unknown> = RequestTarget & {
      * idempotent POST in with `{ methods: ['post'] }`.
      */
     retry?: RequestRetryOverrides
+    /**
+     * Picks out the refusals the caller handles itself, which are logged at
+     * info instead of reported. Called with the raw HTTP error, before it is
+     * normalized; a check that throws counts as no.
+     */
+    isExpectedFailure?: (error: unknown) => boolean
 }
 
 /**

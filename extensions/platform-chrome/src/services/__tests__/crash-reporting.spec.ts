@@ -75,9 +75,51 @@ describe('ChromeCrashReportingService', () => {
         const service = new ChromeCrashReportingService()
         service.initializeCrashReporting()
 
-        const error = new Error('boom')
+        const error = new TypeError('boom')
         service.recordNonFatalError(error)
-        expect(captureExceptionMock).toHaveBeenCalledWith(error)
+
+        const reported = captureExceptionMock.mock.calls[0][0] as Error
+        expect(reported.name).toBe('TypeError')
+        expect(reported.message).toBe('boom')
+        expect(reported.stack).toBe(error.stack)
+    })
+
+    it('reports the error without its logged context when it has one', () => {
+        configMock.isDebug = false
+        configMock.config.sentryDsn = 'https://key@o0.ingest.sentry.io/0'
+        const service = new ChromeCrashReportingService()
+        service.initializeCrashReporting()
+        const original = new Error('Database not initialized')
+
+        service.recordNonFatalError(
+            new Error('Query failed | context: {"queryKey":["a"]}'),
+            'Query failed',
+            original,
+        )
+
+        const reported = captureExceptionMock.mock.calls[0][0] as Error
+        expect(reported.message).toBe('Database not initialized')
+        expect(reported.stack).toBe(original.stack)
+    })
+
+    // ky's HTTPError carries the stringified request body on `options`.
+    it('sends none of the error own fields', () => {
+        configMock.isDebug = false
+        configMock.config.sentryDsn = 'https://key@o0.ingest.sentry.io/0'
+        const service = new ChromeCrashReportingService()
+        service.initializeCrashReporting()
+        const httpError = Object.assign(new Error('Request failed'), {
+            name: 'HTTPError',
+            options: { body: '{"password":"hunter2"}' },
+            data: { detail: 'nope' },
+        })
+
+        service.recordNonFatalError(httpError)
+
+        const reported = captureExceptionMock.mock.calls[0][0] as Error
+        expect(reported.name).toBe('HTTPError')
+        expect(reported).not.toHaveProperty('options')
+        expect(reported).not.toHaveProperty('data')
     })
 
     it('wraps non-Error values before forwarding', () => {
@@ -165,6 +207,37 @@ describe('event scrubbing before send', () => {
 
         expect(scrubbed.message).not.toContain(secret)
         expect(scrubbed.message).toContain('boom')
+    })
+
+    it('drops URL query strings, so one endpoint stays one issue', () => {
+        const { beforeSend } = initAndGetOptions()
+
+        const scrubbed = beforeSend({
+            exception: {
+                values: [
+                    {
+                        value: 'Request failed with status code 500 Internal Server Error: GET https://mainnet.api.perawallet.app/v1/assets/price-chart/?asset_id=123&period=one-day',
+                    },
+                ],
+            },
+        }) as { exception: { values: Array<{ value: string }> } }
+
+        expect(scrubbed.exception.values[0].value).toBe(
+            'Request failed with status code 500 Internal Server Error: GET https://mainnet.api.perawallet.app/v1/assets/price-chart/',
+        )
+    })
+
+    it('keeps the quote or bracket around a URL when dropping its query', () => {
+        const { beforeSend } = initAndGetOptions()
+
+        const scrubbed = beforeSend({
+            message:
+                'Failed "https://h.example/p?x=1" (https://h.example/q?y=2)',
+        }) as { message: string }
+
+        expect(scrubbed.message).toBe(
+            'Failed "https://h.example/p" (https://h.example/q)',
+        )
     })
 
     it('leaves ordinary diagnostics readable', () => {

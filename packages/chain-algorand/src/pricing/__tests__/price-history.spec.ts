@@ -23,6 +23,10 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     }
 })
 
+import {
+    isNotFoundError,
+    PeraNetworkError,
+} from '@perawallet/wallet-core-shared'
 import { fetchPriceHistory } from '../price-history'
 
 describe('fetchPriceHistory', () => {
@@ -40,6 +44,8 @@ describe('fetchPriceHistory', () => {
                 url: '/v1/assets/price-chart/',
                 params: { asset_id: '123', period: 'one-day' },
                 scope: { chainId: 'algorand', networkId: 'testnet' },
+                // A 404 is an asset without a chart, not a failure to report.
+                isExpectedFailure: isNotFoundError,
             }),
         )
     })
@@ -53,5 +59,24 @@ describe('fetchPriceHistory', () => {
 
         expect(point?.timestamp).toBe(Date.parse('2025-01-15T12:00:00Z'))
         expect(point?.usdPrice.toFixed()).toBe('2.5')
+    })
+
+    test('answers an empty chart for an asset the backend has no chart for', async () => {
+        queryClientMock.mockRejectedValue(
+            new PeraNetworkError('client', { status: 404 }),
+        )
+
+        await expect(
+            fetchPriceHistory('123', 'one-day', 'mainnet'),
+        ).resolves.toEqual([])
+    })
+
+    test('rejects on any other failure', async () => {
+        const failure = new PeraNetworkError('client', { status: 400 })
+        queryClientMock.mockRejectedValue(failure)
+
+        await expect(
+            fetchPriceHistory('123', 'one-day', 'mainnet'),
+        ).rejects.toBe(failure)
     })
 })

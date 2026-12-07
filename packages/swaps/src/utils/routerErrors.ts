@@ -13,6 +13,7 @@
 import { Decimal } from 'decimal.js'
 import {
     isChainRefusedError,
+    isNotFoundError,
     isPeraNetworkError,
     type Maybe,
     type Nullable,
@@ -120,3 +121,19 @@ export const swapQuoteFailureOf = (error: unknown): SwapQuoteFailure => {
         ? { kind: 'network-unavailable' }
         : { kind: 'unavailable' }
 }
+
+// Refusals of what the user asked for, which the swap form explains.
+// `invalid-amount` and `unsupported` stay reportable: they can mean we built
+// the request wrong.
+const EXPECTED_QUOTE_FAILURES: ReadonlySet<SwapQuoteFailure['kind']> = new Set([
+    'amount-too-low',
+    'amount-too-high',
+    'no-route',
+    'restricted',
+    'network-unavailable',
+])
+
+/** A quote refusal the swap form shows the user, so it needs no crash report. */
+export const isExpectedSwapQuoteRefusal = (error: unknown): boolean =>
+    isNotFoundError(error) ||
+    EXPECTED_QUOTE_FAILURES.has(swapQuoteFailureOf(error).kind)

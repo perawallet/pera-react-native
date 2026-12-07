@@ -32,10 +32,14 @@ const SECRET_PATTERNS: Array<{ re: RegExp; label: string }> = [
     { re: /\b(?:0x)?[0-9a-fA-F]{64,}\b/g, label: '[redacted-hex]' },
 ]
 
+// A URL's query carries asset ids and search text: each value would become its
+// own Sentry issue, and search text is the user's own input.
+const URL_QUERY = /(https?:\/\/[^\s?#"'()<>]+)\?[^\s#"'()<>]*/g
+
 const scrubString = (value: string): string =>
     SECRET_PATTERNS.reduce(
         (acc, { re, label }) => acc.replace(re, label),
-        value,
+        value.replace(URL_QUERY, '$1'),
     )
 
 /**
@@ -125,12 +129,26 @@ export class ChromeCrashReportingService implements CrashReportingService {
         this.initialized = true
     }
 
-    recordNonFatalError(error: unknown): void {
+    recordNonFatalError(
+        error: unknown,
+        _groupingKey?: string,
+        withoutContext?: Error,
+    ): void {
         if (!this.initialized) {
             console.error('[pera] non-fatal', error)
             return
         }
-        Sentry.captureException(toError(error))
+        // Sentry groups by exception text when frames don't separate events,
+        // so the logged context in `error`'s message would split one cause
+        // into many issues. `scrubEvent` drops extra and contexts, so the
+        // context has nowhere else to go; it stays out.
+        const report = toError(withoutContext ?? error)
+        // Name, message and stack only: an error's own fields, such as ky's
+        // request body on `options`, stay out whatever integrations run.
+        const bare = new Error(report.message)
+        bare.name = report.name
+        bare.stack = report.stack
+        Sentry.captureException(bare)
     }
 
     logBreadcrumb(_message: string): void {

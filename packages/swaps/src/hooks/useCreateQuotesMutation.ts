@@ -13,6 +13,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { createSwapQuotes } from '../api'
 import type { SwapQuoteRequest } from '../models'
+import { isExpectedSwapQuoteRefusal } from '../utils/routerErrors'
 
 /** Runs on the request's source asset's chain and network. */
 export const useCreateQuotesMutation = () =>
@@ -21,4 +22,5 @@ export const useCreateQuotesMutation = () =>
         // Errors are caught in the calling effect; suppress TanStack Query
         // re-throwing them as unhandled promise rejections.
         throwOnError: false,
+        meta: { isExpectedFailure: isExpectedSwapQuoteRefusal },
     })

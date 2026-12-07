@@ -10,4 +10,4 @@
  limitations under the License
  */
 
-export { getRampRegion } from './endpoints'
+export { getRampRegion, isRampRegionRefusal } from './endpoints'

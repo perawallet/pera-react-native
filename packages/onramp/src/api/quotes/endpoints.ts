@@ -49,11 +49,17 @@ const toLimit = (
         ? null
         : baseUnitsToDisplayUnits(baseUnits, decimals)
 
+const isAmountOutOfRangeCode = (code: Maybe<string>): boolean =>
+    code === 'amount_too_low' || code === 'amount_too_high'
+
+const isAmountOutOfRangeRefusal = (error: unknown): boolean =>
+    isAmountOutOfRangeCode(resolveRouterErrorBody(error)?.code)
+
 const toAmountOutOfRange = (
     body: RouterErrorBody,
     decimals: number,
 ): Nullable<RampAmountOutOfRangeError> => {
-    if (body.code !== 'amount_too_low' && body.code !== 'amount_too_high') {
+    if (!isAmountOutOfRangeCode(body.code)) {
         return null
     }
     const limits: RampQuoteLimits = {
@@ -84,6 +90,7 @@ export const createRampQuote = async (
             scope,
             method: 'POST',
             path: 'quotes/',
+            isExpectedFailure: isAmountOutOfRangeRefusal,
             data: {
                 source_asset_id: sourceToken.id,
                 destination_asset_id: destinationToken.id,
