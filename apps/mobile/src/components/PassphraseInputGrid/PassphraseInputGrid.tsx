@@ -13,49 +13,54 @@
 import { PWView, type PWInputRef } from '@components/core'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 
-import { PassphraseWordInput } from './PassphraseWordInput'
+import { PassphraseColumn } from './PassphraseColumn'
 import { useStyles } from './styles'
 
-type PassphraseColumnProps = {
+const COLUMN_COUNT = 2
+
+export type PassphraseInputGridProps = {
     words: string[]
-    /** Index in the whole phrase of this column's first word. */
-    startIndex: number
-    lastIndex: number
     focused: Nullable<number>
+    refCallbacks: ((ref: Nullable<PWInputRef>) => void)[]
     onChangeWord: (value: string, index: number) => void
     onFocusWord: (index: number) => void
     onSubmitWord: (index: number) => void
-    refCallbacks: ((ref: Nullable<PWInputRef>) => void)[]
+    /** Each input's testID is `${testIDPrefix}_word_input_${index}`. */
+    testIDPrefix: string
 }
 
-export const PassphraseColumn = ({
+/** The numbered two-column word inputs for typing a recovery phrase. */
+export const PassphraseInputGrid = ({
     words,
-    startIndex,
-    lastIndex,
     focused,
+    refCallbacks,
     onChangeWord,
     onFocusWord,
     onSubmitWord,
-    refCallbacks,
-}: PassphraseColumnProps) => {
+    testIDPrefix,
+}: PassphraseInputGridProps) => {
     const styles = useStyles()
+    const wordsPerColumn = Math.ceil(words.length / COLUMN_COUNT)
 
     return (
-        <PWView style={styles.column}>
-            {words.map((word, offset) => {
-                const index = startIndex + offset
+        <PWView style={styles.wordContainer}>
+            {Array.from({ length: COLUMN_COUNT }, (_, column) => {
+                const startIndex = wordsPerColumn * column
                 return (
-                    <PassphraseWordInput
-                        key={index}
-                        index={index}
-                        value={word}
-                        isFocused={focused === index}
-                        isLast={index === lastIndex}
-                        autoFocus={index === 0}
+                    <PassphraseColumn
+                        key={startIndex}
+                        words={words.slice(
+                            startIndex,
+                            startIndex + wordsPerColumn,
+                        )}
+                        startIndex={startIndex}
+                        lastIndex={words.length - 1}
+                        focused={focused}
                         onChangeWord={onChangeWord}
                         onFocusWord={onFocusWord}
                         onSubmitWord={onSubmitWord}
-                        inputRef={refCallbacks[index]}
+                        refCallbacks={refCallbacks}
+                        testIDPrefix={testIDPrefix}
                     />
                 )
             })}
