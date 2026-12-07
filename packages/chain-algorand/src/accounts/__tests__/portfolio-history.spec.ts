@@ -189,6 +189,6 @@ describe('fetchAlgorandHoldingBalanceHistory', () => {
                 'one-day',
                 'mainnet',
             ),
-        ).rejects.toBeDefined()
+        ).rejects.toMatchObject({ status: 400 })
     })
 })

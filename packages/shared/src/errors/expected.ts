@@ -117,9 +117,9 @@ const isThrottleOrUpstreamStatus = (status: Optional<number>): boolean =>
  * True for failures caused by the environment, the OS or the user rather than
  * by our code — the ones that must not become Crashlytics non-fatals.
  *
- * Classification is driven by types we own (`ErrorMetadata.expected`) plus
- * three structural fallbacks for throwables that never reach one of our
- * classes. Deliberately never a free-form message heuristic beyond
+ * Classification is driven by types we own (`ErrorMetadata.expected`), a
+ * 429/5xx status on any error, and structural fallbacks for throwables that
+ * never reach one of our classes. Deliberately never a free-form message heuristic beyond
  * {@link isRawPlatformNetworkError}: a message-matching classifier can hide a
  * real defect permanently with no visible failure mode.
  */

@@ -252,4 +252,13 @@ describe('a network whose v1 support vanishes after the chain-id check', () => {
         })
         expect(result).toMatchObject({ ok: false, code: 'no-signing-support' })
     })
+
+    it('answers the sign-data gate with its own code', () => {
+        const result = gateSignDataRequest({
+            payload: { id: 1, params: {} },
+            scope: { chainId: 'algorand', networkId: 'mainnet' },
+            sessionChainId: AlgorandWalletConnectChainId.mainnet,
+        })
+        expect(result).toMatchObject({ ok: false, code: 'no-signing-support' })
+    })
 })

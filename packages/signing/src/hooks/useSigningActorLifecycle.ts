@@ -188,18 +188,13 @@ const declineStaleRequest = (
         connectionId: request.transportId,
         reason,
     }
-    if (reason === 'already-on-chain') {
-        // Warn: the dApp re-sent a group that already settled, not our defect.
-        logger.warn(
-            'Declined a dApp sign request whose group is already on chain',
-            context,
-        )
-    } else {
-        logger.warn(
-            'Declined a dApp sign request whose group has expired',
-            context,
-        )
-    }
+    // Warn: a settled or expired group is the dApp re-sending, not our defect.
+    logger.warn(
+        reason === 'already-on-chain'
+            ? 'Declined a dApp sign request whose group is already on chain'
+            : 'Declined a dApp sign request whose group has expired',
+        context,
+    )
     void request
         .reject?.({ kind: 'softReject', error: new StaleSignRequestError() })
         ?.catch((error: unknown) => {

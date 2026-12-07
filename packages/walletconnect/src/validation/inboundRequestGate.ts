@@ -19,7 +19,8 @@ import {
 
 /**
  * Which error the caller answers the peer with. `reason` is developer English
- * for the peer and the logs; the code is what selects the user-facing copy.
+ * for the peer and the logs; the code selects the error class, and with it
+ * whether the refusal is reported.
  */
 export type GateRejectionCode =
     | 'invalid-network'

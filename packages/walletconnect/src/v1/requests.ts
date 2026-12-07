@@ -353,15 +353,22 @@ export const createV1RequestHandlers = (deps: {
         return { request, connection }
     }
 
-    // The code picks the user-facing copy while the reason stays in wallet logs.
+    // The code picks the error class: which refusals are reported, not the copy.
     const rejectionFor = (reason: string, code: GateRejectionCode): Error => {
-        if (code === 'invalid-network')
-            return new WalletConnectInvalidNetworkError(reason)
-        if (code === 'session-not-found')
-            return new WalletConnectInvalidSessionError(reason)
-        if (code === 'invalid-request')
-            return new WalletConnectDeclinedRequestError(reason)
-        return new WalletConnectSignRequestError(reason)
+        switch (code) {
+            case 'invalid-network':
+                return new WalletConnectInvalidNetworkError(reason)
+            case 'session-not-found':
+                return new WalletConnectInvalidSessionError(reason)
+            case 'invalid-request':
+                return new WalletConnectDeclinedRequestError(reason)
+            case 'no-signing-support':
+                return new WalletConnectSignRequestError(reason)
+            default: {
+                const unhandled: never = code
+                return new WalletConnectSignRequestError(String(unhandled))
+            }
+        }
     }
 
     const declineRequest = (
