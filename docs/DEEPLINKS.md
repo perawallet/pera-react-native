@@ -79,8 +79,9 @@ Encoding rules:
   the chain's own id (lowercase hex for an EVM hash). The link falls back to the asset detail when
   `address` isn't a wallet account or the chain's history is off. The legacy
   `perawallet://asset/transactions` form ignores it.
-- `senderAddress` on `asset-transfer` opens Send from that account when it is a wallet account that
-  can send on the link's chain. Any other value is ignored and the sender is chosen as without it.
+- `senderAddress` on `asset-transfer` opens Send from that address when a wallet account holds it on
+  the link's chain and can sign there. An account that would first have to enable that chain does
+  not count. Any other value is ignored and the sender is chosen as without it.
 - An unknown path, a missing required param, or a value the target chain can't read (a
   non-integer amount, an asset id in another chain's spelling) opens the home screen.
 
