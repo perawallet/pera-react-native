@@ -232,6 +232,7 @@ export const TransactionsFilterContent = ({
                         key={item.id}
                         style={styles.listItem}
                         onPress={() => handleFilterPress(item.id)}
+                        testID={`history_date_filter_${item.id}`}
                     >
                         <PWIcon
                             name={item.icon}

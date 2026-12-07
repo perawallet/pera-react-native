@@ -79,6 +79,7 @@ export const AccountHistoryTitleBar = memo(
                             style={styles.transparentButton}
                             paddingStyle='dense'
                             onPress={onOpenFilter}
+                            testID='account_history_filter_button'
                         />
                         {isCsvExportVisible && (
                             <PWButton
