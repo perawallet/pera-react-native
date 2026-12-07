@@ -2197,6 +2197,8 @@ describe('walletconnect v1 handler behaviour', () => {
 
         expect(pending.transportClose).toHaveBeenCalledTimes(1)
         expect(pending.listeners.size).toBe(0)
+        pending.emit('session_request', null, handshake(4160))
+        await flush()
         expect(first.onProposal).not.toHaveBeenCalled()
     })
 

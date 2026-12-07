@@ -502,8 +502,6 @@ describe('useConnectionsProvider', () => {
         expect(getActiveConnectionRegistry()).toBeNull()
     })
 
-    // The multisig handoff resolver mounts beside this provider and answers a
-    // resumed v1 request through the handler it registered.
     it('keeps one registry and v1 handler across an unmount and a remount, and boots it again', async () => {
         gate.isChecking = false
         const first = renderHook(() => useConnectionsProvider())
@@ -520,6 +518,8 @@ describe('useConnectionsProvider', () => {
         expect(mockTeardown).toHaveBeenCalledTimes(1)
     })
 
+    // The multisig handoff resolver mounts beside this provider and answers a
+    // resumed v1 request through the handler it registered.
     it('publishes its v1 handler for delivery while mounted', async () => {
         const { unmount } = renderHook(() => useConnectionsProvider())
         const v1 = mockCreateV1.mock.results[0].value

@@ -97,9 +97,9 @@ addresses before approving, because any extension page can send on the control s
 
 - Native: `apps/mobile/src/modules/connections/providers/connectionsRuntime.ts` creates the
   registry, registers the WalletConnect v1 and v2 handlers and the EIP-1193 handler that serves
-  the in-app browser's EVM pages ([DAPP_BRIDGE](DAPP_BRIDGE.md#in-app-browser)), boots it through `bootConnections`
-  (`packages/connections/src/boot.ts`), and mounts the proposal queue, error toasts and signing
-  adapter.
+  the in-app browser's EVM pages ([DAPP_BRIDGE](DAPP_BRIDGE.md#in-app-browser)). `useConnectionsBoot.ts` boots it
+  through `bootConnections` (`packages/connections/src/boot.ts`), and `useConnectionsProvider.ts`
+  mounts the proposal queue, error toasts and signing adapter.
 - Extension offscreen: `apps/browser/src/offscreen/runOffscreenApp.ts` registers the WalletConnect
   v1 and `dapp` handlers, imports legacy WalletConnect sessions, clears the legacy dApp grant blob
   without importing it (a leftover blob can hold grants the user has since revoked, so clearing it
