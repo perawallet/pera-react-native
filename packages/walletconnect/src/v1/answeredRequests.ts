@@ -20,10 +20,10 @@ const PREFIX = 'wc1-answered:'
 export const MAX_ANSWERED_REQUESTS_PER_SESSION = 100
 
 /**
- * The v1 bridge can redeliver a call request the wallet already answered when
- * a fresh socket subscribes (cold-start restore, a foreground recreate), and
- * the frame carries nothing that marks it as a repeat. Persisted because the
- * replay most often lands right after a restart.
+ * The v1 bridge keeps a call request after delivering it, ack or not, and
+ * sends it again to every socket that subscribes to the session's topic
+ * (transport reconnect, reconnect sweep, cold-start restore), with nothing
+ * marking it as a repeat. Persisted because a replay can follow a restart.
  */
 export interface WalletConnectV1AnsweredRequests {
     has(clientId: string, requestId: number): boolean

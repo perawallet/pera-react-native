@@ -171,9 +171,9 @@ export const createV1RequestHandlers = (deps: {
                 ageMs,
             }
             if (replay === 'answered') {
-                // Error level so field occurrences reach crash reporting: the
-                // only trace of a bridge replay once it stops reaching the UI.
-                logger.error('[WC v1] dropped a replayed sign request', context)
+                // The bridge resends delivered frames as a matter of course (see
+                // WalletConnectV1AnsweredRequests), so dropping one is no fault.
+                logger.info('[WC v1] dropped a replayed sign request', context)
             } else {
                 logger.warn('[WC v1] dropped a duplicate sign request', context)
             }

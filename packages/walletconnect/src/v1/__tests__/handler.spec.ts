@@ -2258,6 +2258,7 @@ describe('walletconnect v1 handler behaviour', () => {
         })
 
         it('drops the redelivery when it lands on a recreated socket', async () => {
+            const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
             const { handler, connector, onMessage } =
                 await restoredWith(freshLedger())
             connector.emit('algo_signTxn', null, frame)
@@ -2272,6 +2273,8 @@ describe('walletconnect v1 handler behaviour', () => {
             await flush()
 
             expect(onMessage).toHaveBeenCalledTimes(1)
+            expect(error).not.toHaveBeenCalled()
+            error.mockRestore()
         })
 
         it('drops the redelivery after an app restart', async () => {
@@ -2455,7 +2458,8 @@ describe('walletconnect v1 handler behaviour', () => {
             expect(persistence.entries.size).toBe(0)
         })
 
-        it('reports a dropped replay with how old the request is', async () => {
+        it('logs a dropped replay at info with how old the request is, and reports nothing', async () => {
+            const info = vi.spyOn(logger, 'info').mockImplementation(() => {})
             const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
             const { connector, onMessage } = await restoredWith(freshLedger())
             connector.emit('algo_signTxn', null, frame)
@@ -2468,7 +2472,7 @@ describe('walletconnect v1 handler behaviour', () => {
             connector.emit('algo_signTxn', null, frame)
             await flush()
 
-            expect(error).toHaveBeenCalledWith(
+            expect(info).toHaveBeenCalledWith(
                 '[WC v1] dropped a replayed sign request',
                 expect.objectContaining({
                     clientId: 'c1',
@@ -2478,7 +2482,9 @@ describe('walletconnect v1 handler behaviour', () => {
                     ageMs: 90_000,
                 }),
             )
+            expect(error).not.toHaveBeenCalled()
             now.mockRestore()
+            info.mockRestore()
             error.mockRestore()
         })
     })
