@@ -40,6 +40,7 @@ const member = (
     asset,
     displayAmount: new Decimal(1),
     usdPrice: new Decimal(1),
+    usdChange24hPercent: null,
     isUnreadZero: false,
 })
 
