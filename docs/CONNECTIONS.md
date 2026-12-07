@@ -95,7 +95,7 @@ addresses before approving, because any extension page can send on the control s
 
 ## Composition roots
 
-- Native: `apps/mobile/src/modules/connections/providers/useConnectionsProvider.ts` creates the
+- Native: `apps/mobile/src/modules/connections/providers/connectionsRuntime.ts` creates the
   registry, registers the WalletConnect v1 and v2 handlers and the EIP-1193 handler that serves
   the in-app browser's EVM pages ([DAPP_BRIDGE](DAPP_BRIDGE.md#in-app-browser)), boots it through `bootConnections`
   (`packages/connections/src/boot.ts`), and mounts the proposal queue, error toasts and signing
@@ -180,14 +180,18 @@ lose it on worker eviction.
 `bootConnections` runs the one safe order: keystore ready, legacy import, `initialize()`, mirror
 hydration. The legacy importer reads the keystore synchronously and reports "absent" before
 hydration, and a handler restored before the import has written its records reports zero sessions,
-which reconciliation would then delete.
+which reconciliation would then delete. `pairConnection` waits for the registry's `whenReady()`
+within its own budget, so a cold-start deep link outlasts the boot instead of being refused or
+eating the pair step's time.
 
 ## WalletConnect v1 sockets
 
 The v1 handler owns its connectors as instance state, one bridge socket per session, and sweeps
 them itself on a foreground or network-regain edge. Nothing is module-global, so the descriptor-only
-handler a UI realm constructs can never reach the offscreen document's sockets. `teardown` leaves
-the sockets alive and a re-initialised handler rebinds them. On native the multisig handoff
+handler a UI realm constructs can never reach the offscreen document's sockets. `teardown` closes every
+socket but ends no session, and `restore()` reopens them from the stored keys, because a socket with
+no handler context throws on every frame. Native builds the registry once per JS runtime
+(`connectionsRuntime.ts`) since Android remounts the React tree inside a live runtime. On native the multisig handoff
 resolver, which mounts beside the connections provider, answers a resumed request through the
 handler that `useConnectionsProvider.ts` publishes in
 `apps/mobile/src/modules/walletconnect/utils/activeV1Delivery.ts`.

@@ -138,6 +138,7 @@ export const ALGORAND_ONLY_FEATURES: readonly AlgorandOnlyFeature[] = [
         'apps/mobile/src/modules/cloud-backup/hooks/useProvenPasskeysQuery.ts',
     ]),
     ...entries(ALGORAND_SIGN_PATHS, [
+        'apps/mobile/src/modules/connections/providers/connectionsRuntime.ts',
         'apps/mobile/src/modules/connections/providers/useConnectionsProvider.ts',
         'apps/mobile/src/modules/dapp/screens/SignRequestApprovalScreen/useSignRequestApprovalScreen.web.ts',
     ]),
