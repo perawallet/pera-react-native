@@ -17,7 +17,11 @@ import {
     type AssetRef,
 } from '@perawallet/wallet-core-chain-contract'
 import { hasPeraBackend } from '@perawallet/wallet-core-config'
-import { percentChange, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    percentChange,
+    type Maybe,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { fetchPublicAssetDetails } from '../assets/api'
 import { algorandAssetIdOf } from '../assets/asset-ref'
 import { algorandDescriptor } from '../descriptor'
@@ -26,8 +30,8 @@ import { algorandScope, type AlgorandNetworkId } from '../network-id'
 
 const changeSince24hAgo = (
     now: Decimal,
-    usdValue24hAgo: Nullable<string> | undefined,
-): Decimal | undefined => {
+    usdValue24hAgo: Maybe<string>,
+): Optional<Decimal> => {
     if (!usdValue24hAgo) return undefined
     // An unreadable move must never take the price down with it.
     try {
@@ -38,9 +42,7 @@ const changeSince24hAgo = (
     }
 }
 
-const toChange = (
-    value: number | string | null | undefined,
-): Decimal | undefined =>
+const toChange = (value: Maybe<number | string>): Optional<Decimal> =>
     value === null || value === undefined ? undefined : new Decimal(value)
 
 const fetchNativePrice = async (
