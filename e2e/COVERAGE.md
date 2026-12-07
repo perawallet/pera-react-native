@@ -35,30 +35,32 @@ key (see the [README](README.md#funded-fixtures)).
 
 ## Home and accounts
 
-| Flow                                | Scenarios                                                                                                        | Not on a device because                                    |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Account home panel                  | `id:accounts.home.panel`, `id:accounts.portfolio.funded`                                                         |                                                            |
-| Account switcher                    | `id:accounts.switcher.controls`, `id:accounts.switcher.select`, `id:accounts.switcher.close`                     |                                                            |
-| Add-account entry from the switcher | `id:accounts.add.open`                                                                                           |                                                            |
-| Account options                     | `id:accounts.options.open`, `id:accounts.type-info.sheet`                                                        |                                                            |
-| Rename an account                   | `id:accounts.rename.saves`                                                                                       |                                                            |
-| Remove an account                   | `id:accounts.remove.cancel`, `id:accounts.remove.confirm`                                                        |                                                            |
-| View the recovery phrase            | `id:accounts.passphrase.reveal`                                                                                  |                                                            |
-| Watch-only account                  | `id:accounts.networks.watch-account`                                                                             |                                                            |
-| Networks of an account              | `id:accounts.networks.algorand-expanded`, `id:accounts.structure.chain-icons`, `id:accounts.home.network-filter` |                                                            |
-| Banner carousel                     |                                                                                                                  | Banners are campaigns the backend serves.                  |
-| Group transaction list              |                                                                                                                  | Needs a group transaction in the funded account's history. |
+| Flow                                                   | Scenarios                                                                                                        | Not on a device because                                                          |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Account home panel                                     | `id:accounts.home.panel`, `id:accounts.portfolio.funded`                                                         |                                                                                  |
+| Account switcher                                       | `id:accounts.switcher.controls`, `id:accounts.switcher.select`, `id:accounts.switcher.close`                     |                                                                                  |
+| Add-account entry from the switcher                    | `id:accounts.add.open`                                                                                           |                                                                                  |
+| Account options                                        | `id:accounts.options.open`, `id:accounts.type-info.sheet`                                                        |                                                                                  |
+| Rename an account                                      | `id:accounts.rename.saves`                                                                                       |                                                                                  |
+| Remove an account                                      | `id:accounts.remove.cancel`, `id:accounts.remove.confirm`                                                        |                                                                                  |
+| View the recovery phrase                               | `id:accounts.passphrase.reveal`                                                                                  |                                                                                  |
+| Watch-only account                                     | `id:accounts.networks.watch-account`                                                                             |                                                                                  |
+| Networks of an account                                 | `id:accounts.networks.algorand-expanded`, `id:accounts.structure.chain-icons`, `id:accounts.home.network-filter` |                                                                                  |
+| Banner carousel                                        |                                                                                                                  | Banners are campaigns the backend serves.                                        |
+| Group transaction list                                 |                                                                                                                  | Needs a group transaction in the funded account's history.                       |
+| Header menu: stealth mode, global search, chart toggle |                                                                                                                  | The dropdown rows are text-only with no testID, and the suite locates by testID. |
 
 ## Assets and collectibles
 
-| Flow                                | Scenarios                                                                                                                           | Not on a device because                   |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Asset detail                        | `id:assets.detail.algo`                                                                                                             |                                           |
-| Add an asset by search              | `id:assets.add.search`, `id:assets.add.network-chips`, `id:assets.opt-in.confirmation`                                              |                                           |
-| Opt in and out of an asset          | `id:assets.opt-in.execute`, `id:assets.opt-out.execute`                                                                             |                                           |
-| Manage assets: sort, filter, remove | `id:assets.manage.open`, `id:assets.sort.apply`, `id:assets.filter.apply`, `id:assets.manage.remove`, `id:assets.remove.select-all` |                                           |
-| Collectible detail                  | `id:assets.collectible.detail`                                                                                                      |                                           |
-| Collectible full-screen media       |                                                                                                                                     | The testnet fixture NFT carries no media. |
+| Flow                                | Scenarios                                                                                                                           | Not on a device because                            |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Asset detail                        | `id:assets.detail.algo`                                                                                                             |                                                    |
+| Add an asset by search              | `id:assets.add.search`, `id:assets.add.network-chips`, `id:assets.opt-in.confirmation`                                              |                                                    |
+| Opt in and out of an asset          | `id:assets.opt-in.execute`, `id:assets.opt-out.execute`                                                                             |                                                    |
+| Manage assets: sort, filter, remove | `id:assets.manage.open`, `id:assets.sort.apply`, `id:assets.filter.apply`, `id:assets.manage.remove`, `id:assets.remove.select-all` |                                                    |
+| Collectible detail                  | `id:assets.collectible.detail`                                                                                                      |                                                    |
+| Collectible full-screen media       |                                                                                                                                     | The testnet fixture NFT carries no media.          |
+| Hide tokens                         |                                                                                                                                     | Needs a token the wallet holds, which needs funds. |
 
 ## Send and receive
 
@@ -110,14 +112,15 @@ key (see the [README](README.md#funded-fixtures)).
 
 ## Discover
 
-| Flow                              | Scenarios                                                                       | Not on a device because                                              |
-| --------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Discover tab and age declaration  | `id:discover.tab.load`, `id:discover.age-gate.accept`, `id:discover.tab.reload` |                                                                      |
-| Native search by address          | `id:discover.native.search-url`                                                 | Native home only; an Algorand-only build keeps the Discover web app. |
-| Top dApps directory               | `id:discover.native.directory`                                                  | Same, and the rows are served by the backend.                        |
-| News article                      | `id:discover.native.news-detail`                                                | Same, and the news is served by the backend.                         |
-| Favorites                         | `id:discover.native.favorite-toggle`                                            | Same.                                                                |
-| Open a dApp in the in-app browser | `id:discover.native.open-dapp`                                                  | Same, and the site is a third party's.                               |
+| Flow                              | Scenarios                                                                       | Not on a device because                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Discover tab and age declaration  | `id:discover.tab.load`, `id:discover.age-gate.accept`, `id:discover.tab.reload` |                                                                            |
+| Native search by address          | `id:discover.native.search-url`                                                 | Native home only; an Algorand-only build keeps the Discover web app.       |
+| Top dApps directory               | `id:discover.native.directory`                                                  | Same, and the rows are served by the backend.                              |
+| News list and All Favorites       |                                                                                 | Both list data the backend serves per device, which the suite cannot mint. |
+| News article                      | `id:discover.native.news-detail`                                                | Same, and the news is served by the backend.                               |
+| Favorites                         | `id:discover.native.favorite-toggle`                                            | Same.                                                                      |
+| Open a dApp in the in-app browser | `id:discover.native.open-dapp`                                                  | Same, and the site is a third party's.                                     |
 
 ## Staking
 
@@ -267,7 +270,7 @@ key (see the [README](README.md#funded-fixtures)).
 
 ## Ethereum and EVM
 
-Owned by the EVM cases in `tests/ethereum.robot`; the rows below only point at them.
+Owned by the EVM cases in `tests/ethereum.robot`, `tests/accounts.robot`, `tests/swap.robot` and `tests/walletconnect.robot`; the rows below only point at them.
 
 | Flow                        | Scenarios                                                | Not on a device because |
 | --------------------------- | -------------------------------------------------------- | ----------------------- |

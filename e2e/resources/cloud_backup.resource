@@ -215,7 +215,7 @@ Read Encryption Key
     ${src}=    Get Source
     @{found}=    Get Regexp Matches    ${src}    (?s)${CB_ENCRYPTION_KEY_FIELD_ID}"(.*)    1
     Should Not Be Empty    ${found}    The encryption key field is not on the screen.
-    @{texts}=    Get Regexp Matches    ${found}[0]    \s(?:text|label|value)="([^"\s]{16,})"    1
+    @{texts}=    Get Regexp Matches    ${found}[0]    \\s(?:text|label|value)="([^"\\s]{16,})"    1
     FOR    ${text}    IN    @{texts}
         IF    not $text.startswith('cloud_backup_')    RETURN    ${text}
     END

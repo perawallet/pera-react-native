@@ -9,6 +9,7 @@ ${OVERVIEW_TAB}             tid=tab_overview
 ${NFTS_TAB}                 tid=tab_nfts
 ${HISTORY_TAB}              tid=tab_history
 ${HISTORY_EMPTY_TEXT}       No transactions yet
+# The copy alone tells a filter with no matches from an account with no history.
 ${HISTORY_FILTERED_EMPTY_TEXT}    No matching transactions
 ${HISTORY_FILTER_BUTTON}    tid=account_history_filter_button
 ${NFTS_EMPTY_TEXT}          Welcome to your NFT Gallery

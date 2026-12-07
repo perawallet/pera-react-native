@@ -172,6 +172,11 @@ Confirmation Action Choice Is Kept
         Wait Until Page Contains Element    ${CONFIRMATION_SCREEN}    timeout=15s
         Switch Should Be    tid=settings_confirmation_${other}_radio    ${True}
     FINALLY
+        # Reopened from Settings: the case may have stopped on any screen.
+        Open Settings
+        Open Advanced Preferences
+        Tap    ${ADVANCED_CONFIRMATION_ITEM}
+        Wait Until Page Contains Element    ${CONFIRMATION_SCREEN}    timeout=15s
         Choose Confirmation Action    ${original}
     END
 

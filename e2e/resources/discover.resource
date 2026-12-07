@@ -26,6 +26,9 @@ ${DISCOVER_SEARCH_INPUT}    tid=discover_search_input
 ${DISCOVER_SEARCH_TYPED_URL}    tid=discover_search_typed_url
 ${DISCOVER_SEARCH_CANCEL}   tid=discover_search_cancel
 ${DISCOVER_DIRECTORY_BUTTON}    tid=discover_home_top_dapps_directory
+${DISCOVER_HOME_DAPPS_EMPTY}    tid=discover_home_dapps_empty
+# Either the home section is ready: the directory button, or the copy shown when the chain lists none.
+${DISCOVER_DIRECTORY_OR_EMPTY}    xpath=//*[@resource-id='discover_home_top_dapps_directory' or @name='discover_home_top_dapps_directory' or @content-desc='discover_home_top_dapps_directory' or @resource-id='discover_home_dapps_empty' or @name='discover_home_dapps_empty' or @content-desc='discover_home_dapps_empty']
 ${DISCOVER_DAPPS_SCREEN}    tid=discover_dapps_screen
 ${DISCOVER_DAPPS_ERROR}     tid=discover_dapps_error
 ${DISCOVER_NEWS_DETAIL_SCREEN}    tid=discover_news_detail_screen
