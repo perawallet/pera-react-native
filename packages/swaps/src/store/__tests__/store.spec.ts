@@ -427,6 +427,23 @@ describe('swaps/store', () => {
         })
     })
 
+    test('drops a persisted slippage the router refuses when rehydrating', async () => {
+        getProvider().keyValueStorage.setItem(
+            'swaps-store',
+            JSON.stringify({
+                state: { slippage: '0', isLocalCurrencyInput: true },
+                version: 0,
+            }),
+        )
+
+        await useSwapsStore.persist.rehydrate()
+
+        expect(useSwapsStore.getState()).toMatchObject({
+            slippage: null,
+            isLocalCurrencyInput: true,
+        })
+    })
+
     test('setToAsset keeps the scope the asset lives on, and forgets it when none is given', () => {
         const scope = { chainId: 'ethereum', networkId: 'mainnet' } as const
 

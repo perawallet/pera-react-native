@@ -221,17 +221,17 @@ describe('PeraNetworkError.fromKyErrorWithBody', () => {
 
     it('marks a listed backend code expected and keeps it readable', async () => {
         const error = await PeraNetworkError.fromKyErrorWithBody(
-            makeHttpErrorWithBody(422, { code: 'quote_already_used' }),
-            ['quote_already_used'],
+            makeHttpErrorWithBody(422, { code: 'some_refusal' }),
+            ['some_refusal'],
         )
 
         expect(error.metadata.expected).toBe(true)
         expect(isExpectedError(error)).toBe(true)
-        expect(error.backendCode).toBe('quote_already_used')
+        expect(error.backendCode).toBe('some_refusal')
     })
 
     it('keeps an unlisted backend code reportable', async () => {
-        const body = { code: 'quote_already_used' }
+        const body = { code: 'some_refusal' }
 
         const unlisted = await PeraNetworkError.fromKyErrorWithBody(
             makeHttpErrorWithBody(422, body),

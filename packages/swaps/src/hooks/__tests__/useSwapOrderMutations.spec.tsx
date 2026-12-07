@@ -98,7 +98,7 @@ describe('swaps/order mutations', () => {
         ['is lost to a 503', Object.assign(new Error('503'), { status: 503 })],
     ])(
         'marks the quote as ordered when the order %s',
-        async (_name, failure) => {
+        async (name, failure) => {
             if (failure) vi.mocked(createSwapOrder).mockRejectedValue(failure)
             else
                 vi.mocked(createSwapOrder).mockResolvedValue({
@@ -107,7 +107,7 @@ describe('swaps/order mutations', () => {
                     expiresAt: null,
                     steps: [],
                 })
-            const quoteId = `quote-marked-${_name}`
+            const quoteId = `quote-marked-${name}`
             const { result } = renderHook(() => useCreateSwapOrderMutation(), {
                 wrapper,
             })

@@ -11,6 +11,7 @@
  */
 
 import { useMutation } from '@tanstack/react-query'
+import { assertOnline } from '@perawallet/wallet-core-shared'
 import { markSwapQuoteOrdered } from '@perawallet/wallet-core-swaps'
 
 import { createRampOrder, type CreateRampOrderParams } from '../api'
@@ -34,6 +35,8 @@ export const useCreateRampOrderMutation =
                 scope,
                 ...params
             }: WithRampScope<CreateRampOrderParams>) => {
+                // Offline nothing is sent, so the quote must stay usable.
+                assertOnline()
                 markSwapQuoteOrdered(params.quoteId)
                 return createRampOrder(params, scope)
             },

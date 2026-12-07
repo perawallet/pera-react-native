@@ -1550,9 +1550,9 @@ describe('queryClient', () => {
                 chainId: 'algorand',
                 networkId: 'mainnet',
             } as ChainScope,
-            url: '/api/v4/swap/orders/',
+            url: '/api/v1/thing/',
             method: 'POST' as const,
-            expectedErrorCodes: ['quote_already_used'],
+            expectedErrorCodes: ['some_refusal'],
         }
         const refusal = (code: string) =>
             Object.assign(new MockHTTPError(422), { data: { code } })
@@ -1567,10 +1567,10 @@ describe('queryClient', () => {
             await queryClient(request)
 
             expect(mockKy).toHaveBeenCalledWith(
-                'api/v4/swap/orders/',
+                'api/v1/thing/',
                 expect.objectContaining({
                     context: expect.objectContaining({
-                        expectedErrorCodes: ['quote_already_used'],
+                        expectedErrorCodes: ['some_refusal'],
                     }),
                 }),
             )
@@ -1589,7 +1589,7 @@ describe('queryClient', () => {
             const { queryClient } = await import('../query-client')
             const { PeraNetworkError } = await import('../../errors/network')
             const { isExpectedError } = await import('../../errors/expected')
-            mockKy.mockRejectedValueOnce(refusal('quote_already_used'))
+            mockKy.mockRejectedValueOnce(refusal('some_refusal'))
 
             const error = await queryClient(request).catch(
                 (thrown: unknown) => thrown,
@@ -1604,14 +1604,14 @@ describe('queryClient', () => {
             const [beforeError] = capturedHooks.beforeError
 
             await beforeError({
-                request: { url: 'https://x.pera.algo/api/v4/swap/orders/' },
+                request: { url: 'https://x.pera.algo/api/v1/thing/' },
                 options: {
                     context: {
                         startTime: Date.now(),
-                        expectedErrorCodes: ['quote_already_used'],
+                        expectedErrorCodes: ['some_refusal'],
                     },
                 },
-                error: refusal('quote_already_used'),
+                error: refusal('some_refusal'),
             })
 
             expect(mockLogger.info).toHaveBeenCalledWith(
@@ -1629,9 +1629,9 @@ describe('queryClient', () => {
             const [beforeError] = capturedHooks.beforeError
 
             await beforeError({
-                request: { url: 'https://x.pera.algo/api/v4/swap/orders/' },
+                request: { url: 'https://x.pera.algo/api/v1/thing/' },
                 options: {
-                    context: { expectedErrorCodes: ['quote_already_used'] },
+                    context: { expectedErrorCodes: ['some_refusal'] },
                 },
                 error: refusal('invalid_account'),
             })
@@ -1647,9 +1647,9 @@ describe('queryClient', () => {
             const [beforeError] = capturedHooks.beforeError
 
             await beforeError({
-                request: { url: 'https://x.pera.algo/api/v4/swap/orders/' },
+                request: { url: 'https://x.pera.algo/api/v1/thing/' },
                 options: { context: {} },
-                error: refusal('quote_already_used'),
+                error: refusal('some_refusal'),
             })
 
             expect(mockLogger.error).toHaveBeenCalled()
