@@ -52,7 +52,8 @@ let runtime: Nullable<ConnectionsRuntime> = null
 
 /**
  * Built once per JS runtime: Android recreates the React tree inside a live
- * runtime, and a second registry would orphan the first one's v1 sockets. A
+ * runtime, and a second registry would strand a request surfaced before the
+ * remount: it answers through the old handler's emptied connector map. A
  * remount tears this one down and boots it again.
  *
  * Runs during render, so a throwing factory would take the whole provider
