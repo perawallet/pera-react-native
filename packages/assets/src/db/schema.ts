@@ -76,7 +76,7 @@ export const AssetPricesSchema = sqliteTable(
         assetId: text('asset_id').notNull(),
         scope: text('scope').notNull().$type<ChainScopeKey>(),
         usdPrice: decimalColumn('usd_price').notNull(),
-        // Percent points (3.18 is +3.18%); NULL when the price source sent no 24h move.
+        /** Percent points (3.18 is +3.18%); NULL when the price source sent no 24h move. */
         usdChange24hPercent: decimalColumn('usd_change_24h_percent'),
         updatedAt: integer('updated_at').notNull(),
     },

@@ -53,6 +53,18 @@ describe('toAssetUnitPrice', () => {
         expect(priceOf(new Decimal(1), null, convertFiat)).toBeNull()
     })
 
+    it('is null for a price that would render as zero at unit-price precision', () => {
+        const price = priceOf(new Decimal('1.2e-9'), new Decimal(3))
+
+        expect(price).toBeNull()
+    })
+
+    it('keeps the smallest price the unit-price format can show', () => {
+        const price = priceOf(new Decimal('0.0000005'))
+
+        expect(price?.value.toString()).toBe('0.000001')
+    })
+
     it('converts one whole unit through the list converter', () => {
         const convertFiat = vi.fn(toEur)
 

@@ -81,13 +81,17 @@ export type UseAssetGroupRowResult = {
     unitPrice: Nullable<AssetUnitPrice>
 }
 
+// A stored 0 is a real price but has nothing to show, so it must not shadow a later member's.
+const hasUsdPrice = <T extends GroupableHolding>(
+    member: GroupedHoldingMember<T>,
+): boolean => member.usdPrice !== null && !member.usdPrice.isZero()
+
 const groupPriceMemberOf = <T extends GroupableHolding>(
     members: GroupedHoldingMember<T>[],
 ): Optional<GroupedHoldingMember<T>> =>
     members.find(
-        member =>
-            isNativeGroupHolding(member.holding) && member.usdPrice !== null,
-    ) ?? members.find(member => member.usdPrice !== null)
+        member => isNativeGroupHolding(member.holding) && hasUsdPrice(member),
+    ) ?? members.find(hasUsdPrice)
 
 export const useAssetGroupRow = <T extends GroupableHolding>({
     item,

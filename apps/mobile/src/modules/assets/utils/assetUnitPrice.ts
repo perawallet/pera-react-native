@@ -14,6 +14,7 @@ import { Decimal } from 'decimal.js'
 import { displayCurrencyToAssetId } from '@perawallet/wallet-core-assets'
 import type { AssetRef, ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { PREFERRED_MAX_PRECISION } from '@components/CurrencyAmount'
 import type { AssetFiatConverter } from '../hooks/useAssetListFiatConverter'
 
 const ONE = new Decimal(1)
@@ -38,7 +39,7 @@ export type ToAssetUnitPriceParams = {
     usdChange24hPercent: Nullable<Decimal>
 }
 
-/** Null when there is no price worth showing: a missing, zero or unconvertible one. */
+/** Null when there is no price worth showing: a missing, zero, unconvertible or sub-display-precision one. */
 export const toAssetUnitPrice = ({
     convertFiat,
     ref,
@@ -47,7 +48,10 @@ export const toAssetUnitPrice = ({
 }: ToAssetUnitPriceParams): Nullable<AssetUnitPrice> => {
     if (usdPrice === null || usdPrice.isZero()) return null
     const { value, displayCurrency } = convertFiat(ref, usdPrice, ONE)
-    if (value == null || value.isZero()) return null
+    if (value === null) return null
+    // The unit-price format stops at PREFERRED_MAX_PRECISION dp, so anything
+    // smaller would render as 0.00.
+    if (value.toDecimalPlaces(PREFERRED_MAX_PRECISION).isZero()) return null
     return {
         value,
         displayCurrency,

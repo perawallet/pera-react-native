@@ -359,6 +359,15 @@ describe('useAssetGroupRow', () => {
             expect(unitPrice?.change24hPercent?.toString()).toBe('2')
         })
 
+        it('skips a zero-priced member for a later priced one', () => {
+            const unitPrice = unitPriceOf([
+                priced(member('algorand'), new Decimal(0), null),
+                priced(member('ethereum', USDC, 'native'), new Decimal(3), '1'),
+            ])
+
+            expect(unitPrice?.value.toString()).toBe('6')
+        })
+
         it('is null when no member is priced', () => {
             expect(
                 unitPriceOf([
