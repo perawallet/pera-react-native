@@ -26,6 +26,7 @@ import type {
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import { setIntegrityTokenProvider } from '../integrity-token-provider'
+import { redactContextError } from '../../utils/redaction'
 
 // Mock logger. Hoisted (like the ky mocks below) because vi.mock factories
 // are hoisted above all imports, so a plain `const` declared here (instead of
@@ -1629,7 +1630,7 @@ describe('queryClient', () => {
 
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
-                expect.objectContaining({ status: 500 }),
+                expect.objectContaining({ status: 500, error: serverError }),
             )
         })
 
@@ -1651,9 +1652,15 @@ describe('queryClient', () => {
             await runBeforeError(httpError as unknown as Error)
 
             expect(mockLogger.error).toHaveBeenCalledTimes(1)
-            const serialized = JSON.stringify(mockLogger.error.mock.calls[0])
+            const [message, context] = mockLogger.error.mock.calls[0]
+            const { error, ...rest } = context
+            expect(error).toBe(httpError)
+            const serialized = JSON.stringify([message, rest])
             expect(serialized).not.toContain('hunter2')
             expect(serialized).not.toContain('pkce-secret')
+            const redacted = JSON.stringify(redactContextError(error))
+            expect(redacted).not.toContain('hunter2')
+            expect(redacted).not.toContain('pkce-secret')
         })
 
         // As a parsed value (not a pre-serialized string) the logger's own
@@ -1687,7 +1694,10 @@ describe('queryClient', () => {
             expect(result).toBe(unexpectedError)
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
-                expect.objectContaining({ message: 'boom' }),
+                expect.objectContaining({
+                    message: 'boom',
+                    error: unexpectedError,
+                }),
             )
         })
     })

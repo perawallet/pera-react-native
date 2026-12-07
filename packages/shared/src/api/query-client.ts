@@ -198,6 +198,9 @@ const logError = ({ request, options, error }: BeforeErrorState): Error => {
     }
 
     logger.error('Request error encountered', {
+        // Only as this top-level field: the logger serializes it through its
+        // allowlist, which keeps ky's `options.body` out of the report.
+        error,
         message: error.message,
         name: error.name,
         // safely attempt to get response info if available
