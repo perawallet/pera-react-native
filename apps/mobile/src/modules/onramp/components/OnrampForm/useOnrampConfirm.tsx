@@ -21,6 +21,7 @@ import {
     isRampQuoteGoneError,
     toOnrampUserMessage,
     rampTokenAsset,
+    RampSponsorUnavailableError,
     type RampPair,
     type RampQuote,
 } from '@perawallet/wallet-core-onramp'
@@ -235,6 +236,11 @@ export const useOnrampConfirm = ({
                 errorToast(
                     t('errors.network.no_connection.title'),
                     t('errors.network.no_connection.body'),
+                )
+            } else if (error instanceof RampSponsorUnavailableError) {
+                errorToast(
+                    t('errors.fee_delegation.unavailable.title'),
+                    t('errors.fee_delegation.unavailable.body'),
                 )
             } else {
                 errorToast(

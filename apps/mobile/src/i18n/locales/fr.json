@@ -1584,6 +1584,12 @@
                 "body": "Pera n’a pas pu vérifier cette extension pour le moment. Réessayez dans quelques minutes."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Prise en charge des frais indisponible",
+                "body": "Pera ne peut pas prendre en charge les frais de réseau de cette transaction pour le moment. Réessayez plus tard."
+            }
+        },
         "api": {
             "generic": {
                 "title": "Échec de la requête",

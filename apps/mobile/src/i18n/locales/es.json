@@ -1584,6 +1584,12 @@
                 "body": "Pera no pudo verificar esta extensión en este momento. Vuelve a intentarlo en unos minutos."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Cobertura de comisión no disponible",
+                "body": "Pera no puede cubrir la comisión de red de esta transacción en este momento. Vuelve a intentarlo más tarde."
+            }
+        },
         "api": {
             "generic": {
                 "title": "Solicitud fallida",

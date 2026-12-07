@@ -73,8 +73,13 @@ export type CardFundingSourceEligibility = {
     canAutoDraw: boolean
 }
 
-/** The account can't cover the fee and keep its minimum balance. */
-export type CardChainErrorReason = 'insufficient-native-balance'
+/**
+ * - `insufficient-native-balance`: the account can't cover the fee and keep its minimum balance.
+ * - `fee-sponsor-unavailable`: the backend that pays a sponsored leg's fee can't pay right now.
+ */
+export type CardChainErrorReason =
+    | 'insufficient-native-balance'
+    | 'fee-sponsor-unavailable'
 
 export type CardAutoDrawOperations = {
     /**
