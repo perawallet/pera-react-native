@@ -36,6 +36,7 @@ const mockT = vi.fn((key: string) => key)
 const mockExecuteSwap = vi.fn()
 const mockResetMutation = vi.fn()
 const mockCreateQuotes = vi.fn()
+const mockIsSwapQuoteOrdered = vi.fn((_quoteId: string) => false)
 
 // The pipeline itself (preflights, group plans, signing, submission) is the
 // swaps package's `executeSwap`, covered by its own spec. This hook only maps
@@ -48,6 +49,7 @@ vi.mock('@perawallet/wallet-core-swaps', async () => ({
         reset: mockResetMutation,
     }),
     useCreateQuotesMutation: () => ({ mutateAsync: mockCreateQuotes }),
+    isSwapQuoteOrdered: (quoteId: string) => mockIsSwapQuoteOrdered(quoteId),
     // Pure helpers, imported by path so the factory stays free of the package's
     // hooks and stores.
     ...(await vi.importActual<
@@ -184,6 +186,7 @@ describe('useSwapExecution', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date'] })
         vi.clearAllMocks()
+        mockIsSwapQuoteOrdered.mockReturnValue(false)
         mockCreateQuotes.mockResolvedValue([])
         resolveWith({ kind: 'success', orderId: '1', txIds: ['tx-1'] })
     })
@@ -568,6 +571,26 @@ describe('useSwapExecution', () => {
 
         expect(outcome).toEqual({ kind: 'stale-quote' })
         expect(result.current.status).toBe('idle')
+    })
+
+    it('resolves a quote already ordered as stale-quote without touching the router', async () => {
+        mockIsSwapQuoteOrdered.mockImplementation(id => id === 'quote-1')
+        const prepareDestination = vi.fn(async () => true)
+        const { result } = renderHook(() => useSwapExecution())
+
+        let outcome: Optional<SwapExecutionOutcome>
+        await act(async () => {
+            outcome = await result.current.execute(
+                makeQuote('quote-1'),
+                prepareDestination,
+            )
+        })
+
+        expect(outcome).toEqual({ kind: 'stale-quote' })
+        expect(result.current.status).toBe('idle')
+        expect(mockExecuteSwap).not.toHaveBeenCalled()
+        expect(mockCreateQuotes).not.toHaveBeenCalled()
+        expect(prepareDestination).not.toHaveBeenCalled()
     })
 
     it('reports an open earlier attempt as verifying', async () => {

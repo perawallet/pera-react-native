@@ -15,6 +15,7 @@ import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { SubmissionError } from '@perawallet/wallet-core-signing'
 import {
     isQuoteFresh,
+    isSwapQuoteOrdered,
     pickRefreshedQuote,
     SWAP_QUOTE_EXECUTION_MARGIN_MS,
     swapFailureStepOf,
@@ -297,6 +298,13 @@ export const useSwapExecution = ({
             setError(null)
             setTxIds([])
             cancelRequestedRef.current = false
+
+            // The router holds a quote's claim once an order was sent, so a
+            // second order for it would only 409.
+            if (isSwapQuoteOrdered(quote.quoteId)) {
+                setStatus('idle')
+                return { kind: 'stale-quote' }
+            }
             setStatus('preparing')
 
             if (prepareDestination) {

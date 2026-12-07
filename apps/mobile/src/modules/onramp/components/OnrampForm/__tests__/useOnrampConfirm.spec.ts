@@ -37,6 +37,7 @@ const mockEnsureOptIn = vi.fn()
 const mockErrorToast = vi.fn()
 const mockInfoToast = vi.fn()
 const mockRefreshQuotes = vi.fn()
+let mockIsQuoteOrdered = false
 
 const { mockRequestBottomSheet } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
@@ -54,6 +55,7 @@ vi.mock('@perawallet/wallet-core-onramp', async () => {
     >('@perawallet/wallet-core-onramp')
     return {
         ...actual,
+        isRampQuoteOrdered: () => mockIsQuoteOrdered,
         useEnsureRampDestination: () => ({
             ensureCanReceive: mockEnsureOptIn,
         }),
@@ -234,6 +236,7 @@ describe('useOnrampConfirm', () => {
         mockSelectedAccountAddress = 'ACCOUNT_ADDRESS'
         mockStoredAccountAddress = undefined
         mockNetwork = 'mainnet'
+        mockIsQuoteOrdered = false
         mockEnsureOptIn.mockResolvedValue(true)
         mockRequestBottomSheet.mockResolvedValue(undefined)
         vi.spyOn(Linking, 'openURL').mockResolvedValue(true)
@@ -273,6 +276,48 @@ describe('useOnrampConfirm', () => {
             'onramp.form.quote_refreshed_title',
             'onramp.form.quote_refreshed_body',
         )
+    })
+
+    it('re-quotes instead of ordering again when the quote was already ordered', async () => {
+        mockIsQuoteOrdered = true
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
+        expect(mockRefreshQuotes).toHaveBeenCalledTimes(1)
+        expect(mockInfoToast).toHaveBeenCalledWith(
+            'onramp.form.quote_refreshed_title',
+            'onramp.form.quote_refreshed_body',
+        )
+    })
+
+    it('creates one order when Proceed is tapped twice in the same tick', async () => {
+        mockCreateRampOrder.mockImplementationOnce(
+            () =>
+                new Promise(resolve =>
+                    setTimeout(
+                        () =>
+                            resolve({
+                                kind: 'meld',
+                                checkoutUrl: 'https://example.com',
+                            }),
+                        0,
+                    ),
+                ),
+        )
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await Promise.all([
+                result.current.handleConfirm(),
+                result.current.handleConfirm(),
+            ])
+        })
+
+        expect(mockCreateRampOrder).toHaveBeenCalledTimes(1)
     })
 
     it('re-quotes when the quote expires while the opt-in sheet is open', async () => {
