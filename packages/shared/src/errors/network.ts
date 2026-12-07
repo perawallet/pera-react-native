@@ -71,7 +71,7 @@ const RETRYABLE_BY_KIND: Record<PeraNetworkErrorKind, boolean> = {
 
 // Mirrors RETRYABLE_BY_KIND deliberately: a failure a retry might fix is one
 // the environment caused, not our code. `client` stays reportable because a 4xx
-// we sent is usually our bug.
+// we sent is usually our bug; `isExpectedError` still exempts a 429 by status.
 const EXPECTED_BY_KIND: Record<PeraNetworkErrorKind, boolean> = {
     offline: true,
     timeout: true,
