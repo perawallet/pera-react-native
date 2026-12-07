@@ -13,6 +13,7 @@
 import { describe, test, expect, vi } from 'vitest'
 import { mnemonicToEntropy, mnemonicToSeed } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/english.js'
+import { InvalidMnemonicError } from '../../errors'
 import {
     deriveLiquidAuthMainKey,
     entropyToIndices,
@@ -126,9 +127,9 @@ describe('generateHDMasterKey', () => {
         badChecksum[badChecksum.length - 1] ^= 1
         pbkdf2Outputs.length = 0
 
-        await expect(generateHDMasterKey(badChecksum)).rejects.toThrow(
-            'Invalid BIP39 mnemonic checksum',
-        )
+        const result = generateHDMasterKey(badChecksum)
+        await expect(result).rejects.toBeInstanceOf(InvalidMnemonicError)
+        await expect(result).rejects.toThrow('Invalid BIP39 mnemonic checksum')
         expect(pbkdf2Outputs.every(buf => buf.every(byte => byte === 0))).toBe(
             true,
         )

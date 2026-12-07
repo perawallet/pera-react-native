@@ -77,3 +77,15 @@ export class InvalidKeyError extends KeyManagementError {
         })
     }
 }
+
+/** A mistyped or wrong recovery phrase, not a key-store fault. */
+export class InvalidMnemonicError extends AppError {
+    constructor(scheme: 'BIP39' | 'algo25', fault: 'checksum' | 'encoding') {
+        super(`Invalid ${scheme} mnemonic ${fault}`, {
+            severity: ErrorSeverity.LOW,
+            category: ErrorCategory.VALIDATION,
+            retryable: false,
+            expected: true,
+        })
+    }
+}

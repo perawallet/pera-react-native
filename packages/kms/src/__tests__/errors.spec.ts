@@ -16,11 +16,13 @@ import {
     KeyAccessError,
     KeyNotFoundError,
     InvalidKeyError,
+    InvalidMnemonicError,
 } from '../errors'
 import {
     AppError,
     ErrorSeverity,
     ErrorCategory,
+    isExpectedError,
 } from '@perawallet/wallet-core-shared'
 
 describe('KMS Error Classes', () => {
@@ -162,5 +164,16 @@ describe('kms error copy', () => {
 
         expect(error.metadata.messageKey).toBe('errors.kms.invalid_key')
         expect(error.metadata.params).toEqual({ keyId: 'wallet-1' })
+    })
+
+    describe('InvalidMnemonicError', () => {
+        test('is an expected validation error, not a key-store fault', () => {
+            const error = new InvalidMnemonicError('BIP39', 'checksum')
+            expect(error).toBeInstanceOf(AppError)
+            expect(error).not.toBeInstanceOf(KeyManagementError)
+            expect(error.metadata.category).toBe(ErrorCategory.VALIDATION)
+            expect(isExpectedError(error)).toBe(true)
+            expect(error.message).toBe('Invalid BIP39 mnemonic checksum')
+        })
     })
 })
