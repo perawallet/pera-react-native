@@ -1581,6 +1581,12 @@
                 "body": "Pera konnte diese Erweiterung gerade nicht verifizieren. Versuche es in ein paar Minuten erneut."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Gebührenübernahme nicht verfügbar",
+                "body": "Pera kann die Netzwerkgebühr für diese Transaktion gerade nicht übernehmen. Versuche es später erneut."
+            }
+        },
         "api": {
             "generic": {
                 "title": "Anfrage fehlgeschlagen",

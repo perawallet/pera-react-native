@@ -1589,6 +1589,12 @@
                 "body": "Pera couldn't verify this extension right now. Try again in a few minutes."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Fee coverage unavailable",
+                "body": "Pera can't cover the network fee for this transaction right now. Try again later."
+            }
+        },
         "api": {
             "generic": {
                 "title": "Request failed",

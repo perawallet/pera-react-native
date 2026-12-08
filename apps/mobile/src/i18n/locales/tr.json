@@ -1589,6 +1589,12 @@
                 "body": "Pera bu uzantıyı şu anda doğrulayamadı. Birkaç dakika sonra tekrar dene."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Ücret karşılama kullanılamıyor",
+                "body": "Pera bu işlemin ağ ücretini şu anda karşılayamıyor. Daha sonra tekrar dene."
+            }
+        },
         "api": {
             "generic": {
                 "title": "İstek başarısız oldu",

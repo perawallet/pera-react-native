@@ -1589,6 +1589,12 @@
                 "body": "A Pera não conseguiu verificar esta extensão no momento. Tente novamente em alguns minutos."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Cobertura da taxa indisponível",
+                "body": "A Pera não consegue cobrir a taxa de rede desta transação no momento. Tente novamente mais tarde."
+            }
+        },
         "api": {
             "generic": {
                 "title": "A solicitação falhou",
