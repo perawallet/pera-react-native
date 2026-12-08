@@ -288,7 +288,7 @@ describe('useLedgerScanScreen', () => {
         const hostileDevice: HardwareWalletDevice = {
             ...DEVICE,
             // RLO override + leading control char — must not reach the nav header.
-            name: 'Ledger ‮X9F2A',
+            name: 'Ledger \u202EX9F2A',
         }
 
         act(() => {

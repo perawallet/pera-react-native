@@ -52,7 +52,7 @@ vi.mock('@modules/walletconnect', () => ({
 
 const SCOPE = { chainId: 'ethereum', networkId: 'mainnet' } as const
 const PEER = {
-    name: 'Uniswap‮',
+    name: 'Uniswap\u202E',
     icons: ['https://app.example/icon.png'],
 }
 

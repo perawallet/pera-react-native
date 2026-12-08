@@ -58,7 +58,7 @@ vi.mock('@components/ConfirmActionContent', () => ({
 }))
 
 const peer = {
-    name: 'Uniswap‮',
+    name: 'Uniswap\u202E',
     icons: ['https://app.example/icon.png'],
 }
 const REQUEST = {
