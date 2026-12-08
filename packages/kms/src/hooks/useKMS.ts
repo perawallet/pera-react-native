@@ -14,6 +14,7 @@ import { useCallback, useMemo } from 'react'
 import type { Key } from '@algorandfoundation/keystore-core'
 import type { PQSchemeId } from '../crypto/pq/types'
 import {
+    generateOrderedUniqueId,
     logger,
     type Optional,
     type Nullable,
@@ -22,10 +23,14 @@ import {
     InvalidKeyError,
     KeyManagementError,
     KeyNotFoundError,
+    MissingEntropyError,
+    PassphraseMismatchError,
 } from '../errors'
-import { handOffSecret, zeroBytes } from '../crypto/secure-memory'
+import { equalBytes, handOffSecret, zeroBytes } from '../crypto/secure-memory'
+import { prepareHDMasterKey } from '../crypto/prepare-hd-master-key'
 import {
     entropyChildIdOf,
+    entropyChildMetadata,
     expiresAtOf,
     isSeedKey,
     seedSchemeOf,
@@ -46,9 +51,9 @@ import {
 } from '@perawallet/wallet-extension-provider'
 import { useKMSService } from './useKMSServices'
 import { useKeystoreKeys } from './useKeystoreState'
-import { entropyToIndices } from '../crypto/hdwallet-utils'
+import { entropyToIndices, isValidBip39Indices } from '../crypto/hdwallet-utils'
 import { algo25SeedToIndices } from '../crypto/algo25-utils'
-import { withSecret } from '../storage/secrets'
+import { commitSecret, withSecret } from '../storage/secrets'
 import { resolvePQSigningInfo } from '../crypto/pq/resolvePQSigningInfo'
 import { createKmsCore } from '../core/createKmsCore'
 
@@ -353,16 +358,20 @@ const useKMSImpl = (options?: UseKMSOptions) => {
             // exported just to recover the phrase. entropy → indices directly:
             // the phrase is never a string on the heap.
             const entropyId = entropyChildIdOf(seedKey.id, keystoreKeys)
-            const indices = entropyId
-                ? await withSecret(entropyId, entropy =>
-                      handOffSecret(entropyToIndices(entropy)),
-                  )
-                : null
-            if (!indices) {
-                throw new KeyManagementError(
-                    'HD seed is missing its entropy secret',
+            let indices: Nullable<Uint16Array> = null
+            try {
+                indices = entropyId
+                    ? await withSecret(entropyId, entropy =>
+                          handOffSecret(entropyToIndices(entropy)),
+                      )
+                    : null
+            } catch (error) {
+                throw new MissingEntropyError(
+                    seedKey.id,
+                    error instanceof Error ? error : undefined,
                 )
             }
+            if (!indices) throw new MissingEntropyError(seedKey.id)
             return runWithIndices(indices)
         }
 
@@ -384,6 +393,70 @@ const useKMSImpl = (options?: UseKMSOptions) => {
         })
     }
 
+    /**
+     * Re-saves a Universal Wallet's entropy from the phrase the user typed, for
+     * a wallet whose record is missing or unreadable ({@link MissingEntropyError}).
+     * The phrase is accepted only if it reproduces the stored XHD root byte for
+     * byte. `mnemonicIndices` stay the caller's to zero.
+     */
+    const restoreHDEntropy = async (
+        childKeyId: string,
+        domain: string,
+        mnemonicIndices: Uint16Array,
+    ): Promise<void> => {
+        const seedKey = resolveSeedKey(childKeyId)
+        checkAccess(seedKey, domain)
+        if (seedSchemeOf(seedKey) !== SeedScheme.Bip39) {
+            throw new InvalidKeyError(seedKey.id)
+        }
+        // A mistyped phrase fails its checksum; to the user that is the same
+        // as a phrase from another wallet.
+        if (!isValidBip39Indices(mnemonicIndices)) {
+            throw new PassphraseMismatchError(seedKey.id)
+        }
+
+        const { rootKey, entropy } = await prepareHDMasterKey({
+            mnemonicIndices,
+        })
+        try {
+            const isSameWallet = await withExportedKey(
+                seedKey.id,
+                domain,
+                seedData => {
+                    if (!seedData.privateKey) return false
+                    const stored = new Uint8Array(seedData.privateKey)
+                    try {
+                        return equalBytes(stored, rootKey)
+                    } finally {
+                        zeroBytes(stored)
+                    }
+                },
+            )
+            if (!isSameWallet) throw new PassphraseMismatchError(seedKey.id)
+
+            // Rewriting an unreadable record in place keeps the passkey main
+            // key, which is parented on that id, attached to the wallet.
+            const entropyId =
+                entropyChildIdOf(seedKey.id, getKeystoreStore().state.keys) ??
+                generateOrderedUniqueId()
+            await commitSecret({
+                id: entropyId,
+                bytes: entropy,
+                metadata: entropyChildMetadata(seedKey.id),
+            })
+            const isReadBack = await withSecret(entropyId, stored =>
+                equalBytes(stored, entropy),
+            )
+            if (!isReadBack) {
+                throw new MissingEntropyError(seedKey.id)
+            }
+        } finally {
+            zeroBytes(rootKey, entropy)
+        }
+
+        await mintPasskeyMainKey(seedKey.id)
+    }
+
     return {
         keys: seeds,
         seedIdOf,
@@ -403,6 +476,7 @@ const useKMSImpl = (options?: UseKMSOptions) => {
         signTransactionsWithKey,
         signDataWithKey,
         executeWithMnemonic,
+        restoreHDEntropy,
         deriveSecp256k1Child: core.deriveSecp256k1Child,
         importSecp256k1Key: core.importSecp256k1Key,
         exportSecp256k1Key: core.exportSecp256k1Key,

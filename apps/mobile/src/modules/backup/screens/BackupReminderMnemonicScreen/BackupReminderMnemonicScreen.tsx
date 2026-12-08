@@ -24,8 +24,15 @@ const SCREEN_CAPTURE_TAG = 'backup-mnemonic'
 export const BackupReminderMnemonicScreen = () => {
     const styles = useStyles()
     const { t } = useLanguage()
-    const { wordIndices, isLoading, error, isPinGateResolved, onContinue } =
-        useBackupReminderMnemonicScreen()
+    const {
+        wordIndices,
+        isLoading,
+        error,
+        isPinGateResolved,
+        isEntropyMissing,
+        onContinue,
+        onRestore,
+    } = useBackupReminderMnemonicScreen()
 
     usePreventScreenCapture(SCREEN_CAPTURE_TAG)
 
@@ -40,6 +47,25 @@ export const BackupReminderMnemonicScreen = () => {
                     variant='circle'
                     size='sm'
                 />
+            </PWView>
+        )
+    }
+
+    if (isEntropyMissing) {
+        return (
+            <PWView style={styles.root}>
+                <PWView style={styles.errorBox}>
+                    <PWText variant='h1'>
+                        {t('restore_passphrase.unreadable_title')}
+                    </PWText>
+                    <PWText>{t('restore_passphrase.unreadable_body')}</PWText>
+                    <PWButton
+                        title={t('restore_passphrase.start_action')}
+                        variant='primary'
+                        onPress={onRestore}
+                        testID='backup_mnemonic_restore'
+                    />
+                </PWView>
             </PWView>
         )
     }

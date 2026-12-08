@@ -13,6 +13,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
     accountChainOptions,
+    ownAddressOf,
     unreachableChainsNoteOf,
     useAllAccounts,
     type WalletAccount,
@@ -30,6 +31,7 @@ import { useClipboard } from '@hooks/useClipboard'
 import { useEnableChainAction } from '@hooks/useEnableChainAction'
 import { useLanguage } from '@hooks/useLanguage'
 import { useToast } from '@hooks/useToast'
+import { useRestorePassphraseLauncher } from '@modules/backup'
 import { displayChainOption } from '@utils/chainOptionDisplay'
 import {
     trackEvent,
@@ -81,11 +83,20 @@ export const useAccountNetworks = ({
     const { t } = useLanguage()
     const { copyToClipboard } = useClipboard()
     const { showToast } = useToast()
-    const { enablingChainId: addingChainId, enableChain } =
-        useEnableChainAction(t('account_options.enable_network_error'))
     const checkCapability = useChainCapabilityCheck()
     const accounts = useAllAccounts()
     const account = accounts.find(a => a.id === snapshot.id) ?? snapshot
+    const launchRestorePassphrase = useRestorePassphraseLauncher()
+    const handleMissingEntropy = useCallback(() => {
+        const address = ownAddressOf(account)
+        if (!address) return
+        onClose()
+        launchRestorePassphrase(address, account.id)
+    }, [account, onClose, launchRestorePassphrase])
+    const { enablingChainId: addingChainId, enableChain } =
+        useEnableChainAction(t('account_options.enable_network_error'), {
+            onMissingEntropy: handleMissingEntropy,
+        })
 
     const [isShowingAll, setIsShowingAll] = useState(false)
 

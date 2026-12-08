@@ -21,6 +21,8 @@ import {
     KeyAccessError,
     KeyManagementError,
     KeyNotFoundError,
+    MissingEntropyError,
+    PassphraseMismatchError,
 } from '../../errors'
 import { SeedScheme } from '../../constants'
 import {
@@ -94,11 +96,18 @@ vi.mock('../useKMSServices', () => ({
 }))
 
 const mockCreateHDWalletKey = vi.fn()
+const mockMintPasskeyMainKey = vi.fn()
 vi.mock('../useHDWallet', () => ({
     useHDWallet: () => ({
         createHDWalletKey: (...args: any[]) => mockCreateHDWalletKey(...args),
         persistHDMasterKey: vi.fn(),
+        mintPasskeyMainKey: (...args: any[]) => mockMintPasskeyMainKey(...args),
     }),
+}))
+
+const mockPrepareHDMasterKey = vi.fn()
+vi.mock('../../crypto/prepare-hd-master-key', () => ({
+    prepareHDMasterKey: (...args: any[]) => mockPrepareHDMasterKey(...args),
 }))
 
 const mockCreateAlgo25Key = vi.fn()
@@ -116,8 +125,10 @@ vi.mock('../useQuantum', () => ({
 }))
 
 const mockEntropyToIndices = vi.fn()
+const mockIsValidBip39Indices = vi.fn()
 vi.mock('../../crypto/hdwallet-utils', () => ({
     entropyToIndices: (...args: any[]) => mockEntropyToIndices(...args),
+    isValidBip39Indices: (...args: any[]) => mockIsValidBip39Indices(...args),
 }))
 
 const mockAlgo25SeedToIndices = vi.fn()
@@ -126,8 +137,10 @@ vi.mock('../../crypto/algo25-utils', () => ({
 }))
 
 const mockWithSecret = vi.fn()
+const mockCommitSecret = vi.fn()
 vi.mock('../../storage/secrets', () => ({
     withSecret: (...args: any[]) => mockWithSecret(...args),
+    commitSecret: (...args: any[]) => mockCommitSecret(...args),
 }))
 
 // The REAL `ensurePasskeyMainKey`, wrapped in a spy. Real, because the guards
@@ -440,9 +453,27 @@ describe('useKMS', () => {
                     'backup',
                     () => 'unused',
                 ),
-            ).rejects.toThrow('missing its entropy secret')
+            ).rejects.toThrow(MissingEntropyError)
         })
         expect(mockWithSecret).not.toHaveBeenCalled()
+    })
+
+    it('executeWithMnemonic reports an unreadable bip39 entropy secret as missing entropy', async () => {
+        seedBip39Root('hd-1')
+        const child = childOf('hd-1-c0', 'hd-1', 'hd-derived-ed25519')
+        entropyChildOf('hd-1')
+        mockWithSecret.mockRejectedValue(new Error('decrypt failed'))
+
+        const { result } = renderHook(() => useKMS())
+        await act(async () => {
+            await expect(
+                result.current.executeWithMnemonic(
+                    child.id,
+                    'backup',
+                    () => 'unused',
+                ),
+            ).rejects.toThrow(MissingEntropyError)
+        })
     })
 
     it('executeWithMnemonic for an algo25 seed derives indices from the seed', async () => {
@@ -1224,6 +1255,114 @@ describe('useKMS', () => {
 
         expect(result.current.hasSeedWithEntropy('hd-1')).toBe(false)
         expect(result.current.hasSeedWithEntropy('hd-2')).toBe(true)
+    })
+})
+
+describe('useKMS restoreHDEntropy', () => {
+    const ROOT = Uint8Array.from({ length: 96 }, (_, i) => i + 1)
+    const OTHER_ROOT = Uint8Array.from({ length: 96 }, (_, i) => 200 - i)
+    const ENTROPY = new Uint8Array(32).fill(9)
+    const indices = () => Uint16Array.from({ length: 24 }, (_, i) => i)
+
+    let prepared: { rootKey: Uint8Array; entropy: Uint8Array }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mockKeystoreKeys = []
+        mockMaterialIds = new Set()
+        prepared = { rootKey: ROOT.slice(), entropy: ENTROPY.slice() }
+        mockPrepareHDMasterKey.mockImplementation(async () => ({
+            keyId: 'unused',
+            ...prepared,
+        }))
+        mockKeyStoreExport.mockImplementation(async () => ({
+            privateKey: ROOT.slice(),
+        }))
+        mockWithSecret.mockImplementation(async (_id, handler) =>
+            handler(ENTROPY.slice()),
+        )
+        mockIsValidBip39Indices.mockReturnValue(true)
+    })
+
+    const restore = async (childId: string, domain = 'backup-flow') => {
+        const { result } = renderHook(() => useKMS())
+        await act(async () => {
+            await result.current.restoreHDEntropy(childId, domain, indices())
+        })
+    }
+
+    it('saves the entropy as the seed’s entropy child once the phrase reproduces its root', async () => {
+        seedBip39Root('hd-1')
+        childOf('hd-1-c0', 'hd-1', 'hd-derived-ed25519')
+
+        await restore('hd-1-c0')
+
+        expect(mockCheckAccess).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'hd-1' }),
+            'backup-flow',
+        )
+        expect(mockCommitSecret).toHaveBeenCalledWith({
+            id: expect.any(String),
+            bytes: expect.any(Uint8Array),
+            metadata: { parentKeyId: 'hd-1', entropyKey: true },
+        })
+        expect(mockMintPasskeyMainKey).toHaveBeenCalledWith('hd-1')
+        expect(prepared.rootKey.every(byte => byte === 0)).toBe(true)
+        expect(prepared.entropy.every(byte => byte === 0)).toBe(true)
+    })
+
+    it('rewrites an unreadable entropy child in place, keeping its id', async () => {
+        seedBip39Root('hd-1')
+        childOf('hd-1-c0', 'hd-1', 'hd-derived-ed25519')
+        entropyChildOf('hd-1', 'entropy-unreadable')
+
+        await restore('hd-1-c0')
+
+        expect(mockCommitSecret).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'entropy-unreadable' }),
+        )
+    })
+
+    it('refuses a phrase that derives a different wallet and writes nothing', async () => {
+        seedBip39Root('hd-1')
+        childOf('hd-1-c0', 'hd-1', 'hd-derived-ed25519')
+        prepared.rootKey = OTHER_ROOT.slice()
+
+        await expect(restore('hd-1-c0')).rejects.toThrow(
+            PassphraseMismatchError,
+        )
+        expect(mockCommitSecret).not.toHaveBeenCalled()
+        expect(mockMintPasskeyMainKey).not.toHaveBeenCalled()
+        expect(prepared.entropy.every(byte => byte === 0)).toBe(true)
+    })
+
+    it('refuses a mistyped phrase before deriving anything', async () => {
+        seedBip39Root('hd-1')
+        childOf('hd-1-c0', 'hd-1', 'hd-derived-ed25519')
+        mockIsValidBip39Indices.mockReturnValue(false)
+
+        await expect(restore('hd-1-c0')).rejects.toThrow(
+            PassphraseMismatchError,
+        )
+        expect(mockPrepareHDMasterKey).not.toHaveBeenCalled()
+        expect(mockCommitSecret).not.toHaveBeenCalled()
+    })
+
+    it('refuses a wallet that is not a Universal Wallet', async () => {
+        seedAlgo25Root('algo-1')
+        childOf('algo-1-ed25519', 'algo-1')
+
+        await expect(restore('algo-1-ed25519')).rejects.toThrow(InvalidKeyError)
+        expect(mockPrepareHDMasterKey).not.toHaveBeenCalled()
+    })
+
+    it('fails as missing entropy when the saved record does not read back', async () => {
+        seedBip39Root('hd-1')
+        childOf('hd-1-c0', 'hd-1', 'hd-derived-ed25519')
+        mockWithSecret.mockResolvedValue(null)
+
+        await expect(restore('hd-1-c0')).rejects.toThrow(MissingEntropyError)
+        expect(mockMintPasskeyMainKey).not.toHaveBeenCalled()
     })
 })
 

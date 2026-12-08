@@ -823,6 +823,23 @@
         "body": "Quien tenga esta clave controla la cuenta. Nunca la compartas.",
         "error_title": "No se pudo mostrar la clave privada"
     },
+    "restore_passphrase": {
+        "unreadable_title": "Tu passphrase no se puede leer en este dispositivo",
+        "unreadable_body": "Tus fondos están seguros. Introduce tu passphrase de recuperación una vez para restaurarla en este dispositivo. Tus cuentas no cambian.",
+        "start_action": "Restaurar passphrase",
+        "screen": {
+            "title": "Restaurar passphrase",
+            "body": "Pera no puede leer la passphrase de recuperación de esta wallet en este dispositivo. Introduce sus 24 palabras en orden para restaurarla. Pera comprueba que coincidan con esta wallet y tus cuentas no cambian.",
+            "restore": "Restaurar",
+            "success_title": "Passphrase restaurada",
+            "success_body": "Ya puedes volver a ver la passphrase y activar redes en esta wallet.",
+            "error_title": "No se pudo restaurar la passphrase",
+            "too_many_words_title": "Passphrase no válida",
+            "too_many_words_body": "La passphrase que pegaste contiene demasiadas palabras.",
+            "insufficient_slots_title": "Passphrase no válida",
+            "insufficient_slots_body": "La passphrase que pegaste no cabe en los espacios restantes."
+        }
+    },
     "banners": {
         "dismiss": "No volver a mostrar"
     },
@@ -1657,7 +1674,9 @@
             "key_not_found": "No se pudo encontrar la clave de firma de esta cuenta.",
             "key_access_error": "No se pudo acceder a la clave de firma.",
             "invalid_key": "La clave de firma de esta cuenta no es válida.",
-            "generic": "Algo salió mal al acceder a tu clave de firma."
+            "generic": "Algo salió mal al acceder a tu clave de firma.",
+            "missing_entropy": "La passphrase de recuperación de esta wallet no se puede leer en este dispositivo. Restáurala desde Ver passphrase.",
+            "passphrase_mismatch": "Esta passphrase no coincide con esta wallet. Revisa cada palabra y su orden e inténtalo de nuevo."
         },
         "connections": {
             "invalid_payload": "Una app envió una solicitud que Pera no pudo entender. Revisa la app y vuelve a intentarlo.",

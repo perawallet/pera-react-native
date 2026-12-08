@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import { MissingEntropyError } from '@perawallet/wallet-core-kms'
 import { useAccountNetworks } from '../useAccountNetworks'
 
 type Option = { chainId: string; isEnabled: boolean; address?: string }
@@ -28,6 +29,7 @@ const mocks = vi.hoisted(() => ({
     showToast: vi.fn(),
     copyToClipboard: vi.fn(),
     trackEvent: vi.fn(),
+    launchRestorePassphrase: vi.fn(),
     receiveOff: new Set<string>(),
 }))
 
@@ -38,6 +40,11 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         mocks.unreachableChainsNoteOf(...args),
     useAllAccounts: () => mocks.accounts,
     useEnableChain: () => mocks.enableChain,
+    ownAddressOf: (account: WalletAccount) => account.chains.algorand?.address,
+}))
+
+vi.mock('@modules/backup', () => ({
+    useRestorePassphraseLauncher: () => mocks.launchRestorePassphrase,
 }))
 
 vi.mock('@perawallet/wallet-core-chain-contract', () => ({
@@ -324,6 +331,26 @@ describe('useAccountNetworks', () => {
         )
         expect(result.current.hiddenRows[0].isEnabled).toBe(false)
         expect(mocks.showToast).not.toHaveBeenCalled()
+    })
+
+    it("closes the sheet and opens the passphrase restore when the wallet's passphrase can't be read", async () => {
+        mocks.options = [ALGORAND, ETHEREUM]
+        mocks.enableChain.mockRejectedValue(new MissingEntropyError('a'))
+        const onClose = vi.fn()
+        const { result } = render(onClose)
+
+        act(() => {
+            result.current.handleAddNetwork('ethereum' as ChainId)
+        })
+
+        await waitFor(() =>
+            expect(mocks.launchRestorePassphrase).toHaveBeenCalledWith(
+                'algoaddr',
+                'hd',
+            ),
+        )
+        expect(onClose).toHaveBeenCalledOnce()
+        expect(mocks.showError).not.toHaveBeenCalled()
     })
 
     it('shows every enabled network and keeps the ones to add behind See all', () => {

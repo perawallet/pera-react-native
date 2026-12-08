@@ -14,11 +14,15 @@ import { useCallback } from 'react'
 import { useBottomSheet } from '@modules/bottom-sheet'
 import { useRequirePinVerification } from '@modules/security'
 import { useHaptics } from '@hooks/useHaptics'
+import { useRestorePassphraseLauncher } from '@modules/backup'
 import {
     PassphraseAcknowledgeContent,
     type PassphraseAcknowledgeContentResult,
 } from '../PassphraseAcknowledgeContent'
-import { ViewPassphraseContent } from '../ViewPassphraseContent'
+import {
+    ViewPassphraseContent,
+    type ViewPassphraseContentResult,
+} from '../ViewPassphraseContent'
 
 export type UseViewPassphraseFlowResult = {
     openViewPassphraseFlow: (
@@ -38,6 +42,7 @@ export const useViewPassphraseFlow = (): UseViewPassphraseFlowResult => {
     const { requirePinVerification } = useRequirePinVerification()
     const { request: requestBottomSheet } = useBottomSheet()
     const haptics = useHaptics()
+    const launchRestorePassphrase = useRestorePassphraseLauncher()
 
     const openViewPassphraseFlow = useCallback(
         async (address: string, accountId?: string) => {
@@ -60,21 +65,29 @@ export const useViewPassphraseFlow = (): UseViewPassphraseFlowResult => {
                 })
             if (ack !== 'confirm') return
 
-            await requestBottomSheet<void>({
-                contents: (
-                    <ViewPassphraseContent
-                        address={address}
-                        accountId={accountId}
-                    />
-                ),
-                options: {
-                    size: 'modal',
-                    enablePanDownToClose: true,
-                    autoCreateContainer: false,
+            const shown = await requestBottomSheet<ViewPassphraseContentResult>(
+                {
+                    contents: (
+                        <ViewPassphraseContent
+                            address={address}
+                            accountId={accountId}
+                        />
+                    ),
+                    options: {
+                        size: 'modal',
+                        enablePanDownToClose: true,
+                        autoCreateContainer: false,
+                    },
                 },
-            })
+            )
+            if (shown === 'restore') launchRestorePassphrase(address, accountId)
         },
-        [requirePinVerification, requestBottomSheet, haptics],
+        [
+            requirePinVerification,
+            requestBottomSheet,
+            haptics,
+            launchRestorePassphrase,
+        ],
     )
 
     return { openViewPassphraseFlow }
