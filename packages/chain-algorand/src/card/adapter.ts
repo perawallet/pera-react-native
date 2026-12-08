@@ -13,6 +13,7 @@
 import { isValidAddress } from 'algosdk'
 import { toUnsignedAlgorandTransactions } from '../signing/unsignedTransaction'
 import { toAlgodError, waitForTransactionConfirmation } from '../blockchain'
+import { FeeDelegationUnavailableError } from '../fee-delegation/errors'
 import {
     canSignProgram,
     hasCustody,
@@ -102,10 +103,14 @@ export const algorandCardAdapter: CardChainAdapter = {
         canProveOwnership: canSignArc60(account),
         canAutoDraw: canSignProgram(account, ALGORAND_CHAIN_ID),
     }),
-    describeError: error =>
-        INSUFFICIENT_BALANCE_CODES.has(toAlgodError(error).code)
+    describeError: error => {
+        if (error instanceof FeeDelegationUnavailableError) {
+            return 'fee-sponsor-unavailable'
+        }
+        return INSUFFICIENT_BALANCE_CODES.has(toAlgodError(error).code)
             ? 'insufficient-native-balance'
-            : null,
+            : null
+    },
     // Baanx also settles from EVM networks (e.g. "linea" with 0x hashes),
     // which the Algorand explorer can't resolve. `custom` has no explorer, and
     // a bare `/tx/…` path would make Linking.openURL reject.

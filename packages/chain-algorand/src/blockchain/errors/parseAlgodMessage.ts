@@ -210,6 +210,18 @@ const matchGroupFeeTooSmall: Matcher = message => {
     return { code: AlgodErrorCode.GROUP_FEE_TOO_SMALL, params: {} }
 }
 
+// Not an algod message: algosdk's composer throws this before anything is sent.
+const GROUP_TOO_LARGE_RE = /exceeds the maximum atomic group size of (\d+)/
+
+const matchGroupTooLarge: Matcher = message => {
+    const m = GROUP_TOO_LARGE_RE.exec(message)
+    if (!m) return null
+    return {
+        code: AlgodErrorCode.GROUP_TOO_LARGE,
+        params: { maxSize: Number(m[1]) },
+    }
+}
+
 // Order matters only in the sense that each matcher is independent and
 // returns on first hit — overspend must come before below_min_balance since
 // overspend messages contain the address pattern too. unavailable/box must
@@ -227,6 +239,7 @@ const MATCHERS: readonly Matcher[] = [
     matchUnavailableResource,
     matchInvalidBox,
     matchGroupFeeTooSmall,
+    matchGroupTooLarge,
     matchLogicEval,
 ]
 

@@ -45,3 +45,34 @@ export class PasskeyKeyNotFoundError extends AppError {
         this.name = 'PasskeyKeyNotFoundError'
     }
 }
+
+/** The native bootstrap calls that `bootstrapPasskeyAutofill` can abort on. */
+export type PasskeyBootstrapStep =
+    | 'setRegistrationParentKeyId'
+    | 'setMasterKey'
+    | 'setMainKeyId'
+    | 'setHdRootKeyId'
+    | 'configureIntentActions'
+    | 'refreshCredentialIdentities'
+
+/**
+ * A native bootstrap step that rejected. Expo native-module rejections have no
+ * JS frames, so Crashlytics would merge every step (and unrelated native
+ * failures) into one issue; the per-step `reportCode` is the grouping key.
+ */
+export class PasskeyAutofillBootstrapError extends AppError {
+    constructor(
+        public readonly step: PasskeyBootstrapStep,
+        originalError: Error,
+    ) {
+        super(
+            originalError.message,
+            {
+                category: ErrorCategory.KMS,
+                reportCode: `passkeys.bootstrap.${step}`,
+            },
+            originalError,
+        )
+        this.name = 'PasskeyAutofillBootstrapError'
+    }
+}
