@@ -23,6 +23,7 @@ import {
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
+import { isRouterSlippage } from '../utils/swapSlippage'
 
 const STORE_NAME = 'swaps-store'
 
@@ -37,6 +38,35 @@ const initialState = {
     slippage: null as Nullable<string>,
     isLocalCurrencyInput: false,
     flippedPayAmount: null as Nullable<SwapFlippedPayAmount>,
+}
+
+type PersistedSwapsSettings = {
+    slippage: Nullable<string>
+    isLocalCurrencyInput: boolean
+}
+
+/**
+ * Before v1 the settings sheet let through slippage the router answers with a
+ * 422 (`"0"`, three decimals, a trailing dot), so every quote failed until the
+ * user cleared it. Dropping it falls back to the router's default.
+ */
+export const migrateSwapsState = (
+    persistedState: unknown,
+    version: number,
+): PersistedSwapsSettings => {
+    const state = (persistedState ?? {}) as {
+        slippage?: unknown
+        isLocalCurrencyInput?: unknown
+    }
+    const slippage =
+        typeof state.slippage === 'string' &&
+        (version >= 1 || isRouterSlippage(state.slippage))
+            ? state.slippage
+            : null
+    return {
+        slippage,
+        isLocalCurrencyInput: state.isLocalCurrencyInput === true,
+    }
 }
 
 export const useSwapsStore: UseBoundStore<
@@ -130,6 +160,8 @@ export const useSwapsStore: UseBoundStore<
         {
             name: STORE_NAME,
             storage: () => getProvider().keyValueStorage,
+            version: 1,
+            migrate: migrateSwapsState,
             partialize: state => ({
                 slippage: state.slippage,
                 isLocalCurrencyInput: state.isLocalCurrencyInput,

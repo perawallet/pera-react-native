@@ -66,6 +66,11 @@ export interface ConnectionHandler<
      * calls {@link restore} next and reconciles the store from what it returns.
      */
     initialize(ctx: ConnectionHandlerContext): Promise<void>
+    /**
+     * Stops every transport listener and closes every socket the handler
+     * opened. Stored connections and their secrets stay for the next
+     * {@link restore}.
+     */
     teardown(): Promise<void>
 
     /**

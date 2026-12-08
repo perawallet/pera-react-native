@@ -91,6 +91,18 @@ describe('createSwapQuotes', () => {
         expect(data).not.toHaveProperty('slippage')
     })
 
+    test.each(['0', '0.005', '1.', '100'])(
+        'leaves slippage to the router when %s would be refused',
+        async slippage => {
+            respondWith([])
+
+            await createSwapQuotes({ ...request, slippage })
+
+            const [{ data }] = (queryClient as Mock).mock.calls[0]
+            expect(data).not.toHaveProperty('slippage')
+        },
+    )
+
     test('returns no offers as an empty list', async () => {
         respondWith([])
 

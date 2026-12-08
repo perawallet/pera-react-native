@@ -11,7 +11,13 @@
  */
 
 import { mnemonicIndexToWord } from '@perawallet/wallet-core-kms'
-import { PWHeader, PWScrollView, PWText, PWView } from '@components/core'
+import {
+    PWButton,
+    PWHeader,
+    PWScrollView,
+    PWText,
+    PWView,
+} from '@components/core'
 import { LoadingView } from '@components/LoadingView'
 import { useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
@@ -23,6 +29,9 @@ import { useViewPassphraseContent } from './useViewPassphraseContent'
 import { useStyles } from './styles'
 
 const SCREEN_CAPTURE_TAG = 'view-passphrase'
+
+/** `restore`: the passphrase can't be read here and the user chose to restore it. */
+export type ViewPassphraseContentResult = 'restore'
 
 export type ViewPassphraseContentProps = {
     address: string
@@ -37,11 +46,13 @@ export const ViewPassphraseContent = ({
 }: ViewPassphraseContentProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { dismiss } = useBottomSheetResult<void>()
-    const { wordIndices, isLoading, error } = useViewPassphraseContent({
-        address,
-        accountId,
-    })
+    const { resolve, dismiss } =
+        useBottomSheetResult<ViewPassphraseContentResult>()
+    const { wordIndices, isLoading, error, isEntropyMissing } =
+        useViewPassphraseContent({
+            address,
+            accountId,
+        })
     const { isMultiNetwork, linkedAddresses, compatibilityKeys } =
         usePassphraseReach({
             address,
@@ -88,7 +99,24 @@ export const ViewPassphraseContent = ({
                     </PWView>
                 )}
 
-                {!!error && !isLoading && (
+                {isEntropyMissing && !isLoading && (
+                    <PWView style={styles.errorBox}>
+                        <PWText variant='h4'>
+                            {t('restore_passphrase.unreadable_title')}
+                        </PWText>
+                        <PWText style={styles.errorBody}>
+                            {t('restore_passphrase.unreadable_body')}
+                        </PWText>
+                        <PWButton
+                            testID={`${testID}_restore`}
+                            variant='secondary'
+                            title={t('restore_passphrase.start_action')}
+                            onPress={() => resolve('restore')}
+                        />
+                    </PWView>
+                )}
+
+                {!!error && !isEntropyMissing && !isLoading && (
                     <PWView style={styles.errorBox}>
                         <PWText variant='h4'>
                             {t('view_passphrase.screen.error_title')}

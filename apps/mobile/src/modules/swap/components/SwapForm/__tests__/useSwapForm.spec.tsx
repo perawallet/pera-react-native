@@ -84,6 +84,7 @@ vi.mock('@utils/tabResumeIntent', () => ({
 let mockFromAsset = '0'
 let mockToAsset = '31566704'
 let mockSlippage: Nullable<string> = null
+let mockIsQuoteOrdered = false
 
 vi.mock('@perawallet/wallet-core-swaps', async () => ({
     // The real selection rule, by path: the package barrel drags in stores
@@ -103,6 +104,7 @@ vi.mock('@perawallet/wallet-core-swaps', async () => ({
             typeof import('../../../../../../../../packages/swaps/src/utils/routerErrors')
         >('../../../../../../../../packages/swaps/src/utils/routerErrors')
     ).swapQuoteFailureOf,
+    isSwapQuoteOrdered: () => mockIsQuoteOrdered,
     useSwaps: () => ({
         fromAsset: mockFromAsset,
         toAsset: mockToAsset,
@@ -332,6 +334,7 @@ describe('useSwapForm', () => {
         mockFromAsset = '0'
         mockToAsset = '31566704'
         mockSlippage = null
+        mockIsQuoteOrdered = false
         mockPairAccountId = null
         mockSourceChainIds = ['algorand']
         mockSwapAccount = accountAt('TESTADDRESS123')
@@ -1634,6 +1637,46 @@ describe('useSwapForm', () => {
                 'resolved.title',
                 'body text',
             )
+        })
+
+        it('re-quotes without opening the sheet when the selected quote was already ordered', async () => {
+            const result = await selectAQuote()
+            mockIsQuoteOrdered = true
+            mockCreateQuotes.mockClear()
+
+            await act(async () => {
+                await result.current.handleOpenConfirm()
+            })
+
+            expect(mockRequestBottomSheet).not.toHaveBeenCalled()
+            expect(mockInfoToast).toHaveBeenCalledWith(
+                'swap.quote.refreshed_title',
+                'swap.quote.refreshed_body',
+            )
+            await waitFor(() => expect(mockCreateQuotes).toHaveBeenCalled())
+        })
+
+        it('opens one sheet when Swap is tapped twice in the same tick', async () => {
+            const result = await selectAQuote()
+            let closeSheet: (value: unknown) => void = () => undefined
+            mockRequestBottomSheet.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        closeSheet = resolve
+                    }),
+            )
+
+            let confirming: Promise<void> = Promise.resolve()
+            await act(async () => {
+                confirming = Promise.all([
+                    result.current.handleOpenConfirm(),
+                    result.current.handleOpenConfirm(),
+                ]).then(() => undefined)
+                closeSheet({ kind: 'cancelled' })
+                await confirming
+            })
+
+            expect(mockRequestBottomSheet).toHaveBeenCalledOnce()
         })
 
         it('says a cross-chain swap is on its way rather than complete', async () => {

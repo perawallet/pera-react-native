@@ -299,6 +299,98 @@ describe('createConnectionRegistry', () => {
         })
     })
 
+    describe('whenReady', () => {
+        const track = (
+            promise: Promise<void>,
+        ): { isSettled: () => boolean } => {
+            let settled = false
+            void promise.then(() => {
+                settled = true
+            })
+            return { isSettled: () => settled }
+        }
+        const flush = async (): Promise<void> => {
+            for (let tick = 0; tick < 10; tick += 1) await Promise.resolve()
+        }
+
+        it('stays pending until a handler restore has settled', async () => {
+            let releaseRestore: () => void = () => {}
+            const restoring = new Promise<void>(resolve => {
+                releaseRestore = resolve
+            })
+            const registry = createConnectionRegistry({ store })
+            registry.register(
+                makeHandler('beta', {
+                    restore: vi.fn(async () => {
+                        await restoring
+                        return []
+                    }),
+                }),
+            )
+
+            const initializing = registry.initialize()
+            const ready = track(registry.whenReady())
+            await flush()
+            expect(ready.isSettled()).toBe(false)
+
+            releaseRestore()
+            await initializing
+            await flush()
+            expect(ready.isSettled()).toBe(true)
+        })
+
+        it('waits for an initialize that has not been called yet', async () => {
+            const registry = createConnectionRegistry({ store })
+            registry.register(makeHandler('beta'))
+
+            const ready = track(registry.whenReady())
+            await flush()
+            expect(ready.isSettled()).toBe(false)
+
+            await registry.initialize()
+            await flush()
+            expect(ready.isSettled()).toBe(true)
+        })
+
+        it('resolves at once while live, and waits again after teardown until the next initialize', async () => {
+            const registry = createConnectionRegistry({ store })
+            registry.register(makeHandler('beta'))
+            await registry.initialize()
+            const whileLive = track(registry.whenReady())
+            await flush()
+            expect(whileLive.isSettled()).toBe(true)
+
+            await registry.teardown()
+            const afterTeardown = track(registry.whenReady())
+            await flush()
+            expect(afterTeardown.isSettled()).toBe(false)
+
+            await registry.initialize()
+            await flush()
+            expect(afterTeardown.isSettled()).toBe(true)
+        })
+
+        it('is not resolved by a run that was torn down mid-boot', async () => {
+            let releaseBoot: () => void = () => {}
+            const booted = new Promise<void>(resolve => {
+                releaseBoot = resolve
+            })
+            const registry = createConnectionRegistry({ store })
+            registry.register(
+                makeHandler('beta', { initialize: vi.fn(async () => booted) }),
+            )
+
+            const initializing = registry.initialize()
+            const ready = track(registry.whenReady())
+            const tearingDown = registry.teardown()
+            releaseBoot()
+            await Promise.all([initializing, tearingDown])
+            await flush()
+
+            expect(ready.isSettled()).toBe(false)
+        })
+    })
+
     describe('abandonPairing', () => {
         it('reaches the handler that issued the pairing id and no other', async () => {
             const alpha = makeHandler('alpha')

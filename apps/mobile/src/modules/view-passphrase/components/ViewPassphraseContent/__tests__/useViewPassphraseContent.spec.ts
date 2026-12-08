@@ -27,8 +27,13 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         ),
 }))
 
+const MissingEntropyError = vi.hoisted(
+    () => class MissingEntropyError extends Error {},
+)
+
 vi.mock('@perawallet/wallet-core-kms', () => ({
     zeroBytes: (buffer: Uint16Array | null) => buffer?.fill(0),
+    MissingEntropyError,
 }))
 
 vi.mock('@modules/backup', async () => {
@@ -69,5 +74,38 @@ describe('useViewPassphraseContent', () => {
             '0xETH_ADDR',
             both,
         )
+    })
+
+    it('offers the restore when the passphrase is missing on this device', async () => {
+        accounts.current = [
+            { id: 'hd', chains: { algorand: { address: 'HD_ADDR' } } },
+        ]
+        mockUseMnemonicForAddress.mockReturnValue({
+            executeWithMnemonic: () =>
+                Promise.reject(new MissingEntropyError('wallet-1')),
+        })
+
+        const { result } = renderHook(() =>
+            useViewPassphraseContent({ address: 'HD_ADDR' }),
+        )
+
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        expect(result.current.isEntropyMissing).toBe(true)
+    })
+
+    it('treats any other failure as a plain error', async () => {
+        accounts.current = [
+            { id: 'hd', chains: { algorand: { address: 'HD_ADDR' } } },
+        ]
+        mockUseMnemonicForAddress.mockReturnValue({
+            executeWithMnemonic: () => Promise.reject(new Error('locked')),
+        })
+
+        const { result } = renderHook(() =>
+            useViewPassphraseContent({ address: 'HD_ADDR' }),
+        )
+
+        await waitFor(() => expect(result.current.error).not.toBeNull())
+        expect(result.current.isEntropyMissing).toBe(false)
     })
 })

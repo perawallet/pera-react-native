@@ -50,21 +50,66 @@ export type InitializeDatabaseOptions = {
     onUpgradeStart?: RunMigrationsOptions['onUpgradeStart']
 }
 
-export const initializeDatabase = async (
+type UpgradeSignal = { hasStarted: boolean; listeners: Array<() => void> }
+
+type InitializationRun = { promise: Promise<void>; upgrade: UpgradeSignal }
+
+// Android can remount the app root mid-upgrade; a second migrator's BEGIN would land inside the first's open transaction.
+let activeInitialization: Nullable<InitializationRun> = null
+
+const runInitialization = async (
     database: DatabaseService,
-    { recovery, onUpgradeStart }: InitializeDatabaseOptions = {},
+    recovery: InitializeDatabaseOptions['recovery'],
+    upgrade: UpgradeSignal,
 ): Promise<void> => {
     const db = await database.getDatabase(DATABASE_NAME)
 
     instance = db
     await runMigrations(db, migrations, {
-        onUpgradeStart,
+        onUpgradeStart: () => {
+            upgrade.hasStarted = true
+            for (const listener of upgrade.listeners) listener()
+        },
         recovery: recovery && {
             ...recovery,
             clear: target =>
                 clearDatabase(target, { keep: RESET_PRESERVED_TABLES }),
         },
     })
+}
+
+/**
+ * A call made while an earlier one is still running joins it: it settles with
+ * that run, its `onUpgradeStart` fires when (or at once if) that run's upgrade
+ * started, and its `database` and `recovery` are ignored.
+ */
+export const initializeDatabase = (
+    database: DatabaseService,
+    { recovery, onUpgradeStart }: InitializeDatabaseOptions = {},
+): Promise<void> => {
+    if (activeInitialization) {
+        const { promise, upgrade } = activeInitialization
+        if (onUpgradeStart) {
+            if (upgrade.hasStarted) onUpgradeStart()
+            else upgrade.listeners.push(onUpgradeStart)
+        }
+        return promise
+    }
+
+    const upgrade: UpgradeSignal = { hasStarted: false, listeners: [] }
+    if (onUpgradeStart) upgrade.listeners.push(onUpgradeStart)
+
+    const run: InitializationRun = {
+        promise: runInitialization(database, recovery, upgrade),
+        upgrade,
+    }
+    activeInitialization = run
+    const clear = () => {
+        if (activeInitialization === run) activeInitialization = null
+    }
+    run.promise.then(clear, clear)
+
+    return run.promise
 }
 
 export const getDatabase = (): Database => {
@@ -79,6 +124,7 @@ export const getDatabase = (): Database => {
 
 export const resetDatabase = (): void => {
     instance = null
+    activeInitialization = null
 }
 
 export const deleteDatabase = async (
@@ -86,6 +132,7 @@ export const deleteDatabase = async (
 ): Promise<void> => {
     await databaseService.delete(DATABASE_NAME)
     instance = null
+    activeInitialization = null
 }
 
 /**

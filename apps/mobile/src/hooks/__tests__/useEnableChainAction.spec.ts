@@ -13,6 +13,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { MissingEntropyError } from '@perawallet/wallet-core-kms'
 import { useEnableChainAction } from '../useEnableChainAction'
 
 const mocks = vi.hoisted(() => ({
@@ -207,6 +208,42 @@ describe('useEnableChainAction', () => {
             )
             expect(mocks.enableChain).toHaveBeenCalledTimes(2)
             expect(onEnabled).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('when the wallet’s passphrase can’t be read', () => {
+        it('hands over to onMissingEntropy instead of a toast', async () => {
+            mocks.enableChain.mockRejectedValue(new MissingEntropyError('hd'))
+            const onMissingEntropy = vi.fn()
+            const { result } = renderHook(() =>
+                useEnableChainAction('Failed', { onMissingEntropy }),
+            )
+
+            act(() => {
+                result.current.enableChain('hd', ETHEREUM)
+            })
+            await flushFrame()
+
+            await waitFor(() => expect(onMissingEntropy).toHaveBeenCalledOnce())
+            expect(mocks.showError).not.toHaveBeenCalled()
+            expect(result.current.enablingChainId).toBeUndefined()
+        })
+
+        it('falls back to the toast when nothing takes it over', async () => {
+            const error = new MissingEntropyError('hd')
+            mocks.enableChain.mockRejectedValue(error)
+            const { result } = renderHook(() => useEnableChainAction('Failed'))
+
+            act(() => {
+                result.current.enableChain('hd', ETHEREUM)
+            })
+            await flushFrame()
+
+            await waitFor(() =>
+                expect(mocks.showError).toHaveBeenCalledWith(error, 'Failed', {
+                    notifier: undefined,
+                }),
+            )
         })
     })
 })

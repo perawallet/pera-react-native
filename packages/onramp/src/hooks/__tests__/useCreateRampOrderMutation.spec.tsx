@@ -20,6 +20,7 @@ import React from 'react'
 import { mockCreateRampOrder } from '../../test-handlers'
 import type { RampOrderApiInput } from '../../api/orders/schema'
 import { SCOPE } from '../../__tests__/routerFixtures'
+import { isSwapQuoteOrdered } from '@perawallet/wallet-core-swaps'
 import { useCreateRampOrderMutation } from '../useCreateRampOrderMutation'
 
 const server = setupServer()
@@ -70,5 +71,19 @@ describe('onramp/useCreateRampOrderMutation', () => {
 
         expect(order.orderId).toBe('order-1')
         expect(order.kind).toBe('xo')
+    })
+
+    test('marks the quote as ordered when the order is sent', async () => {
+        server.use(mockCreateRampOrder({ response: xoOrder }))
+        const { result } = renderHook(() => useCreateRampOrderMutation(), {
+            wrapper: createWrapper(),
+        })
+
+        await result.current.mutateAsync({
+            scope: SCOPE,
+            quoteId: 'quote-ordered',
+        })
+
+        expect(isSwapQuoteOrdered('quote-ordered')).toBe(true)
     })
 })

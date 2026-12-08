@@ -28,7 +28,7 @@ export const useStyles = makeStyles(theme => ({
         color: theme.colors.alertNegative,
     },
     itemNeutral: {
-        color: theme.colors.textMain,
+        color: theme.colors.textGray,
     },
     absoluteText: {
         color: theme.colors.textGray,

@@ -72,8 +72,14 @@ vi.mock('../../fee-delegation', async () => ({
     }),
 }))
 
-import { FeeDelegationAttestationRequiredError } from '../../fee-delegation'
-import { RampAttestationRequiredError } from '@perawallet/wallet-core-onramp'
+import {
+    FeeDelegationAttestationRequiredError,
+    FeeDelegationUnavailableError,
+} from '../../fee-delegation'
+import {
+    RampAttestationRequiredError,
+    RampSponsorUnavailableError,
+} from '@perawallet/wallet-core-onramp'
 import { useEnsureDestinationOptIn } from '../useEnsureDestinationOptIn'
 
 const ADDRESS = 'TESTADDRESS'
@@ -357,5 +363,26 @@ describe('onramp/useEnsureDestinationOptIn', () => {
                 assetId: USDC_ASSET_ID,
             }),
         ).rejects.toBeInstanceOf(RampAttestationRequiredError)
+    })
+
+    test('a sponsor that cannot pay surfaces as the onramp error', async () => {
+        accountInformationMock.mockResolvedValue({
+            amount: 100_000n,
+            minBalance: 100_000n,
+            assets: [],
+        })
+        submitWithFeeDelegationMock.mockRejectedValue(
+            new FeeDelegationUnavailableError(),
+        )
+
+        const result = renderEnsure()
+
+        await expect(
+            result.current.ensureOptIn({
+                address: ADDRESS,
+                scope: MAINNET,
+                assetId: USDC_ASSET_ID,
+            }),
+        ).rejects.toBeInstanceOf(RampSponsorUnavailableError)
     })
 })

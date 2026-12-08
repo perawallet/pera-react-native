@@ -111,7 +111,7 @@ describe('createRampQuote request logging', () => {
 
     it('still reports a refusal Fund does not explain', async () => {
         const errorSpy = vi.spyOn(logger, 'error')
-        capture(422, { error: 'Bad amount', code: 'invalid_amount' })
+        capture(422, { error: 'Bad account', code: 'invalid_account' })
 
         await expect(createRampQuote(fiatParams, SCOPE)).rejects.toThrow()
 

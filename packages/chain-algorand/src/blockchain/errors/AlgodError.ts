@@ -72,6 +72,7 @@ const SEVERITY: Record<AlgodErrorCode, ErrorSeverity> = {
     logic_eval_error: ErrorSeverity.HIGH,
     unavailable_resource: ErrorSeverity.HIGH,
     group_fee_too_small: ErrorSeverity.MEDIUM,
+    group_too_large: ErrorSeverity.MEDIUM,
     network_unavailable: ErrorSeverity.MEDIUM,
     unknown_node_error: ErrorSeverity.HIGH,
 }
@@ -88,6 +89,7 @@ const RETRYABLE: Record<AlgodErrorCode, boolean> = {
     logic_eval_error: false,
     unavailable_resource: false,
     group_fee_too_small: false,
+    group_too_large: false,
     network_unavailable: true,
     unknown_node_error: false,
 }

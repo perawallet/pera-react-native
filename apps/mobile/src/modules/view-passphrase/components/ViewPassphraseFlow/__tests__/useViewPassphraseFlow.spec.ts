@@ -44,6 +44,12 @@ vi.mock('@hooks/useHaptics', () => ({
     useHaptics: () => mockHaptics,
 }))
 
+const mockLaunchRestorePassphrase = vi.hoisted(() => vi.fn())
+
+vi.mock('@modules/backup', () => ({
+    useRestorePassphraseLauncher: () => mockLaunchRestorePassphrase,
+}))
+
 vi.mock('../../PassphraseAcknowledgeContent', () => ({
     PassphraseAcknowledgeContent: () => null,
 }))
@@ -112,5 +118,32 @@ describe('useViewPassphraseFlow', () => {
 
         // Acknowledge only — the display sheet never opened.
         expect(mockRequestBottomSheet).toHaveBeenCalledTimes(1)
+    })
+
+    it('opens the restore screen when the display sheet asks to restore an unreadable passphrase', async () => {
+        mockRequestBottomSheet.mockResolvedValueOnce('confirm')
+        mockRequestBottomSheet.mockResolvedValueOnce('restore')
+
+        const { result } = renderHook(() => useViewPassphraseFlow())
+        await act(async () => {
+            await result.current.openViewPassphraseFlow('ADDR', 'account-1')
+        })
+
+        expect(mockLaunchRestorePassphrase).toHaveBeenCalledWith(
+            'ADDR',
+            'account-1',
+        )
+    })
+
+    it('opens nothing more when the display sheet is closed', async () => {
+        mockRequestBottomSheet.mockResolvedValueOnce('confirm')
+        mockRequestBottomSheet.mockResolvedValueOnce(undefined)
+
+        const { result } = renderHook(() => useViewPassphraseFlow())
+        await act(async () => {
+            await result.current.openViewPassphraseFlow('ADDR')
+        })
+
+        expect(mockLaunchRestorePassphrase).not.toHaveBeenCalled()
     })
 })

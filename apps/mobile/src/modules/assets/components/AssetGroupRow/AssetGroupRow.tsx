@@ -17,6 +17,7 @@ import { AssetIcon } from '@components/AssetIcon'
 import { CurrencyAmount } from '@components/CurrencyAmount'
 import { useLanguage } from '@hooks/useLanguage'
 import { ChainIconStack } from '@modules/chain-ui/icon'
+import { AssetPriceLine } from '../AssetPriceLine'
 import { AssetRowSkeleton } from '../AssetRowSkeleton'
 import type { AssetFiatConverter } from '../../hooks/useAssetListFiatConverter'
 import type {
@@ -51,6 +52,7 @@ const AssetGroupRowBase = <T extends GroupableHolding>({
         chainIds,
         decimals,
         fiat,
+        unitPrice,
     } = useAssetGroupRow({ item, convertFiat })
 
     if (!icon) {
@@ -114,6 +116,9 @@ const AssetGroupRowBase = <T extends GroupableHolding>({
                             style={styles.value}
                             numberOfLines={1}
                         />
+                        {unitPrice ? (
+                            <AssetPriceLine price={unitPrice} />
+                        ) : null}
                     </PWView>
                 )}
             </PWView>
