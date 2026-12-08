@@ -81,4 +81,4 @@ const applyOverride = (overrides, moduleName, resolved) => {
     return override ? { type: 'sourceFile', filePath: override } : resolved;
 };
 
-module.exports = { applyOverride, collectOverrides, OVERRIDES_DIR };
+module.exports = { applyOverride, collectOverrides };
