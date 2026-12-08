@@ -26,6 +26,7 @@ import type {
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import { setIntegrityTokenProvider } from '../integrity-token-provider'
+import { redactContextError } from '../../utils/redaction'
 
 // Mock logger. Hoisted (like the ky mocks below) because vi.mock factories
 // are hoisted above all imports, so a plain `const` declared here (instead of
@@ -1660,7 +1661,6 @@ describe('queryClient', () => {
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
                 expect.any(Object),
-                { force: true },
             )
         })
 
@@ -1762,12 +1762,9 @@ describe('queryClient', () => {
 
             await runBeforeError(serverError as unknown as Error)
 
-            // Forced: with the 5xx as its context error, the logger's
-            // expected-error policy would otherwise stop reporting it.
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
                 expect.objectContaining({ status: 500, error: serverError }),
-                { force: true },
             )
         })
 
@@ -1789,15 +1786,15 @@ describe('queryClient', () => {
             await runBeforeError(httpError as unknown as Error)
 
             expect(mockLogger.error).toHaveBeenCalledTimes(1)
-            // The error itself rides along as an Error, which the logger
-            // serializes through its name/message/code/cause/stack allowlist
-            // (logging.spec covers that); every other field is logged as is.
-            const { error, ...fields } = mockLogger.error.mock
-                .calls[0][1] as Record<string, unknown>
+            const [message, context] = mockLogger.error.mock.calls[0]
+            const { error, ...rest } = context
             expect(error).toBe(httpError)
-            const serialized = JSON.stringify(fields)
+            const serialized = JSON.stringify([message, rest])
             expect(serialized).not.toContain('hunter2')
             expect(serialized).not.toContain('pkce-secret')
+            const redacted = JSON.stringify(redactContextError(error))
+            expect(redacted).not.toContain('hunter2')
+            expect(redacted).not.toContain('pkce-secret')
         })
 
         it('logs a refusal the request expects at info level, not error', async () => {
@@ -1843,7 +1840,6 @@ describe('queryClient', () => {
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
                 expect.objectContaining({ status: 400 }),
-                { force: true },
             )
         })
 
@@ -1867,7 +1863,6 @@ describe('queryClient', () => {
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
                 expect.anything(),
-                { force: true },
             )
         })
 
@@ -1891,7 +1886,6 @@ describe('queryClient', () => {
                         detail: 'code expired',
                     },
                 }),
-                { force: true },
             )
         })
 
@@ -1903,8 +1897,10 @@ describe('queryClient', () => {
             expect(result).toBe(unexpectedError)
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
-                expect.objectContaining({ message: 'boom' }),
-                { force: true },
+                expect.objectContaining({
+                    message: 'boom',
+                    error: unexpectedError,
+                }),
             )
         })
     })

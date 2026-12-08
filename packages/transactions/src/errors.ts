@@ -132,6 +132,7 @@ export class InsufficientBalanceForOptInError extends TransactionError {
                 titleKey: INSUFFICIENT_BALANCE_FOR_OPT_IN_KEYS.titleKey,
                 messageKey: INSUFFICIENT_BALANCE_FOR_OPT_IN_KEYS.bodyKey,
                 params: { shortfall },
+                expected: true,
             },
         )
     }
@@ -165,6 +166,7 @@ export class CreatorCannotOptOutError extends TransactionError {
         super('Asset creators cannot opt out of their own assets.', undefined, {
             titleKey: CREATOR_CANNOT_OPT_OUT_KEYS.titleKey,
             messageKey: CREATOR_CANNOT_OPT_OUT_KEYS.bodyKey,
+            expected: true,
         })
     }
 }

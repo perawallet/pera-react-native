@@ -481,17 +481,14 @@ describe('useRekeyConfirmScreen - submit outcome', () => {
         expect(config.onSubmitSuccess).not.toHaveBeenCalled()
     })
 
-    it('calls onProposed instead of onSubmitSuccess when the rekey is proposed for cosigning', async () => {
+    it('exits to Home instead of the success screen when the rekey is proposed for cosigning', async () => {
         let resolveSubmit: () => void = () => {}
         mockSubmitAsync.mockReturnValueOnce(
             new Promise<void>(resolve => {
                 resolveSubmit = resolve
             }),
         )
-        const onProposed = vi.fn()
-        const { result } = renderHook(() =>
-            useRekeyConfirmScreen({ ...config, onProposed }),
-        )
+        const { result } = renderHook(() => useRekeyConfirmScreen(config))
 
         await act(async () => {
             result.current.handleConfirmPress()
@@ -511,7 +508,7 @@ describe('useRekeyConfirmScreen - submit outcome', () => {
             resolveSubmit()
         })
 
-        expect(onProposed).toHaveBeenCalledWith('SRC')
+        expect(mockNavigate).toHaveBeenCalledWith('TabBar', { screen: 'Home' })
         expect(config.onSubmitSuccess).not.toHaveBeenCalled()
     })
 })

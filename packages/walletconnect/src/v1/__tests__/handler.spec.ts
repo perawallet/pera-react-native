@@ -50,7 +50,10 @@ import {
     IDLE_END_TIMEOUT_MS,
     IDLE_SESSION_TIMEOUT_MS,
 } from '../../shared/idleSession'
-import { WalletConnectInvalidSessionError } from '../../shared/errors'
+import {
+    WalletConnectDeclinedRequestError,
+    WalletConnectInvalidSessionError,
+} from '../../shared/errors'
 import { toPeer } from '../../shared/peer'
 
 // Spied, not replaced: the point is proving the handler reaches the one
@@ -1093,6 +1096,22 @@ describe('walletconnect v1 handler behaviour', () => {
                     messageKey: 'errors.walletconnect.invalid_network_body',
                 }),
             }),
+            expect.anything(),
+        )
+    })
+
+    it('reports a request the gate refuses as a declined request, not a signing failure', async () => {
+        const { connector, onMessage, onError } = await connect()
+
+        connector.emit('algo_signTxn', null, { id: 13, params: [[]] })
+        await flush()
+
+        expect(onMessage).not.toHaveBeenCalled()
+        expect(connector.rejectRequest).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 13 }),
+        )
+        expect(onError).toHaveBeenCalledWith(
+            expect.any(WalletConnectDeclinedRequestError),
             expect.anything(),
         )
     })

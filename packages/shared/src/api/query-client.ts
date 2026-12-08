@@ -250,31 +250,23 @@ const logError = ({ request, options, error }: BeforeErrorState): Error => {
         return error
     }
 
-    logger.error(
-        'Request error encountered',
-        {
-            message: error.message,
-            name: error.name,
-            status,
-            url: request?.url,
-            method: request?.method,
-            durationMs,
-            abortReason: context.abortReason,
-            // Never JSON.stringify the error yourself: ky's HTTPError carries
-            // the normalized options (whose `body` is the stringified request
-            // body) as an enumerable field, and pre-serialized JSON reaches the
-            // redactor as an escaped string its key regex cannot match. The
-            // parsed response body as a plain value gets walked and scrubbed.
-            responseBody: isHTTPError(error) ? error.data : undefined,
-            // Last, so a truncating reporter drops it first. Passed as an
-            // Error, the logger keeps only its name, message, code, cause and
-            // stack, and reporters without context receive it as the report.
-            error,
-        },
-        // A 5xx here was always reported; the context error would otherwise
-        // let the expected-error policy downgrade it.
-        { force: true },
-    )
+    logger.error('Request error encountered', {
+        message: error.message,
+        name: error.name,
+        status,
+        url: request?.url,
+        method: request?.method,
+        durationMs,
+        abortReason: context.abortReason,
+        // The parsed response body as a plain value gets walked and scrubbed
+        // by the logger.
+        responseBody: isHTTPError(error) ? error.data : undefined,
+        // Last so a truncated report keeps the request fields. Only ever as
+        // this top-level field, never spread or JSON.stringify'd: ky's
+        // HTTPError carries the request `options.body` as an enumerable field,
+        // and the logger's diagnostic allowlist is what keeps it out.
+        error,
+    })
     return error
 }
 

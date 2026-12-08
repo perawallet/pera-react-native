@@ -73,6 +73,16 @@ export class WalletConnectSignRequestError extends WalletConnectError {
     }
 }
 
+/** A request the inbound gate refused before it reached the user, the dApp's mistake rather than ours. */
+export class WalletConnectDeclinedRequestError extends WalletConnectError {
+    constructor(reason: string) {
+        super(reason, undefined, {
+            messageKey: i18nKey('errors.walletconnect.sign_request_body'),
+            expected: true,
+        })
+    }
+}
+
 export class WalletConnectPermissionError extends WalletConnectError {
     constructor(message?: string, originalError?: Error) {
         super(message ?? 'Permission denied', originalError, {
@@ -91,6 +101,7 @@ export class WalletConnectInvalidNetworkError extends WalletConnectError {
                 messageKey: i18nKey(
                     'errors.walletconnect.invalid_network_body',
                 ),
+                expected: true,
             },
         )
     }

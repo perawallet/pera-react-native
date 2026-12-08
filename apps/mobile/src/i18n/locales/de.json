@@ -683,6 +683,8 @@
         "rekey_option_standard_description": "Transaktionen werden von einem anderen Konto in deinem Wallet autorisiert.",
         "rekey_option_quantum_title": "Zu einem Quantum-Konto",
         "rekey_option_quantum_description": "Schütze deine Algorand-Transaktionen mit einem quantensicheren Konto in deinem Wallet. Basiert auf den nativen Post-Quanten-Signaturen von Algorand.",
+        "rekey_option_shared_title": "Zu einem Gemeinschaftskonto",
+        "rekey_option_shared_description": "Transaktionen werden von den Signierern eines Gemeinschaftskontos in deinem Wallet autorisiert.",
         "quantum_secure_algorand": "Quantensicher · Algorand",
         "export_share_account": "Konto exportieren/teilen",
         "scan_rekeyed": "Nach rekeyed Konten suchen",
@@ -3153,7 +3155,7 @@
         "to_shared": {
             "intro": {
                 "title": "Zu Gemeinschaftskonto rekeyen",
-                "body": "Verwende die Signierer eines anderen Gemeinschaftskontos, um Transaktionen für dieses Konto zu autorisieren.",
+                "body": "Verwende die Signierer eines Gemeinschaftskontos, um Transaktionen für dieses Konto zu autorisieren.",
                 "learn_more": "Mehr erfahren",
                 "expect_label": "Was dich erwartet",
                 "expect_1": "Zukünftige Transaktionen werden von den Signierern des gewählten Gemeinschaftskontos signiert.",
@@ -3170,7 +3172,7 @@
             },
             "confirm": {
                 "title": "Rekey bestätigen",
-                "body": "Du bist dabei, dieses Gemeinschaftskonto zu einem anderen Gemeinschaftskonto zu rekeyen.",
+                "body": "Du bist dabei, dieses Konto zu einem Gemeinschaftskonto zu rekeyen.",
                 "learn_more": "Mehr erfahren",
                 "summary_label": "Zusammenfassung des Rekeys",
                 "current_auth_label": "Derzeit rekeyed zu",

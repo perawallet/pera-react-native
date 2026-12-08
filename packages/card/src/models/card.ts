@@ -33,17 +33,21 @@ export type CardType = (typeof CardType)[keyof typeof CardType]
 
 /** Non-sensitive card summary from GET /v1/card/status. */
 export type Card = {
-    id: string
+    /** Absent while the card is still being provisioned. */
+    id?: string
     /** Optional — not returned by GET /v1/card/status. */
     holderName?: string
     /** Display value, e.g. "2027/05". Optional — not in the status payload. */
     expiryDate?: string
-    /** Last 4 PAN digits — the only PAN data safe to retain. */
-    panLast4: string
+    /**
+     * Last 4 PAN digits — the only PAN data safe to retain. Absent while the
+     * card is still being provisioned.
+     */
+    panLast4?: string
     status: CardStatus
     type: CardType
-    /** ISO 8601 timestamp. */
-    orderedAt: string
+    /** ISO 8601 timestamp. Absent while the card is still being provisioned. */
+    orderedAt?: string
 }
 
 /**

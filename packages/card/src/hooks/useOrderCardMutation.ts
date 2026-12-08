@@ -15,6 +15,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { orderCard, CardOrderNotVerifiedError } from '../api/card'
 import {
     getCardApiError,
+    isCardAlreadyOrderedError,
     isDuplicateError,
     isNotVerifiedError,
 } from '../api/errors'
@@ -47,7 +48,8 @@ export const useOrderCardMutation = (
                 const apiError = await getCardApiError(error)
                 if (
                     apiError.code === 'CARD_EXISTS' ||
-                    isDuplicateError(apiError)
+                    isDuplicateError(apiError) ||
+                    isCardAlreadyOrderedError(apiError)
                 ) {
                     return
                 }

@@ -118,7 +118,6 @@ describe('createRampQuote request logging', () => {
         expect(errorSpy).toHaveBeenCalledWith(
             'Request error encountered',
             expect.objectContaining({ status: 422 }),
-            { force: true },
         )
     })
 })

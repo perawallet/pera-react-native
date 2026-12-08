@@ -55,15 +55,6 @@ export type RekeyConfirmConfig = {
     warningTestID: string
     /** Navigate to the variant's success screen after a confirmed rekey. */
     onSubmitSuccess: (sourceAddress: string) => void
-    /**
-     * Called when the rekey is a multisig (shared-account) transaction that
-     * gets proposed for cosigning instead of broadcast immediately. The signing
-     * Promise never resolves in that case — the propose surfaces via a
-     * `'proposed'` signing event — so the flow hands off here (exiting to the
-     * pending-signatures sheet) rather than showing the success screen. Omit
-     * for variants whose source is never a shared account.
-     */
-    onProposed?: (sourceAddress: string) => void
 }
 
 export type UseRekeyConfirmScreenResult = {
@@ -85,7 +76,6 @@ export const useRekeyConfirmScreen = ({
     warningCopy,
     warningTestID,
     onSubmitSuccess,
-    onProposed,
 }: RekeyConfirmConfig): UseRekeyConfirmScreenResult => {
     const navigation = useAppNavigation()
 
@@ -96,11 +86,12 @@ export const useRekeyConfirmScreen = ({
     const currentAuth = useFindAccountByAddress(sourceAuthority ?? '', scope)
     const accounts = useAllAccounts()
 
-    // A shared-account rekey is signed via the multisig propose flow, whose
-    // signing Promise never resolves — hand off to the pending-signatures
-    // sheet on the 'proposed' event instead of leaving the CTA spinning.
+    // A source whose authority is a multisig signs through the propose flow,
+    // whose signing Promise never resolves, whatever the target kind. Exit to
+    // Home under the pending-signatures sheet on the 'proposed' event instead
+    // of leaving the CTA spinning; cosigners finish the rekey from there.
     const { markSubmitted, hasHandedOff } = useRekeyProposeHandoff(() =>
-        onProposed?.(sourceAddress),
+        navigation.navigate('TabBar', { screen: 'Home' }),
     )
 
     const { t } = useLanguage()

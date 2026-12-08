@@ -17,6 +17,7 @@ import type {
 } from '@perawallet/wallet-core-accounts'
 import {
     CHART_QUERY_TIMEOUT_MS,
+    isNotFoundError,
     partition,
     queryClient,
     type HistoryPeriod,
@@ -142,6 +143,7 @@ export const fetchAlgorandHoldingBalanceHistory = async (
     network: AlgorandNetworkId,
     signal?: AbortSignal,
 ): Promise<HoldingBalanceHistoryPoint[]> => {
+    // 404 means the backend has no balance history for this holding.
     const response = await queryClient<HoldingBalanceHistoryResponse>({
         backend: 'pera',
         scope: algorandScope(network),
@@ -150,7 +152,11 @@ export const fetchAlgorandHoldingBalanceHistory = async (
         params: { period },
         signal,
         timeout: CHART_QUERY_TIMEOUT_MS,
+    }).catch(error => {
+        if (isNotFoundError(error)) return undefined
+        throw error
     })
+    if (!response) return []
     return (
         response.data?.results?.map(item => ({
             timestamp: Date.parse(item.datetime),

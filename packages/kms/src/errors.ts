@@ -78,6 +78,18 @@ export class InvalidKeyError extends KeyManagementError {
     }
 }
 
+/** A mistyped or wrong recovery phrase, not a key-store fault. */
+export class InvalidMnemonicError extends AppError {
+    constructor(scheme: 'BIP39' | 'algo25', fault: 'checksum' | 'encoding') {
+        super(`Invalid ${scheme} mnemonic ${fault}`, {
+            severity: ErrorSeverity.LOW,
+            category: ErrorCategory.VALIDATION,
+            retryable: false,
+            expected: true,
+        })
+    }
+}
+
 /**
  * A Universal Wallet whose entropy record is missing or unreadable: no passphrase
  * and no EVM keys, though Algorand signing (the XHD root) still works.
