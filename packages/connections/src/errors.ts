@@ -30,6 +30,7 @@ export type ConnectionsErrorCode =
     | 'already-answered'
     | 'no-subscriber'
     | 'not-initialized'
+    | 'signer-cannot-sign-data'
 
 const MESSAGE_KEY_BY_CODE: Record<ConnectionsErrorCode, I18nKey> = {
     'invalid-payload': i18nKey('errors.connections.invalid_payload'),
@@ -45,6 +46,9 @@ const MESSAGE_KEY_BY_CODE: Record<ConnectionsErrorCode, I18nKey> = {
     'already-answered': i18nKey('errors.connections.already_answered'),
     'no-subscriber': i18nKey('errors.connections.no_subscriber'),
     'not-initialized': i18nKey('errors.connections.not_initialized'),
+    'signer-cannot-sign-data': i18nKey(
+        'errors.connections.signer_cannot_sign_data',
+    ),
 }
 
 const FAILURE_BY_CODE: Partial<
