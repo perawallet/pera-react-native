@@ -1209,6 +1209,7 @@
             "import_not_found_google_drive": "No encryption key was found in your Google Drive.",
             "import_still_downloading": "Your encryption key is still downloading from iCloud. Try again in a moment.",
             "import_invalid_file": "This file isn’t a Pera encryption key.",
+            "import_unreadable_file": "Pera couldn’t open this file. Make sure it’s your encryption key file and that it’s downloaded to this device, then try again.",
             "import_unsupported_version": "This encryption key file needs a newer version of Pera.",
             "choose_file_title": "Choose an encryption key",
             "choose_file_description": "More than one encryption key is saved here. Pick the one belonging to the backup you want to restore.",
@@ -1497,6 +1498,10 @@
                 "title": "Network fee too low",
                 "body": "This transaction group's fees are below what the network requires. Please try again."
             },
+            "group_too_large": {
+                "title": "Too many transactions",
+                "body": "Algorand accepts at most {{maxSize}} transactions at once. Try again with fewer."
+            },
             "unknown_node_error": {
                 "title": "Transaction failed",
                 "body": "The network rejected the transaction. Please try again or contact support if the issue persists."
@@ -1652,6 +1657,7 @@
             "invalid_payload": "An app sent a request Pera couldn't understand. Please check the app and try again.",
             "no_handler": "Pera couldn't handle this connection request. Please check the app and try again.",
             "unauthorized_account": "An app asked to sign with an account that isn't part of its connection.",
+            "signer_cannot_sign_data": "This account can't sign data for apps. Watch and shared accounts can't. Choose another account in the app and try again.",
             "unknown_connection": "Pera couldn't find that connection. It may have already been disconnected.",
             "duplicate_kind": "Something went wrong setting up app connections. Please restart Pera and try again.",
             "already_initialized": "Something went wrong setting up app connections. Please restart Pera and try again.",
