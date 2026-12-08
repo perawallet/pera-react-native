@@ -76,6 +76,9 @@ Open Deeplink
 Dismiss Keyboard
     Run Keyword And Ignore Error    Hide Keyboard
 
+Hide Keyboard Over Sheet
+    Dismiss Keyboard
+
 Enter Recovery Phrase
     # The import screen spreads a pasted phrase across its word fields.
     [Arguments]    ${phrase}

@@ -14,6 +14,8 @@ Test Tags           ethereum
 *** Test Cases ***
 Imported Seed Derives The Test Vector Ethereum Address
     [Tags]    id:ethereum.import.address    p0
+    # On an iPhone the 24 words go in a letter at a time (Enter Recovery Phrase), about three minutes alone.
+    [Timeout]    10 minutes
     Import Ethereum Test Vector
     ${address}=    Ethereum Address Of Selected Account
     Should Be Equal As Strings    ${address}    ${ETHEREUM_VECTOR_ADDRESS}    ignore_case=True

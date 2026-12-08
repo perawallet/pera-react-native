@@ -357,7 +357,7 @@ Select Watch Account
     Wait Until Page Contains Element    ${WATCH_INFO_CREATE_BUTTON}    timeout=20s
     Tap    ${WATCH_INFO_CREATE_BUTTON}
     Wait Until Page Contains Element    ${WATCH_ADDRESS_INPUT}    timeout=20s
-    Input Text    ${WATCH_ADDRESS_INPUT}    ${address}
+    Type Exactly    ${WATCH_ADDRESS_INPUT}    ${address}
     Dismiss Keyboard
     Tap    ${WATCH_SUBMIT_BUTTON}
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}

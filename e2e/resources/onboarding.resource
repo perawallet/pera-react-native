@@ -113,7 +113,7 @@ Create Wallet Named
     Tap    ${CREATE_WALLET_BUTTON}
     Accept Terms Until    ${ACCOUNT_NAME_INPUT}
     Clear Text    ${ACCOUNT_NAME_INPUT}
-    Input Text    ${ACCOUNT_NAME_INPUT}    ${name}
+    Type Exactly    ${ACCOUNT_NAME_INPUT}    ${name}
     Dismiss Keyboard
     # The button rides above the keyboard and drops back as it closes: a tap aimed at where it was
     # lands on nothing, and the screen stays put with no error.
@@ -347,7 +347,7 @@ Type Account Name
     [Arguments]    ${name}
     Wait Until Page Contains Element    ${ACCOUNT_NAME_INPUT}    timeout=60s
     Clear Text    ${ACCOUNT_NAME_INPUT}
-    Input Text    ${ACCOUNT_NAME_INPUT}    ${name}
+    Type Exactly    ${ACCOUNT_NAME_INPUT}    ${name}
 
 Account Name Should Be Refused
     [Documentation]    The error alone would still let Finish create the duplicate, so both are checked.

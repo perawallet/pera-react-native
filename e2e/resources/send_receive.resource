@@ -208,7 +208,7 @@ Choose Own Address As Recipient
     [Arguments]    ${address}=${FUNDED_ADDRESS}
     # Typed into without focus, the controlled field drops the text; a tap focuses it first.
     Tap    ${ADDRESS_SEARCH_INPUT}
-    Input Text    ${ADDRESS_SEARCH_INPUT}    ${address}
+    Type Exactly    ${ADDRESS_SEARCH_INPUT}    ${address}
     ${row}=    Set Variable    tid=account_result_row_${address}
     Wait Until Page Contains Element    ${row}    timeout=15s
     Dismiss Keyboard

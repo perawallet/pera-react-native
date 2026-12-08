@@ -38,7 +38,7 @@ Native Search Takes A Typed Address
     Require Native Discover
     Tap    ${DISCOVER_HOME_SEARCH}
     Wait Until Page Contains Element    ${DISCOVER_SEARCH_INPUT}    timeout=15s
-    Input Text    ${DISCOVER_SEARCH_INPUT}    example.com
+    Type Exactly    ${DISCOVER_SEARCH_INPUT}    example.com
     Wait Until Page Contains Element    ${DISCOVER_SEARCH_TYPED_URL}    timeout=15s
     Tap    ${DISCOVER_SEARCH_CANCEL}
     Wait Until Page Contains Element    ${DISCOVER_HOME_SCREEN}    timeout=15s

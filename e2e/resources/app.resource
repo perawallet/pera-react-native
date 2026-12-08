@@ -130,7 +130,7 @@ Create Wallet
     Wait Until Page Contains Element    ${ACCOUNT_NAME_INPUT}    timeout=30s
     # The field is prefilled with the truncated address; without clearing, the name becomes both.
     Clear Text    ${ACCOUNT_NAME_INPUT}
-    Input Text    ${ACCOUNT_NAME_INPUT}    E2E
+    Type Exactly    ${ACCOUNT_NAME_INPUT}    E2E
     # The field takes focus and the keyboard lifts Finish while it settles.
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
     Tap    ${ACCOUNT_FINISH_BUTTON}
@@ -165,7 +165,7 @@ Dismiss Startup Prompts
     ${any}=    Run Keyword And Return Status    Page Should Contain Element    ${STARTUP_PROMPT_ANY}
     IF    not ${any}    RETURN    ${False}
     # A focused field's keyboard can cover a sheet prompt's buttons, and a tap there types instead.
-    Dismiss Keyboard
+    Hide Keyboard Over Sheet
     FOR    ${id}    IN    @{STARTUP_PROMPT_IDS}
         Tap If Present    tid=${id}
     END
@@ -246,13 +246,30 @@ Type Exactly
     ...                Logs what landed, so never type a recovery phrase through this.
     [Arguments]    ${locator}    ${text}
     FOR    ${attempt}    IN RANGE    3
-        Clear Text    ${locator}
-        Input Text    ${locator}    ${text}
+        Type Into Field    ${locator}    ${text}    slow=${{ $attempt > 0 }}
         ${landed}=    Get Text    ${locator}
         IF    $landed == $text    RETURN
         Log    ${locator} took "${landed}" rather than "${text}"; typing it again.    level=WARN
     END
     Fail    ${locator} kept mistyping "${text}": the field holds "${landed}".
+
+Type Into Field
+    [Documentation]    Clears and types. Slow sends one letter at a time: a field that re-renders on
+    ...                every keystroke (the recovery words' suggestions, the contact address check)
+    ...                drops letters when XCUITest types a whole word, and a 0.15s gap lets each land.
+    [Arguments]    ${locator}    ${text}    ${slow}=${False}
+    Clear Text    ${locator}
+    IF    ${slow}
+        # One lookup per word: finding the field again for every letter costs ~1s on a device.
+        ${field}=    Get Webelement    ${locator}
+        ${letters}=    Evaluate    list($text)
+        FOR    ${letter}    IN    @{letters}
+            Input Text    ${field}    ${letter}
+            Sleep    0.15s
+        END
+    ELSE
+        Input Text    ${locator}    ${text}
+    END
 
 Capture Failure Screenshot
     [Documentation]    Test Teardown for every suite. Skips the screenshot while a recovery phrase can

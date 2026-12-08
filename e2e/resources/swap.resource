@@ -194,7 +194,7 @@ Open Receive Asset Picker
 
 Search Assets
     [Arguments]    ${term}
-    Input Text    ${ASSET_SEARCH_INPUT}    ${term}
+    Type Exactly    ${ASSET_SEARCH_INPUT}    ${term}
     Dismiss Keyboard
 
 Receive Rows Or Skip

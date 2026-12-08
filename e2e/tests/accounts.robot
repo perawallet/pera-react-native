@@ -155,7 +155,7 @@ Rename Saves The New Name
     Open Account Option    ${OPTION_RENAME}
     Wait Until Settled    ${RENAME_SAVE_BUTTON}
     Clear Text    ${RENAME_INPUT}
-    Input Text    ${RENAME_INPUT}    ${name}
+    Type Exactly    ${RENAME_INPUT}    ${name}
     Tap    ${RENAME_SAVE_BUTTON}
     Wait Until Page Does Not Contain Element    ${RENAME_INPUT}    timeout=10s
     Go Home

@@ -57,7 +57,7 @@ Rename Selected Account
     Wait Until Settled    ${RENAME_SAVE_BUTTON}
     ${previous}=    Get Text    ${RENAME_INPUT}
     Clear Text    ${RENAME_INPUT}
-    Input Text    ${RENAME_INPUT}    ${name}
+    Type Exactly    ${RENAME_INPUT}    ${name}
     Tap    ${RENAME_SAVE_BUTTON}
     Wait Until Page Does Not Contain Element    ${RENAME_INPUT}    timeout=10s
     RETURN    ${previous}

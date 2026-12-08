@@ -258,7 +258,7 @@ Add Participant
     [Documentation]    The sheet closes only once the app has checked the address remotely.
     [Arguments]    ${address}
     Open Participant Search
-    Input Text    ${ADDRESS_SEARCH_INPUT}    ${address}
+    Type Exactly    ${ADDRESS_SEARCH_INPUT}    ${address}
     ${add}=    Test Id    address-search-add-icon
     Wait Until Page Contains Element    ${add}    timeout=15s
     Tap    ${add}
@@ -334,7 +334,7 @@ Open Name Shared Account
 Enter Account Name
     [Arguments]    ${name}
     Clear Text    ${ACCOUNT_NAME_INPUT}
-    Input Text    ${ACCOUNT_NAME_INPUT}    ${name}
+    Type Exactly    ${ACCOUNT_NAME_INPUT}    ${name}
     Dismiss Keyboard
 
 Finish Account
@@ -460,7 +460,7 @@ Ensure Watch Account
     Wait Until Settled    ${WATCH_INFO_CREATE_BUTTON}
     Tap    ${WATCH_INFO_CREATE_BUTTON}
     Wait Until Page Contains Element    ${WATCH_ADDRESS_INPUT}    timeout=15s
-    Input Text    ${WATCH_ADDRESS_INPUT}    ${WATCH_ADDRESS}
+    Type Exactly    ${WATCH_ADDRESS_INPUT}    ${WATCH_ADDRESS}
     Dismiss Keyboard
     ${new}=    Run Keyword And Return Status
     ...    Expect Element    ${WATCH_SUBMIT_BUTTON}    enabled    timeout=2s    loglevel=NONE

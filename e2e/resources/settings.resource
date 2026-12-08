@@ -186,7 +186,7 @@ Search Currency
     [Arguments]    ${term}
     Tap    ${CURRENCY_SEARCH_INPUT}
     Clear Text    ${CURRENCY_SEARCH_INPUT}
-    Input Text    ${CURRENCY_SEARCH_INPUT}    ${term}
+    Type Exactly    ${CURRENCY_SEARCH_INPUT}    ${term}
     # With the keyboard up, the first tap on a result only dismisses the keyboard.
     Dismiss Keyboard
 

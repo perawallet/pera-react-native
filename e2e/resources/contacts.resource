@@ -13,6 +13,7 @@ ${CONTACTS_EMPTY_ADD_BUTTON}        tid=contacts_empty_add_button
 ${ADD_CONTACT_BUTTON}               tid=add_contact_button
 ${CONTACT_NAME_INPUT}               tid=contact_name_input
 ${CONTACT_ADDRESS_INPUT}            tid=contact_address_input
+${CONTACT_ADDRESS_ROW_ALGORAND}     tid=contact_address_row_algorand
 ${CONTACT_ADD_ADDRESS_BUTTON}       tid=contact_add_address_button
 ${VIEW_CONTACT_SHARE_BUTTON}        tid=view_contact_share_button
 ${VIEW_CONTACT_EDIT_BUTTON}         tid=view_contact_edit_button
@@ -56,7 +57,7 @@ Open Add Contact From Empty State
 Fill Contact Form
     [Arguments]    ${name}    ${address}
     Clear Text    ${CONTACT_NAME_INPUT}
-    Input Text    ${CONTACT_NAME_INPUT}    ${name}
+    Type Exactly    ${CONTACT_NAME_INPUT}    ${name}
     # A contact holds an address per chain family now, so the form opens with no address field
     # at all: Add address reveals one. Without this the fill went straight at an input that is
     # not on screen yet.
@@ -67,10 +68,26 @@ Fill Contact Form
         Tap    ${CONTACT_ADD_ADDRESS_BUTTON}
         Wait Until Page Contains Element    ${CONTACT_ADDRESS_INPUT}    timeout=15s
     END
-    Clear Text    ${CONTACT_ADDRESS_INPUT}
-    Input Text    ${CONTACT_ADDRESS_INPUT}    ${address}
+    Type Contact Address    ${address}
     # An open keyboard takes the next header tap to close itself.
     Dismiss Keyboard
+
+Type Contact Address
+    [Documentation]    Types an Algorand address into the add-contact field, retrying a mistyped one.
+    ...
+    ...                A valid address is committed into a chain row and the field goes away, so the
+    ...                field cannot be read back once it worked. The address checksum means a mistyped
+    ...                address never commits, so the row appearing is proof it went in whole.
+    [Arguments]    ${address}
+    FOR    ${attempt}    IN RANGE    3
+        Type Into Field    ${CONTACT_ADDRESS_INPUT}    ${address}    slow=${{ $attempt > 0 }}
+        ${committed}=    Run Keyword And Return Status
+        ...    Wait Until Page Contains Element    ${CONTACT_ADDRESS_ROW_ALGORAND}    timeout=3s
+        IF    ${committed}    RETURN
+        ${landed}=    Get Text    ${CONTACT_ADDRESS_INPUT}
+        Log    ${CONTACT_ADDRESS_INPUT} took "${landed}" rather than "${address}"; typing it again.    level=WARN
+    END
+    Fail    ${CONTACT_ADDRESS_INPUT} kept mistyping "${address}": the field holds "${landed}".
 
 Open Contact
     [Arguments]    ${address}

@@ -9,7 +9,6 @@ Resource            security.resource
 *** Variables ***
 # A valid address that is not in the suite wallet: the contacts fixture's (contacts.resource).
 ${LINK_ADDRESS}                 CBLWUBRWCWNKZ2Y2Q5HFKN7XISNBVAN47422MZOKH5OGCZ3H5JYLTDPLOA
-${CONTACT_ADDRESS_ROW_ALGORAND}     tid=contact_address_row_algorand
 ${LINK_LABEL}                   E2E Link Contact
 ${LINK_LABEL_ENCODED}           E2E%20Link%20Contact
 # Links carry base units; the amount screen shows ALGO, which has 6 decimals.

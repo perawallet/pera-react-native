@@ -92,7 +92,7 @@ Edited Name Is Saved
     Open Contact    ${FIXTURE_CONTACT_ADDRESS}
     Open Edit Contact
     Clear Text    ${CONTACT_NAME_INPUT}
-    Input Text    ${CONTACT_NAME_INPUT}    ${EDITED_CONTACT_NAME}
+    Type Exactly    ${CONTACT_NAME_INPUT}    ${EDITED_CONTACT_NAME}
     Tap    ${EDIT_CONTACT_DONE_BUTTON}
     Contact Should Show Name    ${EDITED_CONTACT_NAME}
 

@@ -93,12 +93,39 @@ Dismiss Keyboard
     # Header taps work with the keyboard up on iOS, and Hide Keyboard costs ~3s failing there.
     No Operation
 
+Hide Keyboard Over Sheet
+    [Documentation]    A sheet that opens while a field is focused sits under the keyboard, and taps
+    ...                meant for its buttons type instead. WebDriverAgent cannot hide an iPhone
+    ...                keyboard by itself, so this presses Return.
+    ${shown}=    Run Keyword And Return Status
+    ...    Page Should Contain Element    class=XCUIElementTypeKeyboard    loglevel=NONE
+    IF    ${shown}
+        Run Keyword And Ignore Error    Execute Script    mobile: hideKeyboard    keys=${{ ['Return'] }}
+    END
+
 Enter Recovery Phrase
-    # Typing the whole phrase into one field breaks words apart on iOS, so fill each field.
+    [Documentation]    Typing the whole phrase into one field breaks words apart on iOS, so each
+    ...                field is typed a letter at a time and read back: typed whole, a word on a
+    ...                device loses letters or runs on into the next field. The caller holds logging
+    ...                off, and the failure names only the field.
     [Arguments]    ${phrase}
     @{words}=    Split String    ${phrase}
+    FOR    ${pass}    IN RANGE    3
+        VAR    ${clean}    ${True}
+        FOR    ${i}    ${word}    IN ENUMERATE    @{words}
+            ${field}=    Set Variable    tid=import_account_word_input_${i}
+            # A snapshot taken while the screen re-renders can briefly miss a field.
+            Wait Until Page Contains Element    ${field}    timeout=10s
+            ${landed}=    Get Text    ${field}
+            IF    $landed == $word    CONTINUE
+            VAR    ${clean}    ${False}
+            Type Into Field    ${field}    ${word}    slow=${True}
+        END
+        IF    ${clean}    RETURN
+    END
     FOR    ${i}    ${word}    IN ENUMERATE    @{words}
-        Input Text    tid=import_account_word_input_${i}    ${word}
+        ${landed}=    Get Text    tid=import_account_word_input_${i}
+        IF    $landed != $word    Fail    Recovery word ${{ $i + 1 }} kept mistyping.
     END
 
 Enter Restore Passphrase
