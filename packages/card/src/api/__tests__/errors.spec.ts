@@ -20,6 +20,7 @@ import {
     isInvalidCredentialsError,
     isAlreadyCreatedError,
     isUserAlreadyCreatedError,
+    isCardAlreadyOrderedError,
     isDuplicateError,
     isNotVerifiedError,
 } from '../errors'
@@ -426,6 +427,30 @@ describe('isDuplicateError', () => {
     it('is false for unrelated failures', () => {
         expect(isDuplicateError({ status: 500, message: 'boom' })).toBe(false)
         expect(isDuplicateError({})).toBe(false)
+    })
+})
+
+describe('isCardAlreadyOrderedError', () => {
+    it("matches Baanx's order refusal for a user who already holds a card", () => {
+        expect(
+            isCardAlreadyOrderedError({
+                status: 400,
+                message: 'User already have a card',
+            }),
+        ).toBe(true)
+        expect(
+            isCardAlreadyOrderedError({ message: 'User already has a card' }),
+        ).toBe(true)
+    })
+
+    it('does not match other order failures', () => {
+        expect(
+            isCardAlreadyOrderedError({
+                status: 400,
+                message: 'Could not order card',
+            }),
+        ).toBe(false)
+        expect(isCardAlreadyOrderedError({})).toBe(false)
     })
 })
 

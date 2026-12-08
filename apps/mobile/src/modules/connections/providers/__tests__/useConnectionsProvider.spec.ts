@@ -85,6 +85,8 @@ const mockImport = vi.fn(async () => {
     return { imported: 0, skipped: 0 }
 })
 const mockInitialize = vi.fn(async () => void order.push('initialize'))
+const mockTeardown = vi.fn(async () => {})
+const mockCreateRegistry = vi.fn()
 
 // Captures the listener `useConnectionsProvider` passes to
 // `subscribeToProposals`, so tests can call it directly to simulate a
@@ -219,26 +221,31 @@ vi.mock('@perawallet/wallet-core-connections', async importOriginal => ({
     ...(await importOriginal<
         typeof import('@perawallet/wallet-core-connections')
     >()),
-    createConnectionRegistry: () => ({
-        register: mockRegister,
-        initialize: mockInitialize,
-        teardown: vi.fn(async () => {}),
-        notify: mockNotify,
-        subscribeToProposals: (listener: (proposal: MockProposal) => void) => {
-            proposalSubscription.listener = listener
-            return () => {
-                proposalSubscription.listener = null
-            }
-        },
-        subscribeToErrors: (
-            listener: (error: Error, scope?: ErrorScope) => void,
-        ) => {
-            errorSubscription.listener = listener
-            return () => {
-                errorSubscription.listener = null
-            }
-        },
-    }),
+    createConnectionRegistry: (...args: unknown[]) => {
+        mockCreateRegistry(...args)
+        return {
+            register: mockRegister,
+            initialize: mockInitialize,
+            teardown: mockTeardown,
+            notify: mockNotify,
+            subscribeToProposals: (
+                listener: (proposal: MockProposal) => void,
+            ) => {
+                proposalSubscription.listener = listener
+                return () => {
+                    proposalSubscription.listener = null
+                }
+            },
+            subscribeToErrors: (
+                listener: (error: Error, scope?: ErrorScope) => void,
+            ) => {
+                errorSubscription.listener = listener
+                return () => {
+                    errorSubscription.listener = null
+                }
+            },
+        }
+    },
     useConnectionSigningAdapter: mockUseSigningAdapter,
     waitForAccountsHydration: mockWaitForAccountsHydration,
     // The real one subscribes to the account and network stores, which the
@@ -322,6 +329,8 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 const { getActiveConnectionRegistry } =
     await import('@perawallet/wallet-core-connections')
 const { useConnectionsProvider } = await import('../useConnectionsProvider')
+const { resetConnectionsRuntimeForTesting } =
+    await import('../connectionsRuntimeReset')
 const { deliverApprove } =
     await import('@modules/walletconnect/utils/activeV1Delivery')
 
@@ -337,6 +346,9 @@ describe('useConnectionsProvider', () => {
         keystoreReady = Promise.resolve()
         mockImport.mockClear()
         mockInitialize.mockClear()
+        mockTeardown.mockClear()
+        mockCreateRegistry.mockClear()
+        resetConnectionsRuntimeForTesting()
         mockRegister.mockClear()
         mockCreateV1.mockClear()
         mockCreateV2.mockClear()
@@ -488,6 +500,22 @@ describe('useConnectionsProvider', () => {
 
         unmount()
         expect(getActiveConnectionRegistry()).toBeNull()
+    })
+
+    it('keeps one registry and v1 handler across an unmount and a remount, and boots it again', async () => {
+        gate.isChecking = false
+        const first = renderHook(() => useConnectionsProvider())
+        await waitFor(() => expect(mockInitialize).toHaveBeenCalledTimes(1))
+        first.unmount()
+        await waitFor(() => expect(mockTeardown).toHaveBeenCalledTimes(1))
+
+        const second = renderHook(() => useConnectionsProvider())
+
+        expect(second.result.current).toBe(first.result.current)
+        expect(mockCreateRegistry).toHaveBeenCalledTimes(1)
+        expect(mockCreateV1).toHaveBeenCalledTimes(1)
+        await waitFor(() => expect(mockInitialize).toHaveBeenCalledTimes(2))
+        expect(mockTeardown).toHaveBeenCalledTimes(1)
     })
 
     // The multisig handoff resolver mounts beside this provider and answers a

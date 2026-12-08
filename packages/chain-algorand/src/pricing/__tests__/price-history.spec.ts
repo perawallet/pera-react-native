@@ -23,6 +23,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     }
 })
 
+import { PeraNetworkError } from '@perawallet/wallet-core-shared'
 import { fetchPriceHistory } from '../price-history'
 
 describe('fetchPriceHistory', () => {
@@ -53,5 +54,24 @@ describe('fetchPriceHistory', () => {
 
         expect(point?.timestamp).toBe(Date.parse('2025-01-15T12:00:00Z'))
         expect(point?.usdPrice.toFixed()).toBe('2.5')
+    })
+
+    test('answers an empty chart when the backend has no chart for the asset', async () => {
+        queryClientMock.mockRejectedValue(
+            new PeraNetworkError('client', { status: 404 }),
+        )
+
+        await expect(
+            fetchPriceHistory('123', 'one-day', 'mainnet'),
+        ).resolves.toEqual([])
+    })
+
+    test('still rejects on a server failure', async () => {
+        const failure = new PeraNetworkError('server', { status: 500 })
+        queryClientMock.mockRejectedValue(failure)
+
+        await expect(
+            fetchPriceHistory('123', 'one-day', 'mainnet'),
+        ).rejects.toBe(failure)
     })
 })

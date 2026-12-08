@@ -219,6 +219,32 @@ describe('PeraNetworkError.fromKyErrorWithBody', () => {
         expect(result.backendCode).toBe('chain_not_enabled')
     })
 
+    it('marks a listed backend code expected and keeps it readable', async () => {
+        const error = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, { code: 'some_refusal' }),
+            ['some_refusal'],
+        )
+
+        expect(error.metadata.expected).toBe(true)
+        expect(isExpectedError(error)).toBe(true)
+        expect(error.backendCode).toBe('some_refusal')
+    })
+
+    it('keeps an unlisted backend code reportable', async () => {
+        const body = { code: 'some_refusal' }
+
+        const unlisted = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, body),
+            ['amount_too_low'],
+        )
+        const noList = await PeraNetworkError.fromKyErrorWithBody(
+            makeHttpErrorWithBody(422, body),
+        )
+
+        expect(isExpectedError(unlisted)).toBe(false)
+        expect(isExpectedError(noList)).toBe(false)
+    })
+
     it('leaves backendCode unset for a non-string code field', async () => {
         const error = await PeraNetworkError.fromKyErrorWithBody(
             makeHttpErrorWithBody(422, { code: 7 }),
@@ -444,6 +470,18 @@ describe('expected-error classification', () => {
 
     it.each(['client', 'unknown'] as const)('%s is not expected', kind => {
         expect(isExpectedError(new PeraNetworkError(kind))).toBe(false)
+    })
+
+    it('a throttled 429 client error is expected', () => {
+        expect(
+            isExpectedError(new PeraNetworkError('client', { status: 429 })),
+        ).toBe(true)
+    })
+
+    it.each([404, 422])('a %i client error is not expected', status => {
+        expect(
+            isExpectedError(new PeraNetworkError('client', { status })),
+        ).toBe(false)
     })
 })
 

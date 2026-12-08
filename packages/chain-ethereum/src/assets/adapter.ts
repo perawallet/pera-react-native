@@ -658,6 +658,7 @@ const getPrices =
                               {
                                   assetRef: refById.get(row.assetId)!,
                                   usdPrice: row.usdPrice,
+                                  usdChange24hPercent: row.usdChange24hPercent,
                               },
                           ]
                         : []

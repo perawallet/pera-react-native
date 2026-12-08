@@ -11,9 +11,11 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
+import { Decimal } from 'decimal.js'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
+    isRouterSlippage,
     useSwapSettings,
     type SwapConfigurationResult,
 } from '@perawallet/wallet-core-swaps'
@@ -63,12 +65,22 @@ const isBalanceInvalid = (text: string): boolean => {
     return value < MIN_BALANCE_PERCENT || value > MAX_BALANCE_PERCENT
 }
 
+// The router refuses "1." and ".5", so what it receives is the canonical form.
+const toCanonicalSlippage = (text: string): Nullable<string> => {
+    try {
+        return new Decimal(text).toFixed()
+    } catch {
+        return null
+    }
+}
+
 const isSlippageInvalid = (text: string): boolean => {
     if (text === '') return false
-    const value = Number(text)
-    if (Number.isNaN(value)) return true
-    if (value === 0) return false
-    return value < MIN_SLIPPAGE || value > MAX_SLIPPAGE
+    const canonical = toCanonicalSlippage(text)
+    if (canonical === null) return true
+    const value = Number(canonical)
+    if (value < MIN_SLIPPAGE || value > MAX_SLIPPAGE) return true
+    return !isRouterSlippage(canonical)
 }
 
 const presetMatching = <T extends number>(
@@ -164,9 +176,7 @@ export const useSwapConfigurationContent = ({
                 : null
 
         const slippageTolerance =
-            slippageText !== '' && !Number.isNaN(Number(slippageText))
-                ? slippageText
-                : null
+            slippageText === '' ? null : toCanonicalSlippage(slippageText)
 
         onApply({
             balancePercentage,

@@ -21,6 +21,7 @@ import { BackupReminderWriteDownScreen } from '../screens/BackupReminderWriteDow
 import { BackupReminderMnemonicScreen } from '../screens/BackupReminderMnemonicScreen'
 import { BackupVerificationScreen } from '../screens/BackupVerificationScreen'
 import { BackupReminderSuccessScreen } from '../screens/BackupReminderSuccessScreen'
+import { BackupRestorePassphraseScreen } from '../screens/BackupRestorePassphraseScreen'
 import type { BackupStackParamList } from './types'
 
 export type { BackupStackParamList } from './types'
@@ -63,6 +64,10 @@ export const BackupStackNavigator = () => {
                 name='BackupSuccess'
                 options={{ headerShown: false }}
                 component={BackupReminderSuccessScreen}
+            />
+            <Stack.Screen
+                name='BackupRestorePassphrase'
+                component={BackupRestorePassphraseScreen}
             />
         </Stack.Navigator>
     )

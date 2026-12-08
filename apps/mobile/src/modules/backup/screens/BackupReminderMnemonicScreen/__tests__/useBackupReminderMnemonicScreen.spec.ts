@@ -20,9 +20,11 @@ const nav = vi.hoisted(() => {
     const listeners = new Map<string, () => void>()
     const navigate = vi.fn()
     const goBack = vi.fn()
+    const replace = vi.fn()
     return {
         navigate,
         goBack,
+        replace,
         addListener: (event: string, cb: () => void) => {
             listeners.set(event, cb)
             return () => listeners.delete(event)
@@ -32,6 +34,7 @@ const nav = vi.hoisted(() => {
             listeners.clear()
             navigate.mockClear()
             goBack.mockClear()
+            replace.mockClear()
         },
     }
 })
@@ -89,10 +92,15 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         ),
 }))
 
+const MissingEntropyError = vi.hoisted(
+    () => class MissingEntropyError extends Error {},
+)
+
 vi.mock('@perawallet/wallet-core-kms', () => ({
     zeroBytes: (buffer: Uint16Array | null) => {
         buffer?.fill(0)
     },
+    MissingEntropyError,
 }))
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
@@ -113,6 +121,10 @@ describe('useBackupReminderMnemonicScreen', () => {
     beforeEach(() => {
         nav.reset()
         executeWithMnemonic.mockClear()
+        executeWithMnemonic.mockImplementation(handler => {
+            handler(Uint16Array.from([10, 20, 30]))
+            return Promise.resolve()
+        })
         requirePinVerification.mockResolvedValue(true)
     })
 
@@ -202,5 +214,21 @@ describe('useBackupReminderMnemonicScreen', () => {
         await waitFor(() => expect(result.current.wordIndices).not.toBe(first))
 
         expect(Array.from(first)).toEqual([0, 0, 0])
+    })
+
+    it('offers to restore a passphrase this device can’t read, in place of the screen', async () => {
+        executeWithMnemonic.mockImplementation(() =>
+            Promise.reject(new MissingEntropyError()),
+        )
+
+        const { result } = renderHook(() => useBackupReminderMnemonicScreen())
+
+        await waitFor(() => expect(result.current.isEntropyMissing).toBe(true))
+        act(() => {
+            result.current.onRestore()
+        })
+        expect(nav.replace).toHaveBeenCalledWith('BackupRestorePassphrase', {
+            address: 'ADDR',
+        })
     })
 })

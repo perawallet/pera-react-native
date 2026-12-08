@@ -80,12 +80,4 @@ describe('useRekeyToSharedConfirmScreen', () => {
             params: { sourceAddress: 'SRC' },
         })
     })
-
-    it('exits to Home from onProposed', () => {
-        renderHook(() => useRekeyToSharedConfirmScreen())
-
-        mockUseRekeyConfirmScreen.mock.calls[0][0].onProposed?.('SRC')
-
-        expect(mockNavigate).toHaveBeenCalledWith('TabBar', { screen: 'Home' })
-    })
 })

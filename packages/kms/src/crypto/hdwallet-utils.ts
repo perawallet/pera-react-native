@@ -15,6 +15,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { entropyToMnemonic as entropyToMnemonicLib } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/english.js'
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { InvalidMnemonicError } from '../errors'
 import {
     BITS_PER_BYTE,
     BITS_PER_MNEMONIC_WORD,
@@ -200,9 +201,23 @@ export const indicesToEntropy = (indices: Uint16Array): Uint8Array => {
     const expected = sha256(entropy)[0] >> (BITS_PER_BYTE - checksumBitCount)
     if ((acc & ((1 << checksumBitCount) - 1)) !== expected) {
         zeroBytes(entropy)
-        throw new Error('Invalid BIP39 mnemonic checksum')
+        throw new InvalidMnemonicError('BIP39', 'checksum')
     }
     return entropy
+}
+
+/** Whether `indices` are a well-formed BIP39 phrase: a supported length and a matching checksum. */
+export const isValidBip39Indices = (indices: Uint16Array): boolean => {
+    try {
+        const entropy = indicesToEntropy(indices)
+        try {
+            return true
+        } finally {
+            zeroBytes(entropy)
+        }
+    } catch {
+        return false
+    }
 }
 
 /**

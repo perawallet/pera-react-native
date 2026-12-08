@@ -21,6 +21,13 @@ const appErrorWith = (expected?: boolean) =>
         expected,
     })
 
+const appErrorWithOriginal = (originalError: Error) =>
+    new AppError(
+        'wrapper',
+        { severity: ErrorSeverity.MEDIUM, category: ErrorCategory.NETWORK },
+        originalError,
+    )
+
 describe('isExpectedError', () => {
     test('is true for an AppError explicitly flagged expected', () => {
         expect(isExpectedError(appErrorWith(true))).toBe(true)
@@ -86,6 +93,56 @@ describe('isExpectedError', () => {
             expect(isExpectedError({ response: { status } })).toBe(false)
         },
     )
+
+    describe('an AppError carrying an HTTP status', () => {
+        class StatusError extends AppError {
+            constructor(
+                public readonly status: number,
+                originalError?: Error,
+            ) {
+                super(
+                    'status',
+                    {
+                        severity: ErrorSeverity.MEDIUM,
+                        category: ErrorCategory.NETWORK,
+                        expected: false,
+                    },
+                    originalError,
+                )
+            }
+        }
+        const kyShaped = (status: number) =>
+            Object.assign(new Error('http'), { response: { status } })
+
+        test.each([429, 503])(
+            'is true for its own status %i despite expected: false',
+            status => {
+                expect(isExpectedError(new StatusError(status))).toBe(true)
+            },
+        )
+
+        test.each([404, 422])('is false for its own status %i', status => {
+            expect(isExpectedError(new StatusError(status))).toBe(false)
+        })
+
+        test('is true when the wrapped original error has a 5xx response', () => {
+            const wrapped = appErrorWithOriginal(kyShaped(503))
+            expect(isExpectedError(wrapped)).toBe(true)
+        })
+
+        test('is true through a chain of AppErrors ending in a 429', () => {
+            const chain = appErrorWithOriginal(
+                appErrorWithOriginal(kyShaped(429)),
+            )
+            expect(isExpectedError(chain)).toBe(true)
+        })
+
+        test('is false when the wrapped original error has a 4xx response', () => {
+            expect(isExpectedError(appErrorWithOriginal(kyShaped(422)))).toBe(
+                false,
+            )
+        })
+    })
 
     test('is false for a plain error', () => {
         expect(isExpectedError(new Error('something broke'))).toBe(false)

@@ -22,6 +22,7 @@ import {
     KeyAccessError,
     KeyManagementError,
     KeyNotFoundError,
+    MissingEntropyError,
 } from '../../errors'
 import { SeedScheme, SIGNING_ACCESS_DOMAIN } from '../../constants'
 import { entropyChildMetadata } from '../../utils'
@@ -196,9 +197,56 @@ describe('createKmsCore secp256k1', () => {
             keys = [seedKey()]
 
             await expect(deriveFirst()).rejects.toBeInstanceOf(
-                KeyManagementError,
+                MissingEntropyError,
             )
             expectNoKeystoreCall()
+        })
+
+        test('reports an entropy secret that cannot be read as missing entropy', async () => {
+            const withSecrets = () =>
+                ({
+                    ...keyStore(),
+                    secrets: {
+                        get: vi.fn(async () => {
+                            throw new Error('decrypt failed')
+                        }),
+                    },
+                }) as unknown as KeyStoreAPI
+            const core = createKmsCore({
+                keyStore: withSecrets,
+                keys: () => keys,
+            })
+
+            await expect(
+                core.deriveSecp256k1Child(
+                    SEED_ID,
+                    { path: FIRST_PATH, id: FIRST_ID },
+                    SIGNING_ACCESS_DOMAIN,
+                ),
+            ).rejects.toBeInstanceOf(MissingEntropyError)
+            expect(deriveFromSeed).not.toHaveBeenCalled()
+        })
+
+        test('zeroes the entropy it reads to check before deriving', async () => {
+            const read = new Uint8Array(32).fill(5)
+            const withSecrets = () =>
+                ({
+                    ...keyStore(),
+                    secrets: { get: vi.fn(async () => read) },
+                }) as unknown as KeyStoreAPI
+            const core = createKmsCore({
+                keyStore: withSecrets,
+                keys: () => keys,
+            })
+
+            await core.deriveSecp256k1Child(
+                SEED_ID,
+                { path: FIRST_PATH, id: FIRST_ID },
+                SIGNING_ACCESS_DOMAIN,
+            )
+
+            expect(deriveFromSeed).toHaveBeenCalledOnce()
+            expect(isZero(read)).toBe(true)
         })
 
         test('a foreign domain is refused before any keystore call', async () => {

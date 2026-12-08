@@ -11,6 +11,7 @@
  */
 
 import { AppError } from './base'
+import type { Optional } from '../utils/types'
 
 /**
  * React Native's fetch rejects with a plain `Error` whose message is the only
@@ -84,18 +85,51 @@ const readStatus = (error: unknown): number | undefined => {
     return typeof status === 'number' ? status : undefined
 }
 
+const MAX_STATUS_DEPTH = 8
+
+const readOwnStatus = (error: unknown): Optional<number> => {
+    if (typeof error !== 'object' || error === null) return undefined
+    const status = (error as { status?: unknown }).status
+    return typeof status === 'number' ? status : undefined
+}
+
+// A domain error can wrap a transport error (`AppError` -> `PeraNetworkError`
+// -> ky `HTTPError`), so the HTTP status is found by walking `originalError`
+// rather than only reading the outermost error.
+const readHttpStatus = (error: AppError): Optional<number> => {
+    let current: unknown = error
+    for (let depth = 0; depth < MAX_STATUS_DEPTH; depth++) {
+        if (!(current instanceof AppError)) return readStatus(current)
+        const status = readOwnStatus(current) ?? readStatus(current)
+        if (status !== undefined) return status
+        current = current.originalError
+    }
+    return undefined
+}
+
+// 5xx is an upstream outage and 429 is a throttling signal; both are
+// retryable and neither is our defect. 4xx is deliberately excluded --
+// that is where our own bad requests live.
+const isThrottleOrUpstreamStatus = (status: Optional<number>): boolean =>
+    status !== undefined && (status >= 500 || status === 429)
+
 /**
  * True for failures caused by the environment, the OS or the user rather than
  * by our code — the ones that must not become Crashlytics non-fatals.
  *
- * Classification is driven by types we own (`ErrorMetadata.expected`) plus
- * three structural fallbacks for throwables that never reach one of our
- * classes. Deliberately never a free-form message heuristic beyond
- * {@link isRawPlatformNetworkError}: a message-matching classifier can hide a
- * real defect permanently with no visible failure mode.
+ * Classification is driven by types we own (`ErrorMetadata.expected`), a
+ * 429/5xx status on any error, and structural fallbacks for throwables that
+ * never reach one of our classes. Deliberately never a free-form message
+ * heuristic beyond {@link isRawPlatformNetworkError}: a message-matching
+ * classifier can hide a real defect permanently with no visible failure mode.
  */
 export const isExpectedError = (error: unknown): boolean => {
-    if (error instanceof AppError) return error.metadata.expected === true
+    if (error instanceof AppError) {
+        return (
+            error.metadata.expected === true ||
+            isThrottleOrUpstreamStatus(readHttpStatus(error))
+        )
+    }
 
     // A native module can make `name` a throwing accessor, and this runs on
     // every error log — a throw here would cost the report it is classifying.
@@ -113,9 +147,5 @@ export const isExpectedError = (error: unknown): boolean => {
 
     if (isRawPlatformNetworkError(error)) return true
 
-    // 5xx is an upstream outage and 429 is a throttling signal; both are
-    // retryable and neither is our defect. 4xx is deliberately excluded —
-    // that is where our own bad requests live.
-    const status = readStatus(error)
-    return status !== undefined && (status >= 500 || status === 429)
+    return isThrottleOrUpstreamStatus(readStatus(error))
 }

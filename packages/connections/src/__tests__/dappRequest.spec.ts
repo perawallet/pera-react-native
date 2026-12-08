@@ -105,6 +105,7 @@ describe('dappRequestFailureOf', () => {
         'no-handler',
         'unsupported-chain',
         'already-answered',
+        'signer-cannot-sign-data',
     ] as ConnectionsErrorCode[])(
         'reads no failure from a %s ConnectionsError, which no dApp caused',
         code => {

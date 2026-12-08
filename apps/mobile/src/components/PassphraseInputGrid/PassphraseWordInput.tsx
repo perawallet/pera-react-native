@@ -29,6 +29,7 @@ type PassphraseWordInputProps = {
     onFocusWord: (index: number) => void
     onSubmitWord: (index: number) => void
     inputRef: (ref: Nullable<PWInputRef>) => void
+    testID: string
 }
 
 export const PassphraseWordInput = ({
@@ -41,6 +42,7 @@ export const PassphraseWordInput = ({
     onFocusWord,
     onSubmitWord,
     inputRef,
+    testID,
 }: PassphraseWordInputProps) => {
     const { theme } = useTheme()
     const styles = useStyles()
@@ -64,7 +66,7 @@ export const PassphraseWordInput = ({
             <PWView style={styles.inputWrapper}>
                 <PWInput
                     ref={inputRef}
-                    testID={`cloud_backup_restore_word_input_${index}`}
+                    testID={testID}
                     containerStyle={styles.inputOuterContainer}
                     inputContainerStyle={
                         isFocused

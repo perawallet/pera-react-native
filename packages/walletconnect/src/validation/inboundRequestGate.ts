@@ -19,12 +19,14 @@ import {
 
 /**
  * Which error the caller answers the peer with. `reason` is developer English
- * for the peer and the logs; the code is what selects the user-facing copy.
+ * for the peer and the logs; the code selects the error class, and with it
+ * whether the refusal is reported.
  */
 export type GateRejectionCode =
     | 'invalid-network'
     | 'session-not-found'
     | 'invalid-request'
+    | 'no-signing-support'
 
 export type GateResult =
     | { ok: true }
@@ -79,7 +81,8 @@ export const gateSignTxnRequest = (input: {
     // is registered for this network; this repeats the lookup rather than
     // threading it through, since both are cheap map reads.
     const support = walletConnectSupportFor(input.scope)
-    if (!support?.v1) return reject(NO_SIGNING_SUPPORT_REASON)
+    if (!support?.v1)
+        return reject(NO_SIGNING_SUPPORT_REASON, 'no-signing-support')
 
     const verdict = support.v1.screenRequest(
         'sign-transactions',
@@ -127,7 +130,8 @@ export const gateSignDataRequest = (input: {
     }
 
     const support = walletConnectSupportFor(input.scope)
-    if (!support?.v1) return reject(NO_SIGNING_SUPPORT_REASON)
+    if (!support?.v1)
+        return reject(NO_SIGNING_SUPPORT_REASON, 'no-signing-support')
 
     const verdict = support.v1.screenRequest('sign-data', envelope.params, [])
     if (!verdict.ok) return reject(verdict.reason)

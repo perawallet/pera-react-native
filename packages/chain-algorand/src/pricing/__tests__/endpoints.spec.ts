@@ -52,9 +52,50 @@ describe('pricing endpoints', () => {
             }),
         )
         expect(result).toEqual([
-            { asset_id: '123', price: '1.5', currency: 'USD' },
-            { asset_id: '456', price: null, currency: 'USD' },
+            {
+                asset_id: '123',
+                price: '1.5',
+                currency: 'USD',
+                last_24_hours_usd_price_change_percentage: null,
+            },
+            {
+                asset_id: '456',
+                price: null,
+                currency: 'USD',
+                last_24_hours_usd_price_change_percentage: null,
+            },
         ])
+    })
+
+    test('fetchAssetPrices reads a 24h move as a number or string and drops an unreadable one', async () => {
+        queryClientMock.mockResolvedValue({
+            data: [
+                {
+                    asset_id: '1',
+                    price: '1',
+                    currency: 'USD',
+                    last_24_hours_usd_price_change_percentage: 3.18,
+                },
+                {
+                    asset_id: '2',
+                    price: '1',
+                    currency: 'USD',
+                    last_24_hours_usd_price_change_percentage: '-0.5',
+                },
+                {
+                    asset_id: '3',
+                    price: '1',
+                    currency: 'USD',
+                    last_24_hours_usd_price_change_percentage: 'abc',
+                },
+            ],
+        })
+
+        const result = await fetchAssetPrices(['1', '2', '3'], 'mainnet')
+
+        expect(
+            result.map(row => row.last_24_hours_usd_price_change_percentage),
+        ).toEqual([3.18, '-0.5', null])
     })
 
     test('fetchAssetPrices throws when response fails schema validation', async () => {

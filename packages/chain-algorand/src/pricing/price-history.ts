@@ -15,6 +15,7 @@ import { z } from 'zod'
 import type { PriceHistoryPoint } from '@perawallet/wallet-core-assets'
 import {
     CHART_QUERY_TIMEOUT_MS,
+    isNotFoundError,
     queryClient,
     type HistoryPeriod,
 } from '@perawallet/wallet-core-shared'
@@ -34,6 +35,8 @@ export const fetchPriceHistory = async (
     period: HistoryPeriod,
     network: AlgorandNetworkId,
 ): Promise<PriceHistoryPoint[]> => {
+    // The backend answers 404 for an asset it has no chart for, which the chart
+    // renders as its empty state, not as a failure.
     const res = await queryClient<PriceHistoryResponse, unknown>({
         backend: 'pera',
         scope: algorandScope(network),
@@ -44,7 +47,11 @@ export const fetchPriceHistory = async (
             period,
         },
         timeout: CHART_QUERY_TIMEOUT_MS,
+    }).catch(error => {
+        if (isNotFoundError(error)) return undefined
+        throw error
     })
+    if (!res) return []
 
     return priceHistoryResponseSchema.parse(res.data).map(point => ({
         timestamp: Date.parse(point.datetime),

@@ -13,6 +13,7 @@
 import { createHash } from 'crypto'
 import nacl from 'tweetnacl'
 import { ALGO25_SEED_LENGTH } from '../constants'
+import { InvalidMnemonicError } from '../errors'
 import {
     BITS_PER_BYTE,
     BITS_PER_MNEMONIC_WORD,
@@ -121,7 +122,7 @@ export const indicesToAlgo25Seed = (indices: Uint16Array): Uint8Array => {
     zeroBytes(packed)
     if (spill !== 0) {
         zeroBytes(seed)
-        throw new Error('Invalid algo25 mnemonic encoding')
+        throw new InvalidMnemonicError('algo25', 'encoding')
     }
 
     const checksum = createHash(ALGO25_CHECKSUM_HASH).update(seed).digest()
@@ -129,7 +130,7 @@ export const indicesToAlgo25Seed = (indices: Uint16Array): Uint8Array => {
     zeroBytes(checksum)
     if (indices[ALGO25_MNEMONIC_WORD_COUNT - 1] !== expected) {
         zeroBytes(seed)
-        throw new Error('Invalid algo25 mnemonic checksum')
+        throw new InvalidMnemonicError('algo25', 'checksum')
     }
     return seed
 }

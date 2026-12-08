@@ -159,6 +159,8 @@ export interface AssetPrice {
     assetRef: AssetRef
     /** USD per whole (display) unit. */
     usdPrice: Decimal
+    /** The USD price's move over the last 24 hours, in percent points (3.18 is +3.18%); absent when the source has none. */
+    usdChange24hPercent?: Decimal
 }
 
 export type TransactionIconKind =

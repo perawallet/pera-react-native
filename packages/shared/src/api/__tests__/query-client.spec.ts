@@ -26,6 +26,7 @@ import type {
     ChainScope,
 } from '@perawallet/wallet-core-chain-contract'
 import { setIntegrityTokenProvider } from '../integrity-token-provider'
+import { redactContextError } from '../../utils/redaction'
 
 // Mock logger. Hoisted (like the ky mocks below) because vi.mock factories
 // are hoisted above all imports, so a plain `const` declared here (instead of
@@ -1543,6 +1544,119 @@ describe('queryClient', () => {
         })
     })
 
+    describe('expected router refusals', () => {
+        const request = {
+            backend: 'pera' as const,
+            scope: {
+                chainId: 'algorand',
+                networkId: 'mainnet',
+            } as ChainScope,
+            url: '/api/v1/thing/',
+            method: 'POST' as const,
+            expectedErrorCodes: ['some_refusal'],
+        }
+        const refusal = (code: string) =>
+            Object.assign(new MockHTTPError(422), { data: { code } })
+
+        beforeEach(() => vi.resetModules())
+        afterEach(() => vi.resetModules())
+
+        it('hands the listed codes to ky as the request context', async () => {
+            const { queryClient } = await import('../query-client')
+            mockJson.mockResolvedValue({ ok: true })
+
+            await queryClient(request)
+
+            expect(mockKy).toHaveBeenCalledWith(
+                'api/v1/thing/',
+                expect.objectContaining({
+                    context: expect.objectContaining({
+                        expectedErrorCodes: ['some_refusal'],
+                    }),
+                }),
+            )
+        })
+
+        it('sends no context when the request lists no codes', async () => {
+            const { queryClient } = await import('../query-client')
+            mockJson.mockResolvedValue({ ok: true })
+
+            await queryClient({ ...request, expectedErrorCodes: undefined })
+
+            expect(mockKy.mock.calls[0][1]).not.toHaveProperty('context')
+        })
+
+        it('rejects with an expected PeraNetworkError', async () => {
+            const { queryClient } = await import('../query-client')
+            const { PeraNetworkError } = await import('../../errors/network')
+            const { isExpectedError } = await import('../../errors/expected')
+            mockKy.mockRejectedValueOnce(refusal('some_refusal'))
+
+            const error = await queryClient(request).catch(
+                (thrown: unknown) => thrown,
+            )
+
+            expect(error).toBeInstanceOf(PeraNetworkError)
+            expect(isExpectedError(error)).toBe(true)
+        })
+
+        it('logs a listed code at info with the duration, never at error', async () => {
+            await import('../query-client')
+            const [beforeError] = capturedHooks.beforeError
+
+            await beforeError({
+                request: { url: 'https://x.pera.algo/api/v1/thing/' },
+                options: {
+                    context: {
+                        startTime: Date.now(),
+                        expectedErrorCodes: ['some_refusal'],
+                    },
+                },
+                error: refusal('some_refusal'),
+            })
+
+            expect(mockLogger.info).toHaveBeenCalledWith(
+                'Request refused',
+                expect.objectContaining({
+                    status: 422,
+                    durationMs: expect.any(Number),
+                }),
+            )
+            expect(mockLogger.error).not.toHaveBeenCalled()
+        })
+
+        it('still logs an unlisted code at error', async () => {
+            await import('../query-client')
+            const [beforeError] = capturedHooks.beforeError
+
+            await beforeError({
+                request: { url: 'https://x.pera.algo/api/v1/thing/' },
+                options: {
+                    context: { expectedErrorCodes: ['some_refusal'] },
+                },
+                error: refusal('invalid_account'),
+            })
+
+            expect(mockLogger.error).toHaveBeenCalledWith(
+                'Request error encountered',
+                expect.any(Object),
+            )
+        })
+
+        it('logs a coded 4xx at error when the request lists no codes', async () => {
+            await import('../query-client')
+            const [beforeError] = capturedHooks.beforeError
+
+            await beforeError({
+                request: { url: 'https://x.pera.algo/api/v1/thing/' },
+                options: { context: {} },
+                error: refusal('some_refusal'),
+            })
+
+            expect(mockLogger.error).toHaveBeenCalled()
+        })
+    })
+
     describe('beforeError hook (logError)', () => {
         const runBeforeError = async (error: Error) => {
             await import('../query-client')
@@ -1629,7 +1743,7 @@ describe('queryClient', () => {
 
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
-                expect.objectContaining({ status: 500 }),
+                expect.objectContaining({ status: 500, error: serverError }),
             )
         })
 
@@ -1651,9 +1765,15 @@ describe('queryClient', () => {
             await runBeforeError(httpError as unknown as Error)
 
             expect(mockLogger.error).toHaveBeenCalledTimes(1)
-            const serialized = JSON.stringify(mockLogger.error.mock.calls[0])
+            const [message, context] = mockLogger.error.mock.calls[0]
+            const { error, ...rest } = context
+            expect(error).toBe(httpError)
+            const serialized = JSON.stringify([message, rest])
             expect(serialized).not.toContain('hunter2')
             expect(serialized).not.toContain('pkce-secret')
+            const redacted = JSON.stringify(redactContextError(error))
+            expect(redacted).not.toContain('hunter2')
+            expect(redacted).not.toContain('pkce-secret')
         })
 
         // As a parsed value (not a pre-serialized string) the logger's own
@@ -1687,7 +1807,10 @@ describe('queryClient', () => {
             expect(result).toBe(unexpectedError)
             expect(mockLogger.error).toHaveBeenCalledWith(
                 'Request error encountered',
-                expect.objectContaining({ message: 'boom' }),
+                expect.objectContaining({
+                    message: 'boom',
+                    error: unexpectedError,
+                }),
             )
         })
     })

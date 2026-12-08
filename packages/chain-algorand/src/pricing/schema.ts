@@ -18,6 +18,12 @@ const assetPriceResponseSchema = z.object({
     asset_id: z.string(),
     price: z.string().nullable(),
     currency: z.string(),
+    // A row without it prices the asset with no 24h move.
+    last_24_hours_usd_price_change_percentage: z
+        .union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/)])
+        .nullish()
+        .catch(null)
+        .transform(value => value ?? null),
 })
 
 export const assetPricesResponseSchema = z.array(assetPriceResponseSchema)
