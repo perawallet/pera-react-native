@@ -46,7 +46,7 @@ export type CardTransportRequest<TVars = unknown> = {
      * or a stale token from a prior session leaks in ("Missing User Data").
      */
     authenticated?: boolean
-    /** Per-call override in ms of the client default (ky's 10 s), for calls that wait on chain confirmation. */
+    /** Per-call override in ms of the client default (ky's 10 s), for calls the server is slow to answer. */
     timeoutMs?: number
 }
 

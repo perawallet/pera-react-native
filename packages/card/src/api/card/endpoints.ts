@@ -53,6 +53,10 @@ export const fetchCardStatus = async (
     }
 }
 
+// Baanx has taken over 10 s to accept an order on mainnet. ky's 10 s default
+// then aborts a call that still succeeds, and the retry finds the card exists.
+const CARD_ORDER_TIMEOUT_MS = 60_000
+
 export type OrderCardParams = {
     type?: CardType
     scope: ChainScope
@@ -69,6 +73,7 @@ export const orderCard = async (params: OrderCardParams): Promise<void> => {
         authenticated: true,
         data: { type },
         signal,
+        timeoutMs: CARD_ORDER_TIMEOUT_MS,
     })
 }
 

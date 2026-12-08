@@ -14,14 +14,23 @@ import { toEnumValue } from '@perawallet/wallet-core-shared'
 import { CardStatus, CardType, type Card } from '../../models'
 import type { CardStatusApiResponse } from './schema'
 
-export const transformCard = (response: CardStatusApiResponse): Card => ({
-    id: response.id,
-    holderName: response.holderName,
-    expiryDate: response.expiryDate,
-    panLast4: response.panLast4,
-    // Unknown status falls back to Blocked — fail safe, never show an active
-    // card we don't recognise.
-    status: toEnumValue(CardStatus, response.status, CardStatus.Blocked),
-    type: toEnumValue(CardType, response.type, CardType.Virtual),
-    orderedAt: response.orderedAt,
-})
+export const transformCard = (response: CardStatusApiResponse): Card => {
+    const isProvisioning =
+        response.id === undefined || response.panLast4 === undefined
+    return {
+        id: response.id,
+        holderName: response.holderName,
+        expiryDate: response.expiryDate,
+        panLast4: response.panLast4,
+        // Unknown status falls back to Blocked — fail safe, never show an
+        // active card we don't recognise. A card without its details is still
+        // being provisioned, so it falls back to Pending and keeps the poll on.
+        status: toEnumValue(
+            CardStatus,
+            response.status,
+            isProvisioning ? CardStatus.Pending : CardStatus.Blocked,
+        ),
+        type: toEnumValue(CardType, response.type, CardType.Virtual),
+        orderedAt: response.orderedAt,
+    }
+}

@@ -277,6 +277,16 @@ export const isDuplicateError = (apiError: CardApiError): boolean =>
     )
 
 /**
+ * `POST /v1/card/order` for a user who already holds a card, such as a retry
+ * after an order that timed out here but went through. Baanx sends only the
+ * message ("User already have a card"), no code.
+ */
+export const isCardAlreadyOrderedError = (apiError: CardApiError): boolean =>
+    /already ha(s|ve) a card/i.test(
+        `${apiError.code ?? ''} ${apiError.message ?? ''}`,
+    )
+
+/**
  * A delegation post-approval re-run after a prior success (e.g. an app restart
  * between create and approve). Matched on text like {@link isDuplicateError},
  * since the rejection carries no stable code.

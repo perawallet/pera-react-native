@@ -158,7 +158,7 @@ export type CardUxState = BaseStoreState & {
     /** `null` clears the hint once the status query reports no card. */
     setCardSnapshot: (
         snapshot: Nullable<{
-            cardId: string
+            cardId: Nullable<string>
             status: CardStatus
             panLast4: Nullable<string>
         }>,
