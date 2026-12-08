@@ -197,6 +197,7 @@ auditConfig:
     # to a device. Drop both once @expo/config-plugins moves to glob 14.
     - GHSA-3g3m-2fjr-6pw4 # glob: AbortSignal cancellation bypass
     - GHSA-qxr8-q827-836c # glob: `ignore` patterns skip the brace-expansion limit (fixed in 14.0.6)
+    - GHSA-c6wh-w8c3-cv3g # glob: absolute `ignore` patterns bypassed when the root path has braces (fixed in 14.0.6)
     - GHSA-g3hv-75wg-m249 # minimatch: denial of service via globparts amplification
     - GHSA-c859-jr93-m5j4 # minimatch: escape() output can match more or less than the literal (fixed in 11.0.8)
     # The advisory covers every picomatch up to 4.0.7 and names 4.0.8 as the fix,
@@ -260,15 +261,10 @@ minimumReleaseAgeExclude:
   # 4.1.5, SLSA provenance, no install scripts. Pinned to the version so it
   # stops applying once 4.2.3 clears the gate on its own.
   - fast-uri@4.2.3
-  # The cross-spawn audit floor (see the override). Same sole maintainer
-  # (satazor) as 7.0.6, no install scripts, and the 7.0.6 diff only changes the
-  # Windows cmd.exe escaping path. Pinned so it stops applying once 7.1.0
-  # clears the gate on its own.
-  - cross-spawn@7.1.0
   # The websocket-driver audit floor (see the override). Same sole maintainer
-  # (jcoglan) as 0.7.5, no install scripts, and 0.8.1/0.8.2 only change frame
-  # buffering. Pinned so it stops applying once 0.8.2 clears the gate on its own.
-  - websocket-driver@0.8.2
+  # (jcoglan) as 0.8.2, no install scripts, and 0.8.3 only changes handshake and
+  # frame buffering. Pinned so it stops applying once 0.8.3 clears the gate on its own.
+  - websocket-driver@0.8.3
   # The node-forge audit floor (see the override). Same three Digital Bazaar
   # maintainers as 1.4.0, no install scripts, no dependencies. Pinned to the
   # version so it stops applying once 1.4.1 clears the gate on its own.
@@ -480,11 +476,12 @@ overrides:
   # GHSA-6gmq-8vp8-gcm6 floor (XML fragment injection, patched >=0.8.15).
   # Stay on the 0.8 line — 0.9 changed the package's API surface.
   '@xmldom/xmldom': 0.8.15
-  # GHSA-ghv9-86vm-4v8m (command injection on Windows through batch files),
-  # patched in 7.1.0. Only @expo/cli and eslint spawn through it, on macOS and
-  # Linux, where the patched code path never runs; pinned to the lowest patched
-  # version rather than latest.
-  cross-spawn@>=7.0.0 <7.1.0: 7.1.0
+  # GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f (command injection on Windows
+  # through batch files and unquoted command names), the last patched in 7.1.1.
+  # Only @expo/cli and eslint spawn through it, on macOS and Linux, where the
+  # patched code path never runs; pinned to the lowest patched version rather
+  # than latest.
+  cross-spawn@>=7.0.0 <7.1.1: 7.1.1
   esbuild@<0.25.0: ">=0.25.0"
   # GHSA-g7r4-m6w7-qqqr (arbitrary file read via the dev server on Windows).
   esbuild@>=0.27.3 <0.28.1: ">=0.28.1"
@@ -546,10 +543,11 @@ overrides:
   undici@>=8.0.0 <8.12.2: 8.12.2
   uuid@<14: 14.0.0
   # The 0.8.x advisories (message corruption, header crash, unbounded
-  # buffering), the last of them patched in 0.8.2. Reached only through
-  # firebase's faye-websocket client, which never uses the draft-75/76 paths
-  # 0.8.0 turns off by default; pinned to the lowest version that clears all.
-  websocket-driver@<0.8.2: 0.8.2
+  # buffering, data sent with the handshake, memory exhaustion after Close),
+  # the last of them patched in 0.8.3. Reached only through firebase's
+  # faye-websocket client, which never uses the draft-75/76 paths 0.8.0 turns
+  # off by default; pinned to the lowest version that clears all.
+  websocket-driver@<0.8.3: 0.8.3
   ws@>=7.0.0 <7.5.14: 7.5.14
   ws@>=8.0.0 <8.23.0: '>=8.23.0'
   yaml@2: 2.8.3

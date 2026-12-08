@@ -17,6 +17,7 @@ import { migration as r0002 } from './0002-rematerialize-passkey-credentials'
 import { migration as r0003 } from './0003-mint-passkey-main-key'
 import { migration as r0004 } from './0004-stamp-quantum-derivation'
 import { migration as r0005 } from './0005-url-safe-passkey-user-id'
+import { migration as r0006 } from './0006-readopt-stranded-hd-records'
 
 /**
  * Permanent ledger key. Renaming it makes the engine believe this module has
@@ -31,4 +32,5 @@ export const repairsMigrations: readonly Migration<PeraMigrationContext>[] = [
     r0003,
     r0004,
     r0005,
+    r0006,
 ]

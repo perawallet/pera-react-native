@@ -10,16 +10,32 @@
  limitations under the License
  */
 
-import { getSecretMetadata, hasSecret } from '@perawallet/wallet-core-kms'
+import {
+    entropyChildIdOf,
+    getSecretMetadata,
+    hasSecret,
+} from '@perawallet/wallet-core-kms'
 import type { Optional } from '@perawallet/wallet-core-shared'
+import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 
+/**
+ * Whether the keystore holds everything the legacy store has for this account,
+ * so the legacy copy can go. For an HD account that is the key, its seed and
+ * the seed's entropy record: the recovery phrase and the keys of chains that
+ * derive from the phrase come from the entropy alone, and the seed's root key
+ * can't rebuild it.
+ */
 export const holdsLegacyAccountKey = (
     keyPairId: Optional<string>,
-    needsParent: boolean,
+    isHdAccount: boolean,
 ): boolean => {
     if (!keyPairId || !hasSecret(keyPairId)) return false
     const parentKeyId = getSecretMetadata(keyPairId)?.parentKeyId
-    return typeof parentKeyId === 'string'
-        ? hasSecret(parentKeyId)
-        : !needsParent
+    if (typeof parentKeyId !== 'string') return !isHdAccount
+    if (!hasSecret(parentKeyId)) return false
+    return (
+        !isHdAccount ||
+        entropyChildIdOf(parentKeyId, getKeystoreStore().state.keys) !==
+            undefined
+    )
 }
