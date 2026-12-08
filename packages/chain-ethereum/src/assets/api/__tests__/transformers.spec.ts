@@ -139,6 +139,22 @@ describe('toPriceRow', () => {
         expect(row?.usdPrice.toFixed()).toBe('1.0001')
     })
 
+    it('carries the 24h move in percent points', () => {
+        const row = toPriceRow(USDC, item(usdc))
+
+        expect(row?.usdChange24hPercent?.toString()).toBe('0.01')
+    })
+
+    it('leaves the 24h move off when the item has none', () => {
+        const row = toPriceRow(
+            USDC,
+            item({ ...usdc, last_24_hours_usd_price_change_percentage: null }),
+        )
+
+        expect(row?.usdPrice.toFixed()).toBe('1.0001')
+        expect(row?.usdChange24hPercent).toBeUndefined()
+    })
+
     it('reports no price as a miss, never zero', () => {
         expect(toPriceRow(USDC, item({ ...usdc, usd_value: null }))).toBeNull()
     })
