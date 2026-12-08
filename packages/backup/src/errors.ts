@@ -81,6 +81,25 @@ export class InvalidCredentialsFileError extends AppError {
     }
 }
 
+// A file iCloud hasn't downloaded or a binary file is the device's state, not a
+// fault, so it files no crash report.
+export class UnreadableCredentialsFileError extends AppError {
+    constructor(originalError?: Error) {
+        super(
+            'The picked backup credentials file could not be read',
+            {
+                category: ErrorCategory.STORAGE,
+                severity: ErrorSeverity.LOW,
+                expected: true,
+                messageKey: i18nKey(
+                    'cloud_backup.restore.import_unreadable_file',
+                ),
+            },
+            originalError,
+        )
+    }
+}
+
 export class UnsupportedCredentialsFileError extends AppError {
     constructor(message = 'Backup credentials file needs a newer app') {
         super(message, {

@@ -1209,6 +1209,7 @@
             "import_not_found_google_drive": "Google Drive hesabında şifreleme anahtarı bulunamadı.",
             "import_still_downloading": "Şifreleme anahtarın hâlâ iCloud’dan indiriliyor. Birazdan tekrar dene.",
             "import_invalid_file": "Bu dosya bir Pera şifreleme anahtarı değil.",
+            "import_unreadable_file": "Pera bu dosyayı açamadı. Dosyanın şifreleme anahtarı dosyan olduğundan ve bu cihaza indirildiğinden emin ol, sonra tekrar dene.",
             "import_unsupported_version": "Bu şifreleme anahtarı dosyasını kullanmak için Pera’yı güncelle.",
             "choose_file_title": "Bir şifreleme anahtarı seç",
             "choose_file_description": "Burada birden fazla şifreleme anahtarı kayıtlı. Geri yüklemek istediğin yedeğe ait olanı seç.",
@@ -1497,6 +1498,10 @@
                 "title": "Ağ ücreti çok düşük",
                 "body": "Bu işlem grubunun ücretleri ağın gerektirdiğinin altında. Tekrar dene."
             },
+            "group_too_large": {
+                "title": "Çok fazla işlem",
+                "body": "Algorand tek seferde en fazla {{maxSize}} işlemi kabul eder. Daha az işlemle tekrar dene."
+            },
             "unknown_node_error": {
                 "title": "İşlem başarısız oldu",
                 "body": "Ağ işlemi reddetti. Tekrar dene veya sorun devam ederse destek ekibiyle iletişime geç."
@@ -1652,6 +1657,7 @@
             "invalid_payload": "Bir uygulama, Pera'nın anlayamadığı bir istek gönderdi. Uygulamayı kontrol et ve tekrar dene.",
             "no_handler": "Pera bu bağlantı isteğini işleyemedi. Uygulamayı kontrol et ve tekrar dene.",
             "unauthorized_account": "Bir uygulama, bağlantısına dahil olmayan bir hesapla imzalamak istedi.",
+            "signer_cannot_sign_data": "Bu hesap uygulamalar için veri imzalayamaz. İzleme hesapları ve paylaşılan hesaplar imzalayamaz. Uygulamada başka bir hesap seç ve tekrar dene.",
             "unknown_connection": "Pera bu bağlantıyı bulamadı. Bağlantı zaten kesilmiş olabilir.",
             "duplicate_kind": "Uygulama bağlantıları kurulurken bir sorun oluştu. Pera'yı yeniden başlat ve tekrar dene.",
             "already_initialized": "Uygulama bağlantıları kurulurken bir sorun oluştu. Pera'yı yeniden başlat ve tekrar dene.",

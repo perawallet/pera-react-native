@@ -11,7 +11,12 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { AtomicTransactionComposer, makeEmptyTransactionSigner } from 'algosdk'
 import { BlockchainError, ErrorCategory } from '@perawallet/wallet-core-shared'
+import {
+    makeTestAddress,
+    makeTestPaymentTx,
+} from '../../../signing/__tests__/transactions'
 import { AlgodError } from '../AlgodError'
 import { describeAlgodError } from '../describeAlgodError'
 
@@ -58,6 +63,30 @@ describe('describeAlgodError', () => {
 
         expect(copy?.bodyKey).toBe('errors.algod.overspend.body')
         expect(copy?.params).toEqual({ address: ADDR })
+    })
+
+    it('describes the error algosdk throws when a group grows past the limit', () => {
+        const sender = makeTestAddress(1)
+        const makeTxn = () => ({
+            txn: makeTestPaymentTx(sender, { receiver: sender }),
+            signer: makeEmptyTransactionSigner(),
+        })
+        const composer = new AtomicTransactionComposer()
+        for (let i = 0; i < AtomicTransactionComposer.MAX_GROUP_SIZE; i++) {
+            composer.addTransaction(makeTxn())
+        }
+        let thrown: unknown
+        try {
+            composer.addTransaction(makeTxn())
+        } catch (error) {
+            thrown = error
+        }
+
+        expect(describeAlgodError(thrown)).toEqual({
+            titleKey: 'errors.algod.group_too_large.title',
+            bodyKey: 'errors.algod.group_too_large.body',
+            params: { maxSize: 16 },
+        })
     })
 
     it('leaves a plain Error nothing recognises to the caller', () => {

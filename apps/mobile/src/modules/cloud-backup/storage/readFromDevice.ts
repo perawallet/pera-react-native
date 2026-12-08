@@ -13,7 +13,11 @@
 import { File } from 'expo-file-system'
 import { InvalidCredentialsFileError } from '@perawallet/wallet-core-backup'
 
-import { MAX_FILE_BYTES, PICKABLE_MIME_TYPES } from './readFromDevice.shared'
+import {
+    MAX_FILE_BYTES,
+    PICKABLE_MIME_TYPES,
+    readPickedFileText,
+} from './readFromDevice.shared'
 import type { ReadResult } from './types'
 
 export const readFromDevice = async (): Promise<ReadResult> => {
@@ -23,5 +27,5 @@ export const readFromDevice = async (): Promise<ReadResult> => {
     if (picked.result.size > MAX_FILE_BYTES) {
         throw new InvalidCredentialsFileError()
     }
-    return { status: 'read', contents: await picked.result.text() }
+    return { status: 'read', contents: await readPickedFileText(picked.result) }
 }
