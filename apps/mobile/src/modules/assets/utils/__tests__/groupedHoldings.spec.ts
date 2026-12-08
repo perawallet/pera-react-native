@@ -53,6 +53,7 @@ type TestHolding = {
     /** Null stands in for metadata that hasn't synced. */
     decimals: Nullable<number>
     usdPrice: Nullable<Decimal>
+    usdChange24hPercent: Nullable<Decimal>
     group: Nullable<AssetGroup>
 }
 
@@ -67,6 +68,7 @@ const adapter: GroupableHoldingAdapter<TestHolding> = {
     displayAmountOf: (holding, asset) =>
         baseUnitsToDisplayUnits(holding.amount, asset.decimals),
     usdPriceOf: holding => holding.usdPrice,
+    usdChange24hPercentOf: holding => holding.usdChange24hPercent,
     groupOf: holding => holding.group,
 }
 
@@ -86,6 +88,7 @@ const holding = (
     amount: new Decimal(amount),
     decimals,
     usdPrice,
+    usdChange24hPercent: null,
     group: USDC_MEMBER_IDS.has(assetId) ? USDC_GROUP : null,
 })
 
@@ -166,6 +169,19 @@ describe('buildGroupedHoldingItems', () => {
 
         expect(group.usdValue).toBeNull()
         expect(group.amount).not.toBeNull()
+    })
+
+    it("carries each member's own 24h move", () => {
+        const moved: TestHolding = {
+            ...holding(ETH_MAINNET, '0xA0b8', '1', 18),
+            usdChange24hPercent: new Decimal('-1.5'),
+        }
+
+        const group = groupAt(build([algoUsdc, moved]), 0)
+
+        expect(
+            group.members.map(m => m.usdChange24hPercent?.toString() ?? null),
+        ).toEqual([null, '-1.5'])
     })
 
     it('totals USD past an unpriced member that holds none', () => {

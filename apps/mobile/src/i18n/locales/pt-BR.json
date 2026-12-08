@@ -825,6 +825,23 @@
         "body": "Quem tiver esta chave controla a conta. Nunca a compartilhe.",
         "error_title": "Não foi possível mostrar a chave privada"
     },
+    "restore_passphrase": {
+        "unreadable_title": "Não é possível ler sua passphrase neste dispositivo",
+        "unreadable_body": "Seus fundos estão seguros. Digite sua passphrase de recuperação uma vez para restaurá-la neste dispositivo. Suas contas continuam como estão.",
+        "start_action": "Restaurar passphrase",
+        "screen": {
+            "title": "Restaurar passphrase",
+            "body": "A Pera não consegue ler a passphrase de recuperação desta wallet neste dispositivo. Digite as 24 palavras na ordem para restaurá-la. A Pera confere se elas correspondem a esta wallet, e suas contas continuam como estão.",
+            "restore": "Restaurar",
+            "success_title": "Passphrase restaurada",
+            "success_body": "Você já pode ver a passphrase e ativar redes nesta wallet novamente.",
+            "error_title": "Não foi possível restaurar a passphrase",
+            "too_many_words_title": "Passphrase inválida",
+            "too_many_words_body": "A passphrase que você colou contém palavras demais.",
+            "insufficient_slots_title": "Passphrase inválida",
+            "insufficient_slots_body": "A passphrase que você colou não cabe nos campos restantes."
+        }
+    },
     "banners": {
         "dismiss": "Não mostrar novamente"
     },
@@ -1591,6 +1608,12 @@
                 "body": "A Pera não conseguiu verificar esta extensão no momento. Tente novamente em alguns minutos."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Cobertura da taxa indisponível",
+                "body": "A Pera não consegue cobrir a taxa de rede desta transação no momento. Tente novamente mais tarde."
+            }
+        },
         "api": {
             "generic": {
                 "title": "A solicitação falhou",
@@ -1653,7 +1676,9 @@
             "key_not_found": "Não foi possível encontrar a chave de assinatura desta conta.",
             "key_access_error": "Não foi possível acessar a chave de assinatura.",
             "invalid_key": "A chave de assinatura desta conta é inválida.",
-            "generic": "Algo deu errado ao acessar sua chave de assinatura."
+            "generic": "Algo deu errado ao acessar sua chave de assinatura.",
+            "missing_entropy": "Não é possível ler a passphrase de recuperação desta wallet neste dispositivo. Restaure-a em Ver passphrase.",
+            "passphrase_mismatch": "Esta passphrase não corresponde a esta wallet. Confira cada palavra e a ordem delas e tente novamente."
         },
         "connections": {
             "invalid_payload": "Um app enviou uma solicitação que a Pera não conseguiu entender. Verifique o app e tente novamente.",

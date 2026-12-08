@@ -1333,6 +1333,41 @@ describe('prices', () => {
         ).toEqual([[USDC, '1.0001']])
     })
 
+    it("returns each price's 24h move, and none where the item has none", async () => {
+        server.use(
+            ...peraEvmAssetHandlers({
+                baseUrl: TEST_PERA_URL,
+                assets: {
+                    [USDC_CAIP19]: {
+                        ...priced('1.000100000000000000000000'),
+                        last_24_hours_usd_price_change_percentage: -1.25,
+                    },
+                    [DAI_CAIP19]: {
+                        ...priced('1.000000000000000000000000'),
+                        asset_id: DAI_CAIP19,
+                        last_24_hours_usd_price_change_percentage: null,
+                    },
+                },
+            }),
+        )
+        const adapter = createEthereumAssetsAdapter(
+            testChainContext({ services: pricedServices }),
+            ETHEREUM,
+        )
+
+        const prices = await adapter.getPrices([ref(USDC), ref(DAI)], SCOPE)
+
+        expect(
+            prices.map(p => [
+                p.assetRef.assetId,
+                p.usdChange24hPercent?.toString(),
+            ]),
+        ).toEqual([
+            [USDC, '-1.25'],
+            [DAI, undefined],
+        ])
+    })
+
     it('prices the readable rows when another row in the request is unreadable', async () => {
         server.use(
             ...peraEvmAssetHandlers({

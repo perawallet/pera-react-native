@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { zeroBytes } from '@perawallet/wallet-core-kms'
+import { MissingEntropyError, zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
 import { useMnemonicForAddress, usePassphraseAccount } from '@modules/backup'
 
@@ -24,6 +24,8 @@ export type UseViewPassphraseContentResult = {
     wordIndices: Nullable<Uint16Array>
     isLoading: boolean
     error: Nullable<Error>
+    /** The passphrase can't be read on this device and can be restored by typing it. */
+    isEntropyMissing: boolean
 }
 
 export const useViewPassphraseContent = ({
@@ -72,5 +74,10 @@ export const useViewPassphraseContent = ({
 
     // The component resolves each word from the index buffer at render (see
     // mnemonicIndexToWord); the full phrase is never held as a string array here.
-    return { wordIndices: indices, isLoading, error }
+    return {
+        wordIndices: indices,
+        isLoading,
+        error,
+        isEntropyMissing: error instanceof MissingEntropyError,
+    }
 }

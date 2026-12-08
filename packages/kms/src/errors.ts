@@ -77,3 +77,27 @@ export class InvalidKeyError extends KeyManagementError {
         })
     }
 }
+
+/**
+ * A Universal Wallet whose entropy record is missing or unreadable: no passphrase
+ * and no EVM keys, though Algorand signing (the XHD root) still works.
+ */
+export class MissingEntropyError extends KeyManagementError {
+    constructor(seedKeyId: string, originalError?: Error) {
+        super('HD seed is missing its entropy secret', originalError, {
+            messageKey: i18nKey('errors.kms.missing_entropy'),
+            params: { seedKeyId },
+        })
+    }
+}
+
+/** The passphrase entered to restore a wallet's entropy is invalid or derives a different wallet. */
+export class PassphraseMismatchError extends KeyManagementError {
+    constructor(seedKeyId: string) {
+        super('The passphrase does not match this wallet', undefined, {
+            severity: ErrorSeverity.MEDIUM,
+            messageKey: i18nKey('errors.kms.passphrase_mismatch'),
+            params: { seedKeyId },
+        })
+    }
+}

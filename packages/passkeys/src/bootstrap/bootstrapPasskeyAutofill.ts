@@ -20,10 +20,15 @@ import {
 import type { Key, KeyData } from '@algorandfoundation/keystore-core'
 import {
     logger,
+    toError,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import type { PasskeyAutofillService } from '@perawallet/wallet-extension-passkey-autofill'
+import {
+    PasskeyAutofillBootstrapError,
+    type PasskeyBootstrapStep,
+} from '../errors'
 
 export interface BootstrapPasskeyAutofillOptions {
     /** Required. The service registered on the provider. */
@@ -35,6 +40,11 @@ export interface BootstrapPasskeyAutofillOptions {
         seedKeyId: string,
         entropyChildId: string,
     ) => Promise<string>
+    /**
+     * True while the host app is backgrounded; the identity-store refresh is
+     * then deferred to the next run. Absent, the refresh always runs.
+     */
+    isAppInBackground?: () => boolean
     /**
      * Android-only intent action ids matching the values declared in the
      * autofill Expo plugin / AndroidManifest.xml.
@@ -95,6 +105,8 @@ const isMasterKeyNotFoundError = (err: unknown): boolean =>
  * `skipped`: no wallet yet, nothing to publish. `failed`: a native step
  * rejected and the remaining steps were NOT applied — the native side is at
  * most a prefix of the intended configuration, never a mix of old and new.
+ * `ready` can also mean the identity refresh was deferred to the next
+ * foreground run.
  */
 export type PasskeyBootstrapOutcome = 'ready' | 'skipped' | 'failed'
 
@@ -102,8 +114,10 @@ export type PasskeyBootstrapOutcome = 'ready' | 'skipped' | 'failed'
 // `step` context; the outer catch recognises it and must not log twice.
 const BOOTSTRAP_ABORT = Symbol('passkey-bootstrap-abort')
 
-const abortStep = (step: string, err: unknown): never => {
-    logger.error(err as Error, { step })
+const abortStep = (step: PasskeyBootstrapStep, err: unknown): never => {
+    logger.error(new PasskeyAutofillBootstrapError(step, toError(err)), {
+        step,
+    })
     throw BOOTSTRAP_ABORT
 }
 
@@ -151,6 +165,7 @@ const runBootstrap = async (
         intentActions,
         getPasskeyAnchorSeedIds,
         mintPasskeyMainKey,
+        isAppInBackground = () => false,
     } = options
 
     let masterKey: Nullable<Buffer> = null
@@ -214,6 +229,10 @@ const runBootstrap = async (
             )
             .catch(err => abortStep('configureIntentActions', err))
 
+        // Identity-store writes made while backgrounded appear to fail with an
+        // opaque internalError (code 0); the next foreground run refreshes.
+        if (isAppInBackground()) return 'ready'
+
         // Only meaningful when Pera is the active credential provider —
         // otherwise iOS rejects with `storeDisabled`, a benign expected state
         // that would otherwise surface as an error toast on every foreground.
@@ -231,6 +250,18 @@ const runBootstrap = async (
                     logger.warn(
                         'AutoFill identity store disabled; skipping refresh',
                         { step: 'refreshCredentialIdentities' },
+                    )
+                    return
+                }
+                // The app left the foreground mid-write, so the same iOS
+                // rejection applies; the next foreground run retries.
+                if (isAppInBackground()) {
+                    logger.warn(
+                        'App backgrounded during AutoFill identity refresh; skipping',
+                        {
+                            step: 'refreshCredentialIdentities',
+                            error: String(err),
+                        },
                     )
                     return
                 }

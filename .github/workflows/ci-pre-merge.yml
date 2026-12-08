@@ -129,6 +129,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # HEAD is the PR merge commit; its first parent is the base the fork check diffs against.
+          fetch-depth: 2
 
       - name: Install pnpm
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
@@ -189,6 +191,20 @@ jobs:
       - name: Prebuilt Expo AARs match the bundled v2 runtime
         if: ${{ !cancelled() && steps.oxlint.outcome != 'skipped' }}
         run: pnpm run check:expo-aar-runtime
+
+      # Fork PRs also may not add non-ASCII to code: a look-alike letter from an
+      # outside contributor is invisible in review. Internal PRs keep typographic
+      # characters in comments and copy.
+      - name: Hidden and look-alike characters
+        if: ${{ !cancelled() && steps.oxlint.outcome != 'skipped' }}
+        env:
+          IS_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          if [ "$IS_FORK" = true ]; then
+            pnpm run check:hidden-chars --ascii-since HEAD^
+          else
+            pnpm run check:hidden-chars
+          fi
 
   # Blocking static analysis: unused code, circular dependencies, and code
   # duplication via fallow. Findings are surfaced in the job summary and fail

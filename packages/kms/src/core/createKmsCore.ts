@@ -22,6 +22,7 @@ import {
     InvalidKeyError,
     KeyManagementError,
     KeyNotFoundError,
+    MissingEntropyError,
 } from '../errors'
 import { SeedScheme } from '../constants'
 import { zeroBytes } from '../crypto/secure-memory'
@@ -274,16 +275,27 @@ export const createKmsCore = (deps: KmsCoreDeps) => {
             return { keyPairId: request.id, publicKey: publicKeyOf(request.id) }
         }
         const entropyId = entropyChildIdOf(seed.id, deps.keys())
-        if (!entropyId) {
-            throw new KeyManagementError(
-                'HD seed is missing its entropy secret',
-            )
-        }
+        if (!entropyId) throw new MissingEntropyError(seed.id)
         const keyStore = deps.keyStore()
         if (!keyStore.deriveFromSeed) {
             throw new KeyManagementError(
                 'Keystore backend does not implement deriveFromSeed',
             )
+        }
+        // Read it first so an unreadable record fails as missing entropy, which
+        // the app can repair, rather than as a generic engine error.
+        if (keyStore.secrets) {
+            let entropy: Optional<Uint8Array>
+            try {
+                entropy = await keyStore.secrets.get(entropyId)
+            } catch (error) {
+                throw new MissingEntropyError(
+                    seed.id,
+                    error instanceof Error ? error : undefined,
+                )
+            } finally {
+                zeroBytes(entropy)
+            }
         }
         const keyPairId = await keyStore.deriveFromSeed(
             entropyId,

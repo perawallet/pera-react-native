@@ -399,10 +399,10 @@ describe('0006-readopt-stranded-hd-records', () => {
         })
     })
 
-    it('has a valid manifest and runs last', () => {
+    it('has a valid manifest and runs before the derivation relink', () => {
         expect(() =>
             validateMigrations(repairsMigrations, REPAIRS_MODULE_ID),
         ).not.toThrow()
-        expect(repairsMigrations.at(-1)).toBe(migration)
+        expect(repairsMigrations.at(-2)).toBe(migration)
     })
 })

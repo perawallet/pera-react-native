@@ -15,9 +15,11 @@ import { renderHook } from '@testing-library/react'
 import { type WalletAccount } from '@perawallet/wallet-core-accounts'
 
 const mockExecuteWithMnemonic = vi.fn()
+const mockRestoreHDEntropy = vi.fn()
 vi.mock('@perawallet/wallet-core-kms', () => ({
     useKMS: () => ({
         executeWithMnemonic: mockExecuteWithMnemonic,
+        restoreHDEntropy: mockRestoreHDEntropy,
     }),
     BACKUP_ACCESS_DOMAIN: 'backup-flow',
 }))
@@ -179,5 +181,48 @@ describe('useMnemonicForAddress', () => {
         await expect(
             result.current.executeWithMnemonic(vi.fn()),
         ).rejects.toThrow('Account type does not support backup')
+    })
+
+    test('restores the entropy through the same key as reading the passphrase', async () => {
+        const account: WalletAccount = {
+            id: 'hd-account-restore',
+            name: '',
+            custody: {
+                kind: 'local',
+                seed: 'bip39',
+                hd: { account: 0, keyIndex: 0 },
+            },
+            chains: { algorand: { address: 'HD_ADDR', keyPairId: 'wallet-1' } },
+        }
+        const indices = Uint16Array.from([1, 2, 3])
+
+        const { result } = renderHook(() =>
+            useMnemonicForAddress('HD_ADDR', account),
+        )
+        await result.current.restoreEntropy(indices)
+
+        expect(mockRestoreHDEntropy).toHaveBeenCalledWith(
+            'wallet-1',
+            'backup-flow',
+            indices,
+        )
+    })
+
+    test('refuses to restore for an account without a recovery seed', async () => {
+        const account: WalletAccount = {
+            id: 'watch-account',
+            name: '',
+            custody: { kind: 'watch' },
+            chains: { algorand: { address: 'WATCH_ADDR' } },
+        }
+
+        const { result } = renderHook(() =>
+            useMnemonicForAddress('WATCH_ADDR', account),
+        )
+
+        await expect(
+            result.current.restoreEntropy(Uint16Array.from([1])),
+        ).rejects.toThrow('Account type does not support backup')
+        expect(mockRestoreHDEntropy).not.toHaveBeenCalled()
     })
 })

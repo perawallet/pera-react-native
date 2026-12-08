@@ -11,4 +11,7 @@
  */
 
 export { ViewPassphraseContent } from './ViewPassphraseContent'
-export type { ViewPassphraseContentProps } from './ViewPassphraseContent'
+export type {
+    ViewPassphraseContentProps,
+    ViewPassphraseContentResult,
+} from './ViewPassphraseContent'

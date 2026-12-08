@@ -28,6 +28,7 @@ import {
     NoConnectionError,
     PeraNetworkError,
 } from '@perawallet/wallet-core-shared'
+import { FeeDelegationUnavailableError } from '@perawallet/wallet-core-chain-algorand/fee-delegation'
 import { UserRejectedSigningError } from '@perawallet/wallet-core-signing'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
@@ -257,6 +258,25 @@ describe('useCardErrorToast', () => {
         )
     })
 
+    it('names a fee sponsor outage even where the caller opted out of backend messages', async () => {
+        const { result } = renderHook(() =>
+            useCardErrorToast({
+                titleKey: i18nKey('peraCard.verification.error_title'),
+                bodyKey: i18nKey('peraCard.verification.error_body'),
+                shouldUseBackendMessage: false,
+            }),
+        )
+
+        await act(async () => {
+            await result.current(new FeeDelegationUnavailableError())
+        })
+
+        expect(mocks.errorToast).toHaveBeenCalledWith(
+            'errors.fee_delegation.unavailable.title',
+            'errors.fee_delegation.unavailable.body',
+        )
+    })
+
     it('stays silent when the user declined the signing prompt', async () => {
         const { result } = renderHook(() => useCardErrorToast())
 
@@ -330,6 +350,15 @@ describe('resolveCardErrorCopy', () => {
         expect(resolveCardErrorCopy(new Error(message), SCOPE)).toEqual({
             titleKey: 'peraCard.account.insufficient_algo_title',
             bodyKey: 'peraCard.account.insufficient_algo_body',
+        })
+    })
+
+    it('names a fee sponsor outage instead of a generic failure', () => {
+        expect(
+            resolveCardErrorCopy(new FeeDelegationUnavailableError(), SCOPE),
+        ).toEqual({
+            titleKey: 'errors.fee_delegation.unavailable.title',
+            bodyKey: 'errors.fee_delegation.unavailable.body',
         })
     })
 

@@ -22,10 +22,12 @@ import {
     type AccountHoldingsLiteRow,
 } from '@perawallet/wallet-core-accounts'
 import { pow10, type Nullable } from '@perawallet/wallet-core-shared'
-import type {
-    AssetFiatConverter,
-    AssetFiatValue,
-    CollectibleDisplayItem,
+import {
+    toAssetUnitPrice,
+    type AssetFiatConverter,
+    type AssetFiatValue,
+    type AssetUnitPrice,
+    type CollectibleDisplayItem,
 } from '@modules/assets'
 
 export type UseAssetListItemViewProps = {
@@ -41,6 +43,8 @@ export type UseAssetListItemViewResult = {
     displayAmount: Nullable<Decimal>
     fiat: AssetFiatValue
     fiatAssetId: Nullable<string>
+    /** Null hides the price line: no price, or none worth showing. */
+    unitPrice: Nullable<AssetUnitPrice>
     collectibleItem: Nullable<CollectibleDisplayItem>
 }
 
@@ -70,6 +74,23 @@ export const useAssetListItemView = ({
         [convertFiat, chainId, holding.assetId, holding.usdPrice, amount],
     )
 
+    const unitPrice = useMemo(
+        () =>
+            toAssetUnitPrice({
+                convertFiat,
+                ref: { chainId, assetId: holding.assetId },
+                usdPrice: holding.usdPrice,
+                usdChange24hPercent: holding.usdChange24hPercent,
+            }),
+        [
+            convertFiat,
+            chainId,
+            holding.assetId,
+            holding.usdPrice,
+            holding.usdChange24hPercent,
+        ],
+    )
+
     const collectibleItem = useMemo(() => {
         if (asset && isCollectible(asset)) {
             return {
@@ -88,6 +109,7 @@ export const useAssetListItemView = ({
         displayAmount: fiat.isPlaceholderZero ? null : amount,
         fiat,
         fiatAssetId: displayCurrencyToAssetId(fiat.displayCurrency, chainId),
+        unitPrice,
         collectibleItem,
     }
 }
