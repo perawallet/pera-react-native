@@ -18,7 +18,7 @@ export const toBase64Url = (bytes: Uint8Array): string =>
     fromByteArray(bytes)
         .replace(/\+/g, '-')
         .replace(/\//g, '_')
-        .replace(/=+$/, '')
+        .replace(/={1,2}$/, '')
 
 export const fromBase64Url = (value: string): Uint8Array =>
     toByteArray(
