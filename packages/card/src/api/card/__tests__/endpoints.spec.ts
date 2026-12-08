@@ -95,6 +95,15 @@ describe('card endpoints', () => {
         expect(await fetchCardStatus({ scope: ALGORAND_MAINNET })).toBeNull()
     })
 
+    it('returns a provisioning card when the status arrives without its details', async () => {
+        request.mockResolvedValue({ data: { status: 'PENDING' } })
+
+        const card = await fetchCardStatus({ scope: ALGORAND_MAINNET })
+
+        expect(card?.status).toBe('PENDING')
+        expect(card?.panLast4).toBeUndefined()
+    })
+
     it('returns null on a response validation error', async () => {
         request.mockResolvedValue({ data: { id: 123 } })
 
@@ -121,6 +130,15 @@ describe('card endpoints', () => {
                 data: { type: 'VIRTUAL' },
             }),
         )
+    })
+
+    it('gives the order longer than the 10 s client default', async () => {
+        request.mockResolvedValue({ data: { success: true } })
+
+        await orderCard({ scope: ALGORAND_MAINNET })
+
+        const [{ timeoutMs }] = request.mock.calls[0]
+        expect(timeoutMs).toBeGreaterThan(10_000)
     })
 
     it('freezes the card', async () => {

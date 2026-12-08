@@ -123,6 +123,19 @@ describe.each(SCOPES)('useOrderCardMutation ($chainId)', SCOPE => {
         )
     })
 
+    it('treats the message-only "User already have a card" refusal as success', async () => {
+        orderCard.mockRejectedValue(
+            baanxError(400, { message: 'User already have a card' }),
+        )
+
+        const { result } = renderHook(() => useOrderCardMutation(SCOPE), {
+            wrapper,
+        })
+        result.current.mutate()
+
+        await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    })
+
     it('rejects a not-verified refusal as CardOrderNotVerifiedError and refreshes the user cache', async () => {
         orderCard.mockRejectedValue(
             baanxError(403, { message: 'Account has not been verified' }),

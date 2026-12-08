@@ -47,6 +47,20 @@ describe('transformCard', () => {
         expect(card.status).toBe(CardStatus.Blocked)
     })
 
+    it('reads a status without the card details as still provisioning', () => {
+        const card = transformCard({ status: 'SOMETHING_NEW' })
+
+        expect(card.status).toBe(CardStatus.Pending)
+        expect(card.id).toBeUndefined()
+        expect(card.panLast4).toBeUndefined()
+    })
+
+    it('keeps a known status even when the card details are missing', () => {
+        const card = transformCard({ status: 'BLOCKED' })
+
+        expect(card.status).toBe(CardStatus.Blocked)
+    })
+
     it('falls back to Virtual for an unknown type', () => {
         const card = transformCard({ ...base, type: 'MYSTERY' })
 
