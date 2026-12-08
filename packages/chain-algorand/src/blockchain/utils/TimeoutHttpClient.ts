@@ -30,9 +30,9 @@ type Query = Record<string, unknown> & { format?: string }
  * `.response.status` / `.response.body` exactly as they do for the SDK's own
  * client.
  *
- * Deliberately not an `AppError`: `resolveErrorCopy` and `isExpectedError`
- * short-circuit on AppError metadata, which would skip the structural status
- * and algod-body classification every node rejection relies on for its copy.
+ * Deliberately not an `AppError`: `resolveErrorCopy` short-circuits on AppError
+ * metadata, which would skip the structural status and algod-body
+ * classification every node rejection relies on for its copy.
  */
 // oxlint-disable-next-line pera/typed-domain-errors -- implements algosdk's BaseHTTPClientError (see above)
 class TimeoutHttpClientError extends Error implements BaseHTTPClientError {

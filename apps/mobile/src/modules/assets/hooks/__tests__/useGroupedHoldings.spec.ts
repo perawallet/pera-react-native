@@ -42,6 +42,7 @@ const adapter: GroupableHoldingAdapter<Holding> = {
     assetOf: holding => ({ assetId: holding.assetId }) as PeraAsset,
     displayAmountOf: holding => holding.amount,
     usdPriceOf: () => new Decimal(1),
+    usdChange24hPercentOf: () => null,
     groupOf,
 }
 

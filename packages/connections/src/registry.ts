@@ -41,6 +41,12 @@ import { validateRawMessage } from './validate'
 export interface ConnectionRegistryClient {
     /** Routed to the handler whose `canHandleUri` claims the URI; throws `'no-handler'` when none does. */
     pair(uri: string, opts?: ConnectionPairOptions): Promise<string>
+    /**
+     * Resolves once an `initialize()` run has settled with no `teardown()`
+     * since. Before a boot starts, or after a teardown, it waits for the next
+     * run, without a bound; callers bound it.
+     */
+    whenReady(): Promise<void>
     /** No-op for an id this registry never issued or a handler without `abandonPairing`. */
     abandonPairing(pairingId: string): void
     /** Empty when nothing claims the URI. Never contains the URI itself. */
@@ -124,6 +130,8 @@ export const createConnectionRegistry = (options: {
     let initializing: Nullable<Promise<void>> = null
     let tearingDown: Nullable<Promise<void>> = null
     let isLive = false
+    let isReady = false
+    const readyWaiters = new Set<() => void>()
 
     // A throwing subscriber must not abort the fan-out or propagate into the
     // handler's relay/socket callback.
@@ -361,12 +369,26 @@ export const createConnectionRegistry = (options: {
         initialize: () => {
             if (initializing) return initializing
             isLive = true
-            initializing = (tearingDown ?? Promise.resolve()).then(
-                runInitialize,
-            )
-            return initializing
+            const run: Promise<void> = (tearingDown ?? Promise.resolve())
+                .then(runInitialize)
+                .then(() => {
+                    if (initializing !== run) return
+                    isReady = true
+                    const waiters = [...readyWaiters]
+                    readyWaiters.clear()
+                    for (const resolve of waiters) resolve()
+                })
+            initializing = run
+            return run
         },
+        whenReady: () =>
+            isReady
+                ? Promise.resolve()
+                : new Promise<void>(resolve => {
+                      readyWaiters.add(resolve)
+                  }),
         teardown: () => {
+            isReady = false
             if (!initializing && tearingDown) return tearingDown
             const settled = initializing ?? Promise.resolve()
             initializing = null

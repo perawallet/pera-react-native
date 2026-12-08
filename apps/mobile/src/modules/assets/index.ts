@@ -22,6 +22,10 @@ export {
 } from './components/AssetGroupRow'
 export { AccountAssetItemView, AssetItemView } from './components/AssetItem'
 export { AssetNameBadge } from './components/AssetNameBadge'
+export {
+    AssetPriceLine,
+    type AssetPriceLineProps,
+} from './components/AssetPriceLine'
 export { AssetRowSkeleton } from './components/AssetRowSkeleton'
 export { AssetSelectionList } from './components/AssetSelectionList'
 export { AssetTierChip } from './components/AssetTierChip'
@@ -55,6 +59,7 @@ export {
     type GroupedHoldingMember,
 } from './utils/groupedHoldings'
 export { groupIconMemberOf } from './utils/groupIconMember'
+export { toAssetUnitPrice, type AssetUnitPrice } from './utils/assetUnitPrice'
 export { toChainFilterOptions } from './utils/toChainFilterOptions'
 export { extractDomain } from './utils/extractDomain'
 export { resolveTotalSupply } from './utils/resolveTotalSupply'

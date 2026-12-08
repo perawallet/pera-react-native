@@ -223,3 +223,16 @@ in reviewed PRs, not via `fallow fix`.
 | [Contributing](CONTRIBUTING.md)                            | Branches, commits, PRs                                       |
 
 For app-specific notes, see [`apps/mobile/README.md`](apps/mobile/README.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Security
+
+Please report vulnerabilities privately, never in a public issue. See the
+[security policy](https://github.com/perawallet/.github/blob/main/SECURITY.md).
+
+## License
+
+[Apache-2.0](LICENSE.txt)

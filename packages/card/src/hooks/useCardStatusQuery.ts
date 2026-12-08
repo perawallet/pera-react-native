@@ -52,7 +52,7 @@ export const useCardStatusQuery = (
             useCardStore.getState().setCardSnapshot(
                 card
                     ? {
-                          cardId: card.id,
+                          cardId: card.id ?? null,
                           status: card.status,
                           // Readers check for null, so an empty value is
                           // stored as missing rather than rendered.

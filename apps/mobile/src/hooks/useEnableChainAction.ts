@@ -16,6 +16,7 @@ import {
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { MissingEntropyError } from '@perawallet/wallet-core-kms'
 import type { Optional } from '@perawallet/wallet-core-shared'
 import { bottomSheetNotifier } from '@components/core'
 import { useErrorToast } from '@hooks/useErrorToast'
@@ -38,9 +39,15 @@ export type UseEnableChainActionResult = {
     ) => void
 }
 
+export type UseEnableChainActionOptions = {
+    /** Takes over from the error toast when the wallet's passphrase can't be read on this device. */
+    onMissingEntropy?: () => void
+}
+
 /** Adds a chain to an account from a sheet the user stays on, reporting a failure with `errorTitle`. */
 export const useEnableChainAction = (
     errorTitle: string,
+    { onMissingEntropy }: UseEnableChainActionOptions = {},
 ): UseEnableChainActionResult => {
     const enable = useEnableChain()
     const { showError } = useErrorToast()
@@ -61,6 +68,13 @@ export const useEnableChainAction = (
                     await task()
                 } catch (error) {
                     if (!isMounted()) return
+                    if (
+                        error instanceof MissingEntropyError &&
+                        onMissingEntropy
+                    ) {
+                        onMissingEntropy()
+                        return
+                    }
                     showError(error, errorTitle, {
                         notifier: bottomSheetNotifier.current ?? undefined,
                     })
@@ -70,7 +84,7 @@ export const useEnableChainAction = (
                 }
             })()
         },
-        [isMounted, showError, errorTitle],
+        [isMounted, showError, errorTitle, onMissingEntropy],
     )
 
     const enableChain = useCallback(

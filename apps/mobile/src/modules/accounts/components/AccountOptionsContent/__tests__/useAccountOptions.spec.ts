@@ -209,6 +209,7 @@ vi.mock('@perawallet/wallet-core-backup', () => ({
 
 vi.mock('@modules/backup', () => ({
     useBackupFlowLauncher: () => mockLaunchBackupFlow,
+    useRestorePassphraseLauncher: () => vi.fn(),
 }))
 
 vi.mock('@modules/bottom-sheet', () => ({

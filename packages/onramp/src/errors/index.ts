@@ -12,9 +12,11 @@
 
 import type { Decimal } from 'decimal.js'
 
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import {
     AppError,
     ErrorCategory,
+    ErrorSeverity,
     isConnectivityError,
     isPeraNetworkError,
     isTransientNetworkError,
@@ -39,6 +41,26 @@ export class RampAttestationRequiredError extends AppError {
             recoverable: false,
         })
         this.name = 'RampAttestationRequiredError'
+    }
+}
+
+/** The sponsor that pays to prepare the destination account can't pay right now. */
+export class RampSponsorUnavailableError extends AppError {
+    constructor(originalError?: Error) {
+        super(
+            'The sponsor could not pay to prepare the account.',
+            {
+                severity: ErrorSeverity.MEDIUM,
+                category: ErrorCategory.TRANSACTIONS,
+                recoverable: true,
+                retryable: true,
+                expected: true,
+                titleKey: i18nKey('errors.fee_delegation.unavailable.title'),
+                messageKey: i18nKey('errors.fee_delegation.unavailable.body'),
+            },
+            originalError,
+        )
+        this.name = 'RampSponsorUnavailableError'
     }
 }
 

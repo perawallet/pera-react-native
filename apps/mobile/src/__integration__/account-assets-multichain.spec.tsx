@@ -583,6 +583,7 @@ describe("Flow: One account's assets across chains", () => {
     })
 
     it('Given an account on two chains that take tokens unasked, when Hide Tokens opens, then each token carries its network on its icon', async () => {
+        server.use(http.post(BASE_RPC_URL, () => HttpResponse.error()))
         useAccountsStore.getState().setAccounts([THREE_CHAIN_ACCOUNT])
         useAccountsStore.getState().setSelectedAccountId(THREE_CHAIN_ACCOUNT.id)
 

@@ -15,6 +15,7 @@ import { isExpectedError } from '@perawallet/wallet-core-shared'
 import {
     WalletConnectBridgeConnectionError,
     WalletConnectConnectionTimeoutError,
+    WalletConnectDeclinedRequestError,
     WalletConnectError,
     WalletConnectInvalidNetworkError,
     WalletConnectInvalidSessionError,
@@ -93,6 +94,21 @@ describe('WalletConnect error classification', () => {
     it('a connection timeout is expected', () => {
         expect(isExpectedError(new WalletConnectConnectionTimeoutError())).toBe(
             true,
+        )
+    })
+
+    it('a wrong-network refusal is expected', () => {
+        expect(isExpectedError(new WalletConnectInvalidNetworkError())).toBe(
+            true,
+        )
+    })
+
+    it('a request the gate refused is expected and keeps the sign-request copy', () => {
+        const error = new WalletConnectDeclinedRequestError('x')
+
+        expect(isExpectedError(error)).toBe(true)
+        expect(error.metadata.messageKey).toBe(
+            'errors.walletconnect.sign_request_body',
         )
     })
 

@@ -10,24 +10,20 @@
  limitations under the License
  */
 
-import { PWButton, PWScreen, PWView } from '@components/core'
+import { PWButton, PWScreen } from '@components/core'
+import { PassphraseInputGrid } from '@components/PassphraseInputGrid'
 import { ScreenHeader } from '@components/ScreenHeader'
 import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
 import { MnemonicSuggestionBar } from '@modules/onboarding'
 
-import { PassphraseColumn } from './PassphraseColumn'
 import { useCloudBackupRestorePassphraseScreen } from './useCloudBackupRestorePassphraseScreen'
-import { useStyles } from './styles'
 
 const SCREEN_CAPTURE_TAG = 'cloud-backup-restore-passphrase'
-const COLUMN_COUNT = 2
 
 export const CloudBackupRestorePassphraseScreen = () => {
     usePreventScreenCapture(SCREEN_CAPTURE_TAG)
-    const styles = useStyles()
     const {
         words,
-        mnemonicLength,
         canContinue,
         focused,
         suggestions,
@@ -39,8 +35,6 @@ export const CloudBackupRestorePassphraseScreen = () => {
         handleContinue,
         t,
     } = useCloudBackupRestorePassphraseScreen()
-
-    const wordsPerColumn = Math.ceil(mnemonicLength / COLUMN_COUNT)
 
     return (
         <PWScreen
@@ -62,27 +56,15 @@ export const CloudBackupRestorePassphraseScreen = () => {
             }
         >
             <ScreenHeader title={t('cloud_backup.restore.passphrase_title')} />
-            <PWView style={styles.wordContainer}>
-                {Array.from({ length: COLUMN_COUNT }, (_, column) => {
-                    const startIndex = wordsPerColumn * column
-                    return (
-                        <PassphraseColumn
-                            key={startIndex}
-                            words={words.slice(
-                                startIndex,
-                                startIndex + wordsPerColumn,
-                            )}
-                            startIndex={startIndex}
-                            lastIndex={mnemonicLength - 1}
-                            focused={focused}
-                            onChangeWord={handleWordChange}
-                            onFocusWord={handleFocus}
-                            onSubmitWord={handleSubmitEditing}
-                            refCallbacks={refCallbacks}
-                        />
-                    )
-                })}
-            </PWView>
+            <PassphraseInputGrid
+                words={words}
+                focused={focused}
+                refCallbacks={refCallbacks}
+                onChangeWord={handleWordChange}
+                onFocusWord={handleFocus}
+                onSubmitWord={handleSubmitEditing}
+                testIDPrefix='cloud_backup_restore'
+            />
         </PWScreen>
     )
 }

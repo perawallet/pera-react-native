@@ -31,7 +31,6 @@ const CLOUD_BACKUP_MNEMONIC_LENGTH = 12
 
 type UseCloudBackupRestorePassphraseScreenResult = {
     words: string[]
-    mnemonicLength: number
     canContinue: boolean
     focused: number
     suggestions: string[]
@@ -112,7 +111,6 @@ export const useCloudBackupRestorePassphraseScreen =
 
         return {
             words,
-            mnemonicLength: CLOUD_BACKUP_MNEMONIC_LENGTH,
             canContinue,
             focused,
             suggestions,

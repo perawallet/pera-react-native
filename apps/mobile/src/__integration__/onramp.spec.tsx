@@ -39,6 +39,7 @@ import {
     within,
 } from '@testing-library/react'
 import { Linking } from 'react-native'
+import { Notifier } from 'react-native-notifier'
 import { QueryClient } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import {
@@ -1528,6 +1529,56 @@ describe('Flow: Onramp buy (native XO)', () => {
         expect(
             await screen.findByText(PAY_IN_ADDRESS, {}, { timeout: 5000 }),
         ).toBeTruthy()
+    })
+
+    it('Given an underfunded un-opted-in account, when the fee sponsor is out of funds, then the fee-coverage toast shows and no order is placed', async () => {
+        const account = await seedSignableAccount()
+        markIntroSeen()
+        markXoTermsAccepted()
+        seedDeviceId()
+        seedAttestation()
+        useOnrampStore.setState({
+            selectedSourceTokenId: BTC_ID,
+            selectedDestinationTokenId: USDC_ID,
+        })
+        vi.mocked(Notifier.showNotification).mockClear()
+
+        const sendSpy = vi.fn(() =>
+            HttpResponse.json({ txId: 'irrelevant' }, { status: 200 }),
+        )
+        installDelegatedOptInHandlers({
+            accountAddress: addressOf(account),
+            accountAmount: 150_000,
+            sendSpy,
+        })
+        server.use(
+            http.post('*/api/v3/fee-delegation', () =>
+                HttpResponse.json(
+                    {
+                        error: 'Fee delegator has insufficient funds',
+                        code: 'FEE_DELEGATOR_INSUFFICIENT_FUNDS',
+                    },
+                    { status: 503 },
+                ),
+            ),
+        )
+
+        await driveToOptInConfirmation()
+        fireEvent.click(screen.getByTestId('opt_in_confirm'))
+
+        await waitFor(
+            () =>
+                expect(
+                    vi.mocked(Notifier.showNotification),
+                ).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        title: 'errors.fee_delegation.unavailable.title',
+                    }),
+                ),
+            { timeout: 10_000 },
+        )
+        expect(sendSpy).not.toHaveBeenCalled()
+        expect(screen.queryByText(PAY_IN_ADDRESS)).toBeNull()
     })
 
     it('Given the sponsored opt-in confirmation is dismissed, when the sheet closes, then no delegation or order request is sent', async () => {

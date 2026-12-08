@@ -55,6 +55,7 @@
     "check:dts-emit": "node tools/check-dts-emit.mjs",
     "check:layer-tiers": "node tools/check-layer-tiers.mjs",
     "check:expo-aar-runtime": "node tools/check-expo-aar-runtime.mjs",
+    "check:hidden-chars": "node tools/check-hidden-chars.mjs",
     "fallow": "fallow --skip health"
   },
   "devDependencies": {

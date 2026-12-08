@@ -65,6 +65,9 @@ const configurePasskeyAutofill = async (): Promise<void> => {
         service,
         intentActions: PASSKEY_INTENT_ACTIONS,
         getPasskeyAnchorSeedIds,
+        // `background` only: a cold start still reading `unknown` must refresh.
+        isAppInBackground: () =>
+            getProvider().appLifecycle.getCurrentState() === 'background',
         mintPasskeyMainKey: (seedKeyId, entropyChildId) =>
             generatePasskeyMainKey(
                 getProvider().key.store,

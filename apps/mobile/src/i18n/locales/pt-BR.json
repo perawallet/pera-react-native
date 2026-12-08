@@ -683,6 +683,8 @@
         "rekey_option_standard_description": "As transações serão autorizadas por outra conta da sua wallet.",
         "rekey_option_quantum_title": "Para uma conta Quantum",
         "rekey_option_quantum_description": "Proteja suas transações da Algorand com uma conta quântica segura da sua wallet. Baseada nas assinaturas pós-quânticas nativas da Algorand.",
+        "rekey_option_shared_title": "Para uma conta compartilhada",
+        "rekey_option_shared_description": "As transações serão autorizadas pelos signatários de uma conta compartilhada da sua wallet.",
         "quantum_secure_algorand": "Segurança quântica · Algorand",
         "export_share_account": "Exportar/compartilhar conta",
         "scan_rekeyed": "Buscar contas com rekey",
@@ -822,6 +824,23 @@
         "title": "Chave privada",
         "body": "Quem tiver esta chave controla a conta. Nunca a compartilhe.",
         "error_title": "Não foi possível mostrar a chave privada"
+    },
+    "restore_passphrase": {
+        "unreadable_title": "Não é possível ler sua passphrase neste dispositivo",
+        "unreadable_body": "Seus fundos estão seguros. Digite sua passphrase de recuperação uma vez para restaurá-la neste dispositivo. Suas contas continuam como estão.",
+        "start_action": "Restaurar passphrase",
+        "screen": {
+            "title": "Restaurar passphrase",
+            "body": "A Pera não consegue ler a passphrase de recuperação desta wallet neste dispositivo. Digite as 24 palavras na ordem para restaurá-la. A Pera confere se elas correspondem a esta wallet, e suas contas continuam como estão.",
+            "restore": "Restaurar",
+            "success_title": "Passphrase restaurada",
+            "success_body": "Você já pode ver a passphrase e ativar redes nesta wallet novamente.",
+            "error_title": "Não foi possível restaurar a passphrase",
+            "too_many_words_title": "Passphrase inválida",
+            "too_many_words_body": "A passphrase que você colou contém palavras demais.",
+            "insufficient_slots_title": "Passphrase inválida",
+            "insufficient_slots_body": "A passphrase que você colou não cabe nos campos restantes."
+        }
     },
     "banners": {
         "dismiss": "Não mostrar novamente"
@@ -1209,6 +1228,7 @@
             "import_not_found_google_drive": "Nenhuma chave de criptografia foi encontrada no seu Google Drive.",
             "import_still_downloading": "Sua chave de criptografia ainda está sendo baixada do iCloud. Tente novamente em instantes.",
             "import_invalid_file": "Este arquivo não é uma chave de criptografia da Pera.",
+            "import_unreadable_file": "A Pera não conseguiu abrir este arquivo. Confirme que é o seu arquivo de chave de criptografia e que ele foi baixado para este dispositivo, depois tente de novo.",
             "import_unsupported_version": "Este arquivo de chave de criptografia precisa de uma versão mais recente da Pera.",
             "choose_file_title": "Escolha uma chave de criptografia",
             "choose_file_description": "Há mais de uma chave de criptografia salva aqui. Escolha a que pertence ao backup que você quer restaurar.",
@@ -1497,6 +1517,10 @@
                 "title": "Taxa de rede muito baixa",
                 "body": "As taxas deste grupo de transações estão abaixo do que a rede exige. Tente novamente."
             },
+            "group_too_large": {
+                "title": "Transações demais",
+                "body": "A Algorand aceita no máximo {{maxSize}} transações de uma vez. Tente de novo com menos."
+            },
             "unknown_node_error": {
                 "title": "A transação falhou",
                 "body": "A rede recusou a transação. Tente novamente ou entre em contato com o suporte se o problema persistir."
@@ -1584,6 +1608,12 @@
                 "body": "A Pera não conseguiu verificar esta extensão no momento. Tente novamente em alguns minutos."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Cobertura da taxa indisponível",
+                "body": "A Pera não consegue cobrir a taxa de rede desta transação no momento. Tente novamente mais tarde."
+            }
+        },
         "api": {
             "generic": {
                 "title": "A solicitação falhou",
@@ -1646,12 +1676,15 @@
             "key_not_found": "Não foi possível encontrar a chave de assinatura desta conta.",
             "key_access_error": "Não foi possível acessar a chave de assinatura.",
             "invalid_key": "A chave de assinatura desta conta é inválida.",
-            "generic": "Algo deu errado ao acessar sua chave de assinatura."
+            "generic": "Algo deu errado ao acessar sua chave de assinatura.",
+            "missing_entropy": "Não é possível ler a passphrase de recuperação desta wallet neste dispositivo. Restaure-a em Ver passphrase.",
+            "passphrase_mismatch": "Esta passphrase não corresponde a esta wallet. Confira cada palavra e a ordem delas e tente novamente."
         },
         "connections": {
             "invalid_payload": "Um app enviou uma solicitação que a Pera não conseguiu entender. Verifique o app e tente novamente.",
             "no_handler": "A Pera não conseguiu processar esta solicitação de conexão. Verifique o app e tente novamente.",
             "unauthorized_account": "Um app pediu para assinar com uma conta que não faz parte da sua conexão.",
+            "signer_cannot_sign_data": "Esta conta não pode assinar dados para apps. Contas de observação e contas compartilhadas não podem. Escolha outra conta no app e tente de novo.",
             "unknown_connection": "A Pera não encontrou essa conexão. Ela pode já ter sido desconectada.",
             "duplicate_kind": "Algo deu errado ao configurar as conexões com apps. Reinicie a Pera e tente novamente.",
             "already_initialized": "Algo deu errado ao configurar as conexões com apps. Reinicie a Pera e tente novamente.",
@@ -3145,7 +3178,7 @@
         "to_shared": {
             "intro": {
                 "title": "Fazer rekey para conta compartilhada",
-                "body": "Use os signatários de outra conta compartilhada para autorizar as transações desta conta.",
+                "body": "Use os signatários de uma conta compartilhada para autorizar as transações desta conta.",
                 "learn_more": "Saiba mais",
                 "expect_label": "O que esperar",
                 "expect_1": "As transações futuras serão assinadas pelos signatários da conta compartilhada escolhida.",
@@ -3162,7 +3195,7 @@
             },
             "confirm": {
                 "title": "Confirmar rekey",
-                "body": "Você está prestes a fazer rekey desta conta compartilhada para outra conta compartilhada.",
+                "body": "Você está prestes a fazer rekey desta conta para uma conta compartilhada.",
                 "learn_more": "Saiba mais",
                 "summary_label": "Resumo do rekey",
                 "current_auth_label": "Atualmente com rekey para",

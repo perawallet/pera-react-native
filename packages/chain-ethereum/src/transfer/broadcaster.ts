@@ -77,8 +77,8 @@ export const createEvmBroadcasterAdapter = (
     const nativeSymbol = chain.row.nativeAsset.symbol
 
     // Logs the node's error rather than the SubmissionError wrapper:
-    // `isExpectedError` reads only the outer error, and only the node error
-    // knows whether the failure is the environment's.
+    // `isExpectedError` reads the wrapper's own metadata and its status chain,
+    // but only the node error knows whether the failure is the environment's.
     const reportSubmitFailure = (
         error: unknown,
         flow: SubmissionFlow,

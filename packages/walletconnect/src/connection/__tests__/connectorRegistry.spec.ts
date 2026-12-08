@@ -264,6 +264,65 @@ describe('connectorRegistry', () => {
         })
     })
 
+    describe('closeAll', () => {
+        it('closes and unbinds every connector and forgets them', () => {
+            const first = makeConnector('c1')
+            const second = makeConnector('c2')
+            registry.register('c1', first)
+            registry.register('c2', second)
+
+            registry.closeAll()
+
+            for (const connector of [first, second]) {
+                expect(connector.transportClose).toHaveBeenCalledTimes(1)
+                expect(connector.off).toHaveBeenCalledWith('algo_signTxn')
+            }
+            expect(registry.get('c1')).toBeUndefined()
+            expect(registry.get('c2')).toBeUndefined()
+        })
+
+        it('leaves nothing for ensureReady to recreate', async () => {
+            registry.register('c1', makeConnector('c1'))
+
+            registry.closeAll()
+
+            await expect(
+                registry.ensureReady('c1', 1000),
+            ).rejects.toBeInstanceOf(WalletConnectInvalidSessionError)
+        })
+
+        it('does not tombstone, so the same session registers again', async () => {
+            registry.register('c1', makeConnector('c1'))
+            registry.closeAll()
+
+            const reopened = makeConnector('c1')
+            reopened._transport.connected = true
+            registry.register('c1', reopened)
+
+            await expect(registry.ensureReady('c1', 1000)).resolves.toBe(
+                reopened,
+            )
+        })
+
+        it('rejects a recreation in flight rather than resolving with the closed connector', async () => {
+            registry.register('c1', makeConnector('c1'))
+            const settled = registry
+                .ensureReady('c1', 1000)
+                .catch((error: unknown) => error)
+            const fresh = vi.mocked(WalletConnect).mock.results[0]
+                .value as MockConnector
+
+            registry.closeAll()
+            fresh._transport.connected = true
+            await vi.advanceTimersByTimeAsync(100)
+
+            expect(await settled).toBeInstanceOf(
+                WalletConnectConnectionTimeoutError,
+            )
+            expect(fresh.transportClose).toHaveBeenCalled()
+        })
+    })
+
     describe('forget', () => {
         it('removes the connector from the registry', () => {
             registry.register('c1', makeConnector('c1'))

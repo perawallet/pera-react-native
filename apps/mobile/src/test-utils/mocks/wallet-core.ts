@@ -150,9 +150,15 @@ vi.mock('@perawallet/wallet-core-swaps', async () => {
         await vi.importActual<typeof import('@packages/swaps/src/errors')>(
             '@packages/swaps/src/errors',
         )
+    const { isRouterSlippage } = await vi.importActual<
+        typeof import('@packages/swaps/src/utils/swapSlippage')
+    >('@packages/swaps/src/utils/swapSlippage')
     const swapsState = { accountId: null, setAccountId: vi.fn() }
     return {
         useSwaps: vi.fn(),
+        isSwapQuoteOrdered: vi.fn(() => false),
+        markSwapQuoteOrdered: vi.fn(),
+        isRouterSlippage,
         useSwapAccount: vi.fn(() => null),
         useSwapAccountFollowsSelection: vi.fn(),
         isSwappableAsset: vi.fn(() => true),
@@ -261,6 +267,7 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
         signTransactionsWithKey: vi.fn(async () => []),
         signDataWithKey: vi.fn(async () => []),
         executeWithMnemonic: vi.fn(),
+        restoreHDEntropy: vi.fn(async () => {}),
     })),
     useKMSService: vi.fn(() => ({
         commitSecret: vi.fn(async () => {}),
@@ -318,6 +325,20 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
     SIGNING_ACCESS_DOMAIN: 'pera.accounts',
     BACKUP_ACCESS_DOMAIN: 'backup-flow',
     SeedScheme: { Bip39: 'bip39', Algo25: 'algo25', Quantum: 'quantum' },
+    // Real classes, not stubs: app code branches on `instanceof`, which throws
+    // against an undefined export.
+    MissingEntropyError: class MissingEntropyError extends Error {
+        constructor(seedKeyId?: string) {
+            super(`HD seed ${seedKeyId ?? ''} is missing its entropy secret`)
+            this.name = 'MissingEntropyError'
+        }
+    },
+    PassphraseMismatchError: class PassphraseMismatchError extends Error {
+        constructor() {
+            super('The passphrase does not match this wallet')
+            this.name = 'PassphraseMismatchError'
+        }
+    },
 }))
 
 // Mock @perawallet/wallet-core-assets

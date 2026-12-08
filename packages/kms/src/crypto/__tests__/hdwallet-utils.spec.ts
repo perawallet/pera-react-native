@@ -13,12 +13,14 @@
 import { describe, test, expect, vi } from 'vitest'
 import { mnemonicToEntropy, mnemonicToSeed } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/english.js'
+import { InvalidMnemonicError } from '../../errors'
 import {
     deriveLiquidAuthMainKey,
     entropyToIndices,
     entropyToMnemonic,
     generateHDMasterKey,
     indicesToEntropy,
+    isValidBip39Indices,
 } from '../hdwallet-utils'
 import {
     indicesToUtf8Bytes,
@@ -126,9 +128,9 @@ describe('generateHDMasterKey', () => {
         badChecksum[badChecksum.length - 1] ^= 1
         pbkdf2Outputs.length = 0
 
-        await expect(generateHDMasterKey(badChecksum)).rejects.toThrow(
-            'Invalid BIP39 mnemonic checksum',
-        )
+        const result = generateHDMasterKey(badChecksum)
+        await expect(result).rejects.toBeInstanceOf(InvalidMnemonicError)
+        await expect(result).rejects.toThrow('Invalid BIP39 mnemonic checksum')
         expect(pbkdf2Outputs.every(buf => buf.every(byte => byte === 0))).toBe(
             true,
         )
@@ -296,5 +298,28 @@ describe('deriveLiquidAuthMainKey', () => {
         )
 
         expect(Buffer.from(mainKey).equals(Buffer.from(seed))).toBe(false)
+    })
+})
+
+describe('isValidBip39Indices', () => {
+    const indicesOf = (phrase: string) =>
+        mnemonicWordsToIndices(phrase.split(' '))!
+
+    test('accepts a well-formed 24-word phrase', () => {
+        expect(
+            isValidBip39Indices(indicesOf(`${'abandon '.repeat(23)}art`)),
+        ).toBe(true)
+    })
+
+    test('rejects a phrase whose checksum word is wrong', () => {
+        expect(
+            isValidBip39Indices(indicesOf(`${'abandon '.repeat(23)}abandon`)),
+        ).toBe(false)
+    })
+
+    test('rejects an unsupported word count', () => {
+        expect(
+            isValidBip39Indices(indicesOf(`${'abandon '.repeat(22)}art`)),
+        ).toBe(false)
     })
 })

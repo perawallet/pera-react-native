@@ -84,11 +84,11 @@ describe('decodeRecap', () => {
         ],
         [
             'a target with a right-to-left override',
-            recapOf({ att: { 'https://a.b‮': { 'x/y': [{}] } } }),
+            recapOf({ att: { 'https://a.b\u202E': { 'x/y': [{}] } } }),
         ],
         [
             'an ability with a zero-width character',
-            recapOf({ att: { 'https://a.b': { 'x/​y': [{}] } } }),
+            recapOf({ att: { 'https://a.b': { 'x/\u200By': [{}] } } }),
         ],
     ])('cannot read %s', (_label, uri) => {
         expect(decodeRecap(uri)).toBeUndefined()

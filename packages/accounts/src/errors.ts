@@ -182,6 +182,7 @@ export class DuplicateAccountError extends AccountError {
                 params: existingAccount
                     ? { address, existingAccountId: existingAccount.id }
                     : { address },
+                expected: true,
             },
         )
     }

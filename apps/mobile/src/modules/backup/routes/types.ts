@@ -20,4 +20,5 @@ export type BackupStackParamList = {
     BackupMnemonic: BackupAccountParams
     BackupVerification: BackupAccountParams
     BackupSuccess: undefined
+    BackupRestorePassphrase: BackupAccountParams
 }

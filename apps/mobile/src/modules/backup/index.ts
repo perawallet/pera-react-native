@@ -20,6 +20,7 @@ export {
     usePassphraseAccount,
     usePassphraseReach,
     useRandomMnemonicForAddress,
+    useRestorePassphraseLauncher,
 } from './hooks'
 export type {
     BackupQuizQuestion,
@@ -30,4 +31,5 @@ export type {
     UsePassphraseReachParams,
     UsePassphraseReachResult,
     UseRandomMnemonicForAddressResult,
+    UseRestorePassphraseLauncherResult,
 } from './hooks'
