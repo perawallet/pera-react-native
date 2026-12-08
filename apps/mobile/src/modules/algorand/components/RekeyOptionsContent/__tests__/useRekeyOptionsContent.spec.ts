@@ -39,7 +39,7 @@ describe('useRekeyOptionsContent', () => {
         registerAlgorandAccountsAdapter()
     })
 
-    it("offers Algorand's Ledger, standard and quantum targets in that order", () => {
+    it("offers Algorand's Ledger, standard, quantum and shared targets in that order", () => {
         const { result } = renderHook(() => useRekeyOptionsContent())
 
         expect(result.current.rows).toEqual([
@@ -67,12 +67,21 @@ describe('useRekeyOptionsContent', () => {
                     'account_options.rekey_option_quantum_description',
                 icon: 'quantum',
             },
+            {
+                target: AuthorityTargetCategories.shared,
+                testID: 'rekey_option_shared',
+                titleKey: 'account_options.rekey_option_shared_title',
+                descriptionKey:
+                    'account_options.rekey_option_shared_description',
+                icon: 'people',
+            },
         ])
     })
 
-    it('drops the Ledger row when ledger is off and the quantum row when quantum accounts are off', () => {
+    it('drops the Ledger, quantum and shared rows when their capabilities are off', () => {
         capabilityState.turnOff('ledger')
         capabilityState.turnOff('quantumAccounts')
+        capabilityState.turnOff('multisig')
 
         expect(testIDs()).toEqual(['rekey_option_standard'])
     })
