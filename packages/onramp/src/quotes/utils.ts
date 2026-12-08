@@ -12,6 +12,7 @@
 
 import { Decimal } from 'decimal.js'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { isSwapQuoteOrdered } from '@perawallet/wallet-core-swaps'
 
 import type { RampQuote } from '../models'
 
@@ -45,6 +46,10 @@ export const isRampQuoteExpired = (
     quote: RampQuote,
     nowMs: number = Date.now(),
 ): boolean => quote.expiresAt !== null && nowMs >= quote.expiresAt
+
+/** An order was already sent for the quote; the router refuses a second one with 409. */
+export const isRampQuoteOrdered = (quote: RampQuote): boolean =>
+    isSwapQuoteOrdered(quote.quoteId)
 
 /** Quotes sorted by destination amount, highest (best offer) first. */
 export const sortQuotesByDestinationDesc = (quotes: RampQuote[]): RampQuote[] =>

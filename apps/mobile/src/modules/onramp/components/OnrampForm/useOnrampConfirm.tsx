@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { Decimal } from 'decimal.js'
 import { addressOn, getSelectedAccount } from '@perawallet/wallet-core-accounts'
 import {
@@ -18,6 +18,7 @@ import {
     useEnsureRampDestination,
     useOnramp,
     isRampQuoteExpired,
+    isRampQuoteOrdered,
     isRampQuoteGoneError,
     toOnrampUserMessage,
     rampTokenAsset,
@@ -89,6 +90,8 @@ export const useOnrampConfirm = ({
     )
 
     const [isConfirming, setIsConfirming] = useState(false)
+    // State lags a second tap in the same tick, which would order one quote twice.
+    const isConfirmInFlightRef = useRef(false)
 
     const requote = useCallback(() => {
         refreshQuotes()
@@ -98,7 +101,7 @@ export const useOnrampConfirm = ({
         )
     }, [refreshQuotes, infoToast, t])
 
-    const handleConfirm = useCallback(async () => {
+    const confirm = useCallback(async () => {
         if (
             !selectedPair ||
             !selectedQuote ||
@@ -138,8 +141,12 @@ export const useOnrampConfirm = ({
             if (currentAddress !== selectedAccountAddress) return
 
             // Preparing an account can submit an opt-in. Refresh first if
-            // the quote already expired, including while accepting Terms.
-            if (isRampQuoteExpired(selectedQuote)) {
+            // the quote already expired, including while accepting Terms, or
+            // if an earlier confirm already ordered it (the router would 409).
+            if (
+                isRampQuoteExpired(selectedQuote) ||
+                isRampQuoteOrdered(selectedQuote)
+            ) {
                 requote()
                 return
             }
@@ -271,6 +278,16 @@ export const useOnrampConfirm = ({
         onNavigateToHistory,
         t,
     ])
+
+    const handleConfirm = useCallback(async () => {
+        if (isConfirmInFlightRef.current) return
+        isConfirmInFlightRef.current = true
+        try {
+            await confirm()
+        } finally {
+            isConfirmInFlightRef.current = false
+        }
+    }, [confirm])
 
     return { isConfirming, handleConfirm }
 }
