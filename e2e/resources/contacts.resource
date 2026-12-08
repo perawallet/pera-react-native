@@ -80,7 +80,7 @@ Type Contact Address
     ...                address never commits, so the row appearing is proof it went in whole.
     [Arguments]    ${address}
     FOR    ${attempt}    IN RANGE    3
-        Type Into Field    ${CONTACT_ADDRESS_INPUT}    ${address}    slow=${{ $attempt > 0 }}
+        Type Into Field    ${CONTACT_ADDRESS_INPUT}    ${address}    pace=${{ ['whole', 'split', 'letters'][$attempt] }}
         ${committed}=    Run Keyword And Return Status
         ...    Wait Until Page Contains Element    ${CONTACT_ADDRESS_ROW_ALGORAND}    timeout=3s
         IF    ${committed}    RETURN

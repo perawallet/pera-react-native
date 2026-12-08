@@ -119,7 +119,7 @@ Enter Recovery Phrase
             ${landed}=    Get Text    ${field}
             IF    $landed == $word    CONTINUE
             VAR    ${clean}    ${False}
-            Type Into Field    ${field}    ${word}    slow=${True}
+            Type Into Field    ${field}    ${word}    pace=letters
         END
         IF    ${clean}    RETURN
     END

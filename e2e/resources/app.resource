@@ -246,7 +246,7 @@ Type Exactly
     ...                Logs what landed, so never type a recovery phrase through this.
     [Arguments]    ${locator}    ${text}
     FOR    ${attempt}    IN RANGE    3
-        Type Into Field    ${locator}    ${text}    slow=${{ $attempt > 0 }}
+        Type Into Field    ${locator}    ${text}    pace=${{ ['whole', 'split', 'letters'][$attempt] }}
         ${landed}=    Get Text    ${locator}
         IF    $landed == $text    RETURN
         Log    ${locator} took "${landed}" rather than "${text}"; typing it again.    level=WARN
@@ -254,12 +254,19 @@ Type Exactly
     Fail    ${locator} kept mistyping "${text}": the field holds "${landed}".
 
 Type Into Field
-    [Documentation]    Clears and types. Slow sends one letter at a time: a field that re-renders on
-    ...                every keystroke (the recovery words' suggestions, the contact address check)
-    ...                drops letters when XCUITest types a whole word, and a 0.15s gap lets each land.
-    [Arguments]    ${locator}    ${text}    ${slow}=${False}
+    [Documentation]    Clears and types at a pace: whole, split or letters. On a device a field that
+    ...                re-renders as it changes loses the letters typed right after the first one,
+    ...                so split types the first letter, waits, then the rest; letters sends one at a
+    ...                time, which always lands but costs about a second each.
+    [Arguments]    ${locator}    ${text}    ${pace}=whole
     Clear Text    ${locator}
-    IF    ${slow}
+    IF    $pace == 'whole' or len($text) < 2
+        Input Text    ${locator}    ${text}
+    ELSE IF    $pace == 'split'
+        Input Text    ${locator}    ${text}[0]
+        Sleep    0.5s
+        Input Text    ${locator}    ${text}[1:]
+    ELSE
         # One lookup per word: finding the field again for every letter costs ~1s on a device.
         ${field}=    Get Webelement    ${locator}
         ${letters}=    Evaluate    list($text)
@@ -267,8 +274,6 @@ Type Into Field
             Input Text    ${field}    ${letter}
             Sleep    0.15s
         END
-    ELSE
-        Input Text    ${locator}    ${text}
     END
 
 Capture Failure Screenshot
