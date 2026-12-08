@@ -69,6 +69,8 @@ export const useStyles = makeStyles(theme => ({
     // In line with the name, not centred on the icon.
     valueContainer: {
         alignSelf: 'flex-start',
+        alignItems: 'flex-end',
+        maxWidth: '55%',
         marginLeft: theme.spacing.md,
     },
     value: {

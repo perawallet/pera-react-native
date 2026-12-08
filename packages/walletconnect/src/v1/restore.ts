@@ -55,8 +55,8 @@ export const createV1SessionRestorer = (deps: {
         return updated
     }
 
-    // Teardown leaves sockets alive, so a re-initialised handler (StrictMode, a
-    // data wipe re-booting the registry) rebinds rather than rebuilds them.
+    // Teardown closes every socket, so a connector registered here is one an
+    // overlapping restore of the same session opened first.
     // Synchronous on purpose: `revive` relies on no yield between this check
     // and `connectors.register`.
     const rebindLive = (id: ConnectionId): boolean => {

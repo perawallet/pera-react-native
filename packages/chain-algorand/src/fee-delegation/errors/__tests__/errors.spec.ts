@@ -20,6 +20,7 @@ import {
 import {
     FeeDelegationAttestationRequiredError,
     FeeDelegationResponseMismatchError,
+    FeeDelegationUnavailableError,
 } from '..'
 
 describe('FeeDelegationAttestationRequiredError', () => {
@@ -37,6 +38,23 @@ describe('FeeDelegationAttestationRequiredError', () => {
             retryable: false,
         })
         expect(error.metadata.messageKey).toBeUndefined()
+    })
+})
+
+describe('FeeDelegationUnavailableError', () => {
+    it('declares the user-facing copy, is retryable and stays out of crash reporting', () => {
+        const cause = new Error('503')
+        const error = new FeeDelegationUnavailableError(cause)
+
+        expect(error).toBeInstanceOf(AppError)
+        expect(error.name).toBe('FeeDelegationUnavailableError')
+        expect(error.originalError).toBe(cause)
+        expect(error.metadata).toMatchObject({
+            retryable: true,
+            titleKey: 'errors.fee_delegation.unavailable.title',
+            messageKey: 'errors.fee_delegation.unavailable.body',
+        })
+        expect(isExpectedError(error)).toBe(true)
     })
 })
 

@@ -112,7 +112,7 @@ export const useUndoRekeyConfirmScreen =
             scope,
         )
 
-        // Undoing the rekey of a shared account is a multisig propose whose
+        // Undoing a rekey whose authority is a multisig is a propose whose
         // signing Promise never resolves — hand off to the pending-signatures
         // sheet on the 'proposed' event instead of leaving the CTA spinning.
         const { markSubmitted, hasHandedOff } = useRekeyProposeHandoff(() =>

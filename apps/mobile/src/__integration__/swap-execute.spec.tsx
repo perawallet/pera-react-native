@@ -243,6 +243,35 @@ describe('Flow: Swap execute (order → sign → submit → report)', () => {
         await waitFor(() => expect(reports).toEqual([{ status: 'cancelled' }]))
     })
 
+    it('Given an order already placed for a quote, when the same quote runs again, then it resolves as a stale quote and the router receives one order', async () => {
+        const sender = await startSwapHost()
+        fund(sender)
+        // The quote asks for 1 ALGO; the step pays 4, so the order is placed and then refused.
+        mockSwapOrderWithPayment({
+            sender,
+            receiver: REVIEW_RECEIVER_ADDRESS,
+            amount: 4_000_000n,
+        })
+        const orderBodies: Array<Record<string, unknown>> = []
+        server.use(
+            http.post('*/api/v4/swap/orders/', async ({ request }) => {
+                orderBodies.push(
+                    (await request.clone().json()) as Record<string, unknown>,
+                )
+                return undefined
+            }),
+        )
+        spyOnSwapSubmissionAndReports()
+        const quote = buildRouterSwapQuote(sender)
+
+        const first = await executeSwap!(quote)
+        const second = await executeSwap!(quote)
+
+        expect(first).toMatchObject({ kind: 'error', phase: 'prepare' })
+        expect(second).toEqual({ kind: 'stale-quote' })
+        expect(orderBodies).toHaveLength(1)
+    })
+
     it('Given the order was attempted offline, when connectivity returns without a fresh user action, then the order is never placed (no auto-resume)', async () => {
         let orderHits = 0
         server.use(

@@ -17,7 +17,7 @@ import {
     type PeraAsset,
 } from '@perawallet/wallet-core-assets'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { Nullable, Optional } from '@perawallet/wallet-core-shared'
 import type { IconName } from '@components/core'
 import type {
     AssetFiatConverter,
@@ -26,11 +26,16 @@ import type {
 import type {
     AssetGroupItem,
     GroupableHolding,
+    GroupedHoldingMember,
 } from '../../utils/groupedHoldings'
 import {
     groupIconMemberOf,
     isNativeGroupHolding,
 } from '../../utils/groupIconMember'
+import {
+    toAssetUnitPrice,
+    type AssetUnitPrice,
+} from '../../utils/assetUnitPrice'
 import { getVerificationIcon } from '../../utils/verification'
 
 const ONE = new Decimal(1)
@@ -72,7 +77,21 @@ export type UseAssetGroupRowResult = {
     decimals: number
     /** Null value while any member's is unknown. */
     fiat: AssetFiatValue
+    /** From the native member when priced, else the first priced member; null hides the line. */
+    unitPrice: Nullable<AssetUnitPrice>
 }
+
+// A stored 0 is a real price but has nothing to show, so it must not shadow a later member's.
+const hasUsdPrice = <T extends GroupableHolding>(
+    member: GroupedHoldingMember<T>,
+): boolean => member.usdPrice !== null && !member.usdPrice.isZero()
+
+const groupPriceMemberOf = <T extends GroupableHolding>(
+    members: GroupedHoldingMember<T>[],
+): Optional<GroupedHoldingMember<T>> =>
+    members.find(
+        member => isNativeGroupHolding(member.holding) && hasUsdPrice(member),
+    ) ?? members.find(hasUsdPrice)
 
 export const useAssetGroupRow = <T extends GroupableHolding>({
     item,
@@ -92,6 +111,19 @@ export const useAssetGroupRow = <T extends GroupableHolding>({
         () => convertFiat(null, item.usdValue, ONE),
         [item.usdValue, convertFiat],
     )
+
+    // ref: null keeps the native-asset fallback out, as for `fiat`.
+    const unitPrice = useMemo(() => {
+        const member = groupPriceMemberOf(members)
+        return member
+            ? toAssetUnitPrice({
+                  convertFiat,
+                  ref: null,
+                  usdPrice: member.usdPrice,
+                  usdChange24hPercent: member.usdChange24hPercent,
+              })
+            : null
+    }, [members, convertFiat])
 
     // Suspicious shows at once, since no later member can rank lower; any other
     // tier waits for every network, as the amounts do, so it never shows early
@@ -133,5 +165,6 @@ export const useAssetGroupRow = <T extends GroupableHolding>({
         iconChainId: iconMember?.holding.scope.chainId ?? null,
         decimals,
         fiat,
+        unitPrice,
     }
 }

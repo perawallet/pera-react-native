@@ -10,22 +10,18 @@
  limitations under the License
  */
 
+import type { AuthorityTargetCategory } from '@perawallet/wallet-core-accounts'
 import { PWSheetLayout, PWView } from '@components/core'
 import { PanelButton } from '@components/PanelButton'
 import { SheetHeader, useBottomSheetResult } from '@modules/bottom-sheet'
 import { useLanguage } from '@hooks/useLanguage'
 import { useStyles } from './styles'
-import {
-    useRekeyOptionsContent,
-    type RekeyTargetType,
-} from './useRekeyOptionsContent'
-
-export type { RekeyTargetType } from './useRekeyOptionsContent'
+import { useRekeyOptionsContent } from './useRekeyOptionsContent'
 
 export const RekeyOptionsContent = () => {
     const { t } = useLanguage()
     const styles = useStyles()
-    const { resolve } = useBottomSheetResult<RekeyTargetType>()
+    const { resolve } = useBottomSheetResult<AuthorityTargetCategory>()
     const { rows } = useRekeyOptionsContent()
 
     return (

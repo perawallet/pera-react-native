@@ -40,6 +40,7 @@ import m0024 from './0024_phishing_list_addresses.sql?raw'
 import m0025 from './0025_account_added_tokens.sql?raw'
 import m0026 from './0026_name_cache.sql?raw'
 import m0027 from './0027_name_cache_verified_only.sql?raw'
+import m0028 from './0028_asset_prices_usd_change_24h.sql?raw'
 
 // Rows cached before the close_amount column heal in place via the chain
 // backfill (chain-algorand's history-cache/close-amount-backfill.ts) — no
@@ -113,4 +114,6 @@ export const migrations: MigrationConfig = {
     '0026_name_cache': m0026,
     // Names cached before the chain check were the backend's word alone; dropping them makes the next lookup verify each. Negatives stay.
     '0027_name_cache_verified_only': m0027,
+    // Nullable: prices stored before it carry no 24h move until the next price pass.
+    '0028_asset_prices_usd_change_24h': m0028,
 }

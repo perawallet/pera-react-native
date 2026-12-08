@@ -14,6 +14,7 @@ import { useMutation } from '@tanstack/react-query'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { assertOnline } from '@perawallet/wallet-core-shared'
 import { createSwapOrder } from '../api'
+import { markSwapQuoteOrdered } from '../store/orderedSwapQuotesStore'
 
 export type CreateSwapOrderVariables = {
     quoteId: string
@@ -26,6 +27,7 @@ export const useCreateSwapOrderMutation = () =>
         // quote the user may no longer want.
         mutationFn: ({ quoteId, scope }: CreateSwapOrderVariables) => {
             assertOnline()
+            markSwapQuoteOrdered(quoteId)
             return createSwapOrder(quoteId, scope)
         },
         throwOnError: false,

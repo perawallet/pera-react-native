@@ -17,20 +17,51 @@ import {
     type AssetRef,
 } from '@perawallet/wallet-core-chain-contract'
 import { hasPeraBackend } from '@perawallet/wallet-core-config'
+import {
+    percentChange,
+    type Maybe,
+    type Optional,
+} from '@perawallet/wallet-core-shared'
 import { fetchPublicAssetDetails } from '../assets/api'
 import { algorandAssetIdOf } from '../assets/asset-ref'
 import { algorandDescriptor } from '../descriptor'
 import { fetchAssetPrices } from './endpoints'
 import { algorandScope, type AlgorandNetworkId } from '../network-id'
 
+const changeSince24hAgo = (
+    now: Decimal,
+    usdValue24hAgo: Maybe<string>,
+): Optional<Decimal> => {
+    if (!usdValue24hAgo) return undefined
+    // An unreadable move must never take the price down with it.
+    try {
+        const ago = new Decimal(usdValue24hAgo)
+        return ago.isZero() ? undefined : percentChange(ago, now)
+    } catch {
+        return undefined
+    }
+}
+
+const toChange = (value: Maybe<number | string>): Optional<Decimal> =>
+    value === null || value === undefined ? undefined : new Decimal(value)
+
 const fetchNativePrice = async (
     ref: AssetRef,
     network: AlgorandNetworkId,
 ): Promise<AssetPrice[]> => {
     const details = await fetchPublicAssetDetails(ref.assetId, network)
-    return details.usd_value
-        ? [{ assetRef: ref, usdPrice: new Decimal(details.usd_value) }]
-        : []
+    if (!details.usd_value) return []
+    const usdPrice = new Decimal(details.usd_value)
+    return [
+        {
+            assetRef: ref,
+            usdPrice,
+            usdChange24hPercent: changeSince24hAgo(
+                usdPrice,
+                details.usd_value_24_hour_ago,
+            ),
+        },
+    ]
 }
 
 // The endpoint answers every requested id; `price: null` means "no price
@@ -47,7 +78,15 @@ const fetchTokenPrices = async (
     return response.flatMap(row => {
         const assetRef = refById.get(row.asset_id)
         return assetRef && row.price !== null
-            ? [{ assetRef, usdPrice: new Decimal(row.price) }]
+            ? [
+                  {
+                      assetRef,
+                      usdPrice: new Decimal(row.price),
+                      usdChange24hPercent: toChange(
+                          row.last_24_hours_usd_price_change_percentage,
+                      ),
+                  },
+              ]
             : []
     })
 }

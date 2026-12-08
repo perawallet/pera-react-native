@@ -1,0 +1,20 @@
+name: CI / PR Checks
+
+# Separate from Pre-Merge so that editing the PR title or description re-runs
+# only these two jobs, not the whole pipeline.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    uses: perawallet/.github/.github/workflows/pr-title.yml@main
+
+  cla:
+    uses: perawallet/.github/.github/workflows/cla.yml@main
