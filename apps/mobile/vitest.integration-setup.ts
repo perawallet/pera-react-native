@@ -73,6 +73,14 @@ afterEach(() => {
     useBottomSheetStore.getState().resetState()
 })
 
+// Every swap fixture reuses `quote-1`; a quote ordered by one test would read
+// as spent in the next.
+afterEach(async () => {
+    const { useOrderedSwapQuotesStore } =
+        await import('@packages/swaps/src/store/orderedSwapQuotesStore')
+    useOrderedSwapQuotesStore.getState().resetState()
+})
+
 // No flow may hand the pipeline a sign request in the Algorand-transaction
 // shape: every source builds chain-neutral transactions. Loaded lazily, like
 // the chain adapters above, so the signing package loads after any vi.unmock.

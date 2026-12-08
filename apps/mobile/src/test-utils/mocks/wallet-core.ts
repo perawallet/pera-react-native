@@ -150,9 +150,15 @@ vi.mock('@perawallet/wallet-core-swaps', async () => {
         await vi.importActual<typeof import('@packages/swaps/src/errors')>(
             '@packages/swaps/src/errors',
         )
+    const { isRouterSlippage } = await vi.importActual<
+        typeof import('@packages/swaps/src/utils/swapSlippage')
+    >('@packages/swaps/src/utils/swapSlippage')
     const swapsState = { accountId: null, setAccountId: vi.fn() }
     return {
         useSwaps: vi.fn(),
+        isSwapQuoteOrdered: vi.fn(() => false),
+        markSwapQuoteOrdered: vi.fn(),
+        isRouterSlippage,
         useSwapAccount: vi.fn(() => null),
         useSwapAccountFollowsSelection: vi.fn(),
         isSwappableAsset: vi.fn(() => true),

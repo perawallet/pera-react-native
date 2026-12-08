@@ -20,6 +20,23 @@ import {
 
 export const SWAP_ROUTER_PATH = '/api/v4/swap/'
 
+// The app maps each of these to a user outcome, so a refusal is a breadcrumb,
+// not a defect. Codes it can't place (invalid_account, account_chain_mismatch,
+// invalid_asset_id, invalid_cursor) stay reportable.
+const ROUTER_REFUSAL_CODES: readonly string[] = [
+    'amount_too_low',
+    'amount_too_high',
+    'invalid_amount',
+    'pair_not_supported',
+    'pair_restricted_in_country',
+    'quote_not_found',
+    'quote_already_used',
+    'order_rejected',
+    'insufficient_balance',
+    'device_not_found',
+    'account_not_on_device',
+]
+
 type RouterRequest = {
     scope: ChainScope
     method: 'GET' | 'POST' | 'PATCH'
@@ -43,6 +60,7 @@ export const routerRequest = async ({
         method,
         url: `${SWAP_ROUTER_PATH}${path}`,
         headers: await buildIntegrityHeadersWhenReady(),
+        expectedErrorCodes: ROUTER_REFUSAL_CODES,
         ...(params ? { params } : {}),
         ...(data !== undefined ? { data } : {}),
     })
