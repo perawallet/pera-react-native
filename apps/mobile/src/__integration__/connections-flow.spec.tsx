@@ -221,7 +221,7 @@ const rowFor = (name: string): HTMLButtonElement => {
 }
 
 const mountProvider = async () => {
-    render(
+    const rendered = render(
         <>
             <ConnectionsProvider>
                 <RegistryProbe />
@@ -234,6 +234,7 @@ const mountProvider = async () => {
         expect(captured.registry).toBeTruthy()
         expect(captured.handleDeepLink).toBeTruthy()
     })
+    return rendered
 }
 
 /**
@@ -564,6 +565,58 @@ describe('Flow: ConnectionsProvider pair → approve → sign', () => {
         // 4100 is ARC-0001's `Unauthorized`.
         expect(rejected?.code).toBe(4100)
         expect(connector.approveRequestCalls).toHaveLength(0)
+    })
+
+    it('Given an approved v1 session, when the provider unmounts and mounts again as on an Android activity restart, then the old socket is closed and the restored one answers the dApp', async () => {
+        const first = await mountProvider()
+        const connector = await pairAndHandshake('Restarted dApp')
+        await approveViaUi(SIGNING_ACCOUNT.name as string)
+        await waitForStoredConnection(connector.clientId)
+        const firstRegistry = captured.registry
+
+        first.unmount()
+        await waitFor(() => {
+            expect(connector.transportCloseCalls).toBe(1)
+        })
+        expect(() => connector.fire('algo_signTxn', null, {})).toThrow(
+            'no handler registered',
+        )
+
+        captured.registry = undefined
+        await mountProvider()
+        expect(captured.registry).toBe(firstRegistry)
+        await waitFor(() => {
+            expect(walletConnectClientStub.instances).toHaveLength(2)
+        })
+        const restored = walletConnectClientStub.last()!
+        expect(restored.clientId).toBe(connector.clientId)
+
+        const requestId = 9201
+        act(() => {
+            restored.fire('algo_signTxn', null, {
+                id: requestId,
+                method: 'algo_signTxn',
+                params: [
+                    [
+                        {
+                            txn: encodeToBase64(
+                                encodeTransaction(
+                                    payTransactionFrom(
+                                        addressOf(OTHER_ACCOUNT),
+                                    ),
+                                ),
+                            ),
+                        },
+                    ],
+                ],
+            })
+        })
+
+        await waitFor(() => {
+            expect(restored.rejectRequestCalls).toHaveLength(1)
+        })
+        expect(restored.rejectRequestCalls[0].id).toBe(requestId)
+        expect(connector.rejectRequestCalls).toHaveLength(0)
     })
 
     it('Given an open proposal, when the user taps Cancel, then nothing is persisted and the pairing socket is closed', async () => {

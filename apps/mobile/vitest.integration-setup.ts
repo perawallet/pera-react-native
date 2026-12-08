@@ -59,6 +59,14 @@ afterEach(async () => {
     await settleAccountFetches()
 })
 
+// The connections runtime is memoised per JS runtime; each test mounts its own.
+// Imported from the reset slot alone so no spec loads every handler package.
+afterEach(async () => {
+    const { resetConnectionsRuntimeForTesting } =
+        await import('./src/modules/connections/providers/connectionsRuntimeReset')
+    resetConnectionsRuntimeForTesting()
+})
+
 // The bottom-sheet store is a module-scoped singleton, so requests opened in one
 // test survive into the next unless reset.
 afterEach(() => {

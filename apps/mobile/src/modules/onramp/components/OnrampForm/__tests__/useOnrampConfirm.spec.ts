@@ -18,7 +18,10 @@ import {
     NoConnectionError,
     PeraNetworkError,
 } from '@perawallet/wallet-core-shared'
-import type { RampQuote } from '@perawallet/wallet-core-onramp'
+import {
+    RampSponsorUnavailableError,
+    type RampQuote,
+} from '@perawallet/wallet-core-onramp'
 import { registerAlgorandRampAdapter } from '@test-utils/rampChainAdapter'
 import {
     makeAlgoToken,
@@ -255,6 +258,21 @@ describe('useOnrampConfirm', () => {
             'errors.network.no_connection.body',
         )
         expect(result.current.isConfirming).toBe(false)
+    })
+
+    it('names a fee sponsor outage and places no order', async () => {
+        mockEnsureOptIn.mockRejectedValueOnce(new RampSponsorUnavailableError())
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'errors.fee_delegation.unavailable.title',
+            'errors.fee_delegation.unavailable.body',
+        )
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
     })
 
     it('re-quotes before preparing the account when the quote already expired', async () => {

@@ -26,6 +26,7 @@ import {
     logger,
     type Optional,
 } from '@perawallet/wallet-core-shared'
+import { FeeDelegationUnavailableError } from '@perawallet/wallet-core-chain-algorand/fee-delegation'
 import { SwapDestinationChainError } from '@packages/swaps/src/errors'
 import {
     useSwapExecution,
@@ -292,6 +293,22 @@ describe('useSwapExecution', () => {
                 kind: 'error',
                 phase: 'prepare',
                 message: 'swap.execution.enable_network_failed_body',
+            })
+        })
+
+        it('names a fee sponsor outage in the prepare error', async () => {
+            const { result } = renderHook(() => useSwapExecution())
+
+            const outcome = await run(async () => {
+                throw new FeeDelegationUnavailableError()
+            }, result.current)
+
+            expect(mockExecuteSwap).not.toHaveBeenCalled()
+            expect(outcome).toMatchObject({
+                kind: 'error',
+                phase: 'prepare',
+                title: 'errors.fee_delegation.unavailable.title',
+                message: 'errors.fee_delegation.unavailable.body',
             })
         })
 

@@ -55,6 +55,8 @@ vi.mock('@perawallet/wallet-core-config', async importOriginal => {
 })
 
 import { useAppIntegrityStore } from '@perawallet/wallet-core-app-integrity'
+import { PeraNetworkError } from '@perawallet/wallet-core-shared'
+import { FeeDelegationUnavailableError } from '../../errors'
 import { requestFeeDelegation } from '../endpoints'
 
 const storeToken = (integrityToken: string) =>
@@ -209,4 +211,57 @@ describe('fee-delegation/requestFeeDelegation', () => {
             }),
         )
     })
+
+    test.each([
+        'FEE_DELEGATOR_INSUFFICIENT_FUNDS',
+        'FEE_DELEGATION_UNCONFIGURED',
+        'ALGOD_UNAVAILABLE',
+    ])('rejects with a FeeDelegationUnavailableError for %s', async code => {
+        server.use(
+            http.post('*/api/v3/fee-delegation', () =>
+                HttpResponse.json({ error: 'refused', code }, { status: 503 }),
+            ),
+        )
+
+        const error = await requestFeeDelegation(REQUEST, 'mainnet').catch(
+            (e: unknown) => e,
+        )
+
+        expect(error).toBeInstanceOf(FeeDelegationUnavailableError)
+        const cause = (error as FeeDelegationUnavailableError).originalError
+        expect(cause).toBeInstanceOf(PeraNetworkError)
+        expect((cause as PeraNetworkError).backendCode).toBe(code)
+        expect(mockLoggerError).toHaveBeenCalledWith(
+            'Fee delegation refused by the backend',
+            expect.objectContaining({
+                body: expect.objectContaining({ code }),
+            }),
+        )
+    })
+
+    test.each([
+        ['a 503 without a code', 503, { error: 'Service unavailable' }],
+        [
+            'a 503 with another code',
+            503,
+            { error: 'x', code: 'SOMETHING_ELSE' },
+        ],
+        ['a 400', 400, { error: 'bad request' }],
+    ])(
+        'rethrows the network error unchanged for %s',
+        async (_, status, body) => {
+            server.use(
+                http.post('*/api/v3/fee-delegation', () =>
+                    HttpResponse.json(body, { status }),
+                ),
+            )
+
+            const error = await requestFeeDelegation(REQUEST, 'mainnet').catch(
+                (e: unknown) => e,
+            )
+
+            expect(error).toBeInstanceOf(PeraNetworkError)
+            expect(error).not.toBeInstanceOf(FeeDelegationUnavailableError)
+        },
+    )
 })
