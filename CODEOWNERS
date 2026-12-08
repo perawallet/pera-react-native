@@ -1,4 +1,6 @@
+# The Pera dev team (@perawallet/pera-dev) owns everything here and is
+# auto-requested as reviewer on every PR. Change who that is in the team, not here.
 # CODEOWNERS file assigns ownership of specific files/paths to users or teams.
 # Designated owners are auto-requested for review on PRs modifying these areas.
 
-* @perawallet/rn-team
+* @perawallet/pera-dev
