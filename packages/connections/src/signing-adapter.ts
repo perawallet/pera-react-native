@@ -509,7 +509,10 @@ const enqueueArc60Request = (
     if (!account || !canSignMessage(message.chainId, account, 'authData')) {
         declineRequest(
             message,
-            new Error('Signer cannot sign ARC-60 payloads'),
+            new ConnectionsError(
+                'signer-cannot-sign-data',
+                'Signer cannot sign ARC-60 payloads',
+            ),
             onError,
         )
         return
@@ -535,7 +538,10 @@ const legacyDataItemViolation = (
     }
     const account = findAccountByAddressOn(accounts, chainId, item.signer)
     if (!account || !canSignMessage(chainId, account, 'arbitraryData')) {
-        return new Error('Signer cannot sign arbitrary data')
+        return new ConnectionsError(
+            'signer-cannot-sign-data',
+            'Signer cannot sign arbitrary data',
+        )
     }
     if (!item.data) {
         return new Error('Data is missing')

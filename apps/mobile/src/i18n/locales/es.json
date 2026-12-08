@@ -1226,6 +1226,7 @@
             "import_not_found_google_drive": "No se encontró ninguna clave de cifrado en tu Google Drive.",
             "import_still_downloading": "Tu clave de cifrado aún se está descargando de iCloud. Vuelve a intentarlo en un momento.",
             "import_invalid_file": "Este archivo no es una clave de cifrado de Pera.",
+            "import_unreadable_file": "Pera no pudo abrir este archivo. Asegúrate de que sea tu archivo de clave de cifrado y de que esté descargado en este dispositivo, e inténtalo de nuevo.",
             "import_unsupported_version": "Este archivo de clave de cifrado requiere una versión más reciente de Pera.",
             "choose_file_title": "Elige una clave de cifrado",
             "choose_file_description": "Aquí hay más de una clave de cifrado guardada. Elige la que corresponde a la copia de seguridad que quieres restaurar.",
@@ -1514,6 +1515,10 @@
                 "title": "Comisión de red demasiado baja",
                 "body": "Las comisiones de este grupo de transacciones son inferiores a las que requiere la red. Inténtalo de nuevo."
             },
+            "group_too_large": {
+                "title": "Demasiadas transacciones",
+                "body": "Algorand acepta como máximo {{maxSize}} transacciones a la vez. Inténtalo de nuevo con menos."
+            },
             "unknown_node_error": {
                 "title": "Transacción fallida",
                 "body": "La red rechazó la transacción. Inténtalo de nuevo o ponte en contacto con soporte si el problema continúa."
@@ -1671,6 +1676,7 @@
             "invalid_payload": "Una app envió una solicitud que Pera no pudo entender. Revisa la app y vuelve a intentarlo.",
             "no_handler": "Pera no pudo procesar esta solicitud de conexión. Revisa la app y vuelve a intentarlo.",
             "unauthorized_account": "Una app pidió firmar con una cuenta que no forma parte de su conexión.",
+            "signer_cannot_sign_data": "Esta cuenta no puede firmar datos para apps. Las cuentas de observación y las cuentas compartidas no pueden. Elige otra cuenta en la app e inténtalo de nuevo.",
             "unknown_connection": "Pera no encontró esa conexión. Es posible que ya se haya desconectado.",
             "duplicate_kind": "Algo salió mal al configurar las conexiones con apps. Reinicia Pera y vuelve a intentarlo.",
             "already_initialized": "Algo salió mal al configurar las conexiones con apps. Reinicia Pera y vuelve a intentarlo.",

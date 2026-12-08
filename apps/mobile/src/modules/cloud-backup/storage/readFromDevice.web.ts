@@ -13,7 +13,11 @@
 import { InvalidCredentialsFileError } from '@perawallet/wallet-core-backup'
 import { pickTextFile } from '@utils/pickTextFile.web'
 
-import { MAX_FILE_BYTES, PICKABLE_MIME_TYPES } from './readFromDevice.shared'
+import {
+    MAX_FILE_BYTES,
+    PICKABLE_MIME_TYPES,
+    readPickedFileText,
+} from './readFromDevice.shared'
 import type { ReadResult } from './types'
 
 // Never reached from the toolbar popup: getCredentialsFileReadSources drops
@@ -24,5 +28,5 @@ export const readFromDevice = async (): Promise<ReadResult> => {
     )
     if (!picked) return { status: 'cancelled' }
     if (picked.size > MAX_FILE_BYTES) throw new InvalidCredentialsFileError()
-    return { status: 'read', contents: await picked.text() }
+    return { status: 'read', contents: await readPickedFileText(picked) }
 }
