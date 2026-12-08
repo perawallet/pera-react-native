@@ -1201,6 +1201,7 @@
             "import_not_found_google_drive": "In deinem Google Drive wurde kein Backup-Schlüssel gefunden.",
             "import_still_downloading": "Dein Backup-Schlüssel wird noch aus iCloud geladen. Versuche es gleich erneut.",
             "import_invalid_file": "Diese Datei ist kein Backup-Schlüssel von Pera.",
+            "import_unreadable_file": "Pera konnte diese Datei nicht öffnen. Stelle sicher, dass es deine Backup-Schlüssel-Datei ist und dass sie auf dieses Gerät heruntergeladen wurde, und versuche es dann erneut.",
             "import_unsupported_version": "Für diese Schlüsseldatei brauchst du eine neuere Version von Pera.",
             "choose_file_title": "Backup-Schlüssel auswählen",
             "choose_file_description": "Hier ist mehr als ein Backup-Schlüssel gespeichert. Wähle den Schlüssel des Backups aus, das du wiederherstellen möchtest.",
@@ -1489,6 +1490,10 @@
                 "title": "Netzwerkgebühr zu niedrig",
                 "body": "Die Gebühren dieser Transaktionsgruppe liegen unter dem, was das Netzwerk verlangt. Bitte versuche es erneut."
             },
+            "group_too_large": {
+                "title": "Zu viele Transaktionen",
+                "body": "Algorand akzeptiert höchstens {{maxSize}} Transaktionen auf einmal. Versuche es mit weniger erneut."
+            },
             "unknown_node_error": {
                 "title": "Transaktion fehlgeschlagen",
                 "body": "Das Netzwerk hat die Transaktion abgelehnt. Bitte versuche es erneut oder wende dich an den Support, falls das Problem weiterhin besteht."
@@ -1644,6 +1649,7 @@
             "invalid_payload": "Eine App hat eine Anfrage gesendet, die Pera nicht verstehen konnte. Bitte überprüfe die App und versuche es erneut.",
             "no_handler": "Pera konnte diese Verbindungsanfrage nicht verarbeiten. Bitte überprüfe die App und versuche es erneut.",
             "unauthorized_account": "Eine App wollte mit einem Konto signieren, das nicht zu ihrer Verbindung gehört.",
+            "signer_cannot_sign_data": "Dieses Konto kann keine Daten für Apps signieren. Beobachtungs- und Gemeinschaftskonten können das nicht. Wähle in der App ein anderes Konto und versuche es erneut.",
             "unknown_connection": "Pera konnte diese Verbindung nicht finden. Möglicherweise wurde sie bereits getrennt.",
             "duplicate_kind": "Beim Einrichten der App-Verbindungen ist etwas schiefgelaufen. Bitte starte Pera neu und versuche es erneut.",
             "already_initialized": "Beim Einrichten der App-Verbindungen ist etwas schiefgelaufen. Bitte starte Pera neu und versuche es erneut.",

@@ -232,6 +232,18 @@ describe('parseAlgodMessage', () => {
         })
     })
 
+    describe('group too large', () => {
+        test.each([
+            'Adding an additional transaction exceeds the maximum atomic group size of 16',
+            'Adding additional transactions exceeds the maximum atomic group size of 16',
+        ])('parses algosdk composer wording: %s', msg => {
+            expect(parseAlgodMessage(msg)).toEqual({
+                code: 'group_too_large',
+                params: { maxSize: 16 },
+            })
+        })
+    })
+
     describe('unavailable resource', () => {
         test('parses unavailable Account', () => {
             const msg =
