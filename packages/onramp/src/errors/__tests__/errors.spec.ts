@@ -22,6 +22,7 @@ import {
     isSourceAmountTooLowError,
     RampAmountOutOfRangeError,
     RampAttestationRequiredError,
+    RampSponsorUnavailableError,
     resolveRampQuoteLimits,
     toOnrampUserMessage,
 } from '..'
@@ -34,6 +35,20 @@ const tooLow = (
 describe('RampAmountOutOfRangeError', () => {
     it('is an expected outcome, kept out of crash reporting', () => {
         expect(tooLow().metadata.expected).toBe(true)
+    })
+})
+
+describe('RampSponsorUnavailableError', () => {
+    it('declares the fee-coverage copy and is an expected outcome', () => {
+        const error = new RampSponsorUnavailableError()
+
+        expect(error.metadata.expected).toBe(true)
+        expect(error.metadata.titleKey).toBe(
+            'errors.fee_delegation.unavailable.title',
+        )
+        expect(error.metadata.messageKey).toBe(
+            'errors.fee_delegation.unavailable.body',
+        )
     })
 })
 

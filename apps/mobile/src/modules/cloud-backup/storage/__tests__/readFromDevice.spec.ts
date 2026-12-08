@@ -13,7 +13,10 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { InvalidCredentialsFileError } from '@perawallet/wallet-core-backup'
+import {
+    InvalidCredentialsFileError,
+    UnreadableCredentialsFileError,
+} from '@perawallet/wallet-core-backup'
 import { File } from 'expo-file-system'
 import { readFromDevice } from '../readFromDevice'
 
@@ -77,7 +80,7 @@ describe('readFromDevice', () => {
         })
     })
 
-    test('rethrows a failed read of the picked file', async () => {
+    test('reports a failed read of the picked file as UnreadableCredentialsFileError, keeping the cause', async () => {
         vi.mocked(File.pickFileAsync).mockResolvedValueOnce({
             canceled: false,
             result: {
@@ -86,6 +89,11 @@ describe('readFromDevice', () => {
             },
         } as never)
 
-        await expect(readFromDevice()).rejects.toThrow('permission revoked')
+        const error = await readFromDevice().catch((e: unknown) => e)
+
+        expect(error).toBeInstanceOf(UnreadableCredentialsFileError)
+        expect(
+            (error as UnreadableCredentialsFileError).originalError?.message,
+        ).toBe('permission revoked')
     })
 })

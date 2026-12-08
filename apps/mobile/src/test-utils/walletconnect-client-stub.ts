@@ -66,11 +66,38 @@ class StubWalletConnect {
     rejectRequestCalls: { id?: number; error?: Error }[] = []
     approveRequestCalls: { id?: number; result?: unknown }[] = []
 
-    constructor() {
-        const index = walletConnectClientStub.nextClientId++
-        this.clientId = `stub-client-${index}`
-        this.peerId = `stub-peer-${index}`
-        this.handshakeTopic = `stub-topic-${index}`
+    constructor(options?: {
+        session?: {
+            clientId?: string
+            peerId?: string
+            handshakeTopic?: string
+            accounts?: string[]
+            chainId?: number
+            key?: string
+        }
+    }) {
+        const restored = options?.session
+        if (restored) {
+            // As the real client adopting a restored session: the id comes from
+            // the session, so no fresh id is consumed.
+            this.clientId = restored.clientId ?? ''
+            this.peerId = restored.peerId ?? ''
+            this.handshakeTopic = restored.handshakeTopic ?? ''
+            this.connected = true
+            this.session = {
+                ...this.session,
+                ...(restored.accounts && { accounts: restored.accounts }),
+                ...(restored.chainId !== undefined && {
+                    chainId: restored.chainId,
+                }),
+                ...(restored.key && { key: restored.key }),
+            }
+        } else {
+            const index = walletConnectClientStub.nextClientId++
+            this.clientId = `stub-client-${index}`
+            this.peerId = `stub-peer-${index}`
+            this.handshakeTopic = `stub-topic-${index}`
+        }
         walletConnectClientStub.instances.push(this)
     }
 

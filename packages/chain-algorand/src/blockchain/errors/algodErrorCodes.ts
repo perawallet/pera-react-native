@@ -49,6 +49,8 @@ export const AlgodErrorCode = {
     UNAVAILABLE_RESOURCE: 'unavailable_resource',
     /** Atomic group's pooled fees fall short of the required minimum. */
     GROUP_FEE_TOO_SMALL: 'group_fee_too_small',
+    /** An atomic group was built past the network's maximum size; raised by algosdk's composer before anything is sent. */
+    GROUP_TOO_LARGE: 'group_too_large',
     /** Network/transport error — node unreachable, 5xx, fetch failed, timeout. */
     NETWORK_UNAVAILABLE: 'network_unavailable',
     /** Fallback: node returned an error we don't have a translation for yet. */
@@ -109,6 +111,10 @@ export const ALGOD_ERROR_MESSAGE_KEYS: Record<
     group_fee_too_small: {
         titleKey: i18nKey('errors.algod.group_fee_too_small.title'),
         bodyKey: i18nKey('errors.algod.group_fee_too_small.body'),
+    },
+    group_too_large: {
+        titleKey: i18nKey('errors.algod.group_too_large.title'),
+        bodyKey: i18nKey('errors.algod.group_too_large.body'),
     },
     network_unavailable: {
         titleKey: i18nKey('errors.network.no_connection.title'),
@@ -181,6 +187,9 @@ export interface AlgodErrorParamsByCode {
     // variable-suffix unit that cannot be parsed back into a microAlgo count.
     // Same reasoning as `overspend` above.
     group_fee_too_small: Record<string, never>
+    group_too_large: {
+        maxSize: number
+    }
     network_unavailable: {
         status?: number
         url?: string

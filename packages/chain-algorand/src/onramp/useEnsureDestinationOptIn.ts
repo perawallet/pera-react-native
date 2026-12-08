@@ -11,9 +11,13 @@
  */
 
 import { useCallback } from 'react'
-import { FeeDelegationAttestationRequiredError } from '../fee-delegation'
+import {
+    FeeDelegationAttestationRequiredError,
+    FeeDelegationUnavailableError,
+} from '../fee-delegation'
 import {
     RampAttestationRequiredError,
+    RampSponsorUnavailableError,
     type EnsureCanReceive,
     type EnsureCanReceiveParams,
 } from '@perawallet/wallet-core-onramp'
@@ -32,7 +36,8 @@ const SOURCE = {
  * Ensures the receiving account is opted into the destination asset before an
  * onramp order is created. An opt-in runs the `confirm` gate first when
  * provided; a sponsored one needs a valid device attestation token, and throws
- * the onramp's `RampAttestationRequiredError` otherwise.
+ * the onramp's `RampAttestationRequiredError` otherwise. A sponsor that can't pay
+ * surfaces as `RampSponsorUnavailableError`.
  */
 export const useEnsureDestinationOptIn =
     (): UseEnsureDestinationOptInResult => {
@@ -58,6 +63,9 @@ export const useEnsureDestinationOptIn =
                         error instanceof FeeDelegationAttestationRequiredError
                     ) {
                         throw new RampAttestationRequiredError()
+                    }
+                    if (error instanceof FeeDelegationUnavailableError) {
+                        throw new RampSponsorUnavailableError(error)
                     }
                     throw error
                 }

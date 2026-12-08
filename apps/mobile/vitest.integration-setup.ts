@@ -59,10 +59,26 @@ afterEach(async () => {
     await settleAccountFetches()
 })
 
+// The connections runtime is memoised per JS runtime; each test mounts its own.
+// Imported from the reset slot alone so no spec loads every handler package.
+afterEach(async () => {
+    const { resetConnectionsRuntimeForTesting } =
+        await import('./src/modules/connections/providers/connectionsRuntimeReset')
+    resetConnectionsRuntimeForTesting()
+})
+
 // The bottom-sheet store is a module-scoped singleton, so requests opened in one
 // test survive into the next unless reset.
 afterEach(() => {
     useBottomSheetStore.getState().resetState()
+})
+
+// Every swap fixture reuses `quote-1`; a quote ordered by one test would read
+// as spent in the next.
+afterEach(async () => {
+    const { useOrderedSwapQuotesStore } =
+        await import('@packages/swaps/src/store/orderedSwapQuotesStore')
+    useOrderedSwapQuotesStore.getState().resetState()
 })
 
 // No flow may hand the pipeline a sign request in the Algorand-transaction

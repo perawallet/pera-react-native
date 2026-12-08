@@ -44,9 +44,9 @@ export type ConnectionPairingOptions = {
     /** Overrides `CONNECTION_OUTCOME_TIMEOUT_MS`. */
     outcomeTimeoutMs?: number
     /**
-     * Builds the `connect-failed` error for a `pair` step that never
-     * settled. The app supplies its own so its error copy can recognise a
-     * timeout without this package knowing that vocabulary.
+     * Builds the `connect-failed` error for a readiness wait or `pair` step
+     * that never settled. The app supplies its own so its error copy can
+     * recognise a timeout without this package knowing that vocabulary.
      */
     pairTimeoutError?: (operation: string, ms: number) => Error
     /**
@@ -62,7 +62,12 @@ export type ConnectionPairingOptions = {
 // bridge URL can hang that setup.
 export const CONNECTION_PAIR_TIMEOUT_MS = 10_000
 
+// Bounds the wait for the registry's boot (every handler's initialize and
+// restore) so it does not eat into the pair step's own budget.
+export const CONNECTION_READY_TIMEOUT_MS = 30_000
+
 const PAIR_OPERATION = 'connections.pair'
+const READY_OPERATION = 'connections.ready'
 
 // One pairing per handshake topic: the same one-time link can reach the app
 // twice (wrapped and raw delivery, a double tap), and a second connector on
@@ -78,6 +83,17 @@ const runPairing = async (
     uri: string,
     options?: ConnectionPairingOptions,
 ): Promise<ConnectionPairingResult> => {
+    try {
+        await withTimeout(
+            registry.whenReady(),
+            CONNECTION_READY_TIMEOUT_MS,
+            READY_OPERATION,
+            options?.pairTimeoutError,
+        )
+    } catch (error) {
+        return { type: 'connect-failed', error: toError(error) }
+    }
+
     const pairing = withTimeout(
         registry.pair(uri, { origin: options?.origin }),
         CONNECTION_PAIR_TIMEOUT_MS,

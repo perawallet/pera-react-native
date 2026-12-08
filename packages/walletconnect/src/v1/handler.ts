@@ -222,12 +222,14 @@ export const createWalletConnectV1Handler = (
             stopSweep = startReconnectSweep(() => connectors.reconnectAll())
         },
 
-        // Leaves live sockets alone: teardown is a provider remount, not a user
-        // disconnect. `disconnectAll` is the explicit kill.
+        // Closes the sockets but ends no session: a socket with no context to
+        // answer from would throw on every frame. `restore()` reopens them from
+        // the stored keys; `disconnectAll` is the explicit kill.
         teardown: async () => {
             stopSweep?.()
             stopSweep = null
             proposals.clear()
+            connectors.closeAll()
             kit.detach()
         },
 
