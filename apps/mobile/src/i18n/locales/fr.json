@@ -1209,6 +1209,7 @@
             "import_not_found_google_drive": "Aucune clé de chiffrement n’a été trouvée dans votre Google Drive.",
             "import_still_downloading": "Votre clé de chiffrement est encore en cours de téléchargement depuis iCloud. Réessayez dans un instant.",
             "import_invalid_file": "Ce fichier n’est pas une clé de chiffrement Pera.",
+            "import_unreadable_file": "Pera n’a pas pu ouvrir ce fichier. Vérifiez qu’il s’agit bien de votre fichier de clé de chiffrement et qu’il est téléchargé sur cet appareil, puis réessayez.",
             "import_unsupported_version": "Ce fichier de clé de chiffrement nécessite une version plus récente de Pera.",
             "choose_file_title": "Choisissez une clé de chiffrement",
             "choose_file_description": "Plusieurs clés de chiffrement sont enregistrées ici. Choisissez celle de la sauvegarde que vous souhaitez restaurer.",
@@ -1497,6 +1498,10 @@
                 "title": "Frais de réseau trop bas",
                 "body": "Les frais de ce groupe de transactions sont inférieurs à ceux exigés par le réseau. Veuillez réessayer."
             },
+            "group_too_large": {
+                "title": "Trop de transactions",
+                "body": "Algorand accepte au maximum {{maxSize}} transactions à la fois. Réessayez avec moins de transactions."
+            },
             "unknown_node_error": {
                 "title": "Échec de la transaction",
                 "body": "Le réseau a refusé la transaction. Veuillez réessayer ou contacter l’assistance si le problème persiste."
@@ -1652,6 +1657,7 @@
             "invalid_payload": "Une application a envoyé une demande que Pera n’a pas pu comprendre. Veuillez vérifier l’application, puis réessayer.",
             "no_handler": "Pera n’a pas pu traiter cette demande de connexion. Veuillez vérifier l’application, puis réessayer.",
             "unauthorized_account": "Une application a demandé de signer avec un compte qui ne fait pas partie de sa connexion.",
+            "signer_cannot_sign_data": "Ce compte ne peut pas signer de données pour des applications. Les comptes de suivi et les comptes partagés ne le peuvent pas. Choisissez un autre compte dans l’application et réessayez.",
             "unknown_connection": "Pera n’a pas trouvé cette connexion. Elle a peut-être déjà été déconnectée.",
             "duplicate_kind": "Une erreur est survenue lors de la configuration des connexions aux applications. Veuillez redémarrer Pera, puis réessayer.",
             "already_initialized": "Une erreur est survenue lors de la configuration des connexions aux applications. Veuillez redémarrer Pera, puis réessayer.",
