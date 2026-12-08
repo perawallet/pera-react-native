@@ -10,6 +10,9 @@
  limitations under the License
  */
 
+import { UnreadableCredentialsFileError } from '@perawallet/wallet-core-backup'
+import { toError } from '@perawallet/wallet-core-shared'
+
 // File providers label a JSON file inconsistently; the parser rejects anything
 // that isn't a credentials file.
 export const PICKABLE_MIME_TYPES = [
@@ -20,3 +23,14 @@ export const PICKABLE_MIME_TYPES = [
 // A real credentials file is a few hundred bytes; octet-stream admits any file,
 // so refuse one the provider reports as large before reading it.
 export const MAX_FILE_BYTES = 16 * 1024
+
+// Takes the file, not its `text` method: expo's `File.text` needs its receiver.
+export const readPickedFileText = async (file: {
+    text: () => Promise<string>
+}): Promise<string> => {
+    try {
+        return await file.text()
+    } catch (cause) {
+        throw new UnreadableCredentialsFileError(toError(cause))
+    }
+}
