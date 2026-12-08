@@ -22,6 +22,9 @@ export const useStyles = makeStyles(theme => ({
         ...getFontWeightVariant(theme, 'h4', 500),
         textAlign: 'right',
     },
+    valueColumn: {
+        alignItems: 'flex-end',
+    },
     // Tight under its network header, loose above the next one, so each
     // header reads as belonging to the row below it.
     groupMember: {

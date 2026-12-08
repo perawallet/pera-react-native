@@ -159,6 +159,7 @@ const homeHoldingAdapter: GroupableHoldingAdapter<AccountHoldingsLiteRow> = {
     displayAmountOf: (holding, asset) =>
         baseUnitsToDisplayUnits(holding.amount, asset.decimals),
     usdPriceOf: holding => holding.usdPrice,
+    usdChange24hPercentOf: holding => holding.usdChange24hPercent,
     groupOf: holding =>
         holding.crossChainAssetGroupId === null
             ? null

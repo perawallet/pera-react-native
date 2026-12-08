@@ -109,6 +109,7 @@ const makeHolding = (assetId: string, scope = ALGORAND_MAINNET) => ({
     isFavorited: false,
     usdPrice: null,
     crossChainAssetGroupId: null,
+    usdChange24hPercent: null,
 })
 
 const USDC_GROUP: AssetGroup = { id: 'usdc', name: 'USD Coin', symbol: 'USDC' }

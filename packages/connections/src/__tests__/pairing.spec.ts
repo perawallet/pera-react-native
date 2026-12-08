@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionErrorScope, ConnectionProposal } from '../models'
 import {
     CONNECTION_PAIR_TIMEOUT_MS,
+    CONNECTION_READY_TIMEOUT_MS,
     pairConnection,
     resetConnectionPairingStateForTesting,
 } from '../pairing'
@@ -30,6 +31,7 @@ const makeRegistry = () => {
     const proposalListeners = new Set<ProposalListener>()
     const errorListeners = new Set<ErrorListener>()
     const registry: ConnectionRegistryClient = {
+        whenReady: vi.fn(async () => {}),
         pair: vi.fn(async () => 'pairing-a'),
         abandonPairing: vi.fn(),
         methodsFor: vi.fn(() => []),
@@ -68,7 +70,7 @@ const makeRegistry = () => {
 
 /** Lets the sequence get past `registry.pair` and arm its watch. */
 const settlePairCall = async (): Promise<void> => {
-    for (let tick = 0; tick < 8; tick += 1) await Promise.resolve()
+    for (let tick = 0; tick < 16; tick += 1) await Promise.resolve()
 }
 
 describe('pairConnection', () => {
@@ -322,7 +324,53 @@ describe('pairConnection', () => {
         await first
 
         void pairConnection(registry, 'wc:topic@1?bridge=b')
+        await settlePairCall()
 
         expect(registry.pair).toHaveBeenCalledTimes(2)
+    })
+
+    describe('registry readiness', () => {
+        it('starts the pair budget only after the registry is ready', async () => {
+            const { registry, emitProposal } = makeRegistry()
+            vi.mocked(registry.whenReady).mockImplementation(
+                () => new Promise(resolve => setTimeout(resolve, 15_000)),
+            )
+
+            const pairing = pairConnection(registry, 'wc:topic@1?bridge=b')
+            await vi.advanceTimersByTimeAsync(14_000)
+            expect(registry.pair).not.toHaveBeenCalled()
+
+            await vi.advanceTimersByTimeAsync(1_000)
+            await settlePairCall()
+            emitProposal('pairing-a')
+
+            await expect(pairing).resolves.toEqual({ type: 'session' })
+            expect(CONNECTION_PAIR_TIMEOUT_MS).toBeLessThan(15_000)
+        })
+
+        it('fails with the caller factory error for the ready stage when the boot never settles, and never pairs', async () => {
+            const { registry } = makeRegistry()
+            vi.mocked(registry.whenReady).mockImplementation(
+                () => new Promise(() => {}),
+            )
+            const pairTimeoutError = vi.fn(
+                (operation: string) => new Error(`timed out: ${operation}`),
+            )
+
+            const pairing = pairConnection(registry, 'wc:topic@1?bridge=b', {
+                pairTimeoutError,
+            })
+            await vi.advanceTimersByTimeAsync(CONNECTION_READY_TIMEOUT_MS)
+
+            await expect(pairing).resolves.toEqual({
+                type: 'connect-failed',
+                error: new Error('timed out: connections.ready'),
+            })
+            expect(pairTimeoutError).toHaveBeenCalledWith(
+                'connections.ready',
+                CONNECTION_READY_TIMEOUT_MS,
+            )
+            expect(registry.pair).not.toHaveBeenCalled()
+        })
     })
 })

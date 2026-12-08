@@ -62,6 +62,26 @@ describe('runPasskeyAutofillBootstrap', () => {
         )
     })
 
+    it('tells the bootstrap whether the app is in the background', async () => {
+        const getCurrentState = vi.spyOn(
+            getProvider().appLifecycle,
+            'getCurrentState',
+        )
+        await runPasskeyAutofillBootstrap()
+        const [{ isAppInBackground }] =
+            mocks.bootstrapPasskeyAutofill.mock.calls[0]
+
+        const results = (
+            ['background', 'active', 'inactive', 'unknown'] as const
+        ).map(state => {
+            getCurrentState.mockReturnValue(state)
+            return isAppInBackground()
+        })
+
+        expect(results).toEqual([true, false, false, false])
+        getCurrentState.mockRestore()
+    })
+
     it('refreshes registration approval again if the wallet changes during bootstrap', async () => {
         let finishBootstrap!: () => void
         mocks.bootstrapPasskeyAutofill.mockReturnValueOnce(
