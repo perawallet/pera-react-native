@@ -28,11 +28,11 @@ export type UseRekeyProposeHandoffResult = {
 }
 
 /**
- * Shared handoff for rekey confirm flows whose source is a shared (multisig)
- * account. Such a rekey is signed via the multisig propose flow: the signing
- * Promise never resolves (it surfaces as a `'proposed'` signing event), so a
- * confirm screen that just awaits it would leave its CTA spinning until the
- * 5-minute timeout.
+ * Shared handoff for rekey confirm flows whose source's authority is a
+ * multisig: a shared account, or an account rekeyed to one. Such a rekey is
+ * signed via the multisig propose flow: the signing Promise never resolves (it
+ * surfaces as a `'proposed'` signing event), so a confirm screen that just
+ * awaits it would leave its CTA spinning until the 5-minute timeout.
  *
  * This mirrors the send-funds pattern: react to the `'proposed'` event, hand
  * off to the global pending-signatures sheet (opened by

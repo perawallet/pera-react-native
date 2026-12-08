@@ -49,11 +49,5 @@ export const useRekeyToSharedConfirmScreen =
                     screen: 'RekeyToSharedSuccess',
                     params: { sourceAddress: sourceAddr },
                 }),
-            // A shared source's rekey txn is signed by its multisig, so it's
-            // proposed for cosigning rather than broadcast here. Exit to Home
-            // and let the global pending-signatures sheet drive completion —
-            // there's no success screen until cosigners sign (matches iOS/
-            // Android).
-            onProposed: () => navigation.navigate('TabBar', { screen: 'Home' }),
         })
     }
