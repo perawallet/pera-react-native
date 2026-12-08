@@ -17,7 +17,7 @@ import {
     useRoute,
 } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { zeroBytes } from '@perawallet/wallet-core-kms'
+import { MissingEntropyError, zeroBytes } from '@perawallet/wallet-core-kms'
 import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
 import { usePinGatedScreen } from '@modules/security'
 import { useMnemonicForAddress, usePassphraseAccount } from '../../hooks'
@@ -28,7 +28,10 @@ export type UseBackupReminderMnemonicScreenResult = {
     isLoading: boolean
     error: Nullable<Error>
     isPinGateResolved: boolean
+    /** The passphrase can't be read on this device and can be restored by typing it. */
+    isEntropyMissing: boolean
     onContinue: () => void
+    onRestore: () => void
 }
 
 export const useBackupReminderMnemonicScreen =
@@ -129,6 +132,14 @@ export const useBackupReminderMnemonicScreen =
             navigation.navigate('BackupVerification', { address, accountId })
         }, [address, accountId, navigation, clearIndices])
 
+        const onRestore = useCallback(() => {
+            if (!address) return
+            navigation.replace('BackupRestorePassphrase', {
+                address,
+                accountId,
+            })
+        }, [address, accountId, navigation])
+
         return {
             // The component resolves each word from the index buffer at render
             // (see mnemonicIndexToWord); the full phrase is never held as a
@@ -137,6 +148,8 @@ export const useBackupReminderMnemonicScreen =
             isLoading,
             error,
             isPinGateResolved,
+            isEntropyMissing: error instanceof MissingEntropyError,
             onContinue,
+            onRestore,
         }
     }

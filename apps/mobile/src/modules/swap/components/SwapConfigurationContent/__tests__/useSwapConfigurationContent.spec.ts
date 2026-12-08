@@ -21,7 +21,12 @@ let mockIsLocalCurrencyInput = false
 
 const SCOPE = { chainId: 'algorand', networkId: 'mainnet' } as const
 
-vi.mock('@perawallet/wallet-core-swaps', () => ({
+vi.mock('@perawallet/wallet-core-swaps', async () => ({
+    isRouterSlippage: (
+        await vi.importActual<
+            typeof import('@packages/swaps/src/utils/swapSlippage')
+        >('@packages/swaps/src/utils/swapSlippage')
+    ).isRouterSlippage,
     useSwapSettings: () => ({
         slippage: mockSlippage,
         isLocalCurrencyInput: mockIsLocalCurrencyInput,
@@ -274,6 +279,45 @@ describe('useSwapConfigurationContent', () => {
         expect(result.current.isSlippageError).toBe(true)
         expect(result.current.selectedSlippagePreset).toBeNull()
         expect(result.current.isApplyEnabled).toBe(false)
+    })
+
+    it.each(['0', '1.234'])(
+        'typing %s in slippage shows error and disables Apply',
+        text => {
+            const onApply = vi.fn()
+            const { result } = renderHook(() =>
+                useSwapConfigurationContent({ scope: SCOPE, onApply }),
+            )
+
+            act(() => {
+                result.current.setSlippageText(text)
+            })
+
+            expect(result.current.isSlippageError).toBe(true)
+            expect(result.current.isApplyEnabled).toBe(false)
+        },
+    )
+
+    it.each([
+        ['1.', '1'],
+        ['.5', '0.5'],
+    ])('applies slippage %s in the form the router accepts', (text, sent) => {
+        const onApply = vi.fn()
+        const { result } = renderHook(() =>
+            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+        )
+
+        act(() => {
+            result.current.setSlippageText(text)
+        })
+        act(() => {
+            result.current.handleApply()
+        })
+
+        expect(result.current.isSlippageError).toBe(false)
+        expect(onApply).toHaveBeenCalledWith(
+            expect.objectContaining({ slippageTolerance: sent }),
+        )
     })
 
     it('accepts slippage within valid range', () => {

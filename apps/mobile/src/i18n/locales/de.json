@@ -823,6 +823,23 @@
         "body": "Wer diesen Schlüssel hat, kontrolliert das Konto. Teile ihn niemals.",
         "error_title": "Privater Schlüssel konnte nicht angezeigt werden"
     },
+    "restore_passphrase": {
+        "unreadable_title": "Deine Passphrase kann auf diesem Gerät nicht gelesen werden",
+        "unreadable_body": "Dein Guthaben ist sicher. Gib deine Wiederherstellungsphrase einmal ein, um sie auf diesem Gerät wiederherzustellen. Deine Konten bleiben unverändert.",
+        "start_action": "Passphrase wiederherstellen",
+        "screen": {
+            "title": "Passphrase wiederherstellen",
+            "body": "Pera kann die Wiederherstellungsphrase dieser Wallet auf diesem Gerät nicht lesen. Gib ihre 24 Wörter in der richtigen Reihenfolge ein, um sie wiederherzustellen. Pera prüft, ob sie zu dieser Wallet gehören, und deine Konten bleiben unverändert.",
+            "restore": "Wiederherstellen",
+            "success_title": "Passphrase wiederhergestellt",
+            "success_body": "Du kannst die Passphrase dieser Wallet wieder anzeigen und Netzwerke aktivieren.",
+            "error_title": "Passphrase konnte nicht wiederhergestellt werden",
+            "too_many_words_title": "Ungültige Passphrase",
+            "too_many_words_body": "Die eingefügte Passphrase enthält zu viele Wörter.",
+            "insufficient_slots_title": "Ungültige Passphrase",
+            "insufficient_slots_body": "Die eingefügte Passphrase passt nicht in die verbleibenden Felder."
+        }
+    },
     "banners": {
         "dismiss": "Nicht erneut anzeigen"
     },
@@ -1581,6 +1598,12 @@
                 "body": "Pera konnte diese Erweiterung gerade nicht verifizieren. Versuche es in ein paar Minuten erneut."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Gebührenübernahme nicht verfügbar",
+                "body": "Pera kann die Netzwerkgebühr für diese Transaktion gerade nicht übernehmen. Versuche es später erneut."
+            }
+        },
         "api": {
             "generic": {
                 "title": "Anfrage fehlgeschlagen",
@@ -1643,7 +1666,9 @@
             "key_not_found": "Der Signaturschlüssel für dieses Konto konnte nicht gefunden werden.",
             "key_access_error": "Auf den Signaturschlüssel konnte nicht zugegriffen werden.",
             "invalid_key": "Der Signaturschlüssel für dieses Konto ist ungültig.",
-            "generic": "Beim Zugriff auf deinen Signaturschlüssel ist ein Fehler aufgetreten."
+            "generic": "Beim Zugriff auf deinen Signaturschlüssel ist ein Fehler aufgetreten.",
+            "missing_entropy": "Die Wiederherstellungsphrase dieser Wallet kann auf diesem Gerät nicht gelesen werden. Stelle sie über „Passphrase anzeigen“ wieder her.",
+            "passphrase_mismatch": "Diese Passphrase passt nicht zu dieser Wallet. Prüfe jedes Wort und die Reihenfolge und versuche es erneut."
         },
         "connections": {
             "invalid_payload": "Eine App hat eine Anfrage gesendet, die Pera nicht verstehen konnte. Bitte überprüfe die App und versuche es erneut.",

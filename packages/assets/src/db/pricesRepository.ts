@@ -26,6 +26,8 @@ import { AssetPricesSchema, AssetPriceMissesSchema } from './schema'
 export type AssetPriceRow = {
     assetId: string
     usdPrice: Decimal
+    /** Percent points; absent is stored as NULL. */
+    usdChange24hPercent?: Decimal
 }
 
 type UpsertAssetPricesParams = {
@@ -38,6 +40,9 @@ const PRICE_COLUMNS = {
     assetId: sql.identifier(AssetPricesSchema.assetId.name),
     scope: sql.identifier(AssetPricesSchema.scope.name),
     usdPrice: sql.identifier(AssetPricesSchema.usdPrice.name),
+    usdChange24hPercent: sql.identifier(
+        AssetPricesSchema.usdChange24hPercent.name,
+    ),
     updatedAt: sql.identifier(AssetPricesSchema.updatedAt.name),
 }
 
@@ -50,22 +55,33 @@ export async function upsertAssetPrices({
     if (prices.length === 0) return
 
     const now = Date.now()
-    const { assetId, scope: scopeColumn, usdPrice, updatedAt } = PRICE_COLUMNS
+    const {
+        assetId,
+        scope: scopeColumn,
+        usdPrice,
+        usdChange24hPercent,
+        updatedAt,
+    } = PRICE_COLUMNS
     await forEachWriteChunk(prices, async chunk => {
         // The fixed statement binds one payload and keeps prices as decimal text.
         const rows = JSON.stringify(
-            chunk.map(price => [price.assetId, price.usdPrice.toString()]),
+            chunk.map(price => [
+                price.assetId,
+                price.usdPrice.toString(),
+                price.usdChange24hPercent?.toString() ?? null,
+            ]),
         )
         // WHERE disambiguates SQLite's UPSERT syntax. Array order preserves the
         // last price for a duplicate ID.
         await db.run(sql`
-            INSERT INTO ${AssetPricesSchema} (${assetId}, ${scopeColumn}, ${usdPrice}, ${updatedAt})
-            SELECT json_extract(value, '$[0]'), ${scopeKey}, json_extract(value, '$[1]'), ${now}
+            INSERT INTO ${AssetPricesSchema} (${assetId}, ${scopeColumn}, ${usdPrice}, ${usdChange24hPercent}, ${updatedAt})
+            SELECT json_extract(value, '$[0]'), ${scopeKey}, json_extract(value, '$[1]'), json_extract(value, '$[2]'), ${now}
             FROM json_each(${rows})
             WHERE true
             ORDER BY key
             ON CONFLICT (${assetId}, ${scopeColumn}) DO UPDATE SET
                 ${usdPrice} = excluded.${usdPrice},
+                ${usdChange24hPercent} = excluded.${usdChange24hPercent},
                 ${updatedAt} = excluded.${updatedAt}
         `)
     })

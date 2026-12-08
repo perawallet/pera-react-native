@@ -31,6 +31,8 @@ export type GroupableHoldingAdapter<T extends GroupableHolding> = {
     displayAmountOf: (holding: T, asset: PeraAsset) => Decimal
     /** USD per whole unit; null while unpriced. */
     usdPriceOf: (holding: T) => Nullable<Decimal>
+    /** The USD price's 24h move in percent points; null while unknown. */
+    usdChange24hPercentOf: (holding: T) => Nullable<Decimal>
     /** Runs for every holding, so keep it cheap for one in no group. */
     groupOf: (holding: T) => Nullable<AssetGroup>
 }
@@ -41,6 +43,8 @@ export type GroupedHoldingMember<T> = {
     /** Display units; null while the asset's metadata hasn't synced. */
     displayAmount: Nullable<Decimal>
     usdPrice: Nullable<Decimal>
+    /** Percent points; null while unknown. */
+    usdChange24hPercent: Nullable<Decimal>
     /** A zero no read vouches for: it may be a placeholder, not a balance. */
     isUnreadZero: boolean
 }
@@ -122,6 +126,7 @@ const toMember = <T extends GroupableHolding>(
         asset,
         displayAmount,
         usdPrice: adapter.usdPriceOf(holding),
+        usdChange24hPercent: adapter.usdChange24hPercentOf(holding),
         isUnreadZero:
             displayAmount?.isZero() === true &&
             unreadChainIds.has(holding.scope.chainId),

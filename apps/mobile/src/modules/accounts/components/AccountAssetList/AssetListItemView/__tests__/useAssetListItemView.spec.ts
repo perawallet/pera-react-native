@@ -27,6 +27,8 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => ({
 const holding = {
     assetId: '31566704',
     amount: new Decimal(1_000_000),
+    usdPrice: null,
+    usdChange24hPercent: null,
 } as unknown as AccountHoldingsLiteRow
 
 describe('useAssetListItemView', () => {
@@ -50,6 +52,51 @@ describe('useAssetListItemView', () => {
             expect.anything(),
         )
         expect(result.current.fiat.displayCurrency).toBe('USD')
+    })
+
+    it("builds the unit price from the holding's price and 24h move", () => {
+        const convertFiat = vi.fn(() => ({
+            displayCurrency: 'USD',
+            value: new Decimal(2),
+        }))
+
+        const { result } = renderHook(() =>
+            useAssetListItemView({
+                holding: {
+                    ...holding,
+                    usdPrice: new Decimal(2),
+                    usdChange24hPercent: new Decimal('3.18'),
+                },
+                chainId: 'algorand',
+                convertFiat,
+            }),
+        )
+
+        expect(result.current.unitPrice?.value.toString()).toBe('2')
+        expect(result.current.unitPrice?.change24hPercent?.toString()).toBe(
+            '3.18',
+        )
+    })
+
+    it('has no unit price for an unpriced holding', () => {
+        const convertFiat = vi.fn(() => ({
+            displayCurrency: 'USD',
+            value: null,
+        }))
+
+        const { result } = renderHook(() =>
+            useAssetListItemView({
+                holding: {
+                    ...holding,
+                    usdPrice: null,
+                    usdChange24hPercent: null,
+                },
+                chainId: 'algorand',
+                convertFiat,
+            }),
+        )
+
+        expect(result.current.unitPrice).toBeNull()
     })
 
     it('shows the amount as unknown when the converter flags a placeholder zero', () => {

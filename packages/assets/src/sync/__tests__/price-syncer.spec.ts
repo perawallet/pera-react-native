@@ -112,6 +112,34 @@ describe('fetchAndPersistPrices', () => {
         )
     })
 
+    test('persists the 24h move the adapter returned', async () => {
+        answer(
+            [],
+            [
+                {
+                    ...priced('123', '2'),
+                    usdChange24hPercent: new Decimal('-1.25'),
+                },
+                priced('456', '3'),
+            ],
+        )
+
+        await fetchAndPersistPrices(['123', '456'], mainnetScope)
+
+        const rows = upsertAssetPricesMock.mock.calls.flatMap(c => c[0].prices)
+        expect(
+            rows.map(
+                (r: { assetId: string; usdChange24hPercent?: Decimal }) => [
+                    r.assetId,
+                    r.usdChange24hPercent?.toString(),
+                ],
+            ),
+        ).toEqual([
+            ['123', '-1.25'],
+            ['456', undefined],
+        ])
+    })
+
     test('writes no native row when the adapter has no native price', async () => {
         answer([], [priced('123', '2')])
 

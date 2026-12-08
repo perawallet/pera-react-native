@@ -15,6 +15,7 @@ import { i18nKey, type I18nKey } from '@perawallet/wallet-core-chain-contract'
 import { SubmissionError } from '@perawallet/wallet-core-signing'
 import {
     isQuoteFresh,
+    isSwapQuoteOrdered,
     pickRefreshedQuote,
     SWAP_QUOTE_EXECUTION_MARGIN_MS,
     swapFailureStepOf,
@@ -31,6 +32,7 @@ import {
 import { AssetFrozenError } from '@perawallet/wallet-core-transactions'
 import { nativeAssetFor } from '@perawallet/wallet-core-assets'
 import {
+    AppError,
     baseUnitsToDisplayUnits,
     formatNumber,
     logger,
@@ -297,6 +299,13 @@ export const useSwapExecution = ({
             setError(null)
             setTxIds([])
             cancelRequestedRef.current = false
+
+            // The router holds a quote's claim once an order was sent, so a
+            // second order for it would only 409.
+            if (isSwapQuoteOrdered(quote.quoteId)) {
+                setStatus('idle')
+                return { kind: 'stale-quote' }
+            }
             setStatus('preparing')
 
             if (prepareDestination) {
@@ -316,12 +325,20 @@ export const useSwapExecution = ({
                     // Readying the destination (opt-in, sponsor call) isn't the
                     // swap router, so its errors never read as a provider refusal.
                     const stepTitle = t(FAILED_TITLE_KEY_BY_STEP.prepare)
-                    const { body: message } = resolveErrorCopy(
+                    const copy = resolveErrorCopy(
                         error,
                         t,
                         stepTitle,
                         getMessage,
                     )
+                    const message = copy.body
+                    // The step title only stands in for errors that don't
+                    // name their own (a sponsor outage does).
+                    const title =
+                        error instanceof AppError &&
+                        error.metadata.titleKey !== undefined
+                            ? copy.title
+                            : stepTitle
                     playFailure()
                     setStatus('error')
                     setError({ phase: 'prepare', message })
@@ -329,7 +346,7 @@ export const useSwapExecution = ({
                         kind: 'error',
                         phase: 'prepare',
                         message,
-                        title: stepTitle,
+                        title,
                     }
                 } finally {
                     isPreparingDestinationRef.current = false

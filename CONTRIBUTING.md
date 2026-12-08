@@ -40,6 +40,9 @@ refactor(hooks): simplify useAccountBalance
 
 Target `main`, fill out the PR template, and squash-merge. All tests must pass.
 
+On your first contribution, tick the box in the PR template to agree to the
+[Contributor License Agreement](https://github.com/perawallet/.github/blob/main/CLA.md).
+
 Run the checks locally first. The pre-push hook runs them anyway, but catching a failure before you
 push is faster:
 

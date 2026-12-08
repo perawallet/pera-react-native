@@ -206,6 +206,20 @@ export const indicesToEntropy = (indices: Uint16Array): Uint8Array => {
     return entropy
 }
 
+/** Whether `indices` are a well-formed BIP39 phrase: a supported length and a matching checksum. */
+export const isValidBip39Indices = (indices: Uint16Array): boolean => {
+    try {
+        const entropy = indicesToEntropy(indices)
+        try {
+            return true
+        } finally {
+            zeroBytes(entropy)
+        }
+    } catch {
+        return false
+    }
+}
+
 /**
  * Routes the BIP39 seed derivation through Node's `crypto.pbkdf2`. On React
  * Native this is rewritten by Metro to `react-native-quick-crypto`, which

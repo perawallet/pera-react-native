@@ -20,6 +20,7 @@ import {
     entropyToMnemonic,
     generateHDMasterKey,
     indicesToEntropy,
+    isValidBip39Indices,
 } from '../hdwallet-utils'
 import {
     indicesToUtf8Bytes,
@@ -297,5 +298,28 @@ describe('deriveLiquidAuthMainKey', () => {
         )
 
         expect(Buffer.from(mainKey).equals(Buffer.from(seed))).toBe(false)
+    })
+})
+
+describe('isValidBip39Indices', () => {
+    const indicesOf = (phrase: string) =>
+        mnemonicWordsToIndices(phrase.split(' '))!
+
+    test('accepts a well-formed 24-word phrase', () => {
+        expect(
+            isValidBip39Indices(indicesOf(`${'abandon '.repeat(23)}art`)),
+        ).toBe(true)
+    })
+
+    test('rejects a phrase whose checksum word is wrong', () => {
+        expect(
+            isValidBip39Indices(indicesOf(`${'abandon '.repeat(23)}abandon`)),
+        ).toBe(false)
+    })
+
+    test('rejects an unsupported word count', () => {
+        expect(
+            isValidBip39Indices(indicesOf(`${'abandon '.repeat(22)}art`)),
+        ).toBe(false)
     })
 })

@@ -12,6 +12,7 @@
 
 import type { SwapQuote, SwapQuoteRequest } from '../../models'
 import { SwapQuoteMismatchError } from '../../errors'
+import { isRouterSlippage } from '../../utils/swapSlippage'
 import { routerRequest } from '../router-request'
 import {
     routerAccountId,
@@ -40,7 +41,10 @@ export const toCreateSwapQuotesRequest = (
         scopeOfSwapAsset(request.destinationAsset),
         request.destinationAddress,
     ),
-    ...(request.slippage !== null ? { slippage: request.slippage } : {}),
+    // A malformed value from any writer would 422 every quote; Auto beats that.
+    ...(request.slippage !== null && isRouterSlippage(request.slippage)
+        ? { slippage: request.slippage }
+        : {}),
 })
 
 /**

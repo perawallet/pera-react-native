@@ -32,4 +32,6 @@ export {
     useSwapsStore,
     useSwapHandoffStore,
     useSwapTrackingStore,
+    markSwapQuoteOrdered,
+    isSwapQuoteOrdered,
 } from './store'

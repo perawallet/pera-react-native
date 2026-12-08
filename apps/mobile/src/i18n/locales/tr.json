@@ -823,6 +823,23 @@
         "body": "Bu anahtara sahip olan herkes hesabı kontrol eder. Asla paylaşma.",
         "error_title": "Özel anahtar gösterilemedi"
     },
+    "restore_passphrase": {
+        "unreadable_title": "Passphrase’in bu cihazda okunamıyor",
+        "unreadable_body": "Fonların güvende. Bu cihazda geri yüklemek için kurtarma passphrase’ini bir kez gir. Hesapların olduğu gibi kalır.",
+        "start_action": "Passphrase’i geri yükle",
+        "screen": {
+            "title": "Passphrase’i geri yükle",
+            "body": "Pera bu cüzdanın kurtarma passphrase’ini bu cihazda okuyamıyor. Geri yüklemek için 24 kelimesini sırasıyla gir. Pera kelimelerin bu cüzdanla eşleştiğini kontrol eder; hesapların olduğu gibi kalır.",
+            "restore": "Geri yükle",
+            "success_title": "Passphrase geri yüklendi",
+            "success_body": "Bu cüzdanın passphrase’ini yeniden görüntüleyebilir ve ağları etkinleştirebilirsin.",
+            "error_title": "Passphrase geri yüklenemedi",
+            "too_many_words_title": "Geçersiz passphrase",
+            "too_many_words_body": "Yapıştırdığın passphrase çok fazla kelime içeriyor.",
+            "insufficient_slots_title": "Geçersiz passphrase",
+            "insufficient_slots_body": "Yapıştırdığın passphrase kalan alanlara sığmıyor."
+        }
+    },
     "banners": {
         "dismiss": "Bir daha gösterme"
     },
@@ -1589,6 +1606,12 @@
                 "body": "Pera bu uzantıyı şu anda doğrulayamadı. Birkaç dakika sonra tekrar dene."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Ücret karşılama kullanılamıyor",
+                "body": "Pera bu işlemin ağ ücretini şu anda karşılayamıyor. Daha sonra tekrar dene."
+            }
+        },
         "api": {
             "generic": {
                 "title": "İstek başarısız oldu",
@@ -1651,7 +1674,9 @@
             "key_not_found": "Bu hesabın imza anahtarı bulunamadı.",
             "key_access_error": "İmza anahtarına erişilemedi.",
             "invalid_key": "Bu hesabın imza anahtarı geçersiz.",
-            "generic": "İmza anahtarına erişilirken bir şeyler ters gitti."
+            "generic": "İmza anahtarına erişilirken bir şeyler ters gitti.",
+            "missing_entropy": "Bu cüzdanın kurtarma passphrase’i bu cihazda okunamıyor. Passphrase’i görüntüle bölümünden geri yükleyebilirsin.",
+            "passphrase_mismatch": "Bu passphrase bu cüzdanla eşleşmiyor. Her kelimeyi ve sırasını kontrol edip tekrar dene."
         },
         "connections": {
             "invalid_payload": "Bir uygulama, Pera'nın anlayamadığı bir istek gönderdi. Uygulamayı kontrol et ve tekrar dene.",

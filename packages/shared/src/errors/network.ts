@@ -94,6 +94,8 @@ type PeraNetworkErrorOptions = {
     backendType?: string
     backendCode?: string
     retryAfterMs?: number
+    /** Overrides the kind's default. */
+    expected?: boolean
 }
 
 // Delta-seconds or an HTTP date, per RFC 9110.
@@ -135,6 +137,7 @@ export class PeraNetworkError extends AppError {
             backendType,
             backendCode,
             retryAfterMs,
+            expected,
         }: PeraNetworkErrorOptions = {},
     ) {
         super(
@@ -143,7 +146,7 @@ export class PeraNetworkError extends AppError {
                 severity: SEVERITY_BY_KIND[kind],
                 category: ErrorCategory.NETWORK,
                 retryable: RETRYABLE_BY_KIND[kind],
-                expected: EXPECTED_BY_KIND[kind],
+                expected: expected ?? EXPECTED_BY_KIND[kind],
             },
             originalError,
         )
@@ -198,6 +201,7 @@ export class PeraNetworkError extends AppError {
      */
     static async fromKyErrorWithBody(
         error: unknown,
+        expectedCodes: readonly string[] = [],
     ): Promise<PeraNetworkError> {
         const base = PeraNetworkError.fromKyError(error)
         if (base.backendType !== undefined || base.backendCode !== undefined)
@@ -222,6 +226,10 @@ export class PeraNetworkError extends AppError {
                 backendType,
                 backendCode,
                 retryAfterMs: base.retryAfterMs,
+                ...(backendCode !== undefined &&
+                expectedCodes.includes(backendCode)
+                    ? { expected: true }
+                    : {}),
             })
         } catch {
             return base

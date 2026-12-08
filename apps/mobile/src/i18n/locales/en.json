@@ -823,6 +823,23 @@
         "body": "Anyone with this key controls the account. Never share it.",
         "error_title": "Couldn't show the private key"
     },
+    "restore_passphrase": {
+        "unreadable_title": "Your passphrase can't be read on this device",
+        "unreadable_body": "Your funds are safe. Enter your recovery passphrase once to restore it on this device. Your accounts stay as they are.",
+        "start_action": "Restore passphrase",
+        "screen": {
+            "title": "Restore passphrase",
+            "body": "Pera can't read this wallet's recovery passphrase on this device. Enter its 24 words in order to restore it. Pera checks that they match this wallet, and your accounts stay as they are.",
+            "restore": "Restore",
+            "success_title": "Passphrase restored",
+            "success_body": "You can view the passphrase and enable networks on this wallet again.",
+            "error_title": "Couldn't restore passphrase",
+            "too_many_words_title": "Invalid passphrase",
+            "too_many_words_body": "The passphrase you pasted contains too many words.",
+            "insufficient_slots_title": "Invalid passphrase",
+            "insufficient_slots_body": "The passphrase you pasted does not fit in the remaining slots."
+        }
+    },
     "banners": {
         "dismiss": "Don't show again"
     },
@@ -1589,6 +1606,12 @@
                 "body": "Pera couldn't verify this extension right now. Try again in a few minutes."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Fee coverage unavailable",
+                "body": "Pera can't cover the network fee for this transaction right now. Try again later."
+            }
+        },
         "api": {
             "generic": {
                 "title": "Request failed",
@@ -1651,7 +1674,9 @@
             "key_not_found": "Could not find the signing key for this account.",
             "key_access_error": "Failed to access the signing key.",
             "invalid_key": "The signing key for this account is invalid.",
-            "generic": "Something went wrong accessing your signing key."
+            "generic": "Something went wrong accessing your signing key.",
+            "missing_entropy": "This wallet's recovery passphrase can't be read on this device. Restore it from View passphrase.",
+            "passphrase_mismatch": "This passphrase doesn't match this wallet. Check each word and its order, then try again."
         },
         "connections": {
             "invalid_payload": "An app sent a request Pera couldn't understand. Please check the app and try again.",

@@ -823,6 +823,23 @@
         "body": "Toute personne disposant de cette clé contrôle le compte. Ne la partagez jamais.",
         "error_title": "Impossible d’afficher la clé privée"
     },
+    "restore_passphrase": {
+        "unreadable_title": "Votre passphrase ne peut pas être lue sur cet appareil",
+        "unreadable_body": "Vos fonds sont en sécurité. Saisissez une fois votre passphrase de récupération pour la restaurer sur cet appareil. Vos comptes restent inchangés.",
+        "start_action": "Restaurer la passphrase",
+        "screen": {
+            "title": "Restaurer la passphrase",
+            "body": "Pera ne peut pas lire la passphrase de récupération de ce wallet sur cet appareil. Saisissez ses 24 mots dans l’ordre pour la restaurer. Pera vérifie qu’ils correspondent à ce wallet, et vos comptes restent inchangés.",
+            "restore": "Restaurer",
+            "success_title": "Passphrase restaurée",
+            "success_body": "Vous pouvez à nouveau afficher la passphrase et activer des réseaux sur ce wallet.",
+            "error_title": "Impossible de restaurer la passphrase",
+            "too_many_words_title": "Passphrase invalide",
+            "too_many_words_body": "La passphrase collée contient trop de mots.",
+            "insufficient_slots_title": "Passphrase invalide",
+            "insufficient_slots_body": "La passphrase collée ne tient pas dans les champs restants."
+        }
+    },
     "banners": {
         "dismiss": "Ne plus afficher"
     },
@@ -1589,6 +1606,12 @@
                 "body": "Pera n’a pas pu vérifier cette extension pour le moment. Réessayez dans quelques minutes."
             }
         },
+        "fee_delegation": {
+            "unavailable": {
+                "title": "Prise en charge des frais indisponible",
+                "body": "Pera ne peut pas prendre en charge les frais de réseau de cette transaction pour le moment. Réessayez plus tard."
+            }
+        },
         "api": {
             "generic": {
                 "title": "Échec de la requête",
@@ -1651,7 +1674,9 @@
             "key_not_found": "Impossible de trouver la clé de signature de ce compte.",
             "key_access_error": "Impossible d’accéder à la clé de signature.",
             "invalid_key": "La clé de signature de ce compte est invalide.",
-            "generic": "Un problème est survenu lors de l’accès à votre clé de signature."
+            "generic": "Un problème est survenu lors de l’accès à votre clé de signature.",
+            "missing_entropy": "La passphrase de récupération de ce wallet ne peut pas être lue sur cet appareil. Restaurez-la depuis « Voir la passphrase ».",
+            "passphrase_mismatch": "Cette passphrase ne correspond pas à ce wallet. Vérifiez chaque mot et leur ordre, puis réessayez."
         },
         "connections": {
             "invalid_payload": "Une application a envoyé une demande que Pera n’a pas pu comprendre. Veuillez vérifier l’application, puis réessayer.",

@@ -18,7 +18,10 @@ import {
     NoConnectionError,
     PeraNetworkError,
 } from '@perawallet/wallet-core-shared'
-import type { RampQuote } from '@perawallet/wallet-core-onramp'
+import {
+    RampSponsorUnavailableError,
+    type RampQuote,
+} from '@perawallet/wallet-core-onramp'
 import { registerAlgorandRampAdapter } from '@test-utils/rampChainAdapter'
 import {
     makeAlgoToken,
@@ -37,6 +40,7 @@ const mockEnsureOptIn = vi.fn()
 const mockErrorToast = vi.fn()
 const mockInfoToast = vi.fn()
 const mockRefreshQuotes = vi.fn()
+let mockIsQuoteOrdered = false
 
 const { mockRequestBottomSheet } = vi.hoisted(() => ({
     mockRequestBottomSheet: vi.fn(),
@@ -54,6 +58,7 @@ vi.mock('@perawallet/wallet-core-onramp', async () => {
     >('@perawallet/wallet-core-onramp')
     return {
         ...actual,
+        isRampQuoteOrdered: () => mockIsQuoteOrdered,
         useEnsureRampDestination: () => ({
             ensureCanReceive: mockEnsureOptIn,
         }),
@@ -234,6 +239,7 @@ describe('useOnrampConfirm', () => {
         mockSelectedAccountAddress = 'ACCOUNT_ADDRESS'
         mockStoredAccountAddress = undefined
         mockNetwork = 'mainnet'
+        mockIsQuoteOrdered = false
         mockEnsureOptIn.mockResolvedValue(true)
         mockRequestBottomSheet.mockResolvedValue(undefined)
         vi.spyOn(Linking, 'openURL').mockResolvedValue(true)
@@ -252,6 +258,21 @@ describe('useOnrampConfirm', () => {
             'errors.network.no_connection.body',
         )
         expect(result.current.isConfirming).toBe(false)
+    })
+
+    it('names a fee sponsor outage and places no order', async () => {
+        mockEnsureOptIn.mockRejectedValueOnce(new RampSponsorUnavailableError())
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockErrorToast).toHaveBeenCalledWith(
+            'errors.fee_delegation.unavailable.title',
+            'errors.fee_delegation.unavailable.body',
+        )
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
     })
 
     it('re-quotes before preparing the account when the quote already expired', async () => {
@@ -273,6 +294,48 @@ describe('useOnrampConfirm', () => {
             'onramp.form.quote_refreshed_title',
             'onramp.form.quote_refreshed_body',
         )
+    })
+
+    it('re-quotes instead of ordering again when the quote was already ordered', async () => {
+        mockIsQuoteOrdered = true
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await result.current.handleConfirm()
+        })
+
+        expect(mockCreateRampOrder).not.toHaveBeenCalled()
+        expect(mockRefreshQuotes).toHaveBeenCalledTimes(1)
+        expect(mockInfoToast).toHaveBeenCalledWith(
+            'onramp.form.quote_refreshed_title',
+            'onramp.form.quote_refreshed_body',
+        )
+    })
+
+    it('creates one order when Proceed is tapped twice in the same tick', async () => {
+        mockCreateRampOrder.mockImplementationOnce(
+            () =>
+                new Promise(resolve =>
+                    setTimeout(
+                        () =>
+                            resolve({
+                                kind: 'meld',
+                                checkoutUrl: 'https://example.com',
+                            }),
+                        0,
+                    ),
+                ),
+        )
+        const { result } = renderHook(() => useOnrampConfirm(defaultProps))
+
+        await act(async () => {
+            await Promise.all([
+                result.current.handleConfirm(),
+                result.current.handleConfirm(),
+            ])
+        })
+
+        expect(mockCreateRampOrder).toHaveBeenCalledTimes(1)
     })
 
     it('re-quotes when the quote expires while the opt-in sheet is open', async () => {

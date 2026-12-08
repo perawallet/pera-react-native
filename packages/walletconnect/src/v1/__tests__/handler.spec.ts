@@ -1404,16 +1404,21 @@ describe('walletconnect v1 handler behaviour', () => {
         )
     })
 
-    it('rebinds a surviving connector when the handler is re-initialised', async () => {
-        // `teardown` deliberately leaves sockets alive, so a registry re-boot
-        // of the same handler (StrictMode's mount/unmount/mount, or a data
-        // wipe reopening the migration gate) finds live connectors whose
-        // listeners last ran against a context that is now null. Unrepaired,
-        // an inbound request is answered to nobody and reported to nobody.
+    it('closes every bridge socket on teardown and reopens the sessions on restore', async () => {
+        // A socket left open after teardown has no context to answer from, so
+        // every frame on it would throw; restore rebuilds it from the stored key.
         keys.set('c1', 'restored-key')
         const { handler } = await setupRestored([SEEDED])
-        const connector = lastConnector()
+        const old = lastConnector()
         await handler.teardown()
+
+        expect(old.transportClose).toHaveBeenCalledTimes(1)
+        expect(old.listeners.size).toBe(0)
+        expect(() =>
+            old.emit('algo_signTxn', null, { id: 5, params: [[]] }),
+        ).not.toThrow()
+        expect(old.killSession).not.toHaveBeenCalled()
+        expect(keys.get('c1')).toBe('restored-key')
 
         const onMessage = vi.fn<(message: RawInboundMessage) => void>()
         await handler.initialize({
@@ -1427,10 +1432,9 @@ describe('walletconnect v1 handler behaviour', () => {
         })
         await handler.restore()
 
-        // The socket survived, so nothing was rebuilt — only rebound.
-        expect(wc.FakeConnector.instances).toHaveLength(1)
-
-        connector.emit('algo_signTxn', null, {
+        expect(wc.FakeConnector.instances).toHaveLength(2)
+        const reopened = lastConnector()
+        reopened.emit('algo_signTxn', null, {
             id: 5,
             params: [[{ txn: 'dHhu' }]],
         })
@@ -1440,6 +1444,36 @@ describe('walletconnect v1 handler behaviour', () => {
         const message = asRequest(onMessage.mock.calls[0][0])
         expect(message.correlationId).toBe('5')
         expect(message.authorizedAccounts).toEqual(['AAAA'])
+    })
+
+    it('answers a request surfaced before teardown through the reopened socket', async () => {
+        keys.set('c1', 'restored-key')
+        const first = await setupRestored([SEEDED])
+        const old = lastConnector()
+        old.emit('algo_signTxn', null, { id: 5, params: [[{ txn: 'dHhu' }]] })
+        await flush()
+        const message = asRequest(first.onMessage.mock.calls[0][0])
+        await first.handler.teardown()
+        await first.handler.initialize({
+            store: memoryStore([SEEDED]),
+            onProposal: vi.fn(),
+            onMessage: vi.fn(),
+            onDisconnected: vi.fn(),
+            onRequestExpired: vi.fn(),
+            onRequestWithdrawn: vi.fn(),
+            onError: vi.fn(),
+        })
+        await first.handler.restore()
+        const reopened = lastConnector()
+
+        await message.respond({ type: 'sign-transactions', signed: ['c2ln'] })
+
+        expect(reopened).not.toBe(old)
+        expect(reopened.approveRequest).toHaveBeenCalledWith({
+            id: 5,
+            result: ['c2ln'],
+        })
+        expect(old.approveRequest).not.toHaveBeenCalled()
     })
 
     it('never shares connectors between handler instances', async () => {
@@ -2172,30 +2206,19 @@ describe('walletconnect v1 handler behaviour', () => {
         ])
     })
 
-    it('forgets a pending origin on teardown', async () => {
-        const origin: ConnectionOrigin = {
-            source: 'external-browser',
-            browserName: 'safari',
-        }
+    it('closes a pending pairing on teardown, so a late handshake proposes nothing', async () => {
         const first = await setup()
-        await first.handler.pair(V1_URI, { origin })
-        await first.handler.teardown()
-        const onProposal = vi.fn<(proposal: ConnectionProposal) => void>()
-        await first.handler.initialize({
-            store: memoryStore(),
-            onProposal,
-            onMessage: vi.fn(),
-            onDisconnected: vi.fn(),
-            onError: vi.fn(),
+        await first.handler.pair(V1_URI, {
+            origin: { source: 'external-browser', browserName: 'safari' },
         })
+        const pending = lastConnector()
+        await first.handler.teardown()
 
-        // The connector outlives the teardown and is still bound to this
-        // handler, so the handshake still proposes — just without an origin.
-        lastConnector().emit('session_request', null, handshake(4160))
+        expect(pending.transportClose).toHaveBeenCalledTimes(1)
+        expect(pending.listeners.size).toBe(0)
+        pending.emit('session_request', null, handshake(4160))
         await flush()
-        const connection = await onProposal.mock.calls[0][0].approve(['AAAA'])
-
-        expect(connection).not.toHaveProperty('origin')
+        expect(first.onProposal).not.toHaveBeenCalled()
     })
 
     it('keeps a stored origin when the same client re-pairs without one', async () => {
