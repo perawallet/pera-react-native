@@ -683,6 +683,8 @@
         "rekey_option_standard_description": "İşlemler cüzdanındaki başka bir hesap tarafından yetkilendirilecek.",
         "rekey_option_quantum_title": "Bir Quantum hesabına",
         "rekey_option_quantum_description": "Algorand işlemlerini cüzdanındaki kuantuma dayanıklı bir hesapla koru. Algorand’ın yerel kuantum sonrası imzaları üzerine kuruludur.",
+        "rekey_option_shared_title": "Bir paylaşılan hesaba",
+        "rekey_option_shared_description": "İşlemler cüzdanındaki bir paylaşılan hesabın imzalayanları tarafından yetkilendirilecek.",
         "quantum_secure_algorand": "Kuantum güvenli · Algorand",
         "export_share_account": "Hesabı dışa aktar/paylaş",
         "scan_rekeyed": "Rekey yapılmış hesapları tara",
@@ -3136,7 +3138,7 @@
         "to_shared": {
             "intro": {
                 "title": "Paylaşılan hesaba rekey yap",
-                "body": "Bu hesap için işlemleri yetkilendirmek üzere başka bir paylaşılan hesabın imzalayanlarını kullan.",
+                "body": "Bu hesap için işlemleri yetkilendirmek üzere bir paylaşılan hesabın imzalayanlarını kullan.",
                 "learn_more": "Daha fazla bilgi",
                 "expect_label": "Ne olacak",
                 "expect_1": "Gelecekteki işlemler, seçilen paylaşılan hesabın imzalayanları tarafından imzalanacak.",
@@ -3153,7 +3155,7 @@
             },
             "confirm": {
                 "title": "Rekey işlemini onayla",
-                "body": "Bu paylaşılan hesabı başka bir paylaşılan hesaba rekey yapmak üzeresin.",
+                "body": "Bu hesabı bir paylaşılan hesaba rekey yapmak üzeresin.",
                 "learn_more": "Daha fazla bilgi",
                 "summary_label": "Rekey özeti",
                 "current_auth_label": "Şu anda rekey yapıldığı adres",

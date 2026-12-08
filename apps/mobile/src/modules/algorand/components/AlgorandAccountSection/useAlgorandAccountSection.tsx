@@ -38,10 +38,7 @@ import {
     AccountOptionsEvent,
     AnalyticsMetadataKey,
 } from '@analytics'
-import {
-    RekeyOptionsContent,
-    type RekeyTargetType,
-} from '../RekeyOptionsContent'
+import { RekeyOptionsContent } from '../RekeyOptionsContent'
 
 export type UseAlgorandAccountSectionResult = {
     /** In the native asset's display units; null until the account state loads. */
@@ -135,7 +132,7 @@ export const useAlgorandAccountSection = ({
             navigateToRekeyFlow(AuthorityTargetCategories.shared)
             return
         }
-        const target = await requestBottomSheet<RekeyTargetType>({
+        const target = await requestBottomSheet<AuthorityTargetCategory>({
             contents: <RekeyOptionsContent />,
             options: {
                 size: 'auto',

@@ -683,6 +683,8 @@
         "rekey_option_standard_description": "Las transacciones se autorizarán por otra cuenta de tu wallet.",
         "rekey_option_quantum_title": "A una cuenta cuántica",
         "rekey_option_quantum_description": "Protege tus transacciones de Algorand con una cuenta cuántica segura de tu wallet. Se basa en las firmas post-cuánticas nativas de Algorand.",
+        "rekey_option_shared_title": "A una cuenta compartida",
+        "rekey_option_shared_description": "Las transacciones se autorizarán por los firmantes de una cuenta compartida de tu wallet.",
         "quantum_secure_algorand": "Seguridad cuántica · Algorand",
         "export_share_account": "Exportar/compartir cuenta",
         "scan_rekeyed": "Buscar cuentas con rekey",
@@ -3136,7 +3138,7 @@
         "to_shared": {
             "intro": {
                 "title": "Hacer rekey a una cuenta compartida",
-                "body": "Usa los firmantes de otra cuenta compartida para autorizar las transacciones de esta cuenta.",
+                "body": "Usa los firmantes de una cuenta compartida para autorizar las transacciones de esta cuenta.",
                 "learn_more": "Más información",
                 "expect_label": "Qué esperar",
                 "expect_1": "Las futuras transacciones las firmarán los firmantes de la cuenta compartida elegida.",
@@ -3153,7 +3155,7 @@
             },
             "confirm": {
                 "title": "Confirmar el rekey",
-                "body": "Estás a punto de hacer rekey de esta cuenta compartida a otra cuenta compartida.",
+                "body": "Estás a punto de hacer rekey de esta cuenta a una cuenta compartida.",
                 "learn_more": "Más información",
                 "summary_label": "Resumen del rekey",
                 "current_auth_label": "Actualmente con rekey a",
