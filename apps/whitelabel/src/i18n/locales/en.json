@@ -14,6 +14,7 @@
         "type_no_auth": "No Auth",
         "type_private_key": "Private Key Account",
         "type_quantum": "Quantum Account",
+        "type_rekeyed_on_algorand_signer": "Rekeyed on Algorand (Signed by {{to}})",
         "type_rekeyed_signer": "Rekeyed (Signed by {{to}})",
         "type_universal_wallet": "Universal Wallet",
         "type_watch": "Watch Account"
