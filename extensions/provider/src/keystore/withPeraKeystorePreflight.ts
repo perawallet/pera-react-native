@@ -17,6 +17,7 @@ import type {
     MigrationsApi,
 } from '@algorandfoundation/provider-migrations'
 import {
+    MasterKeyNotFoundError,
     readMasterKey,
     storage as defaultStorage,
     type KeychainStorage,
@@ -32,6 +33,10 @@ import {
     preflightMigrations,
 } from './migrations/preflight'
 import { createDeclinedRegister } from './migrations/declined'
+import {
+    deferRevisionToNextLaunch,
+    isModuleDeferred,
+} from './migrations/deferredRevisions'
 import { peraMigrationNoteStore } from './migrationsLedger'
 import { REPAIRS_MODULE_ID } from './migrations/repairs'
 import { UPSTREAM_KEYSTORE_MODULE_ID } from './keystoreMigrationModules'
@@ -116,30 +121,64 @@ export const WithPeraKeystorePreflight: Extension<object> = (
     // root key into plaintext `k/`. Only that upstream revision is held, and only while
     // preflight is behind — which means it already failed this launch, so the
     // hold never blocks a boot that would otherwise succeed.
+    //
+    // Upstream also reads a falsey Keychain result as a fresh install and
+    // resolves, which ledgers adoption with every flat record left behind,
+    // invisible for good. It only reads the key when flat records exist, so
+    // that read failing is never a fresh install: defer the revision instead.
     const requiredRevision = preflightMigrations.at(-1)!.id
-    const holdUntilPreflight = <Ctx>(
-        migration: Migration<Ctx>,
-    ): Migration<Ctx> => ({
+    const guardAdoption = <Ctx>(migration: Migration<Ctx>): Migration<Ctx> => ({
         ...migration,
         up: async (context, utils) => {
+            const defer = () =>
+                deferRevisionToNextLaunch(
+                    utils.revision.module,
+                    utils.revision.id,
+                )
+            if (isModuleDeferred(PREFLIGHT_MODULE_ID)) return defer()
+
             const state = await ledger.read()
             if ((state[PREFLIGHT_MODULE_ID]?.id ?? 0) < requiredRevision) {
                 throw new KeystorePreflightIncompleteError(
                     utils.revision.module,
                 )
             }
-            return migration.up(context, utils)
+
+            let masterKeyMissing = false
+            const read = (context as { masterKeyForRead?: unknown })
+                .masterKeyForRead
+            const guarded: Ctx =
+                typeof read === 'function'
+                    ? {
+                          ...(context as object as Ctx & object),
+                          masterKeyForRead: async (...args: unknown[]) => {
+                              try {
+                                  return await read(...args)
+                              } catch (error) {
+                                  if (error instanceof MasterKeyNotFoundError) {
+                                      masterKeyMissing = true
+                                  }
+                                  throw error
+                              }
+                          },
+                      }
+                    : context
+            await migration.up(guarded, utils)
+            if (masterKeyMissing) defer()
         },
     })
 
     // Repairs rewrite the records adoption produces. Run against a store
     // adoption has not reached, they would ledger as done and never see them.
     // Failing the context ledgers none of them, and leaves later modules alone.
+    // Deferred adoption is not a failure, so repairs defer with it instead of
+    // failing boot.
     let adoptRevision: Optional<number>
     const holdUntilAdopted = <Ctx>(
         context: () => Ctx | Promise<Ctx>,
     ): (() => Promise<Ctx>) => {
         return async () => {
+            if (isModuleDeferred(UPSTREAM_KEYSTORE_MODULE_ID)) return context()
             const state = await ledger.read()
             if (
                 adoptRevision !== undefined &&
@@ -150,6 +189,21 @@ export const WithPeraKeystorePreflight: Extension<object> = (
             return context()
         }
     }
+    const deferWithAdoption = <Ctx>(
+        migration: Migration<Ctx>,
+    ): Migration<Ctx> => ({
+        ...migration,
+        up: async (context, utils) => {
+            if (isModuleDeferred(UPSTREAM_KEYSTORE_MODULE_ID)) {
+                deferRevisionToNextLaunch(
+                    utils.revision.module,
+                    utils.revision.id,
+                )
+                return
+            }
+            return migration.up(context, utils)
+        },
+    })
 
     const register = migrations.register
     migrations.register = entry => {
@@ -161,7 +215,7 @@ export const WithPeraKeystorePreflight: Extension<object> = (
                 ...entry,
                 migrations: entry.migrations.map(migration =>
                     migration.name === ADOPT_FLAT_RECORDS
-                        ? holdUntilPreflight(migration)
+                        ? guardAdoption(migration)
                         : migration,
                 ),
             })
@@ -170,6 +224,7 @@ export const WithPeraKeystorePreflight: Extension<object> = (
             register.call(migrations, {
                 ...entry,
                 context: holdUntilAdopted(entry.context),
+                migrations: entry.migrations.map(deferWithAdoption),
             })
         } else {
             register.call(migrations, entry)

@@ -31,7 +31,7 @@ const CARDS_PREFIX = Uint8Array.from(
     char => char.charCodeAt(0),
 )
 
-const buildCardBoxName = (cardAddress: string): Uint8Array => {
+export const buildCardBoxName = (cardAddress: string): Uint8Array => {
     const name = new Uint8Array(CARDS_PREFIX.length + 32)
     name.set(CARDS_PREFIX, 0)
     name.set(decodeAddress(cardAddress).publicKey, CARDS_PREFIX.length)

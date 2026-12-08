@@ -43,4 +43,5 @@ export const transformUser = (response: UserApiResponse): CardUser => ({
         CardEligibilityReason,
         response.cardEligibilityReason,
     ),
+    hasTin: response.hasTin ?? null,
 })

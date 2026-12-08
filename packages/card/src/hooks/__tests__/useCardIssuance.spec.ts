@@ -204,6 +204,72 @@ describe.each(SCOPES)('useCardIssuance ($chainId)', SCOPE => {
         expect(orderCard).toHaveBeenCalledTimes(2)
     })
 
+    it('holds the order back and reports TAX_ID_REQUIRED while no tax ID is on file', async () => {
+        fetchCardStatus.mockResolvedValue(null)
+        fetchUser.mockResolvedValue({
+            ...user(VerificationState.Verified),
+            hasTin: false,
+        })
+
+        const { result } = renderHook(() => useCardIssuance(SCOPE), { wrapper })
+
+        await waitFor(() =>
+            expect(result.current.state).toBe(CardIssuanceState.TaxIdRequired),
+        )
+        expect(orderCard).not.toHaveBeenCalled()
+    })
+
+    it('a tax ID refusal shows TAX_ID_REQUIRED, and retryOrder orders once the tax ID is added', async () => {
+        let isOrdered = false
+        let hasTin = true
+        fetchCardStatus.mockImplementation(async () =>
+            isOrdered ? ACTIVE_CARD : null,
+        )
+        fetchUser.mockImplementation(async () => ({
+            ...user(VerificationState.Verified),
+            hasTin,
+        }))
+        orderCard.mockImplementationOnce(async () => {
+            // Baanx's record disagreed with the cached user: no tax ID.
+            hasTin = false
+            throw baanxError(400, { message: 'User tax ID was not set' })
+        })
+        orderCard.mockImplementation(async () => {
+            isOrdered = true
+        })
+
+        const { result } = renderHook(() => useCardIssuance(SCOPE), { wrapper })
+        await waitFor(() =>
+            expect(result.current.state).toBe(CardIssuanceState.OrderFailed),
+        )
+        await queryClient.invalidateQueries()
+        await waitFor(() =>
+            expect(result.current.state).toBe(CardIssuanceState.TaxIdRequired),
+        )
+
+        hasTin = true
+        await queryClient.invalidateQueries()
+        result.current.retryOrder()
+
+        await waitFor(() =>
+            expect(result.current.state).toBe(CardIssuanceState.Ready),
+        )
+        expect(orderCard).toHaveBeenCalledTimes(2)
+    })
+
+    it('orders as usual when Baanx omits hasTin', async () => {
+        fetchCardStatus.mockResolvedValue(null)
+        fetchUser.mockResolvedValue({
+            ...user(VerificationState.Verified),
+            hasTin: null,
+        })
+        orderCard.mockResolvedValue(undefined)
+
+        renderHook(() => useCardIssuance(SCOPE), { wrapper })
+
+        await waitFor(() => expect(orderCard).toHaveBeenCalledTimes(1))
+    })
+
     it('an existing card is READY and the dashboard never fetches the user', async () => {
         fetchCardStatus.mockResolvedValue(ACTIVE_CARD)
 

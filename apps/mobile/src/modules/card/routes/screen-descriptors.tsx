@@ -28,6 +28,7 @@ import { CardWithdrawScreen } from '../screens/CardWithdrawScreen'
 import { CardWithdrawStatusScreen } from '../screens/CardWithdrawStatusScreen'
 import { CardWalletBalanceScreen } from '../screens/CardWalletBalanceScreen'
 import { CardWalletBalanceWithdrawScreen } from '../screens/CardWalletBalanceWithdrawScreen'
+import { CardTaxIdScreen } from '../screens/CardTaxIdScreen'
 import type {
     PeraCardAccountStackParamList,
     PeraCardFlowParamList,
@@ -96,5 +97,10 @@ export const peraCardFlowScreens: CardScreenDescriptor<PeraCardFlowParamList>[] 
             name: 'CardWalletBalanceWithdraw',
             options: headeredScreen('peraCard.account.credits_title'),
             component: CardWalletBalanceWithdrawScreen as React.ComponentType,
+        },
+        {
+            name: 'CardTaxId',
+            options: headeredScreen('peraCard.tax_id.navigation_title'),
+            component: CardTaxIdScreen as React.ComponentType,
         },
     ]

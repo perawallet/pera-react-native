@@ -29,6 +29,7 @@ import {
     formatCurrency,
     resolveAssetDisplayPrecision,
     roundAssetAmountForDisplay,
+    ZERO_DECIMAL,
     type Maybe,
     type Nullable,
     type Optional,
@@ -51,8 +52,8 @@ type UseSwapAmountSectionParams = {
 
 type UseSwapAmountSectionResult = {
     asset: Optional<PeraAsset>
-    /** USD per display unit; undefined leaves the price to the stored rows. */
-    usdPrice: Optional<Decimal>
+    /** USD per display unit for the receive fiat line: zero for a missing or 0 amount, which is worth 0 at any price; undefined leaves the price to PreferredAmount's own lookup (always for pay). */
+    fiatUsdPrice: Optional<Decimal>
     /** False until the asset resolves, so a balance never sits beside an empty selector. */
     isBalanceShown: boolean
     isPay: boolean
@@ -155,11 +156,13 @@ export const useSwapAmountSection = ({
             ? withSwapAssetLogo(stored, assetQuote.assetOut)
             : stored
     }, [assets, assetId, assetQuote])
-    const usdPrice = useMemo(() => {
+    const fiatUsdPrice = useMemo(() => {
+        // Pay stays on PreferredAmount's own lookup: any price passed here switches that lookup off.
         if (isPay) return undefined
+        if (amount === null || amount.isZero()) return ZERO_DECIMAL
         const stored = prices?.get(assetId)?.usdPrice
         return stored ?? (assetQuote ? quoteOutUsdPrice(assetQuote) : undefined)
-    }, [isPay, prices, assetId, assetQuote])
+    }, [amount, isPay, prices, assetId, assetQuote])
     // Passed explicitly rather than left to formatCurrency's getActiveLocale()
     // default so a mid-session language switch actually invalidates the memo.
     const { currentLanguage } = useLanguage()
@@ -261,7 +264,7 @@ export const useSwapAmountSection = ({
 
     return {
         asset,
-        usdPrice,
+        fiatUsdPrice,
         isBalanceShown: asset !== undefined,
         isPay,
         isFiatInput,

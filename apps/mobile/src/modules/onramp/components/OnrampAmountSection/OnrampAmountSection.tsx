@@ -162,6 +162,7 @@ export const OnrampAmountSection = (props: OnrampAmountSectionProps) => {
                 <PreferredAmount
                     {...fiatProps}
                     variant='body'
+                    shouldHideWhenUnknown
                     style={styles.fiatValue}
                     testID={`onramp-${variant}-fiat-value`}
                 />

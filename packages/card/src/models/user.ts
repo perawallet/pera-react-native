@@ -75,4 +75,9 @@ export type CardUser = {
     eligibilityStatus: Nullable<CardEligibilityStatus>
     /** Null unless Baanx sends a reason we have user-facing copy for. */
     eligibilityReason: Nullable<CardEligibilityReason>
+    /**
+     * Whether a tax ID is on file, which a card order needs. Null when Baanx
+     * omits it: unknown must not block an order.
+     */
+    hasTin: Nullable<boolean>
 }

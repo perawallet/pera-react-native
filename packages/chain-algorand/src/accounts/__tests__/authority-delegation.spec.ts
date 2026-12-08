@@ -67,6 +67,7 @@ type Row = {
     others?: () => WalletAccount[]
     /** `null`: the delegated account has no signer to show. */
     transition: {
+        labelKey?: string
         signerKey: string
         descriptionKey: string
     } | null
@@ -92,6 +93,7 @@ const ROWS: Row[] = [
         kind: 'quantum',
         authority: () => quantumAccount(AUTHORITY),
         transition: {
+            labelKey: 'account_info.type_rekeyed_on_algorand_signer',
             signerKey: 'account_info.rekey_signer_quantum',
             descriptionKey: 'account_type_info.rekeyed_quantum_description',
         },

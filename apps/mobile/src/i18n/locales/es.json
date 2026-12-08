@@ -682,7 +682,8 @@
         "rekey_option_standard_title": "A una cuenta estándar",
         "rekey_option_standard_description": "Las transacciones se autorizarán por otra cuenta de tu wallet.",
         "rekey_option_quantum_title": "A una cuenta cuántica",
-        "rekey_option_quantum_description": "Las transacciones se autorizarán por una cuenta cuántica de tu wallet.",
+        "rekey_option_quantum_description": "Protege tus transacciones de Algorand con una cuenta cuántica segura de tu wallet. Se basa en las firmas post-cuánticas nativas de Algorand.",
+        "quantum_secure_algorand": "Seguridad cuántica · Algorand",
         "export_share_account": "Exportar/compartir cuenta",
         "scan_rekeyed": "Buscar cuentas con rekey",
         "rename_account": "Renombrar cuenta",
@@ -748,6 +749,7 @@
         "type_quantum": "Cuenta cuántica",
         "type_rekeyed": "Cuenta con rekey",
         "type_rekeyed_signer": "Con rekey (Firmada por {{to}})",
+        "type_rekeyed_on_algorand_signer": "Con rekey en Algorand (Firmada por {{to}})",
         "rekey_signer_standard": "una cuenta estándar",
         "rekey_signer_ledger": "una cuenta Ledger",
         "rekey_signer_watch": "una cuenta de observación",
@@ -771,7 +773,7 @@
         "rekeyed_shared_description": "Tu cuenta tiene un rekey a una cuenta compartida. Las transacciones de esta cuenta serán autorizadas por la cuenta compartida.",
         "rekeyed_ledger_description": "Tu cuenta tiene un rekey a una cuenta en un dispositivo de hardware Ledger. Las transacciones de esta cuenta deben autorizarse en el dispositivo Ledger.",
         "rekeyed_ledger_to_ledger_description": "Tu cuenta Ledger tiene un rekey a una cuenta en otro dispositivo de hardware Ledger. Las transacciones de esta cuenta serán autorizadas por el otro dispositivo Ledger.",
-        "rekeyed_quantum_description": "Tu cuenta tiene un rekey a una cuenta cuántica que está en tu wallet. Las transacciones de esta cuenta serán autorizadas por esa cuenta, con criptografía post-cuántica.",
+        "rekeyed_quantum_description": "La dirección de Algorand de tu cuenta tiene un rekey a una cuenta cuántica que está en tu wallet. Las transacciones de Algorand de esta cuenta serán autorizadas por esa cuenta, con criptografía post-cuántica.",
         "hd_wallet_title": "Wallet universal",
         "hd_wallet_description": "Wallet que te permite derivar cuentas nuevas, todas con la misma clave.",
         "multisig_title": "Cuenta compartida",
@@ -1807,7 +1809,10 @@
             "auto_funding_unavailable_title": "La financiación automática aún no está disponible",
             "auto_funding_unavailable_body": "Esta tarjeta no se puede autorizar para financiación automática ahora. Puedes seguir usando la financiación manual.",
             "auto_funding_rejected_title": "Autorización de financiación automática rechazada",
-            "auto_funding_rejected_body": "No pudimos verificar la autorización. Inténtalo de nuevo o sigue usando la financiación manual."
+            "auto_funding_rejected_body": "No pudimos verificar la autorización. Inténtalo de nuevo o sigue usando la financiación manual.",
+            "issuance_tax_id_title": "Agrega tu número de identificación fiscal",
+            "issuance_tax_id_body": "Podremos emitir tu tarjeta en cuanto agregues tu número de identificación fiscal.",
+            "issuance_tax_id_button": "Agregar NIF"
         },
         "rewards": {
             "navigation_title": "Recompensas",
@@ -2339,6 +2344,20 @@
             "subtitle": "Para empezar, conecta la wallet que quieras usar para configurar tu cuenta.",
             "change": "Cambiar",
             "create_account": "Crear cuenta"
+        },
+        "tax_id": {
+            "navigation_title": "Identificación fiscal",
+            "body": "Ingresa el número de identificación fiscal que emitió tu país de residencia fiscal. Lo necesitamos para emitir tu tarjeta.",
+            "body_us": "Ingresa tu número de Seguro Social. Lo necesitamos para emitir tu tarjeta.",
+            "continue_button": "Continuar",
+            "tin_rejected": "No coincide con el formato del NIF de {{country}}. Revísalo e inténtalo de nuevo.",
+            "ssn_rejected": "No se aceptó este número de Seguro Social. Revísalo e inténtalo de nuevo.",
+            "confirm_title": "Confirma tu NIF",
+            "confirm_body": "No podrás cambiarlo después de guardarlo. Si es incorrecto, contacta al soporte para corregirlo.",
+            "confirm_button": "Guardar NIF",
+            "edit_button": "Editar",
+            "error_title": "No pudimos guardar tu NIF",
+            "error_body": "Inténtalo de nuevo en un momento."
         }
     },
     "notifications": {
@@ -3067,13 +3086,16 @@
         "to_quantum": {
             "intro": {
                 "title": "Hacer rekey a una cuenta cuántica",
-                "body": "El rekey asigna una nueva clave para firmar las futuras transacciones de esta cuenta, sin mover fondos ni cambiar su dirección.",
+                "lead": "Seguridad cuántica, con tecnología de Algorand.",
+                "body": "Algorand admite de forma nativa firmas post-cuánticas (Falcon), así que tu cuenta de Algorand puede protegerse hoy frente a la futura computación cuántica. El rekey asigna una nueva clave para firmar las futuras transacciones de esta cuenta, sin mover fondos ni cambiar su dirección.",
                 "learn_more": "Más información",
                 "expect_label": "Qué esperar",
-                "expect_1": "Las futuras transacciones de esta cuenta solo podrán firmarse con la clave post-cuántica de la cuenta cuántica.",
+                "expect_1": "Las futuras transacciones de Algorand de esta cuenta solo podrán firmarse con la clave post-cuántica de la cuenta cuántica.",
                 "expect_2": "Haz una copia de seguridad de la passphrase de recuperación de 25 palabras de esa cuenta antes de continuar. Si la pierdes, pierdes la capacidad de firmar por esta cuenta, aunque todo lo demás siga intacto.",
                 "expect_3": "La dirección, los saldos y la configuración de tu cuenta no cambiarán.",
                 "expect_4": "Las futuras transacciones pagarán una comisión de red mínima más alta, y volver a hacer rekey a una cuenta estándar requerirá a su vez una transacción firmada con la clave cuántica.",
+                "expect_other_networks_title": "Esto protege tu dirección de Algorand.",
+                "expect_other_networks_body": "La seguridad cuántica es una función de Algorand. Ethereum, Base, BNB Chain y el resto de redes EVM aún no admiten firmas post-cuánticas, así que tus direcciones EVM en este wallet siguen usando tu clave actual.",
                 "cta": "Iniciar proceso"
             },
             "select": {
@@ -3099,8 +3121,9 @@
                 }
             },
             "success": {
-                "title": "Rekey de la cuenta completado",
+                "title": "Tu cuenta de Algorand ya tiene seguridad cuántica",
                 "body": "Se hizo rekey de la cuenta <0>{{source}}</0> correctamente.",
+                "body_other_networks": "Se hizo rekey de la cuenta <0>{{source}}</0> correctamente. Tus direcciones EVM en este wallet no han cambiado.",
                 "cta": "Hecho"
             }
         },

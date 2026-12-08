@@ -63,6 +63,7 @@ export const useStyles = makeStyles(
             maxWidth: '49%',
             alignItems: 'flex-end',
         },
+        // Holds the row while the fiat line loads or is hidden, so the cards below don't move.
         fiatValueContainer: {
             minHeight: getTypography(theme, 'body').lineHeight,
             justifyContent: 'center',

@@ -90,7 +90,7 @@ export const SwapAmountSection = (props: SwapAmountSectionProps) => {
     const quote = receiveProps?.quote
     const {
         asset,
-        usdPrice,
+        fiatUsdPrice,
         isBalanceShown,
         isPay,
         isFiatInput,
@@ -239,10 +239,16 @@ export const SwapAmountSection = (props: SwapAmountSectionProps) => {
                     <PreferredAmount
                         sourceAmount={amount ?? new Decimal(0)}
                         sourceAssetId={assetId}
-                        usdPrice={usdPrice}
+                        usdPrice={fiatUsdPrice}
                         scope={scope}
                         showSymbol
+                        shouldHideWhenUnknown
                         isLoading={isLoading}
+                        testID={
+                            isPay
+                                ? 'swap-pay-fiat-value'
+                                : 'swap-receive-fiat-value'
+                        }
                         style={styles.fiatValue}
                     />
                 )

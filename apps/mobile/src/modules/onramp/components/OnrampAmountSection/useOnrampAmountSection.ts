@@ -58,7 +58,7 @@ type UseOnrampAmountSectionParams = {
     accountScope: Nullable<ChainScope>
 }
 
-/** Spread into `PreferredAmount`: a priced conversion, or `---` when unpriced. */
+/** Spread into `PreferredAmount`: a priced conversion, or hidden when unpriced. */
 export type OnrampFiatProps =
     | { value: null; isLoading: boolean }
     | {
@@ -109,7 +109,7 @@ export const sanitizeAmountInput = (
 
 // Token-unit amount for the fiat (preferred-currency) row. A missing or
 // non-positive amount computes as zero so the row shows a "0.00" placeholder
-// (matching the web AssetInput) instead of CurrencyAmount's "---".
+// (matching the web AssetInput) rather than reading as unpriced.
 export const getFiatBaseAmount = (amount: Nullable<Decimal>): Decimal =>
     amount?.greaterThan(0) ? amount : ZERO_DECIMAL
 

@@ -34,11 +34,10 @@ export const useStyles = makeStyles((theme, { isHighlighted }: StyleProps) => ({
     accountDisplay: {
         flex: 1,
     },
-    // Capped so the name keeps at least half the row at any font size.
+    // Never shrinks, so the balance shows whole at any font size; the name beside it truncates instead.
     balanceContainer: {
         alignItems: 'flex-end',
-        flexShrink: 1,
-        maxWidth: '50%',
+        flexShrink: 0,
     },
     secondaryLabel: {
         flexShrink: 1,

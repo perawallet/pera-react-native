@@ -10,5 +10,11 @@
  limitations under the License
  */
 
-export { SwapAccountPill } from './SwapAccountPill'
-export type { SwapAccountPillProps } from './SwapAccountPill'
+import { makeStyles } from '@rneui/themed'
+
+export const useStyles = makeStyles(theme => ({
+    summary: {
+        gap: theme.spacing.sm,
+        marginBottom: theme.spacing.lg,
+    },
+}))

@@ -41,6 +41,7 @@ export const PeraCardDetails = () => {
         eligibilityReason,
         onRetryOrder,
         onContactSupport,
+        onAddTaxId,
         isOffline,
         isFrozen,
         freezeLabel,
@@ -97,6 +98,7 @@ export const PeraCardDetails = () => {
                         eligibilityReason={eligibilityReason}
                         onRetryOrder={onRetryOrder}
                         onContactSupport={onContactSupport}
+                        onAddTaxId={onAddTaxId}
                     />
                 )}
             </PWView>

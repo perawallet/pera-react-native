@@ -44,7 +44,7 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
 }))
 
 import { HTTPError } from 'ky'
-import { fetchUser, fetchVerificationSession } from '../endpoints'
+import { fetchUser, fetchVerificationSession, setUserTaxId } from '../endpoints'
 
 const ALGORAND_MAINNET = { chainId: 'algorand', networkId: 'mainnet' } as const
 
@@ -99,6 +99,24 @@ describe('user endpoints', () => {
             expect.objectContaining({
                 method: 'GET',
                 path: '/v1/user/verification',
+            }),
+        )
+    })
+
+    it('stores a TIN with its country via an authenticated PATCH', async () => {
+        request.mockResolvedValue({ data: { success: true } })
+
+        await setUserTaxId({
+            scope: ALGORAND_MAINNET,
+            input: { tin: 'DE123', tinCountry: 'DE' },
+        })
+
+        expect(request).toHaveBeenCalledWith(
+            expect.objectContaining({
+                method: 'PATCH',
+                path: '/v1/user/tax-id',
+                authenticated: true,
+                data: { tin: 'DE123', tinCountry: 'DE' },
             }),
         )
     })

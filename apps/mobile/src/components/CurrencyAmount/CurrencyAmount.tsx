@@ -167,6 +167,12 @@ export type CurrencyAmountProps = {
      * narrow for both, for an asset whose unit has no length cap.
      */
     isUnitShrinkable?: boolean
+    /**
+     * Renders nothing instead of the unknown-amount placeholder once the value
+     * is settled as unknown (a loading value keeps its skeleton). For a sub-line
+     * whose container holds its own height.
+     */
+    shouldHideWhenUnknown?: boolean
 } & PrecisionProps &
     Omit<PWTextProps, 'children' | 'variant'>
 
@@ -193,6 +199,7 @@ export const CurrencyAmount = (props: CurrencyAmountProps) => {
         shouldFitWidth = false,
         abbreviateFrom,
         isUnitShrinkable = false,
+        shouldHideWhenUnknown = false,
         ...rest
     } = props
 
@@ -325,10 +332,16 @@ export const CurrencyAmount = (props: CurrencyAmountProps) => {
     }
     if (isLoading) {
         return (
-            <PWView style={themeStyle.container}>
+            <PWView
+                style={themeStyle.container}
+                testID={rest.testID ? `${rest.testID}-skeleton` : undefined}
+            >
                 <PWSkeleton style={themeStyle.skeleton} />
             </PWView>
         )
+    }
+    if (shouldHideWhenUnknown && rawValue == null && shownValue == null) {
+        return null
     }
     const showNativeGlyph =
         nativeGlyph !== undefined && showSymbol && !privacyMode
