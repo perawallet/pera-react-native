@@ -420,6 +420,34 @@ describe('0007-relink-hd-entropy-by-derivation', () => {
         ).toMatchObject({ parentKeyId: entropyId })
     })
 
+    it('mints the main key on the next launch when it deferred after the relink', async () => {
+        const storage = fakeStorage({})
+        await putRoot(storage)
+        await putSplit(storage, secretRecord('spare', {}), ENTROPY)
+
+        await migration.up(context(storage), utils())
+        expect(deferRevisionToNextLaunch).toHaveBeenCalledWith(
+            REPAIRS_MODULE_ID,
+            migration.id,
+        )
+        expect(
+            metadataOf(storage, passkeyMainKeyId('wallet-1')),
+        ).toBeUndefined()
+
+        await migration.up(
+            {
+                ...context(storage),
+                getPasskeyAnchorSeedIds: async () => new Set(['wallet-1']),
+            },
+            utils(),
+        )
+
+        const [entropyId] = linkedEntropyIds(storage)
+        expect(
+            metadataOf(storage, passkeyMainKeyId('wallet-1'))?.metadata,
+        ).toMatchObject({ parentKeyId: entropyId })
+    })
+
     it('is idempotent', async () => {
         const storage = fakeStorage({})
         await putRoot(storage)

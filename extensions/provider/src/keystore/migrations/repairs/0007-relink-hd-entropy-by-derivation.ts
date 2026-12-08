@@ -294,7 +294,6 @@ export const migration: Migration<PeraMigrationContext> = {
 
         const roots: Root[] = []
         const unrecovered: string[] = []
-        let recoveredAny = false
 
         try {
             await utils.secrets.use('keystore-master-key', async unlocked => {
@@ -383,7 +382,6 @@ export const migration: Migration<PeraMigrationContext> = {
                                     )
                                     continue
                                 }
-                                recoveredAny = true
                                 needEntropy.splice(needEntropy.indexOf(root), 1)
                             }
                         } finally {
@@ -411,7 +409,8 @@ export const migration: Migration<PeraMigrationContext> = {
             )
         }
 
-        // `0003` ran before this revision with the entropy still unlinked; it is idempotent, so a re-run mints the recovered wallet's passkey main key now.
-        if (recoveredAny) await mintPasskeyMainKey.up(context, utils)
+        // Unconditional, not only after a relink: a deferring `0003` re-queues this revision, whose re-run finds the entropy already linked.
+        // `0003` aborts from plaintext `k/` when a main key exists or no root has entropy, so this costs nothing otherwise.
+        await mintPasskeyMainKey.up(context, utils)
     },
 }
