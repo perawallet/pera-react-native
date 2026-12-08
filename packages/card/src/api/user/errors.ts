@@ -10,22 +10,15 @@
  limitations under the License
  */
 
-import { makeStyles } from '@rneui/themed'
+import { AppError, ErrorCategory } from '@perawallet/wallet-core-shared'
 
-export const useStyles = makeStyles(theme => ({
-    pill: {
-        alignItems: 'center',
-        paddingVertical: theme.spacing.xs,
-        paddingHorizontal: theme.spacing.lg,
-        borderWidth: theme.borders.sm,
-        borderColor: theme.colors.layerGray,
-        borderRadius: theme.borderRadius.full,
-    },
-    display: {
-        maxWidth: '100%',
-        gap: theme.spacing.xs,
-    },
-    name: {
-        color: theme.colors.textGrayLighter,
-    },
-}))
+/**
+ * Thrown when Baanx rejects a tax ID's format for its issuing country
+ * (`PATCH /v1/user/tax-id` 422). Callers own the user-facing wording.
+ */
+export class CardTaxIdInvalidError extends AppError {
+    constructor(message = 'The tax ID does not match its country format.') {
+        super(message, { category: ErrorCategory.ACCOUNTS })
+        this.name = 'CardTaxIdInvalidError'
+    }
+}

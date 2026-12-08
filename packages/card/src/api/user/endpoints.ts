@@ -15,7 +15,7 @@ import { HTTPError } from 'ky'
 import { ZodError } from 'zod'
 import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 import { getCardTransport } from '../transport'
-import type { CardUser, KycSession } from '../../models'
+import type { CardUser, KycSession, TaxIdInput } from '../../models'
 import { userResponseSchema, verificationSessionResponseSchema } from './schema'
 import { transformUser } from './transformers'
 
@@ -75,4 +75,25 @@ export const fetchVerificationSession = async (
     })
     const parsed = verificationSessionResponseSchema.parse(response.data)
     return { sessionUrl: parsed.sessionUrl }
+}
+
+export type SetUserTaxIdParams = {
+    scope: ChainScope
+    input: TaxIdInput
+}
+
+/**
+ * Stores the user's tax ID via PATCH /v1/user/tax-id. Baanx keeps the first
+ * value for good: a second call answers 400, and only its support can change it.
+ */
+export const setUserTaxId = async (
+    params: SetUserTaxIdParams,
+): Promise<void> => {
+    await getCardTransport().request({
+        scope: params.scope,
+        method: 'PATCH',
+        path: '/v1/user/tax-id',
+        authenticated: true,
+        data: params.input,
+    })
 }

@@ -596,9 +596,7 @@ describe('Flow: Onramp buy (native XO)', () => {
                 expect(
                     screen.getByTestId('onramp-receive-amount').textContent,
                 ).toContain('999.5')
-                expect(
-                    screen.getByTestId('onramp-pay-fiat-value').textContent,
-                ).toBe('---')
+                expect(screen.queryByTestId('onramp-pay-fiat-value')).toBeNull()
             },
             { timeout: 5000 },
         )

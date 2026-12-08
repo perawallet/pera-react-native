@@ -70,6 +70,14 @@ describe('transformUser', () => {
         expect(user.eligibilityReason).toBeNull()
     })
 
+    it('keeps hasTin as sent and nulls it when Baanx omits it', () => {
+        const base = { id: 'u1', verificationState: 'VERIFIED' }
+
+        expect(transformUser({ ...base, hasTin: true }).hasTin).toBe(true)
+        expect(transformUser({ ...base, hasTin: false }).hasTin).toBe(false)
+        expect(transformUser(base).hasTin).toBeNull()
+    })
+
     it('coerces null optional fields to undefined', () => {
         const user = transformUser({
             id: 'u1',

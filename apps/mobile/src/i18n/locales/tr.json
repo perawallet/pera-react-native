@@ -682,7 +682,8 @@
         "rekey_option_standard_title": "Bir standart hesaba",
         "rekey_option_standard_description": "İşlemler cüzdanındaki başka bir hesap tarafından yetkilendirilecek.",
         "rekey_option_quantum_title": "Bir Quantum hesabına",
-        "rekey_option_quantum_description": "İşlemler cüzdanındaki bir Quantum hesabı tarafından yetkilendirilecek.",
+        "rekey_option_quantum_description": "Algorand işlemlerini cüzdanındaki kuantuma dayanıklı bir hesapla koru. Algorand’ın yerel kuantum sonrası imzaları üzerine kuruludur.",
+        "quantum_secure_algorand": "Kuantum güvenli · Algorand",
         "export_share_account": "Hesabı dışa aktar/paylaş",
         "scan_rekeyed": "Rekey yapılmış hesapları tara",
         "rename_account": "Hesabı yeniden adlandır",
@@ -748,6 +749,7 @@
         "type_quantum": "Quantum hesabı",
         "type_rekeyed": "Rekey yapılmış hesap",
         "type_rekeyed_signer": "Rekey yapıldı ({{to}} imzalıyor)",
+        "type_rekeyed_on_algorand_signer": "Algorand’da rekey yapıldı ({{to}} imzalıyor)",
         "rekey_signer_standard": "Standart hesap",
         "rekey_signer_ledger": "Ledger hesabı",
         "rekey_signer_watch": "İzleme hesabı",
@@ -771,7 +773,7 @@
         "rekeyed_shared_description": "Hesabın, paylaşılan bir hesaba rekey yapılmış durumda. Bu hesaba ait işlemler paylaşılan hesap tarafından yetkilendirilecek.",
         "rekeyed_ledger_description": "Hesabın, bir Ledger hardware wallet üzerindeki hesaba rekey yapılmış durumda. Bu hesaba ait işlemlerin Ledger cihazında yetkilendirilmesi gerekir.",
         "rekeyed_ledger_to_ledger_description": "Ledger hesabın, başka bir Ledger hardware wallet üzerindeki hesaba rekey yapılmış durumda. Bu hesaba ait işlemler diğer Ledger cihazı tarafından yetkilendirilecek.",
-        "rekeyed_quantum_description": "Hesabın, cüzdanındaki bir Quantum hesabına rekey yapılmış durumda. Bu hesaba ait işlemler kuantum sonrası kriptografi kullanılarak o hesap tarafından yetkilendirilecek.",
+        "rekeyed_quantum_description": "Hesabının Algorand adresi, cüzdanındaki bir Quantum hesabına rekey yapılmış durumda. Bu hesaba ait Algorand işlemleri kuantum sonrası kriptografi kullanılarak o hesap tarafından yetkilendirilecek.",
         "hd_wallet_title": "Universal Wallet",
         "hd_wallet_description": "Hepsi aynı anahtarı kullanan yeni hesaplar türetmeni sağlayan cüzdan.",
         "multisig_title": "Paylaşılan hesap",
@@ -1807,7 +1809,10 @@
             "auto_funding_unavailable_title": "Otomatik fonlama henüz kullanılamıyor",
             "auto_funding_unavailable_body": "Bu kart şu anda otomatik fonlama için yetkilendirilemiyor. Manuel fonlamayı kullanmaya devam edebilirsin.",
             "auto_funding_rejected_title": "Otomatik fonlama yetkilendirmesi reddedildi",
-            "auto_funding_rejected_body": "Yetkilendirme doğrulanamadı. Tekrar dene veya manuel fonlamayı kullanmaya devam et."
+            "auto_funding_rejected_body": "Yetkilendirme doğrulanamadı. Tekrar dene veya manuel fonlamayı kullanmaya devam et.",
+            "issuance_tax_id_title": "Vergi kimlik numaranı ekle",
+            "issuance_tax_id_body": "Vergi kimlik numaranı eklediğinde kartın oluşturulabilir.",
+            "issuance_tax_id_button": "Vergi numarası ekle"
         },
         "rewards": {
             "navigation_title": "Ödüller",
@@ -2339,6 +2344,20 @@
             "subtitle": "Başlamak için hesabını kurmak üzere kullanmak istediğin cüzdanı bağla.",
             "change": "Değiştir",
             "create_account": "Hesap oluştur"
+        },
+        "tax_id": {
+            "navigation_title": "Vergi kimlik numarası",
+            "body": "Vergi mukimi olduğun ülkenin verdiği vergi kimlik numarasını gir. Kartının oluşturulması için gerekli.",
+            "body_us": "Sosyal Güvenlik Numaranı gir. Kartının oluşturulması için gerekli.",
+            "continue_button": "Devam et",
+            "tin_rejected": "Bu numara şu ülkenin vergi numarası biçimine uymuyor: {{country}}. Kontrol edip tekrar dene.",
+            "ssn_rejected": "Bu Sosyal Güvenlik Numarası kabul edilmedi. Kontrol edip tekrar dene.",
+            "confirm_title": "Vergi kimlik numaranı onayla",
+            "confirm_body": "Kaydettikten sonra değiştiremezsin. Yanlışsa düzeltmek için destek ekibiyle iletişime geç.",
+            "confirm_button": "Vergi numarasını kaydet",
+            "edit_button": "Düzenle",
+            "error_title": "Vergi numaran kaydedilemedi",
+            "error_body": "Birazdan tekrar dene."
         }
     },
     "notifications": {
@@ -3067,13 +3086,16 @@
         "to_quantum": {
             "intro": {
                 "title": "Quantum hesabına rekey yap",
-                "body": "Rekey, bu hesabın gelecekteki işlemlerini imzalamak için yeni bir anahtar atar; fonlar taşınmaz, adres değişmez.",
+                "lead": "Algorand ile kuantum güvenliği.",
+                "body": "Algorand, kuantum sonrası (Falcon) imzaları yerel olarak destekler; bu sayede Algorand hesabın gelecekteki kuantum bilgisayarlara karşı bugünden korunabilir. Rekey, bu hesabın gelecekteki işlemlerini imzalamak için yeni bir anahtar atar; fonlar taşınmaz, adres değişmez.",
                 "learn_more": "Daha fazla bilgi",
                 "expect_label": "Ne olacak",
-                "expect_1": "Bu hesabın gelecekteki işlemleri yalnızca Quantum hesabının post-kuantum anahtarıyla imzalanabilir.",
+                "expect_1": "Bu hesabın gelecekteki Algorand işlemleri yalnızca Quantum hesabının post-kuantum anahtarıyla imzalanabilir.",
                 "expect_2": "Devam etmeden önce o hesabın 25 kelimelik kurtarma passphrase’ini yedekle. Onu kaybetmek, hesapla ilgili her şey aynı kalsa bile bu hesap için imzalama yeteneğini kaybetmek demektir.",
                 "expect_3": "Hesabının adresi, bakiyeleri ve yapılandırması değişmeyecek.",
                 "expect_4": "Gelecekteki işlemler daha yüksek bir minimum ağ ücreti ödeyecek ve daha sonra standart bir hesaba geri rekey yapmak da kuantum imzalı bir işlem gerektirecek.",
+                "expect_other_networks_title": "Bu, Algorand adresini korur.",
+                "expect_other_networks_body": "Kuantum güvenliği bir Algorand özelliğidir. Ethereum, Base, BNB Chain ve diğer EVM ağları henüz kuantum sonrası imzaları desteklemiyor; bu yüzden bu cüzdandaki EVM adreslerin mevcut anahtarını kullanmaya devam eder.",
                 "cta": "Süreci başlat"
             },
             "select": {
@@ -3099,8 +3121,9 @@
                 }
             },
             "success": {
-                "title": "Hesaba başarıyla rekey yapıldı",
+                "title": "Algorand hesabın artık kuantum güvenli",
                 "body": "<0>{{source}}</0> hesabına başarıyla rekey yapıldı.",
+                "body_other_networks": "<0>{{source}}</0> hesabına başarıyla rekey yapıldı. Bu cüzdandaki EVM adreslerin değişmedi.",
                 "cta": "Bitti"
             }
         },

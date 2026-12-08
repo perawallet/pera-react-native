@@ -12,17 +12,23 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
     useSwapSettings,
     type SwapConfigurationResult,
 } from '@perawallet/wallet-core-swaps'
 import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
-import { useHaptics } from '@hooks/useHaptics'
 import {
+    BALANCE_PRESETS,
+    CUSTOM_SLIPPAGE_KEY,
     MAX_BALANCE_PERCENT,
     MAX_SLIPPAGE,
     MIN_BALANCE_PERCENT,
     MIN_SLIPPAGE,
+    SLIPPAGE_PRESETS,
+    type BalancePreset,
+    type SlippageOption,
+    type SlippagePreset,
 } from './constants'
 
 type UseSwapConfigurationContentParams = {
@@ -33,10 +39,13 @@ type UseSwapConfigurationContentParams = {
 type UseSwapConfigurationContentResult = {
     balanceText: string
     setBalanceText: (text: string) => void
+    selectedBalancePreset: Nullable<BalancePreset>
+    selectBalancePreset: (preset: BalancePreset) => void
     isBalanceError: boolean
     slippageText: string
     setSlippageText: (text: string) => void
-    selectSlippageOption: (text: string) => void
+    selectedSlippagePreset: Nullable<SlippagePreset>
+    selectSlippageOption: (option: SlippageOption) => void
     isSlippageError: boolean
     useLocalCurrency: boolean
     setUseLocalCurrency: (value: boolean) => void
@@ -62,12 +71,20 @@ const isSlippageInvalid = (text: string): boolean => {
     return value < MIN_SLIPPAGE || value > MAX_SLIPPAGE
 }
 
+const presetMatching = <T extends number>(
+    text: string,
+    presets: readonly T[],
+): Nullable<T> => {
+    if (text === '') return null
+    const value = Number(text)
+    return presets.find(preset => preset === value) ?? null
+}
+
 export const useSwapConfigurationContent = ({
     scope,
     onApply,
 }: UseSwapConfigurationContentParams): UseSwapConfigurationContentResult => {
     const { slippage, isLocalCurrencyInput } = useSwapSettings()
-    const haptics = useHaptics()
 
     const [balanceText, setBalanceTextState] = useState('')
     const [slippageText, setSlippageTextState] = useState(slippage ?? '')
@@ -95,13 +112,29 @@ export const useSwapConfigurationContent = ({
         setSlippageTextState(normalize(text))
     }, [])
 
-    // Chips go through here so typing in the input never ticks.
-    const selectSlippageOption = useCallback(
-        (text: string) => {
-            if (normalize(text) !== slippageText) haptics.selection()
-            setSlippageText(text)
+    const selectBalancePreset = useCallback(
+        (preset: BalancePreset) => {
+            setBalanceText(String(preset))
         },
-        [haptics, setSlippageText, slippageText],
+        [setBalanceText],
+    )
+
+    const selectSlippageOption = useCallback(
+        (option: SlippageOption) => {
+            setSlippageText(
+                option === CUSTOM_SLIPPAGE_KEY ? '' : String(option),
+            )
+        },
+        [setSlippageText],
+    )
+
+    const selectedBalancePreset = useMemo(
+        () => presetMatching(balanceText, BALANCE_PRESETS),
+        [balanceText],
+    )
+    const selectedSlippagePreset = useMemo(
+        () => presetMatching(slippageText, SLIPPAGE_PRESETS),
+        [slippageText],
     )
 
     const isBalanceError = useMemo(
@@ -152,9 +185,12 @@ export const useSwapConfigurationContent = ({
     return {
         balanceText,
         setBalanceText,
+        selectedBalancePreset,
+        selectBalancePreset,
         isBalanceError,
         slippageText,
         setSlippageText,
+        selectedSlippagePreset,
         selectSlippageOption,
         isSlippageError,
         useLocalCurrency,

@@ -682,7 +682,8 @@
         "rekey_option_standard_title": "To a standard account",
         "rekey_option_standard_description": "Transactions will be authorized by another account in your wallet.",
         "rekey_option_quantum_title": "To a quantum account",
-        "rekey_option_quantum_description": "Transactions will be authorized by a quantum-secure account in your wallet.",
+        "rekey_option_quantum_description": "Protect your Algorand transactions with a quantum-secure account in your wallet. Built on Algorand's native post-quantum signatures.",
+        "quantum_secure_algorand": "Quantum-secure · Algorand",
         "export_share_account": "Export/Share Account",
         "scan_rekeyed": "Scan for Rekeyed Accounts",
         "rename_account": "Rename Account",
@@ -748,6 +749,7 @@
         "type_quantum": "Quantum Account",
         "type_rekeyed": "Rekeyed Account",
         "type_rekeyed_signer": "Rekeyed (Signed by {{to}})",
+        "type_rekeyed_on_algorand_signer": "Rekeyed on Algorand (Signed by {{to}})",
         "rekey_signer_standard": "a standard account",
         "rekey_signer_ledger": "a Ledger account",
         "rekey_signer_watch": "a watch account",
@@ -771,7 +773,7 @@
         "rekeyed_shared_description": "Your account is rekeyed to a shared account. Transactions for this account will be authorized by the shared account.",
         "rekeyed_ledger_description": "Your account is rekeyed to an account on a Ledger hardware device. Transactions for this account must be authorized on the Ledger device.",
         "rekeyed_ledger_to_ledger_description": "Your Ledger account is rekeyed to an account on another Ledger hardware device. Transactions for this account will be authorized by the other Ledger device.",
-        "rekeyed_quantum_description": "Your account is rekeyed to a Quantum account in your wallet. Transactions for this account will be authorized by that account, using post-quantum cryptography.",
+        "rekeyed_quantum_description": "Your account's Algorand address is rekeyed to a Quantum account in your wallet. Algorand transactions for this account will be authorized by that account, using post-quantum cryptography.",
         "hd_wallet_title": "Universal Wallet",
         "hd_wallet_description": "Wallet that lets you derive new accounts, all using same key.",
         "multisig_title": "Shared Account",
@@ -1807,7 +1809,10 @@
             "auto_funding_unavailable_title": "Auto Funding isn't available yet",
             "auto_funding_unavailable_body": "This card can't be authorized for Auto Funding right now. You can keep using Manual Funding.",
             "auto_funding_rejected_title": "Auto Funding authorization rejected",
-            "auto_funding_rejected_body": "The authorization couldn't be verified. Try again, or keep using Manual Funding."
+            "auto_funding_rejected_body": "The authorization couldn't be verified. Try again, or keep using Manual Funding.",
+            "issuance_tax_id_title": "Add your tax ID",
+            "issuance_tax_id_body": "Your card can be issued once your tax identification number is added.",
+            "issuance_tax_id_button": "Add Tax ID"
         },
         "rewards": {
             "navigation_title": "Rewards",
@@ -2339,6 +2344,20 @@
             "subtitle": "To get started, connect the wallet you would like to use to set up your account.",
             "change": "Change",
             "create_account": "Create Account"
+        },
+        "tax_id": {
+            "navigation_title": "Tax ID",
+            "body": "Enter the tax identification number issued by your country of tax residence. It's needed to issue your card.",
+            "body_us": "Enter your Social Security Number. It's needed to issue your card.",
+            "continue_button": "Continue",
+            "tin_rejected": "This doesn't match the tax ID format for {{country}}. Check it and try again.",
+            "ssn_rejected": "This Social Security Number wasn't accepted. Check it and try again.",
+            "confirm_title": "Confirm your tax ID",
+            "confirm_body": "You can't change it after saving. If it's wrong, contact support to correct it.",
+            "confirm_button": "Save Tax ID",
+            "edit_button": "Edit",
+            "error_title": "Couldn't save your tax ID",
+            "error_body": "Try again in a moment."
         }
     },
     "notifications": {
@@ -3067,13 +3086,16 @@
         "to_quantum": {
             "intro": {
                 "title": "Rekey to Quantum Account",
-                "body": "Rekeying assigns a new key to sign this account's future transactions, without moving funds or changing its address.",
+                "lead": "Quantum security, powered by Algorand.",
+                "body": "Algorand supports post-quantum (Falcon) signatures natively, so your Algorand account can be protected against future quantum computers today. Rekeying assigns a new key to sign this account's future transactions, without moving funds or changing its address.",
                 "learn_more": "Learn more",
                 "expect_label": "What to expect",
-                "expect_1": "Future transactions for this account can only be signed by the quantum account's post-quantum key.",
+                "expect_1": "Future Algorand transactions for this account can only be signed by the quantum account's post-quantum key.",
                 "expect_2": "Back up that account's 25-word recovery passphrase before you continue. Losing it means losing the ability to sign for this account, even though everything else about it stays intact.",
                 "expect_3": "Your account's address, balances, and configuration will not change.",
                 "expect_4": "Future transactions will pay a higher minimum network fee, and rekeying back to a standard account will itself require a quantum-signed transaction.",
+                "expect_other_networks_title": "This protects your Algorand address.",
+                "expect_other_networks_body": "Quantum security is an Algorand feature. Ethereum, Base, BNB Chain and the other EVM networks don't support post-quantum signatures yet, so your EVM addresses in this wallet keep using your current key.",
                 "cta": "Start process"
             },
             "select": {
@@ -3099,8 +3121,9 @@
                 }
             },
             "success": {
-                "title": "Account successfully rekeyed",
+                "title": "Your Algorand account is now quantum-secure",
                 "body": "The account <0>{{source}}</0> was successfully rekeyed.",
+                "body_other_networks": "The account <0>{{source}}</0> was successfully rekeyed. Your EVM addresses in this wallet are unchanged.",
                 "cta": "Done"
             }
         },

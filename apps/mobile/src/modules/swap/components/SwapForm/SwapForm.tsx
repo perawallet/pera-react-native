@@ -12,8 +12,8 @@
 
 import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import { PWButton, PWScrollView, PWText, PWView } from '@components/core'
+import { AccountHeaderDisplay } from '@components/AccountHeaderDisplay'
 import { useLanguage } from '@hooks/useLanguage'
-import { SwapAccountPill } from '../SwapAccountPill'
 import { SwapAmountSection } from '../SwapAmountSection'
 import { SwapPairHistoryWidget } from '../SwapPairHistoryWidget'
 import { SwapProviderRow } from '../SwapProviderRow'
@@ -71,7 +71,15 @@ export const SwapForm = ({ scope, initialPayAmount }: SwapFormProps) => {
 
     return (
         <PWScrollView contentContainerStyle={styles.formContainer}>
-            {swapAccount && <SwapAccountPill account={swapAccount} />}
+            {swapAccount && (
+                <AccountHeaderDisplay
+                    account={swapAccount}
+                    // Display-only: the account changes through the pay asset picker or a recent pair chip, never here.
+                    showChevron={false}
+                    style={styles.account}
+                    testID='swap_account_pill'
+                />
+            )}
 
             <PWView style={styles.amountSections}>
                 <SwapAmountSection

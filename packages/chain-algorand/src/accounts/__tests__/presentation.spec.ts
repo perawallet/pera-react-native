@@ -226,13 +226,6 @@ describe('algorandAccountPresentation.transitionLabel', () => {
             'account_type_info.rekeyed_ledger_description',
         ],
         [
-            'standard → quantum',
-            standard,
-            quantum,
-            'account_info.rekey_signer_quantum',
-            'account_type_info.rekeyed_quantum_description',
-        ],
-        [
             'ledger → standard',
             ledger,
             standard,
@@ -258,6 +251,14 @@ describe('algorandAccountPresentation.transitionLabel', () => {
             labelKey: 'account_info.type_rekeyed_signer',
             signerKey,
             descriptionKey,
+        })
+    })
+
+    it('scopes a rekey to a quantum signer to Algorand in its label', () => {
+        expect(transitionLabel(standard, quantum)).toMatchObject({
+            labelKey: 'account_info.type_rekeyed_on_algorand_signer',
+            signerKey: 'account_info.rekey_signer_quantum',
+            descriptionKey: 'account_type_info.rekeyed_quantum_description',
         })
     })
 

@@ -12,7 +12,11 @@
 
 import type { ComponentType } from 'react'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
+import type {
+    ChainScope,
+    I18nKey,
+} from '@perawallet/wallet-core-chain-contract'
+import type { Nullable } from '@perawallet/wallet-core-shared'
 
 /**
  * What a chain's section of the account options sheet receives. `scope` is the
@@ -29,4 +33,6 @@ export type AccountChainSectionProps = {
 export type AccountOptionsDisplay = {
     ExpandedSection: ComponentType<AccountChainSectionProps>
     useHasExpandedSection: (props: AccountChainSectionProps) => boolean
+    /** A short label under an enabled row's address saying what secures the account on this chain; unset or null shows none. */
+    useSecurityLabel?: (props: AccountChainSectionProps) => Nullable<I18nKey>
 }

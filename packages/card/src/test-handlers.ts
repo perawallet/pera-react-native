@@ -50,10 +50,12 @@ export type { MockGetCardStatusParams } from './api/card/msw-handlers'
 export {
     mockGetUser,
     mockGetVerificationSession,
+    mockSetUserTaxId,
 } from './api/user/msw-handlers'
 export type {
     MockGetUserParams,
     MockGetVerificationSessionParams,
+    MockSetUserTaxIdParams,
 } from './api/user/msw-handlers'
 
 export {

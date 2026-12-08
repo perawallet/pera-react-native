@@ -12,22 +12,11 @@
 
 import { makeStyles } from '@rneui/themed'
 
-export const useStyles = makeStyles(theme => {
+export const useStyles = makeStyles(() => {
     return {
         trigger: {
             flexShrink: 1,
             minWidth: 0,
-        },
-        container: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            paddingRight: theme.spacing.md,
-            paddingLeft: theme.spacing.xs,
-            gap: theme.spacing.sm,
-            // Full radius so the trigger stays pill-shaped when the account
-            // renders two lines (name/address + name-service name).
-            borderRadius: theme.borderRadius.full,
-            backgroundColor: theme.colors.background,
         },
     }
 })

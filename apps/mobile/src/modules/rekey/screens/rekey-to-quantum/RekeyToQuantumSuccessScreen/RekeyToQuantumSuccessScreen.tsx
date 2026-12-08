@@ -10,21 +10,16 @@
  limitations under the License
  */
 
-import { i18nKey } from '@perawallet/wallet-core-chain-contract'
-import {
-    RekeySuccessScreen,
-    type RekeySuccessCopy,
-} from '@modules/rekey/components/RekeySuccessScreen'
+import { RekeySuccessScreen } from '@modules/rekey/components/RekeySuccessScreen'
+import { useRekeyToQuantumSuccessScreen } from './useRekeyToQuantumSuccessScreen'
 
-const SUCCESS_COPY: RekeySuccessCopy = {
-    titleKey: i18nKey('rekey.to_quantum.success.title'),
-    bodyKey: i18nKey('rekey.to_quantum.success.body'),
-    ctaKey: i18nKey('rekey.to_quantum.success.cta'),
+export const RekeyToQuantumSuccessScreen = () => {
+    const { copy } = useRekeyToQuantumSuccessScreen()
+
+    return (
+        <RekeySuccessScreen
+            copy={copy}
+            testIdPrefix='rekey-to-quantum'
+        />
+    )
 }
-
-export const RekeyToQuantumSuccessScreen = () => (
-    <RekeySuccessScreen
-        copy={SUCCESS_COPY}
-        testIdPrefix='rekey-to-quantum'
-    />
-)

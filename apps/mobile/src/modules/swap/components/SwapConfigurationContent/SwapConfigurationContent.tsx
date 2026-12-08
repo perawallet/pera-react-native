@@ -50,9 +50,12 @@ export const SwapConfigurationContent = ({
     const {
         balanceText,
         setBalanceText,
+        selectedBalancePreset,
+        selectBalancePreset,
         isBalanceError,
         slippageText,
         setSlippageText,
+        selectedSlippagePreset,
         selectSlippageOption,
         isSlippageError,
         useLocalCurrency,
@@ -101,11 +104,14 @@ export const SwapConfigurationContent = ({
                 <BalancePercentageSection
                     text={balanceText}
                     onTextChange={setBalanceText}
+                    selectedPreset={selectedBalancePreset}
+                    onPresetSelect={selectBalancePreset}
                     isError={isBalanceError}
                 />
                 <SlippageToleranceSection
                     text={slippageText}
                     onTextChange={setSlippageText}
+                    selectedPreset={selectedSlippagePreset}
                     onOptionSelect={selectSlippageOption}
                     isError={isSlippageError}
                 />

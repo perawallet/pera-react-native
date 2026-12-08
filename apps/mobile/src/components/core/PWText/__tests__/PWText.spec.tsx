@@ -11,8 +11,11 @@
  */
 
 import { render, screen } from '@test-utils/render'
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { useWindowDimensions } from 'react-native'
 import { PWText } from '../PWText'
+
+const BOXED_TEXT = { fontSize: 20, lineHeight: 28 }
 
 describe('PWText', () => {
     describe('minimumFontScale default', () => {
@@ -69,6 +72,45 @@ describe('PWText', () => {
             render(<PWText>Plain</PWText>)
             const element = screen.getByText('Plain')
             expect(element.getAttribute('numberoflines')).toBeNull()
+        })
+    })
+
+    describe('allowFontScaling', () => {
+        beforeEach(() => {
+            vi.mocked(useWindowDimensions).mockReturnValue({
+                width: 375,
+                height: 812,
+                scale: 2,
+                fontScale: 2,
+            })
+        })
+
+        afterEach(() => {
+            vi.mocked(useWindowDimensions).mockReturnValue({
+                width: 375,
+                height: 812,
+            } as ReturnType<typeof useWindowDimensions>)
+        })
+
+        it('keeps the style line height when font scaling is off', () => {
+            render(
+                <PWText
+                    allowFontScaling={false}
+                    style={BOXED_TEXT}
+                >
+                    Fixed
+                </PWText>,
+            )
+
+            const { lineHeight } = screen.getByText('Fixed').style
+            expect(Number(lineHeight)).toBe(28)
+        })
+
+        it('still scales the line height by default', () => {
+            render(<PWText style={BOXED_TEXT}>Scaled</PWText>)
+
+            const { lineHeight } = screen.getByText('Scaled').style
+            expect(Number(lineHeight)).toBeCloseTo(38 / 1.5)
         })
     })
 })

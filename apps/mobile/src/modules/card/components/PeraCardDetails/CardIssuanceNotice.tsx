@@ -28,11 +28,14 @@ type CardIssuanceNoticeProps = {
     onRetryOrder: () => void
     /** Opens support (rendered for the terminal VERIFICATION_REJECTED only). */
     onContactSupport: () => void
+    /** Opens the tax ID screen (rendered for TAX_ID_REQUIRED only). */
+    onAddTaxId: () => void
 }
 
 /**
  * Replaces the reveal pill while the Baanx card doesn't exist yet: says why
- * (KYC in review / provisioning / KYC rejected / order failed) and carries
+ * (KYC in review / provisioning / KYC rejected / tax ID missing / order
+ * failed) and carries
  * the state's one action when there is one. Renders nothing once the card is
  * READY (or while the state is still loading, so card-holders never see it
  * flash on entry).
@@ -42,6 +45,7 @@ export const CardIssuanceNotice = ({
     eligibilityReason,
     onRetryOrder,
     onContactSupport,
+    onAddTaxId,
 }: CardIssuanceNoticeProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
@@ -67,6 +71,24 @@ export const CardIssuanceNotice = ({
                     title={t('peraCard.account.issuance_rejected_support')}
                     onPress={onContactSupport}
                     testID='pera_card_issuance_support_button'
+                />
+            </PWView>
+        )
+    }
+
+    if (state === CardIssuanceState.TaxIdRequired) {
+        return (
+            <PWView style={styles.issuanceNotice}>
+                <InfoCallout
+                    title={t('peraCard.account.issuance_tax_id_title')}
+                    body={t('peraCard.account.issuance_tax_id_body')}
+                    testID='pera_card_issuance_tax_id_notice'
+                />
+                <PWButton
+                    variant='secondary'
+                    title={t('peraCard.account.issuance_tax_id_button')}
+                    onPress={onAddTaxId}
+                    testID='pera_card_issuance_tax_id_button'
                 />
             </PWView>
         )
