@@ -11,6 +11,7 @@
  */
 
 import { describe, test, expect } from 'vitest'
+import { isExpectedError } from '@perawallet/wallet-core-shared'
 import {
     AccountError,
     DuplicateAccountError,
@@ -50,5 +51,9 @@ describe('account error copy', () => {
 
         expect(error.metadata.messageKey).toBe('errors.account.generic')
         expect(error.metadata.params).toEqual({ address: 'ABC' })
+    })
+
+    test('DuplicateAccountError is expected: the user picked an address already held', () => {
+        expect(isExpectedError(new DuplicateAccountError('ABC'))).toBe(true)
     })
 })

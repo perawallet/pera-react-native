@@ -347,6 +347,7 @@ describe('useSigningActorLifecycle', () => {
         test('declines a request whose group is already on chain instead of presenting it', async () => {
             mockFindStaleGroupReason.mockResolvedValue('already-on-chain')
             const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
             renderHook(() => useSigningActorLifecycle())
             const request = makeWalletConnectRequest()
 
@@ -363,7 +364,8 @@ describe('useSigningActorLifecycle', () => {
                 kind: 'softReject',
                 error: expect.any(StaleSignRequestError),
             })
-            expect(error).toHaveBeenCalledWith(
+            expect(error).not.toHaveBeenCalled()
+            expect(warn).toHaveBeenCalledWith(
                 'Declined a dApp sign request whose group is already on chain',
                 expect.objectContaining({
                     id: 'tx-1',
@@ -371,6 +373,7 @@ describe('useSigningActorLifecycle', () => {
                 }),
             )
             error.mockRestore()
+            warn.mockRestore()
         })
 
         test('declines an expired request without reporting it as an error', async () => {

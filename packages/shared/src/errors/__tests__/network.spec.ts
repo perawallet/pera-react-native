@@ -471,6 +471,18 @@ describe('expected-error classification', () => {
     it.each(['client', 'unknown'] as const)('%s is not expected', kind => {
         expect(isExpectedError(new PeraNetworkError(kind))).toBe(false)
     })
+
+    it('a throttled 429 client error is expected', () => {
+        expect(
+            isExpectedError(new PeraNetworkError('client', { status: 429 })),
+        ).toBe(true)
+    })
+
+    it.each([404, 422])('a %i client error is not expected', status => {
+        expect(
+            isExpectedError(new PeraNetworkError('client', { status })),
+        ).toBe(false)
+    })
 })
 
 describe('NoConnectionError', () => {

@@ -11,6 +11,7 @@
  */
 
 import { describe, test, expect } from 'vitest'
+import { InvalidMnemonicError } from '../../errors'
 import { algo25SeedToIndices, indicesToAlgo25Seed } from '../algo25-utils'
 
 describe('algo25SeedToIndices', () => {
@@ -47,13 +48,24 @@ describe('indicesToAlgo25Seed', () => {
     test('rejects a corrupted checksum word', () => {
         const indices = algo25SeedToIndices(new Uint8Array(32).fill(1))
         indices[24] = (indices[24] + 1) & 0x7ff
+        expect(() => indicesToAlgo25Seed(indices)).toThrow(InvalidMnemonicError)
         expect(() => indicesToAlgo25Seed(indices)).toThrow(/checksum/)
     })
 
     test('rejects a flipped data word (checksum no longer matches)', () => {
         const indices = algo25SeedToIndices(new Uint8Array(32).fill(1))
         indices[0] = (indices[0] + 1) & 0x7ff
+        expect(() => indicesToAlgo25Seed(indices)).toThrow(InvalidMnemonicError)
         expect(() => indicesToAlgo25Seed(indices)).toThrow(/checksum/)
+    })
+
+    test('rejects a non-zero spill byte as an encoding fault', () => {
+        const indices = algo25SeedToIndices(new Uint8Array(32))
+        indices[23] |= 0x400
+        expect(() => indicesToAlgo25Seed(indices)).toThrow(InvalidMnemonicError)
+        expect(() => indicesToAlgo25Seed(indices)).toThrow(
+            'Invalid algo25 mnemonic encoding',
+        )
     })
 
     test('rejects a word count other than 25', () => {
