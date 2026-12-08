@@ -27,7 +27,10 @@ type ErrorScope = { pairingId?: string }
 const proposalListeners = new Set<(proposal: { pairingId?: string }) => void>()
 const errorListeners = new Set<(error: Error, scope?: ErrorScope) => void>()
 
+const mockWhenReady = vi.fn(async () => {})
+
 const fakeRegistry = {
+    whenReady: mockWhenReady,
     pair: mockPair,
     abandonPairing: (pairingId: string) => mockAbandonPairing(pairingId),
     // Stands in for the v1 handler's own parse: the hook must not know
@@ -62,6 +65,7 @@ const { useConnectionPairing } = await import('../useConnectionPairing')
 const {
     CONNECTION_LATE_PAIRING_GRACE_MS,
     CONNECTION_OUTCOME_TIMEOUT_MS,
+    CONNECTION_READY_TIMEOUT_MS,
     resetConnectionPairingStateForTesting,
     setActiveConnectionRegistry,
 } = await import('@perawallet/wallet-core-connections')
@@ -155,6 +159,20 @@ describe('useConnectionPairing', () => {
         expect(outcome.type).toBe('connect-failed')
         if (outcome.type !== 'connect-failed') return
         expect(outcome.error).toMatchObject({ tag: DEEPLINK_TIMEOUT_TAG })
+    })
+
+    it('reports a registry that never becomes ready as a deeplink timeout, without pairing', async () => {
+        mockWhenReady.mockReturnValueOnce(new Promise(() => {}))
+        const { result } = renderHook(() => useConnectionPairing())
+
+        const pairing = result.current.pair('wc:topic@1?bridge=b')
+        await vi.advanceTimersByTimeAsync(CONNECTION_READY_TIMEOUT_MS)
+
+        const outcome = await pairing
+        expect(outcome.type).toBe('connect-failed')
+        if (outcome.type !== 'connect-failed') return
+        expect(outcome.error).toMatchObject({ tag: DEEPLINK_TIMEOUT_TAG })
+        expect(mockPair).not.toHaveBeenCalled()
     })
 
     it('describes a URI through the claiming handler, never returning the URI itself', () => {
