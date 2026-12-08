@@ -66,6 +66,7 @@ const makeFakeRegistry = () => {
         register: vi.fn(),
         initialize: vi.fn(async () => {}),
         teardown: vi.fn(async () => {}),
+        whenReady: async () => {},
         pair: vi.fn(async () => 'pairing-1'),
         abandonPairing: vi.fn(),
         methodsFor: vi.fn(() => []),

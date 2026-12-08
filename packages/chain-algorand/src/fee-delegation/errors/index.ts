@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import {
     AppError,
     ErrorCategory,
@@ -48,5 +49,29 @@ export class FeeDelegationResponseMismatchError extends AppError {
             recoverable: false,
         })
         this.name = 'FeeDelegationResponseMismatchError'
+    }
+}
+
+/**
+ * Thrown when the backend refuses to sponsor a transaction because its fee
+ * delegator can't pay (unfunded, unconfigured, or without algod). Nothing is
+ * wrong with the user's account or input, so it declares the copy itself.
+ */
+export class FeeDelegationUnavailableError extends AppError {
+    constructor(originalError?: Error) {
+        super(
+            'The fee-delegation backend refused to sponsor this transaction.',
+            {
+                severity: ErrorSeverity.MEDIUM,
+                category: ErrorCategory.TRANSACTIONS,
+                recoverable: true,
+                retryable: true,
+                expected: true,
+                titleKey: i18nKey('errors.fee_delegation.unavailable.title'),
+                messageKey: i18nKey('errors.fee_delegation.unavailable.body'),
+            },
+            originalError,
+        )
+        this.name = 'FeeDelegationUnavailableError'
     }
 }

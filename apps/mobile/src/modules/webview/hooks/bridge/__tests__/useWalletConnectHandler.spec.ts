@@ -121,6 +121,7 @@ vi.mock('@perawallet/wallet-core-connections', async importOriginal => ({
         typeof import('@perawallet/wallet-core-connections')
     >()),
     useOptionalConnectionRegistry: () => ({
+        whenReady: async () => {},
         pair: mockConnect,
         abandonPairing: mockAbandonPairing,
         describeUri: describeWalletConnectUri,
@@ -351,8 +352,7 @@ describe('useWalletConnectHandler', () => {
 
         await act(async () => {
             connect('wc-rejected')
-            await Promise.resolve()
-            await Promise.resolve()
+            for (let tick = 0; tick < 8; tick += 1) await Promise.resolve()
             answerPairing({ type: 'error', error: new Error('wrong network') })
             await Promise.resolve()
             await Promise.resolve()
@@ -407,12 +407,12 @@ describe('useWalletConnectHandler', () => {
         }
     })
 
-    it('throttles a second connect from the same origin inside the window', () => {
+    it('throttles a second connect from the same origin inside the window', async () => {
         vi.useFakeTimers()
         try {
             const { webview, connect } = render('https://evil.com/')
 
-            act(() => connect('wc-first'))
+            await act(async () => connect('wc-first'))
             expect(mockConnect).toHaveBeenCalledTimes(1)
 
             act(() => connect('wc-spam', 'wc:other@2?relay-protocol=irn'))
@@ -427,13 +427,13 @@ describe('useWalletConnectHandler', () => {
         }
     })
 
-    it('keys the throttle on the posting frame, so another origin is not blocked', () => {
+    it('keys the throttle on the posting frame, so another origin is not blocked', async () => {
         vi.useFakeTimers()
         try {
             const { connect } = render('https://first.example/')
 
-            act(() => connect('wc-first'))
-            act(() =>
+            await act(async () => connect('wc-first'))
+            await act(async () =>
                 connect(
                     'wc-second',
                     'wc:other@2?relay-protocol=irn',
@@ -452,7 +452,7 @@ describe('useWalletConnectHandler', () => {
         try {
             const { connect } = render()
 
-            act(() => connect('wc-first'))
+            await act(async () => connect('wc-first'))
             expect(mockConnect).toHaveBeenCalledTimes(1)
 
             // Settle the first pairing: while it is in flight, a retry on the
@@ -463,19 +463,19 @@ describe('useWalletConnectHandler', () => {
             })
             vi.advanceTimersByTime(2000)
 
-            act(() => connect('wc-retry'))
+            await act(async () => connect('wc-retry'))
             expect(mockConnect).toHaveBeenCalledTimes(2)
         } finally {
             vi.useRealTimers()
         }
     })
 
-    it('joins a retry onto the in-flight pairing for the same handshake topic', () => {
+    it('joins a retry onto the in-flight pairing for the same handshake topic', async () => {
         vi.useFakeTimers()
         try {
             const { connect } = render()
 
-            act(() => connect('wc-first'))
+            await act(async () => connect('wc-first'))
             vi.advanceTimersByTime(2000)
             act(() => connect('wc-retry'))
 

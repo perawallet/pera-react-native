@@ -31,6 +31,7 @@ import {
 import { AssetFrozenError } from '@perawallet/wallet-core-transactions'
 import { nativeAssetFor } from '@perawallet/wallet-core-assets'
 import {
+    AppError,
     baseUnitsToDisplayUnits,
     formatNumber,
     logger,
@@ -316,12 +317,20 @@ export const useSwapExecution = ({
                     // Readying the destination (opt-in, sponsor call) isn't the
                     // swap router, so its errors never read as a provider refusal.
                     const stepTitle = t(FAILED_TITLE_KEY_BY_STEP.prepare)
-                    const { body: message } = resolveErrorCopy(
+                    const copy = resolveErrorCopy(
                         error,
                         t,
                         stepTitle,
                         getMessage,
                     )
+                    const message = copy.body
+                    // The step title only stands in for errors that don't
+                    // name their own (a sponsor outage does).
+                    const title =
+                        error instanceof AppError &&
+                        error.metadata.titleKey !== undefined
+                            ? copy.title
+                            : stepTitle
                     playFailure()
                     setStatus('error')
                     setError({ phase: 'prepare', message })
@@ -329,7 +338,7 @@ export const useSwapExecution = ({
                         kind: 'error',
                         phase: 'prepare',
                         message,
-                        title: stepTitle,
+                        title,
                     }
                 } finally {
                     isPreparingDestinationRef.current = false

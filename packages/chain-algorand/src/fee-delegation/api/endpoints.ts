@@ -11,7 +11,11 @@
  */
 
 import { buildIntegrityHeadersWhenReady } from '@perawallet/wallet-core-app-integrity'
-import { logger, queryClient } from '@perawallet/wallet-core-shared'
+import {
+    isPeraNetworkError,
+    logger,
+    queryClient,
+} from '@perawallet/wallet-core-shared'
 
 import {
     feeDelegationResponseSchema,
@@ -19,14 +23,21 @@ import {
     type FeeDelegationRequest,
 } from './schema'
 import { type AlgorandNetworkId, algorandScope } from '../../network-id'
+import { FeeDelegationUnavailableError } from '../errors'
+
+// Refusals where the sponsor itself can't pay, as opposed to a bad request.
+const SPONSOR_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
+    'FEE_DELEGATION_UNCONFIGURED',
+    'FEE_DELEGATOR_INSUFFICIENT_FUNDS',
+    'ALGOD_UNAVAILABLE',
+])
 
 /**
- * Logs the backend's `{ error, code }` body for a sponsorship refusal. The
- * shared normalizer only carries a `type` discriminator, so this route's
- * `code` would otherwise be dropped, leaving just "503 service unavailable"
- * for three causes that are fixed in completely different places:
- * FEE_DELEGATION_UNCONFIGURED (deployment env), FEE_DELEGATOR_INSUFFICIENT_FUNDS
- * (top up the sponsor) and ALGOD_UNAVAILABLE (infra).
+ * Logs the backend's `{ error, code }` body for a sponsorship refusal, so
+ * the report names the cause; each is fixed somewhere different:
+ * FEE_DELEGATION_UNCONFIGURED (deployment env),
+ * FEE_DELEGATOR_INSUFFICIENT_FUNDS (top up the sponsor) and
+ * ALGOD_UNAVAILABLE (infra).
  *
  * Reads ky's pre-parsed `data`: ky consumes the response body to populate it,
  * so `response.json()` no longer works. The thrown value is normally a
@@ -76,6 +87,13 @@ export const requestFeeDelegation = async (
         })
     } catch (error) {
         logFeeDelegationFailure(error)
+        if (
+            isPeraNetworkError(error) &&
+            error.backendCode !== undefined &&
+            SPONSOR_UNAVAILABLE_CODES.has(error.backendCode)
+        ) {
+            throw new FeeDelegationUnavailableError(error)
+        }
         throw error
     }
 

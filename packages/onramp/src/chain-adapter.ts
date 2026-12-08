@@ -56,7 +56,8 @@ export interface RampChainAdapter {
     /**
      * Prepares an account to receive the destination asset before an order is
      * created. Throws `RampAttestationRequiredError` when a sponsored path needs
-     * a device attestation. Omit it on a chain that needs no preparation.
+     * a device attestation, and `RampSponsorUnavailableError` when the sponsor
+     * refuses to pay. Omit it on a chain that needs no preparation.
      */
     useEnsureCanReceive?: () => EnsureCanReceive
     /**
