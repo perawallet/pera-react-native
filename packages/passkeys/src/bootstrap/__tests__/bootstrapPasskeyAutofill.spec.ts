@@ -91,10 +91,14 @@ vi.mock('@algorandfoundation/react-native-keystore', () => ({
     openData: mocks.openData,
 }))
 
-vi.mock('@perawallet/wallet-core-shared', () => ({
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-shared')
+    >()),
     logger: { warn: mocks.warn, error: mocks.error },
 }))
 
+import { PasskeyAutofillBootstrapError } from '../../errors'
 import {
     bootstrapPasskeyAutofill,
     withPasskeyAutofillPaused,
@@ -102,6 +106,9 @@ import {
 } from '../bootstrapPasskeyAutofill'
 
 const subtle = globalThis.crypto.subtle
+
+const IDENTITY_STORE_INTERNAL_ERROR =
+    'The operation couldn’t be completed. (ASCredentialIdentityStoreErrorDomain error 0.)'
 
 const intentActions = {
     getPasskeyAction: 'GET_ACTION',
@@ -286,9 +293,76 @@ describe('bootstrapPasskeyAutofill', () => {
             }),
         ).resolves.toBe('failed')
 
-        expect(mocks.error).toHaveBeenCalledWith(expect.any(Error), {
-            step: 'refreshCredentialIdentities',
-        })
+        expect(mocks.error).toHaveBeenCalledWith(
+            expect.any(PasskeyAutofillBootstrapError),
+            { step: 'refreshCredentialIdentities' },
+        )
+    })
+
+    it('skips refreshing identities while the app is in the background', async () => {
+        const service = makeService()
+
+        await expect(
+            bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+                isAppInBackground: () => true,
+            }),
+        ).resolves.toBe('ready')
+
+        expect(service.setMasterKey).toHaveBeenCalled()
+        expect(service.configureIntentActions).toHaveBeenCalled()
+        expect(service.isProviderActive).not.toHaveBeenCalled()
+        expect(service.refreshCredentialIdentities).not.toHaveBeenCalled()
+        expect(mocks.error).not.toHaveBeenCalled()
+    })
+
+    it('warns instead of reporting when the refresh fails after the app left the foreground', async () => {
+        const service = makeService()
+        service.refreshCredentialIdentities.mockRejectedValue(
+            new Error(IDENTITY_STORE_INTERNAL_ERROR),
+        )
+        const isAppInBackground = vi
+            .fn()
+            .mockReturnValueOnce(false)
+            .mockReturnValue(true)
+
+        await expect(
+            bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+                isAppInBackground,
+            }),
+        ).resolves.toBe('ready')
+
+        expect(mocks.error).not.toHaveBeenCalled()
+        expect(mocks.warn).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ step: 'refreshCredentialIdentities' }),
+        )
+    })
+
+    it('still reports an internal identity-store error raised in the foreground', async () => {
+        const service = makeService()
+        service.refreshCredentialIdentities.mockRejectedValue(
+            new Error(IDENTITY_STORE_INTERNAL_ERROR),
+        )
+
+        await expect(
+            bootstrapPasskeyAutofill({
+                service: service as never,
+                intentActions,
+                isAppInBackground: () => false,
+            }),
+        ).resolves.toBe('failed')
+
+        const [error, context] = mocks.error.mock.calls[0]
+        expect(error).toBeInstanceOf(PasskeyAutofillBootstrapError)
+        expect(error.metadata.reportCode).toBe(
+            'passkeys.bootstrap.refreshCredentialIdentities',
+        )
+        expect(error.message).toBe(IDENTITY_STORE_INTERNAL_ERROR)
+        expect(context).toEqual({ step: 'refreshCredentialIdentities' })
     })
 
     it('prefers the dp256 main key over the XHD root', async () => {
@@ -595,7 +669,8 @@ describe('bootstrapPasskeyAutofill', () => {
     // exists to prevent.
     it('aborts at the first failing native step instead of applying later ones', async () => {
         const service = makeService()
-        service.setMasterKey.mockRejectedValue(new Error('setMasterKey'))
+        const rejection = new Error('setMasterKey')
+        service.setMasterKey.mockRejectedValue(rejection)
         await seedHdRoot()
 
         await expect(
@@ -605,10 +680,15 @@ describe('bootstrapPasskeyAutofill', () => {
             }),
         ).resolves.toBe('failed')
 
-        expect(mocks.error).toHaveBeenCalledWith(expect.any(Error), {
-            step: 'setMasterKey',
-        })
         expect(mocks.error).toHaveBeenCalledOnce()
+        const [error, context] = mocks.error.mock.calls[0]
+        expect(error).toBeInstanceOf(PasskeyAutofillBootstrapError)
+        expect(error.step).toBe('setMasterKey')
+        expect(error.metadata.reportCode).toBe(
+            'passkeys.bootstrap.setMasterKey',
+        )
+        expect(error.originalError).toBe(rejection)
+        expect(context).toEqual({ step: 'setMasterKey' })
         expect(service.setHdRootKeyId).not.toHaveBeenCalled()
         expect(service.configureIntentActions).not.toHaveBeenCalled()
         expect(service.refreshCredentialIdentities).not.toHaveBeenCalled()

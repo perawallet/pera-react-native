@@ -192,16 +192,21 @@ export const resolveCardErrorCopy = (
             bodyKey: i18nKey('peraCard.account.auto_funding_rejected_body'),
         }
     }
-    // Every card chain call is paid by the linked account, whose spendable
-    // native balance is easily exhausted once it holds several assets. The
-    // chain names that case precisely; anything else it says is a raw dump
-    // the caller's own copy covers better.
-    if (
-        describeCardChainError(error, scope) === 'insufficient-native-balance'
-    ) {
+    // Card chain calls are normally paid by the linked account, whose
+    // spendable native balance is easily exhausted once it holds several
+    // assets; a sponsor outage is the other case the chain names. Anything
+    // else it says is a raw dump the caller's own copy covers better.
+    const chainReason = describeCardChainError(error, scope)
+    if (chainReason === 'insufficient-native-balance') {
         return {
             titleKey: i18nKey('peraCard.account.insufficient_algo_title'),
             bodyKey: i18nKey('peraCard.account.insufficient_algo_body'),
+        }
+    }
+    if (chainReason === 'fee-sponsor-unavailable') {
+        return {
+            titleKey: i18nKey('errors.fee_delegation.unavailable.title'),
+            bodyKey: i18nKey('errors.fee_delegation.unavailable.body'),
         }
     }
     if (

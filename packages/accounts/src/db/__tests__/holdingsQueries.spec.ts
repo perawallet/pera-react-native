@@ -1084,6 +1084,37 @@ describe('account holdings queries', () => {
                 )
             })
 
+            it('carries a stored 24h move as a Decimal, and null where none is stored', async () => {
+                await upsertAssetPrices({
+                    db,
+                    scope: ETH_SCOPE,
+                    prices: [
+                        {
+                            assetId: '0xE',
+                            usdPrice: new Decimal('1'),
+                            usdChange24hPercent: new Decimal('-1.25'),
+                        },
+                    ],
+                })
+
+                const rows = await getAccountHoldingsLite({
+                    db,
+                    sources: [ETH_SOURCE],
+                })
+
+                expect(
+                    rows.map(r => [
+                        r.assetId,
+                        r.usdChange24hPercent?.toString(),
+                    ]),
+                ).toEqual([
+                    ['0xE', '-1.25'],
+                    ['0xT', undefined],
+                ])
+                expect(rows[0].usdChange24hPercent).toBeInstanceOf(Decimal)
+                expect(rows[1].usdChange24hPercent).toBeNull()
+            })
+
             it('keeps another network of the same chain out', async () => {
                 const rows = await getAccountHoldingsLite({
                     db,

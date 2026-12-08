@@ -50,6 +50,7 @@ vi.mock('../../accounts/vocabulary', async () => ({
 
 import { CardEscrowNotConfiguredError } from '@perawallet/wallet-core-card'
 import { AlgodError } from '../../blockchain'
+import { FeeDelegationUnavailableError } from '../../fee-delegation/errors'
 import { algorandCardAdapter as adapter } from '../adapter'
 import { autoDrawDelegationRequest } from '../delegation'
 import { payloadTransactionOf } from '../../signing/__tests__/transactions'
@@ -331,6 +332,12 @@ describe('algorandCardAdapter.describeError', () => {
             ).toBe('insufficient-native-balance')
         },
     )
+
+    it('names a fee sponsor outage', () => {
+        expect(adapter.describeError(new FeeDelegationUnavailableError())).toBe(
+            'fee-sponsor-unavailable',
+        )
+    })
 
     it('leaves every other node error to the caller', () => {
         expect(

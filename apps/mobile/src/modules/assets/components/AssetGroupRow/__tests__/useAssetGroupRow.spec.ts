@@ -43,6 +43,7 @@ const member = (
     asset,
     displayAmount: new Decimal(1),
     usdPrice: new Decimal(1),
+    usdChange24hPercent: null,
     isUnreadZero: false,
 })
 
@@ -311,6 +312,69 @@ describe('useAssetGroupRow', () => {
 
             expect(result.verificationIcon).toBeNull()
             expect(result.isSuspicious).toBe(false)
+        })
+    })
+
+    describe('unitPrice', () => {
+        const priced = (
+            m: GroupedHoldingMember<Holding>,
+            usdPrice: Nullable<Decimal>,
+            change: Nullable<string>,
+        ): GroupedHoldingMember<Holding> => ({
+            ...m,
+            usdPrice,
+            usdChange24hPercent: change === null ? null : new Decimal(change),
+        })
+
+        const unitPriceOf = (members: GroupedHoldingMember<Holding>[]) =>
+            renderHook(() =>
+                useAssetGroupRow({
+                    item: groupOf(members, new Decimal(4)),
+                    convertFiat: toEur,
+                }),
+            ).result.current.unitPrice
+
+        it("takes the native member's price and move over a token's", () => {
+            const unitPrice = unitPriceOf([
+                priced(member('algorand'), new Decimal(1), '0.5'),
+                priced(
+                    member('ethereum', USDC, 'native'),
+                    new Decimal(3),
+                    '-1.255',
+                ),
+            ])
+
+            expect(unitPrice?.value.toString()).toBe('6')
+            expect(unitPrice?.displayCurrency).toBe('EUR')
+            expect(unitPrice?.change24hPercent?.toString()).toBe('-1.26')
+        })
+
+        it('uses the first priced member when the native one is unpriced', () => {
+            const unitPrice = unitPriceOf([
+                priced(member('algorand'), new Decimal(2), '2'),
+                priced(member('ethereum', USDC, 'native'), null, null),
+            ])
+
+            expect(unitPrice?.value.toString()).toBe('4')
+            expect(unitPrice?.change24hPercent?.toString()).toBe('2')
+        })
+
+        it('skips a zero-priced member for a later priced one', () => {
+            const unitPrice = unitPriceOf([
+                priced(member('algorand'), new Decimal(0), null),
+                priced(member('ethereum', USDC, 'native'), new Decimal(3), '1'),
+            ])
+
+            expect(unitPrice?.value.toString()).toBe('6')
+        })
+
+        it('is null when no member is priced', () => {
+            expect(
+                unitPriceOf([
+                    priced(member('algorand'), null, null),
+                    priced(member('ethereum'), null, null),
+                ]),
+            ).toBeNull()
         })
     })
 })

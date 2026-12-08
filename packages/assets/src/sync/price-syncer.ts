@@ -31,7 +31,11 @@ import { assetsAdapterFor } from '../chain-adapter'
 const PRICE_FETCH_CONCURRENCY = 5
 
 const toRows = (prices: AssetPrice[]): AssetPriceRow[] =>
-    prices.map(p => ({ assetId: p.assetRef.assetId, usdPrice: p.usdPrice }))
+    prices.map(p => ({
+        assetId: p.assetRef.assetId,
+        usdPrice: p.usdPrice,
+        usdChange24hPercent: p.usdChange24hPercent,
+    }))
 
 // Below the sync service's 60 s price-resync cadence so the periodic pass
 // always refreshes, while the overlapping enrichment/post-submission callers

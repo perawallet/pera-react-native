@@ -26,6 +26,7 @@ import {
     clearPriceMisses,
     getPriceMissAssetIds,
 } from '../pricesRepository'
+import { AssetPricesSchema } from '../schema'
 import { getStaleOrMissingPriceAssetIds } from '../syncQueries'
 
 const MAINNET_SCOPE = {
@@ -74,6 +75,38 @@ describe('asset prices repository', () => {
             expect(result.find(r => r.assetId === '100')?.usdPrice).toEqual(
                 new Decimal('1.5'),
             )
+        })
+
+        it('stores the 24h move, and a later upsert without one clears it', async () => {
+            const readMove = async () =>
+                (
+                    await db
+                        .select({
+                            move: AssetPricesSchema.usdChange24hPercent,
+                        })
+                        .from(AssetPricesSchema)
+                        .all()
+                )[0]?.move
+
+            await upsertAssetPrices({
+                db,
+                prices: [
+                    {
+                        assetId: '100',
+                        usdPrice: new Decimal('1'),
+                        usdChange24hPercent: new Decimal('-3.18'),
+                    },
+                ],
+                scope: MAINNET_SCOPE,
+            })
+            expect(await readMove()).toEqual(new Decimal('-3.18'))
+
+            await upsertAssetPrices({
+                db,
+                prices: [{ assetId: '100', usdPrice: new Decimal('1.1') }],
+                scope: MAINNET_SCOPE,
+            })
+            expect(await readMove()).toBeNull()
         })
 
         it('reads a non-numeric asset id back byte-identical', async () => {

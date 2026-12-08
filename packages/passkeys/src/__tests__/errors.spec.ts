@@ -11,13 +11,18 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { AppError, ErrorCategory } from '@perawallet/wallet-core-shared'
+import {
+    AppError,
+    ErrorCategory,
+    reportCodeOf,
+} from '@perawallet/wallet-core-shared'
 import {
     InvalidStateError,
     NotAllowedError,
     SecurityError,
 } from '../authenticator/authenticator'
 import {
+    PasskeyAutofillBootstrapError,
     PasskeyAutofillUnavailableError,
     PasskeyKeyNotFoundError,
 } from '../errors'
@@ -55,5 +60,22 @@ describe('passkey error taxonomy', () => {
         expect(error.name).toBe('PasskeyKeyNotFoundError')
         expect(error.keyId).toBe('key-1')
         expect(error.metadata.category).toBe(ErrorCategory.KMS)
+    })
+
+    it('groups a failed bootstrap step under its own report code', () => {
+        const native = new Error('native failure')
+        const error = new PasskeyAutofillBootstrapError(
+            'refreshCredentialIdentities',
+            native,
+        )
+
+        expect(error).toBeInstanceOf(AppError)
+        expect(error.name).toBe('PasskeyAutofillBootstrapError')
+        expect(error.step).toBe('refreshCredentialIdentities')
+        expect(error.originalError).toBe(native)
+        expect(error.message).toBe('native failure')
+        expect(reportCodeOf(error)).toBe(
+            'passkeys.bootstrap.refreshCredentialIdentities',
+        )
     })
 })

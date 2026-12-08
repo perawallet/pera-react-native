@@ -12,12 +12,14 @@
 
 import { describe, expect, it } from 'vitest'
 import { Decimal } from 'decimal.js'
+import { markSwapQuoteOrdered } from '@perawallet/wallet-core-swaps'
 
 import type { RampQuote } from '../../models'
 import {
     filterQuotesByPaymentMethod,
     parseRampAmount,
     isRampQuoteExpired,
+    isRampQuoteOrdered,
     pickBestQuote,
     quoteUsdPrices,
     sortQuotesByDestinationDesc,
@@ -48,6 +50,15 @@ describe('isRampQuoteExpired', () => {
         expect(isRampQuoteExpired(quote, 999)).toBe(false)
         expect(isRampQuoteExpired(quote, 1_000)).toBe(true)
         expect(isRampQuoteExpired(buildQuote('q', 1), 1e15)).toBe(false)
+    })
+})
+
+describe('isRampQuoteOrdered', () => {
+    it('follows the registry of quotes already sent to the router', () => {
+        markSwapQuoteOrdered('ordered-quote')
+
+        expect(isRampQuoteOrdered(buildQuote('ordered-quote', 1))).toBe(true)
+        expect(isRampQuoteOrdered(buildQuote('fresh-quote', 1))).toBe(false)
     })
 })
 

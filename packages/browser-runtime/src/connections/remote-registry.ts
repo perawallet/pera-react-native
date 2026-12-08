@@ -116,6 +116,8 @@ export const createRemoteConnectionRegistry = (options: {
     }
 
     return {
+        // The offscreen document owns the boot, and `pair` reaches it only once it is up.
+        whenReady: () => Promise.resolve(),
         pair: async (uri, opts) => {
             const handler = claimingHandler(uri)
             if (!handler?.pair) {

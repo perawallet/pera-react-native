@@ -17,10 +17,15 @@ import type {
 } from '@perawallet/wallet-core-accounts'
 import {
     CHART_QUERY_TIMEOUT_MS,
+    partition,
     queryClient,
     type HistoryPeriod,
 } from '@perawallet/wallet-core-shared'
 import { type AlgorandNetworkId, algorandScope } from '../network-id'
+
+// 61 bytes per address in the query string: ~270 overflows the edge's 16 KB limit (431); the GET caps at 300.
+// Not in constants.ts: importing it here loads vocabulary too early for the integration platform mock.
+export const ALGORAND_PORTFOLIO_HISTORY_MAX_ADDRESSES = 100
 
 export type PortfolioHistoryResponseItem = {
     datetime: string
@@ -56,7 +61,7 @@ export const getHoldingBalanceHistoryEndpointPath = (
 // `data` and `data.results` are absent when the endpoint answers with an empty
 // or 204 body (the fetch layer yields `undefined` for those); that collapses to
 // an empty chart rather than a query error.
-export const fetchAlgorandPortfolioHistory = async (
+const fetchWealthChunk = async (
     addresses: string[],
     period: HistoryPeriod,
     network: AlgorandNetworkId,
@@ -81,6 +86,53 @@ export const fetchAlgorandPortfolioHistory = async (
             nativeValue: new Decimal(item.algo_value),
         })) ?? []
     )
+}
+
+// A combined request would count an account with no history as zero, so a chunk
+// adds zero before its first point and its latest point after its last.
+const sumWealthChunks = (
+    chunks: PortfolioHistoryPoint[][],
+): PortfolioHistoryPoint[] => {
+    const timestamps = [
+        ...new Set(chunks.flatMap(chunk => chunk.map(p => p.timestamp))),
+    ].sort((a, b) => a - b)
+    const cursors = chunks.map(() => 0)
+    return timestamps.map(timestamp => {
+        let usdValue = new Decimal(0)
+        let nativeValue = new Decimal(0)
+        chunks.forEach((chunk, i) => {
+            let cursor = cursors[i]!
+            while (
+                cursor < chunk.length &&
+                chunk[cursor]!.timestamp <= timestamp
+            ) {
+                cursor++
+            }
+            cursors[i] = cursor
+            const latest = chunk[cursor - 1]
+            if (latest) {
+                usdValue = usdValue.plus(latest.usdValue)
+                nativeValue = nativeValue.plus(latest.nativeValue)
+            }
+        })
+        return { timestamp, usdValue, nativeValue }
+    })
+}
+
+// Addresses go out in chunks to stay under the edge's URL limit. Any failed
+// chunk rejects the read: a partial sum would chart a total that is too low.
+export const fetchAlgorandPortfolioHistory = async (
+    addresses: string[],
+    period: HistoryPeriod,
+    network: AlgorandNetworkId,
+    signal?: AbortSignal,
+): Promise<PortfolioHistoryPoint[]> => {
+    const chunks = await Promise.all(
+        partition(addresses, ALGORAND_PORTFOLIO_HISTORY_MAX_ADDRESSES).map(
+            chunk => fetchWealthChunk(chunk, period, network, signal),
+        ),
+    )
+    return chunks.length === 1 ? chunks[0]! : sumWealthChunks(chunks)
 }
 
 export const fetchAlgorandHoldingBalanceHistory = async (

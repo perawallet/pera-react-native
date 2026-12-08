@@ -31,6 +31,7 @@ import { trackEvent, SwapEvent, AnalyticsMetadataKey } from '@analytics'
 import { useSpendableBalanceQuery } from '@perawallet/wallet-core-transactions'
 import {
     canSwapCrossChain,
+    isSwapQuoteOrdered,
     peraFeeInSourceAsset,
     pickBestByAmountOut,
     swapAdapterFor,
@@ -170,6 +171,8 @@ export const useSwapForm = (
     // the spendable balance with it; following that drop would clear the amount
     // and say the balance is too low while the swap goes through.
     const [isConfirming, setIsConfirming] = useState(false)
+    // State lags a same-tick second tap, which would open a second sheet on one quote.
+    const isConfirmInFlightRef = useRef(false)
 
     const { invalidate: invalidateAccountBalances } =
         useAccountBalancesInvalidator()
@@ -788,7 +791,17 @@ export const useSwapForm = (
     ])
 
     const handleOpenConfirm = useCallback(async () => {
-        if (!selectedQuote) return
+        if (!selectedQuote || isConfirmInFlightRef.current) return
+
+        // A cancel or failure after the order left the form on a spent quote.
+        if (isSwapQuoteOrdered(selectedQuote.quoteId)) {
+            refreshQuotes()
+            infoToast(
+                t('swap.quote.refreshed_title'),
+                t('swap.quote.refreshed_body'),
+            )
+            return
+        }
 
         trackEvent(SwapEvent.ConfirmSwapButton, {
             [AnalyticsMetadataKey.ChainId]: scope.chainId,
@@ -818,6 +831,7 @@ export const useSwapForm = (
             })
         }
         let result: Optional<SwapConfirmationResult>
+        isConfirmInFlightRef.current = true
         setIsConfirming(true)
         try {
             result = await requestBottomSheet<SwapConfirmationResult>({
@@ -837,6 +851,7 @@ export const useSwapForm = (
             })
         } finally {
             clearTabResumeIntent()
+            isConfirmInFlightRef.current = false
             setIsConfirming(false)
         }
         if (!result || result.kind === 'cancelled') return
