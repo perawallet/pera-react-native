@@ -399,7 +399,7 @@ describe('decodeEvmVerifiedCall', () => {
     })
 
     test('shows a string hiding bidi or format characters as its bytes', () => {
-        const spoof = 'Approve ‮0 CDSU'
+        const spoof = 'Approve \u202E0 CDSU'
         const data = encodeFunctionData({
             abi: [SET_MEMO],
             functionName: 'setMemo',
@@ -416,7 +416,7 @@ describe('decodeEvmVerifiedCall', () => {
     })
 
     test('shows a string with a soft hyphen as its bytes', () => {
-        const hidden = 'pay­me'
+        const hidden = 'pay\u00ADme'
         const data = encodeFunctionData({
             abi: [SET_MEMO],
             functionName: 'setMemo',

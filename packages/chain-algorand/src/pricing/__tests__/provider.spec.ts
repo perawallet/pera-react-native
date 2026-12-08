@@ -79,6 +79,63 @@ describe('fetchPeraUsdPrices', () => {
         ).resolves.toEqual([])
     })
 
+    test("derives ALGO's 24h move from the value a day ago", async () => {
+        fetchPublicAssetDetailsMock.mockResolvedValue({
+            usd_value: '0.20',
+            usd_value_24_hour_ago: '0.16',
+        })
+
+        const [price] = await fetchPeraUsdPrices([ref('0')], 'mainnet')
+
+        expect(price.usdChange24hPercent?.toString()).toBe('25')
+    })
+
+    test.each([
+        ['null', null],
+        ['absent', undefined],
+        ['zero', '0'],
+        ['unreadable', 'n/a'],
+    ])(
+        'prices ALGO with no 24h move when the value a day ago is %s',
+        async (_label, ago) => {
+            fetchPublicAssetDetailsMock.mockResolvedValue({
+                usd_value: '0.20',
+                usd_value_24_hour_ago: ago,
+            })
+
+            const [price] = await fetchPeraUsdPrices([ref('0')], 'mainnet')
+
+            expect(price.usdPrice.toString()).toBe('0.2')
+            expect(price.usdChange24hPercent).toBeUndefined()
+        },
+    )
+
+    test('carries a token row 24h move and leaves it off a row without one', async () => {
+        fetchAssetPricesMock.mockResolvedValue([
+            {
+                asset_id: '555',
+                price: '1.5',
+                currency: 'USD',
+                last_24_hours_usd_price_change_percentage: '-1.25',
+            },
+            {
+                asset_id: '777',
+                price: '3',
+                currency: 'USD',
+                last_24_hours_usd_price_change_percentage: null,
+            },
+        ])
+
+        const prices = await fetchPeraUsdPrices(
+            [ref('555'), ref('777')],
+            'mainnet',
+        )
+
+        expect(prices.map(p => p.usdPrice.toString())).toEqual(['1.5', '3'])
+        expect(prices[0].usdChange24hPercent?.toString()).toBe('-1.25')
+        expect(prices[1].usdChange24hPercent).toBeUndefined()
+    })
+
     test('makes no call for no refs', async () => {
         await expect(fetchPeraUsdPrices([], 'mainnet')).resolves.toEqual([])
 

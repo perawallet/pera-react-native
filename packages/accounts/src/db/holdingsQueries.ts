@@ -352,6 +352,8 @@ export type AccountHoldingsLiteRow = PeraAssetJoinRow & {
     isFavorited: boolean
     /** USD price per whole unit, or null until the price syncs. */
     usdPrice: Nullable<Decimal>
+    /** The USD price's 24h move in percent points (3.18 is +3.18%), or null until a price pass brings one. */
+    usdChange24hPercent: Nullable<Decimal>
     /**
      * Read in SQL so a list can find group members without parsing every
      * row's metadata; null when the asset is in no group.
@@ -370,6 +372,9 @@ export async function getAccountHoldingsLite(
 ): Promise<AccountHoldingsLiteRow[]> {
     if (params.sources.length === 0) return []
     const rows = await queryHoldingRows(params, {
+        usdChange24hPercent: sql<
+            Nullable<string>
+        >`${AssetPricesSchema.usdChange24hPercent}`,
         crossChainAssetGroupId: sql<
             Nullable<string>
         >`json_extract(${AssetsPeraSchema.peraMetadataJson}, '$.crossChainAssetGroup.id')`,
@@ -386,6 +391,10 @@ export async function getAccountHoldingsLite(
             scope,
             isFavorited: !!row.isFavorited,
             usdPrice: row.usdPrice != null ? new Decimal(row.usdPrice) : null,
+            usdChange24hPercent:
+                row.usdChange24hPercent != null
+                    ? new Decimal(row.usdChange24hPercent)
+                    : null,
         }
     })
 }

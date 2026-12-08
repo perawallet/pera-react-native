@@ -20,6 +20,7 @@ import { type AccountHoldingsLiteRow } from '@perawallet/wallet-core-accounts'
 import {
     AssetItemView,
     CollectibleListItem,
+    AssetPriceLine,
     AssetRowSkeleton,
     type AssetFiatConverter,
 } from '@modules/assets'
@@ -61,8 +62,14 @@ const AssetListItemViewBase = ({
     const styles = useStyles()
     const isGroupMember = group !== undefined
 
-    const { asset, displayAmount, fiat, fiatAssetId, collectibleItem } =
-        useAssetListItemView({ holding, chainId, convertFiat })
+    const {
+        asset,
+        displayAmount,
+        fiat,
+        fiatAssetId,
+        unitPrice,
+        collectibleItem,
+    } = useAssetListItemView({ holding, chainId, convertFiat })
 
     if (!asset) {
         return <AssetRowSkeleton style={style} />
@@ -96,17 +103,20 @@ const AssetListItemViewBase = ({
             // preferred currency is ALGO (see useAssetListFiatConverter). Must
             // honor fiat.displayCurrency, so this is CurrencyAmount (not
             // PreferredAmount, which would force the ALGO label onto a fiat value).
-            <CurrencyAmount
-                chainId={chainId}
-                currency={fiat.displayCurrency}
-                assetId={fiatAssetId}
-                isFiat={fiatAssetId === null}
-                value={fiat.value}
-                precision='compact'
-                showSymbol
-                style={styles.value}
-                numberOfLines={1}
-            />
+            <PWView style={styles.valueColumn}>
+                <CurrencyAmount
+                    chainId={chainId}
+                    currency={fiat.displayCurrency}
+                    assetId={fiatAssetId}
+                    isFiat={fiatAssetId === null}
+                    value={fiat.value}
+                    precision='compact'
+                    showSymbol
+                    style={styles.value}
+                    numberOfLines={1}
+                />
+                {unitPrice ? <AssetPriceLine price={unitPrice} /> : null}
+            </PWView>
         )
 
     const row = (

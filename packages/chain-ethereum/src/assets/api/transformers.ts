@@ -100,7 +100,15 @@ export const toPriceRow = (
 ): Nullable<AssetPriceRow> =>
     item.usd_value === null
         ? null
-        : { assetId, usdPrice: new Decimal(item.usd_value) }
+        : {
+              assetId,
+              usdPrice: new Decimal(item.usd_value),
+              ...(item.last_24_hours_usd_price_change_percentage !== null && {
+                  usdChange24hPercent: new Decimal(
+                      item.last_24_hours_usd_price_change_percentage,
+                  ),
+              }),
+          }
 
 const appAssetIdOfListed = (
     { asset_id }: WhitelistItemSchemaOutput,
