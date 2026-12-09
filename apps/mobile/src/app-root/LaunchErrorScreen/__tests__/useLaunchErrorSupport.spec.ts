@@ -52,7 +52,7 @@ describe('useLaunchErrorSupport', () => {
         vi.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no browser'))
         const { result } = renderHook(() => useLaunchErrorSupport())
 
-        result.current.openSupport()
+        act(() => result.current.openSupport())
 
         await waitFor(() => expect(result.current.hasOpenFailed).toBe(true))
     })
