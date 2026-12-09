@@ -3375,7 +3375,10 @@
             "title": "Pera Wallet uygulaması kilitli",
             "subtitle": "Çok fazla hatalı PIN denemesi",
             "tryagain_in": "Tekrar denemek için kalan süre",
-            "reset_button": "Tüm verileri sıfırla"
+            "reset_button": "Tüm verileri sıfırla",
+            "confirm_title": "Bu cihazdaki tüm veriler silinsin mi?",
+            "confirm_message": "Bu cihazdaki tüm cüzdanlar kaldırılacak. Kurtarma passphrase’i yedeklenmemiş hiçbir cüzdan geri getirilemez. Bu işlem geri alınamaz.",
+            "confirm_slide": "Tüm verileri silmek için kaydır"
         },
         "biometric": {
             "enable_prompt_title": "Biyometrik girişi etkinleştir",

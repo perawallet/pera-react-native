@@ -3375,7 +3375,10 @@
             "title": "L’application Pera Wallet est verrouillée",
             "subtitle": "Trop de tentatives de code PIN incorrectes",
             "tryagain_in": "Réessayez dans",
-            "reset_button": "Réinitialiser toutes les données"
+            "reset_button": "Réinitialiser toutes les données",
+            "confirm_title": "Supprimer toutes les données de cet appareil ?",
+            "confirm_message": "Tous les wallets de cet appareil seront supprimés. Tout wallet dont la passphrase de récupération n’est pas sauvegardée ne pourra pas être récupéré. Cette action est irréversible.",
+            "confirm_slide": "Faites glisser pour supprimer toutes les données"
         },
         "biometric": {
             "enable_prompt_title": "Activer la connexion biométrique",

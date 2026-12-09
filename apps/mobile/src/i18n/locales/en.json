@@ -3375,7 +3375,10 @@
             "title": "Pera Wallet app is locked",
             "subtitle": "Too many incorrect PIN attempts",
             "tryagain_in": "Try again in",
-            "reset_button": "Reset All Data"
+            "reset_button": "Reset All Data",
+            "confirm_title": "Delete all data on this device?",
+            "confirm_message": "All wallets on this device will be removed. Any wallet whose recovery passphrase is not backed up cannot be recovered. This cannot be undone.",
+            "confirm_slide": "Slide to delete all data"
         },
         "biometric": {
             "enable_prompt_title": "Enable biometric login",
