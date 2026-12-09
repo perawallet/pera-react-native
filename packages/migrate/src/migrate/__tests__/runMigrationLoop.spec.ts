@@ -945,6 +945,23 @@ describe('runMigrationLoop', () => {
             expect(accountsStoreMock.accounts).toEqual([stored])
         })
 
+        it('reports a missing seed wallet as corrupt, like the fresh-import path', async () => {
+            const stored = algo25Account('HDADDR')
+            accountsStoreMock.accounts = [stored]
+            keyMissingIds.add(stored.id)
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [hdAccount],
+                hdSeeds: [],
+            })
+
+            expect(result.failed[0].cause).toEqual({
+                kind: 'unread',
+                reason: 'corrupt',
+            })
+        })
+
         it('reimports a keyless record when the seed entropy reads', async () => {
             const stored = algo25Account('HDADDR')
             accountsStoreMock.accounts = [stored]

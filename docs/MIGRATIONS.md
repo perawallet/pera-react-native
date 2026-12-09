@@ -223,8 +223,8 @@ The accounts step persists one result per Pera 6 address in `useMigrationGateSto
 | `skipped-removed`           | The user removed it in Pera 7                                                                      |
 | `failed`                    | Not carried over; the step stays pending (the run is `deferred`, or `failed` when something threw) |
 
-A key Pera 6 held that reads `failed`, `absent` or empty is `failed`. Only the `keyless` route builds
-watch custody (counted as `downgraded` in the step's one `run` event): an `absent` key on an account
+A key Pera 6 held that reads `failed`, `absent` or empty is `failed`. Besides Pera 6 watch accounts, only the
+`keyless` route builds watch custody (counted as `downgraded` in the step's one `run` event): an `absent` key on an account
 with an auth address, or of type `ledger`, `joint` or `rekeyed`. A `failed` key never qualifies. An
 existing record is skipped only once its key is in the keystore (or when Pera 6 held none); otherwise, if Pera 6's key reads, it is
 replaced, and restored if the reimport fails. A failed passkey fails the `passkeys` step, which also

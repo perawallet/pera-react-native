@@ -5456,7 +5456,7 @@
             "failure_wallets_message_one": "{{count}} wallet could not be imported",
             "failure_wallets_message_other": "{{count}} wallets could not be imported",
             "failure_generic_message": "The import did not finish.",
-            "failure_kept_message": "Your previous data is still on this device. The import runs again the next time you open the app.",
+            "failure_kept_message": "Your previous data is still on this device. Tap Continue and the import runs again the next time you open the app. Do not show again stops it.",
             "continue": "Continue",
             "do_not_show_again": "Do not show again"
         }

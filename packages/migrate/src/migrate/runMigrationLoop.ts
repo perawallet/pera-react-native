@@ -112,7 +112,6 @@ export const runMigrationLoop = async (
         useMigrationGateStore.getState().removedAccountAddresses,
     )
     const hdSeedsById = new Map(args.hdSeeds.map(w => [w.walletId, w]))
-    const hasSeed = args.hasSeedWithEntropy
     const importedHdRoots = new Map<string, ImportedHdRoot>()
     const pendingMetadata: MigratedAccountPair[] = []
 
@@ -134,7 +133,7 @@ export const runMigrationLoop = async (
             ? findStored(account.address)
             : undefined
         if (existingAddresses.has(account.address) && existing === undefined) {
-            // Imported earlier in this run (a duplicate legacy row); its own result stands.
+            // The store no longer has a record for an address it held at the start of the run.
             skip(account.address, 'skipped-existing-verified')
             continue
         }
@@ -150,7 +149,13 @@ export const runMigrationLoop = async (
                 skip(account.address, 'skipped-existing-verified')
                 continue
             }
-            if (!hasReadableLegacyKey(account, hdSeedsById, hasSeed)) {
+            if (
+                !hasReadableLegacyKey(
+                    account,
+                    hdSeedsById,
+                    args.hasSeedWithEntropy,
+                )
+            ) {
                 // Leave the record as it is: it may be the only copy the user can see.
                 const reason = unreadKeyReason(account, hdSeedsById)
                 logger.error(
@@ -274,12 +279,14 @@ export const runMigrationLoop = async (
 const unreadKeyReason = (
     account: LegacyAccount,
     hdSeedsById: Map<string, LegacyHDWallet>,
-): ReadFailureReason =>
-    unreadLegacyKeyReason(
-        account.hdSeedId === null
-            ? account.secretKey
-            : (hdSeedsById.get(account.hdSeedId)?.entropy ?? account.secretKey),
-    )
+): ReadFailureReason => {
+    if (account.hdSeedId === null) {
+        return unreadLegacyKeyReason(account.secretKey)
+    }
+    // A missing wallet matches what the fresh-import path reports.
+    const wallet = hdSeedsById.get(account.hdSeedId)
+    return wallet ? unreadLegacyKeyReason(wallet.entropy) : 'corrupt'
+}
 
 // An HD account is readable only when the reimport could rebuild it: its seed
 // is already in the keystore or its entropy reads, and the key entry exists.
