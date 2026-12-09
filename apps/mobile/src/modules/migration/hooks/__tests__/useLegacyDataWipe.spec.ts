@@ -13,11 +13,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@test-utils/render'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { wipeMigratedLegacyData } from '@perawallet/wallet-core-migrate'
+import {
+    isLegacyWipeAllowed,
+    wipeMigratedLegacyData,
+} from '@perawallet/wallet-core-migrate'
 import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { useLegacyDataWipe } from '../useLegacyDataWipe'
 
 vi.mock('@perawallet/wallet-core-migrate', () => ({
+    isLegacyWipeAllowed: vi.fn(() => true),
     wipeMigratedLegacyData: vi.fn().mockResolvedValue('wiped'),
 }))
 
@@ -25,6 +29,7 @@ describe('useLegacyDataWipe', () => {
     beforeEach(() => {
         vi.useFakeTimers()
         vi.mocked(wipeMigratedLegacyData).mockClear()
+        vi.mocked(isLegacyWipeAllowed).mockReturnValue(true)
         useSecurityStore.getState().setAppLockActive(false)
     })
 
@@ -37,6 +42,26 @@ describe('useLegacyDataWipe', () => {
         vi.advanceTimersByTime(60_000)
 
         expect(wipeMigratedLegacyData).not.toHaveBeenCalled()
+    })
+
+    it('does nothing while the flag is off, however long it waits', () => {
+        vi.mocked(isLegacyWipeAllowed).mockReturnValue(false)
+        renderHook(() => useLegacyDataWipe({ isEnabled: true }))
+
+        vi.advanceTimersByTime(60_000)
+
+        expect(wipeMigratedLegacyData).not.toHaveBeenCalled()
+    })
+
+    it('honours a flag that turns on during the delay', () => {
+        vi.mocked(isLegacyWipeAllowed).mockReturnValue(false)
+        renderHook(() => useLegacyDataWipe({ isEnabled: true }))
+        vi.advanceTimersByTime(5000)
+
+        vi.mocked(isLegacyWipeAllowed).mockReturnValue(true)
+        vi.advanceTimersByTime(5000)
+
+        expect(wipeMigratedLegacyData).toHaveBeenCalledOnce()
     })
 
     it('stays out of launch: nothing runs until the delay has passed', () => {
