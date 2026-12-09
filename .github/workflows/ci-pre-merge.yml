@@ -615,9 +615,12 @@ jobs:
             'Acquire::https::Timeout "30";' \
             'DPkg::Lock::Timeout "120";' \
             | sudo tee /etc/apt/apt.conf.d/99ci-timeouts > /dev/null
+          # The step runs under `bash -e`, which the subshell inherits: a bare
+          # `echo $?` after a failed install would never run.
           (
-            timeout --kill-after=30 600 pnpm --filter browser exec playwright install-deps chromium
-            echo $? > "$RUNNER_TEMP/playwright-deps.exit"
+            rc=0
+            timeout --kill-after=30 600 pnpm --filter browser exec playwright install-deps chromium || rc=$?
+            echo "$rc" > "$RUNNER_TEMP/playwright-deps.exit"
           ) < /dev/null > "$RUNNER_TEMP/playwright-deps.log" 2>&1 &
 
       # Metro's transform cache is keyed by file content, so any older cache is
