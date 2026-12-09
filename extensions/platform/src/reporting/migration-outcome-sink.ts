@@ -72,7 +72,12 @@ export const createMigrationOutcomeSink =
         analytics: AnalyticsService,
     ): MigrationOutcomeSink =>
     event => {
-        const groupingKey = migrationGroupingKey(event)
+        let groupingKey: string
+        try {
+            groupingKey = migrationGroupingKey(event)
+        } catch {
+            return
+        }
         // Separate tries: one failing service must not drop the others.
         try {
             crashReporting.logBreadcrumb(groupingKey)

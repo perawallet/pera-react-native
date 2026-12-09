@@ -169,4 +169,20 @@ describe('createMigrationOutcomeSink', () => {
 
         expect(analytics.logEvent).toHaveBeenCalledOnce()
     })
+
+    it('does not throw when the event cannot be read', () => {
+        const { crashReporting, analytics } = makeServices()
+        const hostile = {
+            ...applied,
+            get mechanism(): never {
+                throw new Error('hostile getter')
+            },
+        } as unknown as MigrationOutcomeEvent
+
+        expect(() =>
+            createMigrationOutcomeSink(crashReporting, analytics)(hostile),
+        ).not.toThrow()
+
+        expect(analytics.logEvent).not.toHaveBeenCalled()
+    })
 })

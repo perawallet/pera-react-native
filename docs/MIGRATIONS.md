@@ -38,9 +38,9 @@ record fixes one answer in one kit and the invariants its lint rules enforce.
 4. **Every outcome reaches telemetry.** The runner of each mechanism, never the migration body, emits
    exactly one `run` event through `reportMigrationOutcome` on every exit path, because SQL files and
    the upstream keystore module cannot emit. Only `legacy-import` and `legacy-wipe` bodies hand counts
-   back; the other runners emit without `counts`. A migration whose marker is set, a `legacy-wipe` with
-   no legacy data and a maintenance pass with nothing to do emit nothing. Checked by: lint (no `reportMigrationOutcome`
-   call outside the runner files and the kit); each runner's spec, one event per exit path.
+   back; the other runners emit without `counts`. Nothing is emitted for a set marker, a legacy
+   mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint (no
+   `reportMigrationOutcome` call outside the runner files and the kit); each runner's spec.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at
    the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which CI rejects
    if a line changes or disappears. The hash covers the SQL file, the keystore preflight or repairs
@@ -159,9 +159,8 @@ MigrationOutcomeEvent = {
 MigrationOutcomeSink = (event: MigrationOutcomeEvent) => void
 ```
 
-`MigrationOutcomeResult` pairs each outcome with the reasons its row below allows, so a `skipped` cannot
-say `threw`. `accounts` counts by custody: a `local` account with no seed is `single-key`. The reasons are
-`ReadFailureReason` plus those below, by outcome:
+`MigrationOutcomeResult` pairs each outcome with the reasons its row allows, so a `skipped` cannot
+say `threw`. `accounts` counts by custody (a `local` account with no seed is `single-key`):
 
 | Outcome    | Reasons                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------- |
@@ -181,8 +180,8 @@ Functions:
   `migration:<mechanism>:<migrationId>:<operation>:<outcome>:<reason|none>`.
 - `migrationId(value: string): MigrationId` throws unless `value` matches
   `/^[a-z0-9][a-z0-9_./-]{0,79}$/i`. `MigrationId` is a branded string and casting to it is banned, as
-  for `I18nKey` (`i18nKey` in `@perawallet/wallet-core-chain-contract`), by `pera/no-migration-id-cast`. The argument is built only
-  from code constants.
+  for `I18nKey` (`i18nKey` in `@perawallet/wallet-core-chain-contract`), by `pera/no-migration-id-cast`.
+  The argument is built only from code constants.
 
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;

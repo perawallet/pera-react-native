@@ -146,6 +146,7 @@ export const runMigration = async (
     } catch (err) {
         const error = toError(err)
         logger.error('[Migration] hasLegacyData threw', { error })
+        reportAccountsStep({ outcome: 'deferred', reason: 'unknown' })
         await logStepVersions(migration)
         return {
             completed: false,
@@ -168,7 +169,13 @@ export const runMigration = async (
         }
     }
 
-    const resolved = await resolveCompletedStepVersions(migration)
+    let resolved: MigrationStepVersions
+    try {
+        resolved = await resolveCompletedStepVersions(migration)
+    } catch (err) {
+        reportAccountsStep({ outcome: 'deferred', reason: 'unknown' })
+        throw err
+    }
     const pending = pendingStepsFromVersions(resolved)
     if (pending.length === 0) {
         await logStepVersions(migration)

@@ -731,14 +731,40 @@ describe('step-version health logging', () => {
             expect(reportedImports()[0]?.outcome).toBe('applied')
         })
 
-        it('reports nothing when hasLegacyData throws', async () => {
+        it('reports a deferral when hasLegacyData throws', async () => {
             const migration = buildMigrationService({
                 hasLegacyData: vi.fn().mockRejectedValue(new Error('boom')),
             })
 
             await runMigration(migration, buildDeps())
 
-            expect(reportedImports()).toEqual([])
+            expect(reportedImports()).toEqual([
+                {
+                    mechanism: 'legacy-import',
+                    migrationId: expect.any(String),
+                    operation: 'run',
+                    outcome: 'deferred',
+                    reason: 'unknown',
+                },
+            ])
+        })
+
+        it('reports a deferral and rethrows when the completed versions cannot be read', async () => {
+            const migration = buildMigrationService({
+                getCompletedStepVersions: vi
+                    .fn()
+                    .mockRejectedValue(new Error('boom')),
+            })
+
+            await expect(runMigration(migration, buildDeps())).rejects.toThrow(
+                'boom',
+            )
+
+            expect(reportedImports()).toHaveLength(1)
+            expect(reportedImports()[0]).toMatchObject({
+                outcome: 'deferred',
+                reason: 'unknown',
+            })
         })
 
         it('reports nothing when there is no legacy data', async () => {
