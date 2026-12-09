@@ -18,13 +18,16 @@ import { useDeviceAccountRegistrations } from '@hooks/useDeviceAccountRegistrati
 
 export type DeviceRegistrarProps = {
     subscribeToRetryEdge?: UseDeviceRegistrationOptions['subscribeToRetryEdge']
+    canRegister?: UseDeviceRegistrationOptions['canRegister']
 }
 
 export const DeviceRegistrar = ({
     subscribeToRetryEdge,
+    canRegister,
 }: DeviceRegistrarProps): null => {
     useDeviceRegistration(useDeviceAccountRegistrations(), {
         subscribeToRetryEdge,
+        canRegister,
     })
     return null
 }

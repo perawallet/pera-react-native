@@ -681,6 +681,7 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         isExpectedError,
         setIntegrityTokenProvider: vi.fn(),
         readIntegrityToken: vi.fn(() => null),
+        waitForIntegrityToken: vi.fn(async () => undefined),
         setIntegrityTokenWaiter: vi.fn(),
         setOnIntegrityRefused: vi.fn(() => () => undefined),
     }

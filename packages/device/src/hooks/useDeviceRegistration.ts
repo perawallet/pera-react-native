@@ -10,14 +10,18 @@
  limitations under the License
  */
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { onlineManager, focusManager } from '@tanstack/react-query'
 import type { WalletMode } from '@perawallet/wallet-core-chain-contract'
 import {
     useOnDeploymentSwitch,
     useWalletDeployment,
 } from '@perawallet/wallet-core-chain-shared'
-import { logger, useActiveLocale } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    useActiveLocale,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 
 import { useDevice } from './useDevice'
 import { useIsDeviceRegistrationV4Enabled } from './registrationApi'
@@ -37,6 +41,12 @@ export type UseDeviceRegistrationOptions = {
      * request's only credential there. Returns an unsubscribe.
      */
     subscribeToRetryEdge?: (onEdge: () => void) => () => void
+    /**
+     * Asked before every attempt. False leaves the registration pending
+     * without a request: the extension's backend refuses one that carries no
+     * credential, so it waits for the retry edge instead of being refused.
+     */
+    canRegister?: () => Promise<boolean>
 }
 
 /**
@@ -118,16 +128,28 @@ export const useDeviceRegistration = (
     const inFlightRef = useRef(false)
     const attemptIdRef = useRef(0)
 
+    const registerIfAllowed = useCallback(
+        async (
+            register: typeof registerDevice,
+        ): Promise<Nullable<Awaited<ReturnType<typeof registerDevice>>>> => {
+            const canRegister = optionsRef.current?.canRegister
+            if (canRegister && !(await canRegister())) return null
+            return register(accountsRef.current)
+        },
+        [],
+    )
+
     // (Re)register on mount, when the account set or app language changes, and
     // on the new deployment after a switch.
     useEffect(() => {
         const attemptId = ++attemptIdRef.current
         const isCurrent = () => attemptIdRef.current === attemptId
         inFlightRef.current = true
-        registerDevice(accountsRef.current)
+        registerIfAllowed(registerDevice)
             .then(result => {
                 if (!isCurrent()) return
-                setRegistrationPending(deployment, false)
+                setRegistrationPending(deployment, result === null)
+                if (result === null) return
                 if (result.createdNew) {
                     optionsRef.current?.onDeviceCreated?.(deployment)
                 }
@@ -149,6 +171,7 @@ export const useDeviceRegistration = (
         deployment,
         isV4,
         registerDevice,
+        registerIfAllowed,
         setRegistrationPending,
     ])
 
@@ -170,11 +193,9 @@ export const useDeviceRegistration = (
             const attemptId = ++attemptIdRef.current
             const isCurrent = () => attemptIdRef.current === attemptId
             inFlightRef.current = true
-            const current = retryArgsRef.current
-            current
-                .registerDevice(accountsRef.current)
+            registerIfAllowed(retryArgsRef.current.registerDevice)
                 .then(result => {
-                    if (!isCurrent()) return
+                    if (!isCurrent() || result === null) return
                     setRegistrationPending(deployment, false)
                     if (result.createdNew) {
                         optionsRef.current?.onDeviceCreated?.(deployment)
@@ -204,5 +225,10 @@ export const useDeviceRegistration = (
             unsubscribeFocus()
             unsubscribeEdge?.()
         }
-    }, [isRegistrationPending, deployment, setRegistrationPending])
+    }, [
+        isRegistrationPending,
+        deployment,
+        registerIfAllowed,
+        setRegistrationPending,
+    ])
 }
