@@ -36,7 +36,8 @@ native; on the browser extension, `@algorandfoundation/keystore-web`'s IndexedDB
 record sealed under the master key that the `extensions/vault-chrome` vault releases only while
 unlocked. A profile written before this layout reaches that state only at its first unlock on the
 new build, when the re-seal sweep runs. It never goes into `keyValueStorage`, a Zustand store, or
-React state that outlives the operation.
+React state that outlives the operation. How an upgrade may read, rewrite or delete that material is
+set out in [MIGRATIONS.md](MIGRATIONS.md).
 
 That covers signing key material. WalletConnect v1's session key is a bridge secret rather than a
 signing key, and on the extension it lives in `keyValueStorage`: the offscreen document revives
