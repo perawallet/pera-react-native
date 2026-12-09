@@ -25,21 +25,18 @@ final class LegacyDataBuilder {
         self.keychain = keychain
     }
 
-    func build() throws -> [String: Any] {
-        let resolved = resolver.resolve()
+    /// Never throws: a read that could not be made is a `failed` entry in the payload, which JS decides on.
+    func build() -> [String: Any] {
+        let selection = LegacyStoreSelection.select(
+            LegacyStoreSelection.inspect(resolver.locatedStoreCandidates(), resolver: resolver)
+        )
+        let selected = selection.selected
+        let userBlob: LegacyUserBlob.User? = {
+            guard case .read(let user)? = selected?.user else { return nil }
+            return user
+        }()
 
-        var sqliteReader: SqliteReader?
-        var userBlob: LegacyUserBlob.User?
-        if let resolved = resolved {
-            let reader = SqliteReader(storeURL: resolved.coreDataStoreURL)
-            try reader.open()
-            if let userBlobData = try reader.readAuthenticatedUserData() {
-                userBlob = try Self.decodeUserBlob(userBlobData)
-            }
-            sqliteReader = reader
-        }
-
-        let defaultsReader = resolved.map { _ in UserDefaultsReader() }
+        let defaultsReader = selected.map { _ in UserDefaultsReader() }
         let prefs = defaultsReader?.read() ?? UserDefaultsReader.Preferences()
         let tooltips = defaultsReader?.readTooltips() ?? UserDefaultsReader.Tooltips()
         let dismissedBannerIds = defaultsReader?.readDismissedBannerIds() ?? []
@@ -47,27 +44,29 @@ final class LegacyDataBuilder {
         let accounts = userBlob?.accounts ?? []
         let walletNames = userBlob?.walletNames ?? [:]
 
-        let contactRows: [SqliteReader.ContactRow]
-        let passkeyRows: [SqliteReader.PasskeyRow]
-        let wcHistoryBlob: Data?
-        let wcSessionEntries: [SqliteReader.WCSessionListEntry]
-        if let reader = sqliteReader {
-            contactRows = (try? reader.readContacts()) ?? []
-            passkeyRows = (try? reader.readPasskeys()) ?? []
-            wcHistoryBlob = try? reader.readWalletConnectHistoryBlob()
-            wcSessionEntries = reader.readWalletConnectV1Sessions()
+        // With nothing selected nothing else is read, and each collection repeats the accounts status.
+        let notRead = selection.accounts.map { _ in 0 }
+        let contacts: LegacyRead<ReadRows<SqliteReader.ContactRow>>
+        let passkeys: LegacyRead<ReadRows<SqliteReader.PasskeyRow>>
+        let wcHistory: LegacyRead<Data>
+        let wcSessions: LegacyRead<ReadRows<SqliteReader.WCSessionListEntry>>
+        if let reader = selected?.reader {
+            contacts = reader.readContacts()
+            passkeys = reader.readPasskeys()
+            wcHistory = reader.readWalletConnectHistoryBlob()
+            wcSessions = reader.readWalletConnectV1Sessions()
         } else {
-            contactRows = []
-            passkeyRows = []
-            wcHistoryBlob = nil
-            wcSessionEntries = []
+            contacts = notRead.map { _ in ReadRows(rows: [], skipped: 0) }
+            passkeys = notRead.map { _ in ReadRows(rows: [], skipped: 0) }
+            wcHistory = notRead.map { _ in Data() }
+            wcSessions = notRead.map { _ in ReadRows(rows: [], skipped: 0) }
         }
 
         var out = BridgeMap()
         out.putInt("schemaVersion", LegacyMigrationConstants.schemaVersion)
         out.putString("sourcePlatform", LegacyMigrationConstants.sourcePlatform)
-        out.putRaw("preferences", buildPreferences(prefs))
-        out.putRaw("auth", buildAuth())
+        out.putRaw("preferences", buildPreferences(prefs, selection: selection))
+        out.putRaw("auth", buildAuth(selection: selection))
         out.putRaw("accounts", AccountsBuilder.compose(
             accounts: accounts,
             keychain: keychain
@@ -77,16 +76,66 @@ final class LegacyDataBuilder {
             walletNames: walletNames,
             keychain: keychain
         ))
-        out.putRaw("contacts", ContactsBuilder.compose(rows: contactRows))
+        out.putRaw("contacts", ContactsBuilder.compose(rows: Self.rows(of: contacts)))
         out.putRaw("notificationFilters", NotificationsBuilder.compose(accounts: accounts))
-        out.putRaw("walletConnectV1", WalletConnectBuilder.composeV1Sessions(wcSessionEntries))
+        out.putRaw("walletConnectV1", WalletConnectBuilder.composeV1Sessions(Self.rows(of: wcSessions)))
         out.putRaw("walletConnectV2", [Any]())
-        out.putRaw("passkeys", PasskeysBuilder.compose(rows: passkeyRows))
-        out.putRaw("walletConnectHistoryBlob", WalletConnectBuilder.composeHistoryBlob(wcHistoryBlob))
+        out.putRaw("passkeys", PasskeysBuilder.compose(rows: Self.rows(of: passkeys)))
+        out.putRaw("walletConnectHistoryBlob", WalletConnectBuilder.composeHistoryBlob(Self.value(of: wcHistory)))
         out.putRaw("deviceIdentifiers", buildDeviceIdentifiers(userBlob: userBlob, prefs: prefs))
         out.putRaw("tooltipPreferences", buildTooltipPreferences(tooltips))
         out.putRaw("dismissedBanners", buildDismissedBanners(dismissedBannerIds))
+        out.putRaw("reads", buildReads(
+            selection: selection,
+            contacts: contacts,
+            passkeys: passkeys,
+            wcHistory: wcHistory,
+            wcSessions: wcSessions
+        ))
         return out.dict
+    }
+
+    private static func rows<Row>(of read: LegacyRead<ReadRows<Row>>) -> [Row] {
+        if case .read(let result) = read { return result.rows }
+        return []
+    }
+
+    private static func value<Value>(of read: LegacyRead<Value>) -> Value? {
+        if case .read(let value) = read { return value }
+        return nil
+    }
+
+    private static func skipped<Row>(of read: LegacyRead<ReadRows<Row>>) -> Int {
+        if case .read(let result) = read { return result.skipped }
+        return 0
+    }
+
+    private func buildReads(
+        selection: LegacyStoreSelection,
+        contacts: LegacyRead<ReadRows<SqliteReader.ContactRow>>,
+        passkeys: LegacyRead<ReadRows<SqliteReader.PasskeyRow>>,
+        wcHistory: LegacyRead<Data>,
+        wcSessions: LegacyRead<ReadRows<SqliteReader.WCSessionListEntry>>
+    ) -> [String: Any] {
+        var m = BridgeMap()
+        m.putRaw("storeCandidates", selection.inspected.map { store -> [String: Any] in
+            var c = BridgeMap()
+            c.putString("location", store.candidate.location.rawValue)
+            c.putRead("accountCount", store.accountCount) { $0 }
+            return c.dict
+        })
+        m.putString("selectedStore", selection.selected?.candidate.location.rawValue)
+        m.putRead("accounts", selection.accounts) { $0 }
+        m.putRead("contacts", contacts) { $0.rows.count }
+        m.putRead("passkeys", passkeys) { $0.rows.count }
+        m.putRead("walletConnectV1", wcSessions) { $0.rows.count }
+        m.putRead("walletConnectHistory", wcHistory) { $0.count }
+        var skipped = BridgeMap()
+        skipped.putInt("contacts", Self.skipped(of: contacts))
+        skipped.putInt("passkeys", Self.skipped(of: passkeys))
+        skipped.putInt("walletConnectV1", Self.skipped(of: wcSessions))
+        m.putRaw("skippedRows", skipped.dict)
+        return m.dict
     }
 
     private func buildDismissedBanners(_ ids: [String]) -> [String: Any] {
@@ -111,14 +160,16 @@ final class LegacyDataBuilder {
         return m.dict
     }
 
-    private func buildPreferences(_ p: UserDefaultsReader.Preferences) -> [String: Any] {
+    private func buildPreferences(
+        _ p: UserDefaultsReader.Preferences,
+        selection: LegacyStoreSelection
+    ) -> [String: Any] {
         var m = BridgeMap()
         m.putString("theme", p.theme)
         m.putString("currency", p.currency)
         m.putInt("termsAcceptedVersion", p.termsAcceptedVersion)
 
-        let biometric = (try? keychain.readBiometricEnabled()) ?? false
-        m.putBool("biometricEnabled", biometric)
+        m.putBool("biometricEnabled", biometricEnabled(selection: selection))
 
         m.putBool("privacyMode", p.privacyMode)
         m.putInt("lockAttemptCount", p.lockAttemptCount)
@@ -154,10 +205,25 @@ final class LegacyDataBuilder {
         return m.dict
     }
 
-    private func buildAuth() -> [String: Any] {
+    /// An absent flag is off; a flag that could not be read is unknown, never off.
+    private func biometricEnabled(selection: LegacyStoreSelection) -> Bool? {
+        guard selection.selected != nil else {
+            if case .failed = selection.accounts { return nil }
+            return false
+        }
+        switch keychain.readBiometricEnabled() {
+        case .read(let enabled): return enabled
+        case .absent: return false
+        case .failed: return nil
+        }
+    }
+
+    private func buildAuth(selection: LegacyStoreSelection) -> [String: Any] {
         var m = BridgeMap()
-        let pin = try? keychain.readPin()
-        m.putBytes("pin", pin)
+        let pin: LegacyRead<Data> = selection.selected != nil
+            ? keychain.readPin()
+            : selection.accounts.map { _ in Data() }
+        m.putRead("pin", pin) { $0.base64EncodedString() }
         return m.dict
     }
 
@@ -172,16 +238,6 @@ final class LegacyDataBuilder {
         m.putLongString("lastSeenNotificationId", prefs.lastSeenNotificationId)
         m.putString("legacyFallbackDeviceId", userBlob?.deviceId)
         return m.dict
-    }
-
-    private static func decodeUserBlob(_ data: Data) throws -> LegacyUserBlob.User {
-        do {
-            return try JSONDecoder().decode(LegacyUserBlob.User.self, from: data)
-        } catch {
-            throw LegacyMigrationError.decode(
-                "User blob JSON decode failed: \(error.localizedDescription)"
-            )
-        }
     }
 }
 

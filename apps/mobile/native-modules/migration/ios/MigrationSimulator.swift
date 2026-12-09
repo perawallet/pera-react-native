@@ -20,7 +20,9 @@ enum MigrationSimulator {
         version: Int,
         includeUnroutable: Bool,
         includeAuthState: Bool,
-        storeInAppSandbox: Bool
+        storeInAppSandbox: Bool,
+        keyFault: KeychainFixture.KeyFault,
+        includeEmptyStoreBeside: Bool
     ) throws {
         // Deletes the real legacy store and plants accounts whose keys derive
         // from a public constant (FixtureCrypto) — never in the store app.
@@ -51,6 +53,12 @@ enum MigrationSimulator {
         guard let storeURL else {
             throw LegacyMigrationError.simulator("app sandbox Application Support could not be resolved")
         }
+        let emptyStoreURL = storeInAppSandbox
+            ? container.coreDataStoreURL
+            : AppGroupResolver.shared.sandboxStoreURL()
+        if includeEmptyStoreBeside && emptyStoreURL == nil {
+            throw LegacyMigrationError.simulator("app sandbox Application Support could not be resolved")
+        }
 
         do {
             try FileManager.default.createDirectory(
@@ -61,10 +69,17 @@ enum MigrationSimulator {
                 to: storeURL,
                 includeUnroutable: includeUnroutable
             )
-            try KeychainFixture.generate(includeAuthState: includeAuthState)
+            if includeEmptyStoreBeside, let emptyStoreURL {
+                try FileManager.default.createDirectory(
+                    at: emptyStoreURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                try CoreDataStoreFixture.writeEmpty(to: emptyStoreURL)
+            }
+            try KeychainFixture.generate(includeAuthState: includeAuthState, keyFault: keyFault)
             UserDefaultsFixture.generate(includeAuthState: includeAuthState)
         } catch {
-            deleteStoreFiles(at: storeURL)
+            AppGroupResolver.shared.storeCandidates().forEach(deleteStoreFiles)
             throw error
         }
 

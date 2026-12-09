@@ -12,6 +12,15 @@
 
 import Foundation
 
+enum LegacyStoreLocation: String {
+    case sandbox, appGroup
+}
+
+struct LegacyStoreCandidate {
+    let location: LegacyStoreLocation
+    let url: URL
+}
+
 final class AppGroupResolver {
 
     static let shared = AppGroupResolver()
@@ -77,10 +86,19 @@ final class AppGroupResolver {
 
     /// Where Pera 6 may have left its store. Empty on builds with no legacy App Group.
     func storeCandidates() -> [URL] {
+        locatedStoreCandidates().map(\.url)
+    }
+
+    /// Sandbox first, as Pera 6 deletes it once the move to the App Group succeeds. Order does not pick the store:
+    /// `LegacyStoreSelection` inspects every candidate, because an empty one can sit beside the real one in either place.
+    func locatedStoreCandidates() -> [LegacyStoreCandidate] {
         guard let container = writableContainer() else { return [] }
-        // Sandbox first: Pera 6 deletes it once the move to the App Group succeeds (and crashes if it can't), so one still
-        // there is the real store, while an App Group store beside it can be an empty one Pera 6's passkey extension made.
-        return [sandboxStoreURL(), container.coreDataStoreURL].compactMap { $0 }
+        var candidates: [LegacyStoreCandidate] = []
+        if let sandbox = sandboxStoreURL() {
+            candidates.append(LegacyStoreCandidate(location: .sandbox, url: sandbox))
+        }
+        candidates.append(LegacyStoreCandidate(location: .appGroup, url: container.coreDataStoreURL))
+        return candidates
     }
 
     // Before 6.8.0 Pera 6 kept the store here, and moved it to the App Group on first launch of 6.8+. Pera 7 shares the
@@ -100,14 +118,26 @@ final class AppGroupResolver {
         )
     }
 
-    private func isUsableSqliteFile(at url: URL) -> Bool {
-        guard fileManager.fileExists(atPath: url.path) else { return false }
-        guard
-            let attrs = try? fileManager.attributesOfItem(atPath: url.path),
-            let size = (attrs[.size] as? NSNumber)?.intValue
-        else {
-            return false
+    /// `absent` for no file; a file whose size cannot be read is `failed`, not a missing one.
+    func storeFileSize(at url: URL) -> LegacyRead<Int> {
+        guard fileManager.fileExists(atPath: url.path) else { return .absent }
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try fileManager.attributesOfItem(atPath: url.path)
+        } catch {
+            LegacyReadLog.failed("store size \(url.lastPathComponent)", code: (error as NSError).code)
+            return .failed(.unavailable)
         }
-        return size > 0
+        guard let size = (attributes[.size] as? NSNumber)?.intValue else { return .failed(.unknown) }
+        return .read(size)
+    }
+
+    /// An empty file is no store; one whose size cannot be read counts as present, so `hasLegacyData` never takes it for none.
+    private func isUsableSqliteFile(at url: URL) -> Bool {
+        switch storeFileSize(at: url) {
+        case .absent: return false
+        case .failed: return true
+        case .read(let size): return size > 0
+        }
     }
 }

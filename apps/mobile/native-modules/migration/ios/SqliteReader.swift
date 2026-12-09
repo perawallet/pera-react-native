@@ -14,6 +14,11 @@ import Foundation
 // Use the system SQLite3 module, not a bridging-header `#import <sqlite3.h>` which resolves ambiguously against expo-sqlite's vendored header.
 import SQLite3
 
+struct ReadRows<Row> {
+    let rows: [Row]
+    let skipped: Int
+}
+
 final class SqliteReader {
 
     private var db: OpaquePointer?
@@ -29,59 +34,146 @@ final class SqliteReader {
         }
     }
 
-    private static func sqliteError(_ context: String, _ db: OpaquePointer) -> LegacyMigrationError {
-        let primary = Int(sqlite3_errcode(db))
-        let extended = Int(sqlite3_extended_errcode(db))
-        let message = String(cString: sqlite3_errmsg(db))
-        return .sqlite("\(context) [code=\(primary) extended=\(extended)] \(message)")
+    /// Judged on the primary code, so an extended code such as `SQLITE_IOERR_READ` lands with its family.
+    static func failure(forResultCode code: Int32) -> BridgeReadFailure {
+        switch code & 0xff {
+        case SQLITE_CORRUPT, SQLITE_NOTADB, SQLITE_FORMAT, SQLITE_ERROR:
+            return .corrupt
+        case SQLITE_CANTOPEN, SQLITE_BUSY, SQLITE_LOCKED, SQLITE_IOERR, SQLITE_PERM,
+             SQLITE_AUTH, SQLITE_READONLY, SQLITE_NOMEM, SQLITE_FULL:
+            return .unavailable
+        default:
+            return .unknown
+        }
     }
 
-    func open() throws {
-        _ = try connection()
+    private func fail<Value>(_ place: String, _ code: Int32) -> LegacyRead<Value> {
+        LegacyReadLog.failed("sqlite \(place) in \(storeURL.lastPathComponent)", code: Int(code))
+        return .failed(Self.failure(forResultCode: code))
     }
 
-    private func connection() throws -> OpaquePointer {
-        if let db = db { return db }
+    private func connection() -> LegacyRead<OpaquePointer> {
+        if let db = db { return .read(db) }
         var handle: OpaquePointer?
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX
         let result = sqlite3_open_v2(storeURL.path, &handle, flags, nil)
         guard result == SQLITE_OK, let opened = handle else {
-            let message = handle.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "<no handle>"
             if let h = handle { sqlite3_close(h) }
-            throw LegacyMigrationError.sqlite(
-                "sqlite3_open_v2 failed at \(storeURL.path): \(result) \(message)"
-            )
+            return fail("open", result)
         }
-        if sqlite3_exec(opened, "PRAGMA query_only = ON;", nil, nil, nil) != SQLITE_OK {
-            let error = Self.sqliteError("PRAGMA query_only failed", opened)
+        let pragma = sqlite3_exec(opened, "PRAGMA query_only = ON;", nil, nil, nil)
+        guard pragma == SQLITE_OK else {
             sqlite3_close(opened)
-            throw error
+            return fail("query_only", pragma)
         }
         self.db = opened
-        return opened
+        return .read(opened)
     }
 
-    func readAuthenticatedUserData() throws -> Data? {
-        let db = try connection()
-        let sql = "SELECT ZAUTHENTICATEDUSERDATA FROM ZAPPLICATIONCONFIGURATION LIMIT 1;"
+    /// A table an older store never had is `absent`, not an error.
+    private func tableExists(_ db: OpaquePointer, _ name: String) -> LegacyRead<Bool> {
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-            throw Self.sqliteError("prepare ZAUTHENTICATEDUSERDATA failed", db)
+        let prepared = sqlite3_prepare_v2(
+            db,
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?;",
+            -1,
+            &statement,
+            nil
+        )
+        guard prepared == SQLITE_OK else { return fail("sqlite_master", prepared) }
+        sqlite3_bind_text(statement, 1, name, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        let stepped = sqlite3_step(statement)
+        switch stepped {
+        case SQLITE_ROW: return .read(true)
+        case SQLITE_DONE: return .read(false)
+        default: return fail("sqlite_master", stepped)
         }
-        let stepResult = sqlite3_step(statement)
-        if stepResult == SQLITE_DONE {
+    }
+
+    /// Runs `body` on the prepared `sql` once `table` is known to exist.
+    private func query<Value>(
+        table: String,
+        sql: String,
+        _ body: (OpaquePointer) -> LegacyRead<Value>
+    ) -> LegacyRead<Value> {
+        switch connection() {
+        case .absent:
+            return .absent
+        case .failed(let reason):
+            return .failed(reason)
+        case .read(let db):
+            switch tableExists(db, table) {
+            case .absent, .read(false): return .absent
+            case .failed(let reason): return .failed(reason)
+            case .read(true): break
+            }
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            let prepared = sqlite3_prepare_v2(db, sql, -1, &statement, nil)
+            guard prepared == SQLITE_OK, let statement = statement else {
+                return fail("prepare \(table)", prepared)
+            }
+            return body(statement)
+        }
+    }
+
+    /// Steps every row; a loop that ends in anything but `SQLITE_DONE` is a failed read, never a shorter list.
+    private func queryRows<Row>(
+        table: String,
+        sql: String,
+        _ readRow: (OpaquePointer) -> ReadRows<Row>
+    ) -> LegacyRead<ReadRows<Row>> {
+        query(table: table, sql: sql) { statement in
+            var rows: [Row] = []
+            var skipped = 0
+            var stepped = sqlite3_step(statement)
+            while stepped == SQLITE_ROW {
+                let result = readRow(statement)
+                rows.append(contentsOf: result.rows)
+                skipped += result.skipped
+                stepped = sqlite3_step(statement)
+            }
+            guard stepped == SQLITE_DONE else { return fail("step \(table)", stepped) }
+            return .read(ReadRows(rows: rows, skipped: skipped))
+        }
+    }
+
+    private static func jsonObject(_ data: Data) -> [String: Any]? {
+        do {
+            return try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        } catch {
             return nil
         }
-        guard stepResult == SQLITE_ROW else {
-            throw Self.sqliteError("step ZAUTHENTICATEDUSERDATA returned \(stepResult)", db)
+    }
+
+    private static func blob(_ statement: OpaquePointer, _ column: Int32) -> Data? {
+        guard sqlite3_column_type(statement, column) != SQLITE_NULL,
+              let blob = sqlite3_column_blob(statement, column) else { return nil }
+        return Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, column)))
+    }
+
+    /// The first row's blob: `absent` for no row or a NULL column.
+    private func firstBlob(table: String, sql: String) -> LegacyRead<Data> {
+        query(table: table, sql: sql) { statement in
+            let stepped = sqlite3_step(statement)
+            switch stepped {
+            case SQLITE_DONE:
+                return .absent
+            case SQLITE_ROW:
+                guard let data = Self.blob(statement, 0) else { return .absent }
+                return .read(data)
+            default:
+                return fail("step \(table)", stepped)
+            }
         }
-        if sqlite3_column_type(statement, 0) == SQLITE_NULL {
-            return nil
-        }
-        guard let blob = sqlite3_column_blob(statement, 0) else { return nil }
-        let length = Int(sqlite3_column_bytes(statement, 0))
-        return Data(bytes: blob, count: length)
+    }
+
+    func readAuthenticatedUserData() -> LegacyRead<Data> {
+        firstBlob(
+            table: "ZAPPLICATIONCONFIGURATION",
+            sql: "SELECT ZAUTHENTICATEDUSERDATA FROM ZAPPLICATIONCONFIGURATION LIMIT 1;"
+        )
     }
 
     // MARK: - Contacts
@@ -92,31 +184,16 @@ final class SqliteReader {
         let image: Data?
     }
 
-    func readContacts() throws -> [ContactRow] {
-        let db = try connection()
-        let sql = "SELECT ZNAME, ZADDRESS, ZIMAGE FROM ZCONTACT;"
-        var statement: OpaquePointer?
-        defer { sqlite3_finalize(statement) }
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-            throw Self.sqliteError("prepare ZCONTACT failed", db)
-        }
-        var rows: [ContactRow] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
+    /// Rows with no address are skipped and counted.
+    func readContacts() -> LegacyRead<ReadRows<ContactRow>> {
+        queryRows(table: "ZCONTACT", sql: "SELECT ZNAME, ZADDRESS, ZIMAGE FROM ZCONTACT;") { statement in
             let name = sqlite3_column_text(statement, 0).flatMap { String(cString: $0) } ?? ""
             let address = sqlite3_column_text(statement, 1).flatMap { String(cString: $0) } ?? ""
-            var image: Data?
-            if sqlite3_column_type(statement, 2) != SQLITE_NULL,
-               let blob = sqlite3_column_blob(statement, 2) {
-                let length = Int(sqlite3_column_bytes(statement, 2))
-                if length > 0 {
-                    image = Data(bytes: blob, count: length)
-                }
-            }
-            if !address.isEmpty {
-                rows.append(ContactRow(name: name, address: address, image: image))
-            }
+            guard !address.isEmpty else { return ReadRows(rows: [], skipped: 1) }
+            var image = Self.blob(statement, 2)
+            if image?.isEmpty == true { image = nil }
+            return ReadRows(rows: [ContactRow(name: name, address: address, image: image)], skipped: 0)
         }
-        return rows
     }
 
     // MARK: - Passkeys
@@ -131,22 +208,17 @@ final class SqliteReader {
         let lastUsedSecondsSince2001: Double?
     }
 
-    func readPasskeys() throws -> [PasskeyRow] {
-        let db = try connection()
+    /// Rows with no credential id are skipped and counted.
+    func readPasskeys() -> LegacyRead<ReadRows<PasskeyRow>> {
         let sql = """
             SELECT ZADDRESS, ZCREDENTIALID, ZORIGIN, ZUSERNAME, ZDISPLAYNAME,
                    ZUSERHANDLE, ZLASTUSED
               FROM ZPASSKEY;
             """
-        var statement: OpaquePointer?
-        defer { sqlite3_finalize(statement) }
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-            throw Self.sqliteError("prepare ZPASSKEY failed", db)
-        }
-        var rows: [PasskeyRow] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
-            let address = sqlite3_column_text(statement, 0).flatMap { String(cString: $0) } ?? ""
+        return queryRows(table: "ZPASSKEY", sql: sql) { statement in
             let credentialId = sqlite3_column_text(statement, 1).flatMap { String(cString: $0) } ?? ""
+            guard !credentialId.isEmpty else { return ReadRows(rows: [], skipped: 1) }
+            let address = sqlite3_column_text(statement, 0).flatMap { String(cString: $0) } ?? ""
             let origin = sqlite3_column_text(statement, 2).flatMap { String(cString: $0) } ?? ""
             let username = sqlite3_column_text(statement, 3).flatMap { String(cString: $0) }
             let displayName = sqlite3_column_text(statement, 4).flatMap { String(cString: $0) }
@@ -155,38 +227,26 @@ final class SqliteReader {
             if sqlite3_column_type(statement, 6) != SQLITE_NULL {
                 lastUsed = sqlite3_column_double(statement, 6)
             }
-            if !credentialId.isEmpty {
-                rows.append(PasskeyRow(
-                    address: address,
-                    credentialId: credentialId,
-                    origin: origin,
-                    username: username,
-                    displayName: displayName,
-                    userHandle: userHandle,
-                    lastUsedSecondsSince2001: lastUsed
-                ))
-            }
+            let row = PasskeyRow(
+                address: address,
+                credentialId: credentialId,
+                origin: origin,
+                username: username,
+                displayName: displayName,
+                userHandle: userHandle,
+                lastUsedSecondsSince2001: lastUsed
+            )
+            return ReadRows(rows: [row], skipped: 0)
         }
-        return rows
     }
 
     // MARK: - WalletConnect history blob
 
-    func readWalletConnectHistoryBlob() throws -> Data? {
-        let db = try connection()
-        let sql = "SELECT ZSESSIONHISTORY FROM ZWCSESSIONHISTORY LIMIT 1;"
-        var statement: OpaquePointer?
-        defer { sqlite3_finalize(statement) }
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-            return nil
-        }
-        guard sqlite3_step(statement) == SQLITE_ROW,
-              sqlite3_column_type(statement, 0) != SQLITE_NULL,
-              let blob = sqlite3_column_blob(statement, 0) else {
-            return nil
-        }
-        let length = Int(sqlite3_column_bytes(statement, 0))
-        return Data(bytes: blob, count: length)
+    func readWalletConnectHistoryBlob() -> LegacyRead<Data> {
+        firstBlob(
+            table: "ZWCSESSIONHISTORY",
+            sql: "SELECT ZSESSIONHISTORY FROM ZWCSESSIONHISTORY LIMIT 1;"
+        )
     }
 
     // MARK: - WalletConnect v1 live sessions
@@ -230,39 +290,28 @@ final class SqliteReader {
         let session: WCSessionBlob
     }
 
-    func readWalletConnectV1Sessions() -> [WCSessionListEntry] {
-        guard let db = try? connection() else { return [] }
+    /// A row whose JSON is not an object, or a session that does not parse, is skipped and counted.
+    func readWalletConnectV1Sessions() -> LegacyRead<ReadRows<WCSessionListEntry>> {
         // No LIMIT: Core Data models this as a single session-list row, but the
         // old `LIMIT 1` had no ORDER BY, so if an install ever holds more than
         // one it read an arbitrary row and lost whole dApps — which is this
         // bug's exact signature. Read every row and merge.
-        let sql = "SELECT ZSESSIONS FROM ZWCSESSIONLIST;"
-        var statement: OpaquePointer?
-        defer { sqlite3_finalize(statement) }
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-            return []
-        }
-
-        var entries: [WCSessionListEntry] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
-            guard sqlite3_column_type(statement, 0) != SQLITE_NULL,
-                  let blob = sqlite3_column_blob(statement, 0) else {
-                continue
-            }
-            let length = Int(sqlite3_column_bytes(statement, 0))
-            let data = Data(bytes: blob, count: length)
-            guard let root = (try? JSONSerialization.jsonObject(with: data))
-                    as? [String: Any] else {
-                continue
-            }
+        queryRows(table: "ZWCSESSIONLIST", sql: "SELECT ZSESSIONS FROM ZWCSESSIONLIST;") { statement in
+            guard let data = Self.blob(statement, 0) else { return ReadRows(rows: [], skipped: 0) }
+            guard let root = Self.jsonObject(data) else { return ReadRows(rows: [], skipped: 1) }
+            var entries: [WCSessionListEntry] = []
+            var skipped = 0
             for (topic, value) in root.sorted(by: { $0.key < $1.key }) {
                 // Only unreachable-in-Pera-6 rows land here now: `urlMeta`
                 // absent or not an object, or bridge/key/topic not strings.
-                guard let session = parseWCSessionBlob(value) else { continue }
+                guard let session = parseWCSessionBlob(value) else {
+                    skipped += 1
+                    continue
+                }
                 entries.append(WCSessionListEntry(topic: topic, session: session))
             }
+            return ReadRows(rows: entries, skipped: skipped)
         }
-        return entries
     }
 }
 

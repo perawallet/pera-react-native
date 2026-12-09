@@ -38,6 +38,19 @@ enum CoreDataStoreFixture {
         """
 
     static func write(to storeURL: URL, includeUnroutable: Bool) throws {
+        try withDatabase(at: storeURL) { db in
+            try insertUserBlob(db, includeUnroutable: includeUnroutable)
+            try insertContacts(db)
+            try insertPasskeys(db)
+        }
+    }
+
+    /// The tables and no rows: the store Pera 6's passkey extension can leave beside the real one.
+    static func writeEmpty(to storeURL: URL) throws {
+        try withDatabase(at: storeURL) { _ in }
+    }
+
+    private static func withDatabase(at storeURL: URL, _ fill: (OpaquePointer) throws -> Void) throws {
         var handle: OpaquePointer?
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX
         let rc = sqlite3_open_v2(storeURL.path, &handle, flags, nil)
@@ -53,9 +66,7 @@ enum CoreDataStoreFixture {
 
         try exec(db, "PRAGMA journal_mode = DELETE;")
         try exec(db, createTablesSql)
-        try insertUserBlob(db, includeUnroutable: includeUnroutable)
-        try insertContacts(db)
-        try insertPasskeys(db)
+        try fill(db)
     }
 
     // MARK: - Inserts
