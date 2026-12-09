@@ -44,10 +44,11 @@ export type KeystoreSnapshotStores = {
     notes: KeychainStorage & { trim?: () => void }
 }
 
-const KEYSTORE_SUBJECT: MigrationSubject = {
+// Minted on use: the mobile test mock of the shared package has no `migrationId`.
+const keystoreSubject = (): MigrationSubject => ({
     mechanism: 'keystore',
     migrationId: migrationId('keystore-snapshot'),
-}
+})
 
 const resolveStores = (
     stores: Partial<KeystoreSnapshotStores> = {},
@@ -124,7 +125,7 @@ export const takeKeystoreSnapshot = (
 ): TakeSnapshotResult => {
     const { keystore, notes } = resolveStores(stores)
     return takeSnapshot({
-        subject: KEYSTORE_SUBJECT,
+        subject: keystoreSubject(),
         notes: asStorage(notes),
         snapshotKey: KEYSTORE_SNAPSHOT_KEY,
         source: asStorage(keystore),
@@ -158,7 +159,7 @@ export const restoreKeystoreSnapshot = (
 ): ReadResult<number> => {
     const { keystore, notes } = resolveStores(stores)
     return restoreSnapshot({
-        subject: KEYSTORE_SUBJECT,
+        subject: keystoreSubject(),
         notes: asStorage(notes),
         snapshotKey: KEYSTORE_SNAPSHOT_KEY,
         target: asStorage(keystore),
@@ -185,7 +186,7 @@ export const maintainKeystoreSnapshot = (
         const notes = asStorage(resolveStores(stores).notes)
         noteSnapshotLaunch(notes, KEYSTORE_SNAPSHOT_KEY)
         releaseSnapshotIfDue({
-            subject: KEYSTORE_SUBJECT,
+            subject: keystoreSubject(),
             notes,
             snapshotKey: KEYSTORE_SNAPSHOT_KEY,
             now: Date.now(),
