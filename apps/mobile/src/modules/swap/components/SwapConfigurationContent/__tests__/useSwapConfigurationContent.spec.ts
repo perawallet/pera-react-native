@@ -276,31 +276,37 @@ describe('useSwapConfigurationContent', () => {
             result.current.setSlippageText('11')
         })
 
-        expect(result.current.isSlippageError).toBe(true)
+        expect(result.current.slippageError).toBe('out_of_range')
         expect(result.current.selectedSlippagePreset).toBeNull()
         expect(result.current.isApplyEnabled).toBe(false)
     })
 
-    it.each(['0', '1.234'])(
-        'typing %s in slippage shows error and disables Apply',
-        text => {
-            const onApply = vi.fn()
-            const { result } = renderHook(() =>
-                useSwapConfigurationContent({ scope: SCOPE, onApply }),
-            )
+    it.each([
+        ['0', 'out_of_range'],
+        ['0.001', 'out_of_range'],
+        ['10.001', 'out_of_range'],
+        ['abc', 'out_of_range'],
+        ['0.123', 'too_many_decimals'],
+        ['1.234', 'too_many_decimals'],
+        ['9,999', 'too_many_decimals'],
+    ])('typing %s in slippage reports %s and disables Apply', (text, error) => {
+        const onApply = vi.fn()
+        const { result } = renderHook(() =>
+            useSwapConfigurationContent({ scope: SCOPE, onApply }),
+        )
 
-            act(() => {
-                result.current.setSlippageText(text)
-            })
+        act(() => {
+            result.current.setSlippageText(text)
+        })
 
-            expect(result.current.isSlippageError).toBe(true)
-            expect(result.current.isApplyEnabled).toBe(false)
-        },
-    )
+        expect(result.current.slippageError).toBe(error)
+        expect(result.current.isApplyEnabled).toBe(false)
+    })
 
     it.each([
         ['1.', '1'],
         ['.5', '0.5'],
+        ['0,12', '0.12'],
     ])('applies slippage %s in the form the router accepts', (text, sent) => {
         const onApply = vi.fn()
         const { result } = renderHook(() =>
@@ -314,7 +320,7 @@ describe('useSwapConfigurationContent', () => {
             result.current.handleApply()
         })
 
-        expect(result.current.isSlippageError).toBe(false)
+        expect(result.current.slippageError).toBeNull()
         expect(onApply).toHaveBeenCalledWith(
             expect.objectContaining({ slippageTolerance: sent }),
         )
@@ -330,7 +336,7 @@ describe('useSwapConfigurationContent', () => {
             result.current.setSlippageText('0.5')
         })
 
-        expect(result.current.isSlippageError).toBe(false)
+        expect(result.current.slippageError).toBeNull()
         expect(result.current.isApplyEnabled).toBe(true)
     })
 
@@ -345,7 +351,7 @@ describe('useSwapConfigurationContent', () => {
         })
 
         expect(result.current.slippageText).toBe('0.5')
-        expect(result.current.isSlippageError).toBe(false)
+        expect(result.current.slippageError).toBeNull()
     })
 
     it('handleApply with valid values emits expected SwapConfigurationResult', () => {

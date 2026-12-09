@@ -17,8 +17,10 @@ import { useLanguage } from '@hooks/useLanguage'
 import {
     CUSTOM_SLIPPAGE_KEY,
     MAX_SLIPPAGE,
+    MAX_SLIPPAGE_DECIMALS,
     MIN_SLIPPAGE,
     SLIPPAGE_PRESETS,
+    type SlippageInputError,
     type SlippageOption,
     type SlippagePreset,
 } from './constants'
@@ -29,7 +31,7 @@ type SlippageToleranceSectionProps = {
     onTextChange: (text: string) => void
     selectedPreset: Nullable<SlippagePreset>
     onOptionSelect: (option: SlippageOption) => void
-    isError: boolean
+    error: Nullable<SlippageInputError>
 }
 
 export const SlippageToleranceSection = ({
@@ -37,7 +39,7 @@ export const SlippageToleranceSection = ({
     onTextChange,
     selectedPreset,
     onOptionSelect,
-    isError,
+    error,
 }: SlippageToleranceSectionProps) => {
     const { t } = useLanguage()
     const styles = useStyles()
@@ -54,6 +56,16 @@ export const SlippageToleranceSection = ({
             testID: `swap-config-slippage-chip-${preset}`,
         })),
     ]
+
+    const errorMessage =
+        error === 'too_many_decimals'
+            ? t('swap.configuration.slippage_decimals_error', {
+                  max: MAX_SLIPPAGE_DECIMALS,
+              })
+            : t('swap.configuration.slippage_error', {
+                  min: MIN_SLIPPAGE,
+                  max: MAX_SLIPPAGE,
+              })
 
     const handleSelect = (option: Nullable<SlippageOption>) => {
         if (option !== null) onOptionSelect(option)
@@ -75,7 +87,7 @@ export const SlippageToleranceSection = ({
                     renderErrorMessage={false}
                     testID='swap-config-slippage-input'
                 />
-                {isError && (
+                {error !== null && (
                     <PWView style={styles.errorRow}>
                         <PWIcon
                             name='warning'
@@ -86,10 +98,7 @@ export const SlippageToleranceSection = ({
                             variant='caption'
                             style={styles.errorText}
                         >
-                            {t('swap.configuration.slippage_error', {
-                                min: MIN_SLIPPAGE,
-                                max: MAX_SLIPPAGE,
-                            })}
+                            {errorMessage}
                         </PWText>
                     </PWView>
                 )}

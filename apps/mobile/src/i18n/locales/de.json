@@ -4571,6 +4571,7 @@
             "slippage_tolerance": "Slippage-Toleranz",
             "slippage_custom_hint": "Benutzerdefinierte Slippage festlegen",
             "slippage_error": "Die Slippage muss zwischen {{min}} und {{max}} liegen",
+            "slippage_decimals_error": "Die Slippage darf höchstens {{max}} Nachkommastellen haben",
             "primary_currency": "Hauptwährung",
             "use_local_currency": "Lokale Währung verwenden",
             "custom": "Benutzerdefiniert",

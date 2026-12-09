@@ -31,6 +31,9 @@ ${CARD_ONBOARDING_CONFIRM_OR_JOIN}  xpath=//*[@name='card-onboarding-email-confi
 # The country picker is a searchable sheet with no testID of its own.
 # The picker's search box carries no testID; its rows do (card-country-<ISO code>).
 ${CARD_COUNTRY_ROW_ANY}             xpath=//*[starts-with(@resource-id,'card-country-') or starts-with(@name,'card-country-') or starts-with(@content-desc,'card-country-')]
+# The load error carries no testID; matched on peraCard.create_account.country_error_title (English).
+${CARD_COUNTRY_LOAD_ERROR}          xpath=//*[(@text="Couldn't load countries" or @label="Couldn't load countries") and not(@visible='false')]
+${CARD_COUNTRIES_BLOCKED}           The country picker could not load its countries (Baanx GET /v1/auth/settings answers 499 "API Key is missing" on a build without the Baanx client key).
 
 ${CARD_CONNECTED_ROW}               tid=pera_card_connected_row
 ${CARD_DASHBOARD_SCREEN}            tid=pera_card_account_screen
@@ -98,6 +101,19 @@ Open Card Sign Up
     Open Pera Card Intro
     Tap    ${CARD_INTRO_CREATE_BUTTON}
     Wait Until Page Contains Element    ${CARD_ONBOARDING_EMAIL_INPUT}    timeout=20s
+
+Wait For Country Rows
+    [Documentation]    With the country picker open, waits up to 15s for its rows. The countries come
+    ...                from Baanx, so its load error is the build's key or Baanx, not the picker,
+    ...                and skips.
+    FOR    ${i}    IN RANGE    15
+        ${rows}=    Run Keyword And Return Status    Page Should Contain Element    ${CARD_COUNTRY_ROW_ANY}
+        IF    ${rows}    RETURN
+        ${failed}=    Run Keyword And Return Status    Page Should Contain Element    ${CARD_COUNTRY_LOAD_ERROR}
+        Skip If    ${failed}    ${CARD_COUNTRIES_BLOCKED}
+        Sleep    1s
+    END
+    Fail    The country picker showed neither countries nor its load error in 15s.
 
 Open Pera Card Dashboard
     [Documentation]    The switcher lists a connected card only on a device signed in to a card

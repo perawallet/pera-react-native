@@ -30,12 +30,12 @@ Info Icon Opens Swap Support And Closes Back To The Form
     Wait Until Page Does Not Contain Element    ${WEBVIEW_CLOSE_BUTTON}    timeout=15s
     Wait Until Page Contains Element    ${SWAP_PAY_INPUT}    timeout=15s
 
-Account Selector Opens The Account List
-    [Tags]    id:swap.account.picker-open    swap-form    p1
+Swap Form Shows The Account It Swaps From
+    [Documentation]    The account is display-only: it changes through the pay asset picker, which
+    ...                the case choosing a pay asset covers.
+    [Tags]    id:swap.account.shown    swap-form    p1
     Open Swap
-    Tap    ${ACCOUNT_SELECTION_BUTTON}
-    Wait Until Page Contains Element    ${ACCOUNT_DRAWER}    timeout=15s
-    Wait Until Page Contains Element    ${ACCOUNT_ROW_ANY}    timeout=15s
+    Wait Until Page Contains Element    ${SWAP_ACCOUNT_PILL}    timeout=15s
 
 Pay Balance Shows A Number
     [Tags]    id:swap.form.balance-shown    swap-form    p1
@@ -56,26 +56,6 @@ Receive Selector Says Select When No Asset Is Chosen
         Skip    A receive asset (${label}) is already chosen on this wallet.
     END
     Page Should Not Contain Element    ${SWAP_PROVIDER_ROW}
-
-Account List Is Sorted By Balance
-    [Tags]    id:swap.account.sorted-by-balance    swap-form    p2    needs-testid
-    # AccountWithBalance (apps/mobile/src/components/AccountWithBalance/AccountWithBalance.tsx) gives the
-    # balance no testID, so it is read from the row's text, where a digit in the name can win.
-    Open Swap
-    Tap    ${ACCOUNT_SELECTION_BUTTON}
-    Wait Until Page Contains Element    ${ACCOUNT_ROW_ANY}    timeout=15s
-    ${rows}=    Get Webelements    ${ACCOUNT_ROW_ANY}
-    ${count}=    Get Length    ${rows}
-    Skip If    ${count} < 2    Ordering needs at least two accounts; the wallet has ${count}.
-    VAR    @{balances}
-    FOR    ${index}    IN RANGE    1    ${count + 1}
-        ${text}=    Text Inside    (${ACCOUNT_ROW_ANY.replace('xpath=', '')})[${index}]
-        ${balance}=    Extract Number    ${text}
-        Should Not Be Equal    ${balance}    ${None}    Account row ${index} shows no balance: "${text}".
-        VAR    @{balances}    @{balances}    ${balance}
-    END
-    Should Be True    $balances == sorted($balances, reverse=True)
-    ...    Accounts are not ordered by balance: ${balances}
 
 Max On An Empty Account Says There Is Nothing To Swap
     [Tags]    id:swap.form.max-empty-account    swap-form    p1
@@ -141,14 +121,16 @@ Receive Picker Lists Swappable Assets
     [Tags]    id:swap.asset.receive-picker-open    swap-asset    p2
     Open Swap
     Open Receive Asset Picker
-    ${rows}=    Run Keyword And Return Status
-    ...    Wait Until Page Contains Element    ${RECEIVE_ASSET_ROW_ANY}    timeout=30s
+    ${rows}=    Wait For Receive List
     IF    not ${rows}
         # The list shows no empty state until a filter is applied; with one it must show rows or
         # the empty state, and neither means the picker is broken rather than the backend empty.
         Search Assets    USD
-        Wait Until Page Contains Element    xpath=${RECEIVE_ASSET_ROW_ANY.replace('xpath=', '')} | ${NO_MATCHING_ASSETS.replace('xpath=', '')}
+        ${answered}=    Run Keyword And Return Status
+        ...    Wait Until Page Contains Element    xpath=${RECEIVE_ASSET_ROW_ANY.replace('xpath=', '')} | ${NO_MATCHING_ASSETS.replace('xpath=', '')}
         ...    timeout=15s
+        IF    not ${answered}    Skip If Receive List Failed
+        Should Be True    ${answered}    The filtered receive list showed neither rows nor its empty state.
         # Rows under a filter still show the picker listing what the DEX offers, which is all this
         # case claims. Skipping on them too made it unpassable through this branch: it skipped
         # whenever the unfiltered list was merely slow, and that is the half of its
@@ -164,7 +146,10 @@ Asset Search With No Match Shows The Empty State
     Open Swap
     Open Receive Asset Picker
     Search Assets    ${NO_MATCH_SEARCH}
-    Wait Until Page Contains Element    ${NO_MATCHING_ASSETS}    timeout=20s
+    ${empty}=    Run Keyword And Return Status
+    ...    Wait Until Page Contains Element    ${NO_MATCHING_ASSETS}    timeout=20s
+    IF    not ${empty}    Skip If Receive List Failed
+    Should Be True    ${empty}    Searching "${NO_MATCH_SEARCH}" showed no "No Matching Assets" empty state.
     Page Should Not Contain Element    ${RECEIVE_ASSET_ROW_ANY}
 
 Choosing A Receive Asset Returns To The Form
