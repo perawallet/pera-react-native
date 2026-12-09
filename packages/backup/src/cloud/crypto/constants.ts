@@ -29,9 +29,9 @@ export const ARGON2ID_CONFIG: Argon2idConfig = {
 }
 
 /**
- * Bytes, of a backup salt (the "encryption key"). A typed key must be exactly
- * this long, so raising it locks every existing backup out of typed restore
- * unless the check also accepts the old length.
+ * Length in bytes of a backup salt (the "encryption key"). A typed key must
+ * be exactly this long, so raising it locks every existing backup out of
+ * typed restore unless the check also accepts the old length.
  */
 export const BACKUP_SALT_LENGTH = 16
 
