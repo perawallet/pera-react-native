@@ -21,7 +21,7 @@ export default defineRule({
     card: {
         message: 'primitive react-native component imported directly',
         remediation:
-            "Import the PW wrapper from '@components/core' (see apps/mobile/src/components/core/index.ts).",
+            "Import the app's wrapper from '@components/core' (see apps/<app>/src/components/core/index.ts).",
         examples: {
             bad: "import { View } from 'react-native'",
             good: "import { PWView } from '@components/core'",
@@ -33,6 +33,7 @@ export default defineRule({
         // the benchmark app is a separate app with no theme to wrap them in.
         pathNotMatches: [
             'apps/mobile/src/components/core/**',
+            'apps/whitelabel/src/components/core/**',
             'apps/benchmarks/**',
         ],
     }),
@@ -71,7 +72,7 @@ export default defineRule({
         if (pw === undefined) return
         ctx.report(
             spec,
-            `Use ${pw} from @components/core instead of ${name} from 'react-native'`,
+            `Use the @components/core wrapper (${pw} in mobile) instead of ${name} from 'react-native'`,
         )
     },
 })

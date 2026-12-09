@@ -42,6 +42,7 @@ export default defineRule({
             '**/packages/chain-shared/src/store/legacy-network.ts',
             // The composition roots wire the store, so they may read it.
             '**/apps/mobile/src/bootstrap/**',
+            '**/apps/whitelabel/src/bootstrap/**',
             ...COMPOSITION_ROOTS.map(root => root.glob),
             ...TEST_SUPPORT,
         ],

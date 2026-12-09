@@ -4,7 +4,11 @@
 
 import { defineRule } from 'lanekeep'
 import type { Node, RuleContext } from 'lanekeep'
-import { EN_JSON, flattenLocale } from '../shared/locale.js'
+import {
+    defaultVariablesFor,
+    enJsonFor,
+    flattenLocale,
+} from '../shared/locale.js'
 import { productionSource } from '../shared/scope.js'
 
 const PLACEHOLDER_RE = /\{\{\s*([\w.]+)\s*\}\}/g
@@ -109,14 +113,15 @@ export default defineRule({
 
         const messageKey = ctx.text(value)
         if (messageKey === undefined) return
-        const raw = ctx.readFile(EN_JSON)
+        const raw = ctx.readFile(enJsonFor(ctx.filePath))
         if (raw === undefined) return
         const copy = flattenLocale(raw)[messageKey]
         if (copy === undefined) return // i18n-key-exists owns this case
 
-        const placeholders = [...copy.matchAll(PLACEHOLDER_RE)].map(
-            ([, name]) => name,
-        )
+        const defaults = defaultVariablesFor(ctx.filePath)
+        const placeholders = [...copy.matchAll(PLACEHOLDER_RE)]
+            .map(([, name]) => name)
+            .filter(name => !defaults.includes(name))
         if (placeholders.length === 0) return
 
         const declared = readParamNames(ctx, container)

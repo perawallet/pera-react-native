@@ -40,4 +40,16 @@ describe('pera/i18n-key-exists', () => {
 
         expect(found.filter(v => v.file.endsWith('.good.ts'))).toEqual([])
     })
+
+    it("checks a file under apps/whitelabel against that app's own en.json", async () => {
+        const found = await runRule(
+            RULE,
+            'lanekeep/__tests__/fixtures/apps/whitelabel/i18n-key.ts',
+        )
+
+        expect(locations(found)).toEqual(['i18n-key.ts:4'])
+        expect(found.map(v => v.message)).toEqual([
+            '"common.back_online" is not a string in en.json',
+        ])
+    })
 })

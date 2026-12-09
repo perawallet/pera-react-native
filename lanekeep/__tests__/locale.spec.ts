@@ -4,6 +4,9 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+    EN_JSON,
+    defaultVariablesFor,
+    enJsonFor,
     keyLines,
     leafKeys,
     parseCached,
@@ -68,5 +71,21 @@ describe('lanekeep/shared/locale', () => {
             ),
         ).toBe('apps/mobile/src/i18n/locales/en.json')
         expect(resolveRelative('a/b/c.ts', '../d.ts')).toBe('a/d.ts')
+    })
+
+    it("resolves an app's own base locale, and mobile's for everything else", () => {
+        expect(enJsonFor('apps/whitelabel/src/App.tsx')).toBe(
+            'apps/whitelabel/src/i18n/locales/en.json',
+        )
+        expect(enJsonFor('apps/mobile/src/App.tsx')).toBe(EN_JSON)
+        expect(enJsonFor('apps/browser/src/background/index.ts')).toBe(EN_JSON)
+        expect(enJsonFor('packages/signing/src/errors.ts')).toBe(EN_JSON)
+    })
+
+    it('names the placeholders an app fills by default', () => {
+        expect(defaultVariablesFor('apps/whitelabel/src/App.tsx')).toEqual([
+            'brandName',
+        ])
+        expect(defaultVariablesFor('apps/mobile/src/App.tsx')).toEqual([])
     })
 })

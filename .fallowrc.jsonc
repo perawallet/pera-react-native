@@ -6,8 +6,10 @@
   "dynamicallyLoaded": [
     // Expo config plugins are referenced by path string in app.config.js, not imported.
     "apps/mobile/plugins/**",
+    "apps/whitelabel/plugins/**",
     // Custom Metro transformer wired into metro.config.js by path.
     "apps/mobile/metro-raw-transformer.js",
+    "apps/whitelabel/metro-raw-transformer.js",
     // Web-only native-module stubs resolved by metro.config.js via
     // `path.resolve(webShimsRoot, ...)` string lookups (webStubs/polyfillMap),
     // not a static import fallow's graph can follow.
@@ -86,6 +88,8 @@
     "react-native-ble-plx",
     "react-native-cloud-storage",
     "react-native-ssl-public-key-pinning",
+    // apps/whitelabel declares it for autolinking, like the modules above.
+    "@algorandfoundation/react-native-keystore",
     "expo-build-properties", // Expo config plugin (app.config.builder.js)
     "expo-dev-client", // dev launcher, no app-code import
     // apps/mobile: polyfills metro.config.js maps node core modules onto by path.

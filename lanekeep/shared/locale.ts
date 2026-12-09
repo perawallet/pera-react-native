@@ -6,6 +6,33 @@ import type { EmittedFact, ReduceLocation } from 'lanekeep'
 
 export const EN_JSON = 'apps/mobile/src/i18n/locales/en.json'
 
+// Apps that ship their own base locale. Any other file (packages, the browser
+// extension, which renders mobile's UI) resolves its keys against mobile's.
+const APP_EN_JSON: Readonly<Record<string, string>> = {
+    whitelabel: 'apps/whitelabel/src/i18n/locales/en.json',
+}
+
+// Placeholders an app's i18next init fills for every call
+// (`interpolation.defaultVariables`), so no caller passes them.
+const APP_DEFAULT_VARIABLES: Readonly<Record<string, readonly string[]>> = {
+    whitelabel: ['brandName'],
+}
+
+const appOf = (filePath: string): string | undefined =>
+    /(?:^|\/)apps\/([^/]+)\//.exec(filePath)?.[1]
+
+/** The base locale file a key named in `filePath` must exist in. */
+export const enJsonFor = (filePath: string): string => {
+    const app = appOf(filePath)
+    return (app === undefined ? undefined : APP_EN_JSON[app]) ?? EN_JSON
+}
+
+/** Placeholders the i18n setup of `filePath`'s app supplies on its own. */
+export const defaultVariablesFor = (filePath: string): readonly string[] => {
+    const app = appOf(filePath)
+    return (app === undefined ? undefined : APP_DEFAULT_VARIABLES[app]) ?? []
+}
+
 /** A reduce finding on a key's own line in a locale JSON file, which lanekeep never discovers. */
 // lanekeep's runtime rejects a reduce location without a column, whatever its type says.
 export const jsonLocation = (fact: EmittedFact): ReduceLocation => ({

@@ -1,0 +1,693 @@
+{
+    "account_info": {
+        "account_number": "Account #{{number}}",
+        "ledger_account_number": "Ledger Account #{{number}}",
+        "rekey_signer_ledger": "a Ledger account",
+        "rekey_signer_quantum": "a Quantum account",
+        "rekey_signer_shared": "a shared account",
+        "rekey_signer_standard": "a standard account",
+        "rekey_signer_watch": "a watch account",
+        "shared_account_number": "Shared Account #{{number}}",
+        "type_algo25": "Algo25 Account",
+        "type_ledger": "Ledger Account",
+        "type_multisig": "Shared Account",
+        "type_no_auth": "No Auth",
+        "type_private_key": "Private Key Account",
+        "type_quantum": "Quantum Account",
+        "type_rekeyed_on_algorand_signer": "Rekeyed on Algorand (Signed by {{to}})",
+        "type_rekeyed_signer": "Rekeyed (Signed by {{to}})",
+        "type_universal_wallet": "Universal Wallet",
+        "type_watch": "Watch Account"
+    },
+    "account_type_info": {
+        "hd_wallet_description": "Wallet that lets you derive new accounts, all using same key.",
+        "hd_wallet_title": "Universal Wallet",
+        "ledger_description": "Your account is a Ledger account. It was added to your wallet directly from the hardware device. All transactions for this account must be confirmed on your Ledger.",
+        "ledger_title": "Ledger account",
+        "multisig_description": "Your account is a shared account. Transactions for this account must be approved by multiple signers.",
+        "multisig_no_auth_description": "This is a shared account, but none of its signer accounts are in your wallet. You can't sign transactions for it. To sign, add one of its signer accounts to your wallet.",
+        "multisig_title": "Shared Account",
+        "no_auth_title": "No Auth",
+        "private_key_description": "Your account was added to your wallet with its private key. It has no recovery passphrase, so keep a copy of the private key somewhere safe.",
+        "private_key_title": "Private Key Account",
+        "quantum_description": "A standard account protected with post-quantum cryptography, designed to keep your assets secure even against future quantum computers.",
+        "quantum_title": "Quantum Account",
+        "rekeyed_ledger_description": "Your account is rekeyed to an account on a Ledger hardware device. Transactions for this account must be authorized on the Ledger device.",
+        "rekeyed_ledger_to_ledger_description": "Your Ledger account is rekeyed to an account on another Ledger hardware device. Transactions for this account will be authorized by the other Ledger device.",
+        "rekeyed_quantum_description": "Your account is rekeyed to a Quantum account in your wallet. Transactions for this account will be authorized by that account, using post-quantum cryptography.",
+        "rekeyed_shared_description": "Your account is rekeyed to a shared account. Transactions for this account will be authorized by the shared account.",
+        "rekeyed_standard_description": "Your account is rekeyed to a standard Algorand account in your wallet. Transactions for this account will be authorized by that account.",
+        "standard_description": "Your account is a standard Algorand account. It has not been rekeyed and it is not associated with a Ledger device. It was added to your wallet with its keys. Algo25 accounts support Algorand only. To use Ethereum or Base, create a Universal Wallet.",
+        "standard_title": "Algo25 Account",
+        "standard_unreachable_chains_note": "Other networks aren't available for Algo25 accounts.",
+        "watch_description": "This account was not added to your wallet with its keys. It is read-only and cannot interact with other accounts or authorize transactions.",
+        "watch_title": "Watch account"
+    },
+    "cloud_backup": {
+        "enable": {
+            "error": "Couldn’t enable Cloud Backup. Please try again."
+        },
+        "restore": {
+            "import_invalid_file": "This file isn’t a {{brandName}} encryption key.",
+            "import_unsupported_version": "This encryption key file needs a newer version of {{brandName}}."
+        },
+        "store_credentials": {
+            "no_credentials": "Cloud backup isn’t set up on this device."
+        }
+    },
+    "common": {
+        "cancel": "Cancel",
+        "delete": "Delete",
+        "pin_progress": "{{filled}} of {{length}} digits entered",
+        "try_again": "Try again",
+        "back": "Back"
+    },
+    "errors": {
+        "account": {
+            "generic": "An error occurred processing this account.",
+            "no_hd_wallet": "Could not find the Universal Wallet for this account.",
+            "token_unreadable": "{{brandName}} couldn't read this token's details. Check the address and try again."
+        },
+        "algod": {
+            "below_min_balance": {
+                "body": "This transaction would leave the account below its required minimum balance of {{required}} microALGO.",
+                "title": "Below minimum balance"
+            },
+            "duplicate_txn": {
+                "body": "This transaction has already been processed by the network.",
+                "title": "Already submitted"
+            },
+            "expired_txn": {
+                "body": "The transaction's validity window has passed. Please try submitting again.",
+                "title": "Transaction expired"
+            },
+            "group_fee_too_small": {
+                "body": "This transaction group's fees are below what the network requires. Please try again.",
+                "title": "Network fee too low"
+            },
+            "logic_error": {
+                "body": "The contract returned: {{msg}}",
+                "title": "Smart contract rejected the transaction"
+            },
+            "logic_eval_error": {
+                "body": "The transaction was rejected by the smart contract ({{detail}}). Please try again and contact support if the issue persists.",
+                "title": "Transaction rejected"
+            },
+            "missing_opt_in": {
+                "body": "The receiving account hasn't opted in to asset {{assetId}}. Ask the recipient to opt in, or send via the ASA Inbox.",
+                "title": "Asset not accepted"
+            },
+            "not_authorized": {
+                "body": "The network rejected the signature because this account’s signing authority has changed — it may have been rekeyed recently. Wait a moment for the wallet to sync and try again.",
+                "title": "Signing authority changed"
+            },
+            "overspend": {
+                "body": "This account doesn't have enough ALGO to cover the transaction and keep its minimum balance. Add more ALGO and try again.",
+                "title": "Insufficient ALGO"
+            },
+            "unavailable_resource": {
+                "body": "The transaction referenced a resource the network could not access ({{resourceType}} {{resource}}). Please try again and contact support if the issue persists.",
+                "title": "Transaction rejected"
+            },
+            "unknown_node_error": {
+                "body": "The network rejected the transaction. Please try again or contact support if the issue persists.",
+                "title": "Transaction failed"
+            }
+        },
+        "api": {
+            "generic": {
+                "body": "Something went wrong while fetching data. Please try again.",
+                "title": "Request failed"
+            },
+            "not_found": {
+                "body": "The requested resource could not be found.",
+                "title": "Not found"
+            },
+            "rate_limited": {
+                "body": "The network is receiving too many requests right now. Please wait a moment and try again.",
+                "title": "Network busy"
+            },
+            "server_error": {
+                "body": "The server ran into a problem processing your request. Please try again.",
+                "title": "Server error"
+            },
+            "unauthorized": {
+                "body": "You aren't authorized to access this resource.",
+                "title": "Not authorized"
+            }
+        },
+        "blockchain": {
+            "generic": "Something went wrong accessing the blockchain."
+        },
+        "connections": {
+            "already_answered": "This request has already been answered.",
+            "already_initialized": "Something went wrong setting up app connections. Please restart {{brandName}} and try again.",
+            "duplicate_kind": "Something went wrong setting up app connections. Please restart {{brandName}} and try again.",
+            "invalid_payload": "An app sent a request {{brandName}} couldn't understand. Please check the app and try again.",
+            "no_handler": "{{brandName}} couldn't handle this connection request. Please check the app and try again.",
+            "no_subscriber": "{{brandName}} wasn't ready to handle this request. Please try again.",
+            "not_initialized": "{{brandName}} is still starting up. Please try connecting again in a moment.",
+            "unauthorized_account": "An app asked to sign with an account that isn't part of its connection.",
+            "unknown_connection": "{{brandName}} couldn't find that connection. It may have already been disconnected."
+        },
+        "evm": {
+            "fee_above_confirmed": {
+                "body": "The network fee is now above the max fee you confirmed. Review the send to see the new fee.",
+                "title": "Network fees went up"
+            },
+            "insufficient_funds": {
+                "body": "This account doesn't have enough {{symbol}} to cover the amount and the network fee. Add more {{symbol}} and try again.",
+                "title": "Insufficient {{symbol}}"
+            },
+            "invalid_private_key": "Enter a valid private key: 64 hexadecimal characters, with or without 0x.",
+            "network_unreachable": {
+                "body": "We couldn't connect to the network. Check your connection, or try again in a moment.",
+                "title": "Can't reach the network"
+            },
+            "nonce_too_low": {
+                "body": "Another transaction from this account was processed first. Please try again.",
+                "title": "Transaction out of order"
+            },
+            "out_of_gas": {
+                "body": "This transaction needs more gas than its limit allows. Please try again and contact support if the issue persists.",
+                "title": "Not enough gas"
+            },
+            "rate_limited": {
+                "body": "The network is receiving too many requests right now. Please wait a moment and try again.",
+                "title": "Network busy"
+            },
+            "replaced_transaction_confirmed": {
+                "body": "The transaction you tried to speed up or cancel confirmed first, so nothing was replaced.",
+                "title": "Transaction already confirmed"
+            },
+            "replacement_underpriced": {
+                "body": "A pending transaction from this account can only be replaced with a higher network fee. Wait for it to complete, or try again with a higher fee.",
+                "title": "Network fee too low"
+            },
+            "reverted": {
+                "body": "The smart contract rejected this transaction without giving a reason. Check the details and try again.",
+                "title": "Smart contract rejected the transaction"
+            },
+            "reverted_with_reason": {
+                "body": "The contract returned: {{reason}}",
+                "title": "Smart contract rejected the transaction"
+            },
+            "timeout": {
+                "body": "The network didn't respond in time. Please try again.",
+                "title": "Network didn't respond"
+            }
+        },
+        "general": {
+            "body": "Something appears to have gone wrong. Please try again and contact support if the issue persists.",
+            "title": "An error occurred"
+        },
+        "integrity": {
+            "unavailable": {
+                "body": "{{brandName}} couldn't verify this extension right now. Try again in a few minutes.",
+                "title": "{{brandName}} services unavailable"
+            }
+        },
+        "kms": {
+            "generic": "Something went wrong accessing your signing key.",
+            "invalid_key": "The signing key for this account is invalid.",
+            "key_access_error": "Failed to access the signing key.",
+            "key_not_found": "Could not find the signing key for this account."
+        },
+        "network": {
+            "no_connection": {
+                "body": "Your device isn't connected to the internet. Check your connection and try again.",
+                "title": "You appear to be offline"
+            },
+            "timeout": {
+                "body": "We didn't get a response in time. Please try again.",
+                "title": "This is taking longer than expected"
+            }
+        },
+        "pera_service": {
+            "unavailable": "{{brandName}} services aren't available on this network. Switch to MainNet to use this feature."
+        },
+        "signing": {
+            "cannot_sign": "This account can't sign on this device. Please try again and contact support if the issue persists.",
+            "local_key_failed": "The signing key for this account couldn't be used on this device. Please try again and contact support if the issue persists.",
+            "title": "An error occurred processing the signing request"
+        },
+        "transaction": {
+            "already_opted_in": {
+                "body": "This account is already opted in to this asset.",
+                "title": "Already opted in"
+            },
+            "asset_frozen": {
+                "body": "Asset {{assetId}} is frozen, so this transfer can't be completed. The asset's freeze manager must unfreeze it first.",
+                "title": "Asset frozen"
+            },
+            "creator_cannot_opt_out": {
+                "body": "This account created this asset, so it can't opt out of it.",
+                "title": "Can't remove this asset"
+            },
+            "fee_above_shown": {
+                "body": "The network now asks for a higher fee than the one you saw, so nothing was signed. Try again to see the current fee.",
+                "title": "Network fee changed"
+            },
+            "insufficient_balance_for_opt_in": {
+                "body": "You need {{shortfall}} more ALGO to opt in to this asset. Your account must keep its minimum balance and cover the transaction fee.",
+                "title": "Not enough ALGO"
+            },
+            "non_zero_balance_opt_out": {
+                "body": "You can only remove an asset with a zero balance. Send or trade the remaining amount first.",
+                "title": "Asset still has a balance"
+            },
+            "nonce_gap_filled": {
+                "body": "The earlier transaction is now on the network, so this one can confirm without unblocking.",
+                "title": "No longer blocked"
+            },
+            "not_replaceable": {
+                "body": "This transaction has already confirmed or been replaced, so it can't be sped up or cancelled.",
+                "title": "Transaction no longer pending"
+            }
+        },
+        "walletconnect": {
+            "body": "Something appears to have gone wrong. Please try again and contact support if the issue persists.",
+            "bridge_connection_body": "Couldn't connect to WalletConnect. Check your internet connection and try again.",
+            "connection_timeout_body": "Couldn't reach WalletConnect to deliver your signed transaction. Check your connection and try again.",
+            "invalid_network_body": "You have received a request from an invalid network. Please switch your wallet to the correct network and try again.",
+            "invalid_session_body": "You have received an invalid session request from an app. Please check the app and try again.",
+            "permission_body": "You have received an unauthorized request from an app. Please check the app and try again.",
+            "request_expired_body": "This signing request expired before it was answered. Ask the app to send it again.",
+            "session_request_expired_body": "This connection request has expired. Start a new connection from the dApp and try again.",
+            "sign_request_body": "You have received an invalid request to sign a transaction. Please check the app and try again.",
+            "unselected_network_body": "This app only offers networks {{brandName}} isn't on right now, so the connection was declined. Turn developer mode on or off to match the app, then try again.",
+            "unsupported_chains_body": "This app asked to use a network {{brandName}} doesn't support, so the connection was declined.",
+            "unsupported_method_body": "{{dappName}} asked for {{method}}, which {{brandName}} doesn't support, so the request was declined.",
+            "unsupported_network_body": "{{dappName}} asked to use the network with chain ID {{chainId}}, which {{brandName}} doesn't support, so the request was declined."
+        }
+    },
+    "multisig": {
+        "add_participant": {
+            "cannot_add_multisig_error_body": "Shared accounts cannot be added as participants in another shared account.",
+            "cannot_add_quantum_error_body": "Quantum keys can't take part in multisignature signing, so they cannot be participants in a shared account.",
+            "cannot_add_watch_error_body": "Watch accounts cannot sign transactions, so they cannot be participants in a shared account."
+        },
+        "threshold": {
+            "exceeds_participants": "The threshold ({{threshold}}) cannot be higher than the number of participants ({{participantCount}})."
+        }
+    },
+    "onboarding": {
+        "add_account": {
+            "create_algo25_option_description": "Legacy format that is specific to Algorand",
+            "create_algo25_option_title": "Create an Algo25 Account",
+            "quantum_account_option_badge": "NEW",
+            "quantum_account_option_description": "Falcon-1024 signatures, natively secured on Algorand. Your keys, now ready for the post-quantum era.",
+            "quantum_account_option_learn_more": "Learn more",
+            "quantum_account_option_title": "Algorand Quantum Account",
+            "quantum_creating_title": "Creating your Quantum account…"
+        },
+        "import_options": {
+            "algo25": {
+                "chip": "legacy",
+                "description": "Legacy format that is specific to Algorand ecosystem",
+                "title": "Algo25"
+            },
+            "hd_wallet": {
+                "description": "Wallet that lets you create multiple accounts across chains from a single 24-word recovery passphrase",
+                "title": "Universal Wallet"
+            },
+            "quantum": {
+                "description": "Falcon-1024 signatures, natively secured on Algorand",
+                "title": "Quantum Account"
+            },
+            "twelve_word": {
+                "description": "Import from another wallet that uses a 12-word recovery passphrase",
+                "title": "12-word passphrase"
+            }
+        },
+        "terms_sheet": {
+            "title": "Updated terms",
+            "body": "We've updated our <0>Terms</0> and <1>Privacy Policy</1>. Please review them and accept to keep using {{brandName}}.",
+            "accept": "I agree"
+        },
+        "welcome": {
+            "title": "Welcome to {{brandName}}",
+            "subtitle": "A simple, secure home for your crypto. Only you hold the keys.",
+            "create": "Create wallet",
+            "create_error": "We couldn't create your wallet. Please try again.",
+            "terms": "By continuing you agree to the <0>Terms</0> and <1>Privacy Policy</1>."
+        }
+    },
+    "security": {
+        "biometric": {
+            "cancel_label": "Use passcode",
+            "enable_prompt_title": "Use biometrics to unlock {{brandName}}",
+            "unlock_prompt_title": "Unlock {{brandName}}"
+        },
+        "enable_biometrics": {
+            "title": "Unlock with biometrics",
+            "body": "Open {{brandName}} with Face ID or your fingerprint instead of typing your passcode.",
+            "enable": "Enable biometrics",
+            "skip": "Not now"
+        },
+        "lockout": {
+            "title": "Too many attempts",
+            "body": "Try again in {{time}}.",
+            "reset": "Reset all data"
+        },
+        "pin": {
+            "change_old_title": "Enter your current passcode",
+            "confirm_title": "Re-enter your passcode",
+            "matches_duress_pin": "Your new PIN must be different from your duress PIN.",
+            "mismatch": "The passcodes didn't match. Try again.",
+            "save_failed": "We couldn't save your passcode. Please try again.",
+            "setup_title": "Choose a 6-digit passcode",
+            "unlock_title": "Enter your passcode",
+            "unlocking": "Unlocking…",
+            "verify_title": "Enter your passcode",
+            "wrong": "Wrong passcode. Try again."
+        }
+    },
+    "send_funds": {
+        "close_account": {
+            "body": "This account has no opted-in assets, so you can close it and send the full balance. Some exchanges don't accept transactions that close an account. If you keep the account open, the minimum balance of {{minBalance}} ALGO stays in it.",
+            "title": "Close Account"
+        },
+        "confirmation": {
+            "recipient_below_mbr": {
+                "body": "The recipient needs at least {{min}} ALGO after this transaction to meet the Algorand minimum balance requirement.",
+                "title": "Amount Below Recipient Minimum"
+            }
+        },
+        "input": {
+            "min_balance_amount": "Based on your account configuration, your minimum balance is {{minBalance}}.",
+            "min_balance_body": "By hitting continue, your transaction amount will be updated to maintain the Algorand Blockchain's minimum required balance. You'll be able to preview this change in the next step.",
+            "min_balance_title": "Min Balance",
+            "rekeyed_min_balance_amount": "This account is rekeyed and must keep its minimum balance of {{minBalance}}.",
+            "rekeyed_min_balance_body": "By hitting continue, your transaction amount will be updated to keep the required minimum balance. A rekeyed account can't be closed.",
+            "rekeyed_min_balance_title": "Min Balance"
+        }
+    },
+    "signing": {
+        "arbitrary_data_view": {
+            "body": "Data Signing Request"
+        },
+        "arc60_view": {
+            "siwa_invalid": "This authentication request is malformed and cannot be signed.",
+            "title": "Authentication Request"
+        },
+        "cannot_sign": {
+            "signer_key_missing_body": "This transaction must be signed by {{authAddress}}’s own key, which isn’t in this wallet."
+        },
+        "sign_in": {
+            "title": "Sign in to {{domain}}"
+        }
+    },
+    "swap": {
+        "execution": {
+            "enable_network_failed_body": "Couldn't enable {{network}} on your account, so the swap didn't start.",
+            "quantum_fee_unsupported": "Quantum accounts can't swap yet. The swap fee is set by our servers and doesn't cover the higher fee a quantum signature needs.",
+            "quantum_multisig_unsupported": "Quantum accounts can't swap from a shared account. Quantum keys can't take part in multisignature signing."
+        },
+        "history": {
+            "list": {
+                "item": {
+                    "status": {
+                        "failed": "Failed",
+                        "in_progress": "In progress",
+                        "refunded": "Refunded"
+                    }
+                }
+            }
+        }
+    },
+    "transactions": {
+        "list_item": {
+            "add_liquidity": "Add liquidity",
+            "app_call": "App Call",
+            "approval": "Approval",
+            "approval_for": "Spender: {{spender}}",
+            "approve_all": "Approve all {{collection}}",
+            "approve_asset": "Approve {{asset}}",
+            "asset_config": "Asset Configuration",
+            "asset_freeze": "Asset Freeze",
+            "borrow": "Borrow",
+            "bridge": "Bridge",
+            "cancel_transaction": "Cancel transaction",
+            "collect_fees": "Collect fees",
+            "contract_call": "Contract Call",
+            "contract_call_named": "Contract: {{method}}",
+            "contract_interaction": "Contract interaction",
+            "default": "Transaction",
+            "heartbeat": "Heartbeat",
+            "inner_transaction_count": "{{innerCount}} inner txns",
+            "interpreted_title": "{{title}}",
+            "key_registration": "Key Registration",
+            "nft_batch_subtitle": "{{collection}} · {{count}} items",
+            "nft_subtitle": "{{collection}} #{{tokenId}}",
+            "opt_in": "Opt-in",
+            "opt_out": "Opt-out",
+            "receive": "Receive",
+            "remove_liquidity": "Remove liquidity",
+            "repay": "Repay",
+            "revoke_approval": "Revoke approval",
+            "send": "Send",
+            "state_proof": "State Proof",
+            "supply": "Supply",
+            "swap": "Swap",
+            "swap_pair": "Swap {{from}} → {{to}}",
+            "unlimited_approval_for": "Unlimited · Spender: {{spender}}",
+            "unwrap": "Unwrap",
+            "withdraw": "Withdraw",
+            "wrap": "Wrap"
+        },
+        "notice": {
+            "failed": "Failed",
+            "pending": "Pending since {{since}}",
+            "replaced": "Replaced by another transaction",
+            "replacement_not_needed": "Not needed: the original transaction confirmed first"
+        }
+    },
+    "bootstrap": {
+        "loading": "Starting up",
+        "updating_data": "Updating your data. This may take a minute, please keep the app open.",
+        "error": {
+            "title": "App Launch Failed",
+            "body": "There was an error starting the app. Please try restarting it. If the issue persists, contact support.\n\nYour funds are safe on the blockchain.",
+            "retry": "Try again"
+        },
+        "keystore_error": {
+            "title": "Wallet Data Error",
+            "body": "{{brandName}} couldn't read some of the wallet data stored on this device, so it can't start safely. Please contact support before reinstalling the app: reinstalling can remove accounts that exist only on this device.\n\nYour funds are safe on the blockchain."
+        }
+    },
+    "backup": {
+        "intro": {
+            "title": "Back up your recovery phrase",
+            "body": "Your recovery phrase is the only way to restore your wallet if you lose this phone or delete this app. Write it down and keep it somewhere safe.",
+            "back_up_now": "Back up now",
+            "later": "Later"
+        },
+        "show_phrase": {
+            "title": "Your recovery phrase",
+            "body": "Write these words down in order, on paper. Never share them: anyone who has them controls your funds.",
+            "continue": "I've written it down",
+            "done": "Done",
+            "error": "We couldn't read your recovery phrase. Please try again."
+        },
+        "verify_phrase": {
+            "title": "Check your recovery phrase",
+            "body": "Pick the right word for each position.",
+            "select_word": "Select word #{{number}}",
+            "submit": "Verify",
+            "wrong": "Those words don't match your recovery phrase.",
+            "read_error": "We couldn't read your recovery phrase. Please try again."
+        },
+        "done": {
+            "title": "Your wallet is ready",
+            "body": "You can find your recovery phrase in Settings at any time.",
+            "cta": "Go to wallet"
+        },
+        "reminder": {
+            "title": "Back up your recovery phrase",
+            "body": "Without it, you can't restore your wallet if you lose this phone.",
+            "action": "Back up now"
+        }
+    },
+    "portfolio": {
+        "title": "Total balance",
+        "partial_total": "Leaves out assets without a price",
+        "no_fiat_total": "Test network balances don't count toward your total",
+        "send": "Send",
+        "receive": "Receive",
+        "empty_title": "Your wallet is empty"
+    },
+    "receive": {
+        "title": "Receive",
+        "copy": "Copy address",
+        "copied": "Copied",
+        "qr_label": "QR code for your {{chain}} address",
+        "network_note": "Only send {{chain}} assets to this address",
+        "unavailable_title": "Can't receive here",
+        "unavailable_body": "This wallet has no address on a network that can receive."
+    },
+    "send": {
+        "select_asset": {
+            "title": "Choose an asset",
+            "empty_title": "You have no assets to send"
+        },
+        "recipient": {
+            "title": "Recipient",
+            "label": "Address",
+            "placeholder": "Paste or scan an address",
+            "paste": "Paste",
+            "scan": "Scan QR code",
+            "continue": "Continue",
+            "errors": {
+                "invalid": "Enter a valid {{chain}} address",
+                "self": "You can't send to your own address"
+            }
+        },
+        "scan": {
+            "title": "Scan QR code",
+            "permission_denied": "Allow camera access in Settings to scan a QR code.",
+            "no_camera": "This device has no camera to scan with.",
+            "invalid_title": "Invalid QR code",
+            "no_address": "This QR code doesn't contain a wallet address.",
+            "other_chain": "This is an address on {{chain}}."
+        },
+        "poisoning": {
+            "title": "Check this address",
+            "lookalike_body": "This address looks like one you know, but it isn't the same. Scammers create addresses that start or end with the same characters to trick you into copying theirs. Compare every character before you continue.",
+            "dust_body": "This address has only sent you tiny amounts, and you've never sent anything to it. Scammers do this so their address shows up in your history, hoping you'll copy it by mistake.",
+            "recipient_label": "Sending to",
+            "similar_to_label": "Similar to",
+            "acknowledge": "I've checked the full address",
+            "confirm": "Continue"
+        },
+        "safety": {
+            "checking": "Checking the recipient…",
+            "look_alike_title": "This address looks like one you know",
+            "look_alike_body": "It starts and ends like an address you know, but the characters in between are different. Scammers create look-alike addresses to trick you. Compare the full addresses below.",
+            "look_alike_recipient_label": "You're sending to",
+            "known_own_account": "Your account {{name}}",
+            "known_watched_account": "Account {{name}} in your wallet",
+            "known_contact": "Your contact {{name}}",
+            "known_history": "An address in your history",
+            "look_alike_acknowledge": "I've checked the full address and want to send to it",
+            "first_send_title": "First send to this address",
+            "first_send_body": "You haven't sent to this address on this network before. Make sure it's the right one."
+        },
+        "amount": {
+            "title": "Amount",
+            "label": "Amount",
+            "max": "Max",
+            "available": "Up to {{amount}}",
+            "continue": "Continue",
+            "errors": {
+                "empty": "Enter an amount",
+                "zero": "Enter an amount above zero",
+                "exceeds_spendable": "That's more than you can send",
+                "too_many_decimals": "{{symbol}} allows up to {{decimals}} decimals"
+            }
+        },
+        "review": {
+            "title": "Review",
+            "amount": "Amount",
+            "to": "To",
+            "fee": "Network fee",
+            "fee_pending": "Calculating…",
+            "total": "Total",
+            "confirm": "Send",
+            "fee_error_title": "Couldn't get the network fee",
+            "fee_shortfall_title": "Not enough {{symbol}} for the fee",
+            "fee_shortfall_body": "Your {{symbol}} balance can't cover this send and its network fee."
+        },
+        "result": {
+            "processing_title": "Sending",
+            "processing_body": "Keep the app open while the transaction is sent.",
+            "success_title": "Sent",
+            "success_body": "It can take a moment to show in your activity.",
+            "view_transaction": "View transaction",
+            "back_to_review": "Back to review",
+            "done": "Done"
+        },
+        "errors": {
+            "failed_title": "Send failed",
+            "failed_body": "The transaction couldn't be sent. Please try again.",
+            "unknown_outcome_title": "Send status unknown",
+            "unknown_outcome_body": "We couldn't confirm whether this transaction went through. Check your activity before you send again.",
+            "not_opted_in_title": "Recipient can't receive this asset",
+            "not_opted_in_body": "The recipient's account can't receive this asset yet. Ask them to add it to their account, then try again."
+        }
+    },
+    "activity": {
+        "title": "Activity",
+        "empty_title": "No activity yet",
+        "load_failed": "Couldn't load your activity",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "status": {
+            "pending": "Pending",
+            "confirmed": "Completed",
+            "failed": "Failed",
+            "replaced": "Replaced by another transaction"
+        },
+        "search_older": "Search older"
+    },
+    "transaction": {
+        "title": "Transaction",
+        "status": "Status",
+        "date": "Date",
+        "from": "From",
+        "to": "To",
+        "id": "Transaction ID",
+        "view_on_explorer": "View on explorer",
+        "not_found": "This transaction isn't in your activity"
+    },
+    "settings": {
+        "title": "Settings",
+        "rows": {
+            "currency": "Currency",
+            "language": "Language",
+            "security": "Passcode & biometrics",
+            "recovery_phrase": "Recovery phrase",
+            "about": "About",
+            "remove_wallet": "Remove wallet"
+        },
+        "currency": {
+            "title": "Currency",
+            "description": "Your balances and totals are shown in {{currency}}.",
+            "search_label": "Search",
+            "search_placeholder": "Currency name or code",
+            "no_results": "No matching currencies",
+            "offline_rate_title": "Rate unavailable offline",
+            "offline_rate_body": "{{currency}} amounts can't be shown until you're back online. Your choice has been saved."
+        },
+        "language": {
+            "title": "Language",
+            "system": "System default"
+        },
+        "security": {
+            "title": "Passcode & biometrics",
+            "change_passcode": "Change passcode",
+            "passcode_changed": "Your passcode has been changed.",
+            "biometrics": "Unlock with biometrics",
+            "biometrics_error": "Biometrics couldn't be turned on. Check that they're set up on this device, then try again.",
+            "biometrics_weak": "Unlocking needs a fingerprint or another strong biometric. Add one in your device settings, then try again.",
+            "biometrics_unconfirmed": "Your device's biometrics are locked. Unlock your device with its passcode, then try again."
+        },
+        "remove_wallet": {
+            "title": "Remove wallet",
+            "body": "This deletes your wallet and its keys from this device. Your funds stay on the network, but you can only get back into this wallet with your recovery phrase.",
+            "warning": "Make sure your recovery phrase is written down before you continue.",
+            "not_backed_up_title": "Your recovery phrase isn't backed up",
+            "not_backed_up_body": "Without it, a removed wallet and its funds can't be recovered. Back it up before you remove this wallet.",
+            "back_up_first": "Back up first",
+            "confirm": "Remove wallet",
+            "failed": "Your wallet couldn't be removed. Please try again."
+        },
+        "about": {
+            "title": "About",
+            "version": "Version {{version}} ({{build}})",
+            "support": "Support",
+            "terms": "Terms of service",
+            "privacy": "Privacy policy"
+        }
+    }
+}
