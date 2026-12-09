@@ -4,6 +4,9 @@ Five mechanisms change stored data on upgrade. Each decides when to delete, what
 and who hears about the outcome. Answering differently per mechanism loses keys in the gaps, so this
 record fixes one answer in one kit and the invariants its lint rules enforce.
 
+This is the contract the kit is built to, not a description of code that exists: each piece and each
+"Checked by" check lands with its code, so search for a symbol before relying on it.
+
 ## Mechanisms
 
 | Id                | Runner                                                                                                                                               | Done marker                                                                                                         | Marker unchanged by                                                                                                                                                         | Where                                                                                                                   |
@@ -44,9 +47,10 @@ record fixes one answer in one kit and the invariants its lint rules enforce.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at
    the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which CI rejects
    if a line changes or disappears. The hash covers the SQL file, the keystore preflight or repairs
-   module file, the legacy-import step file, or a store's `<store>.v<n>.migration.ts` file. Inline
-   store migrations that shipped before the file convention and upstream `keystore-core` revisions
-   are not hashed; the lock starts with the next migration of each.
+   module file, or a store's `<store>.v<n>.migration.ts` file. Inline store migrations that shipped
+   before the file convention and upstream `keystore-core` revisions are not hashed; the lock starts
+   with the next migration of each. A legacy-import step is fixed in place and re-run by bumping its
+   version in `stepVersions.ts`, so instead of a hash CI rejects a step-file change without a bump.
 6. **Every released persisted format has a fixture, and every key that signed before an upgrade
    signs after it.** Checked by: the harness, replaying from every release under "Decided questions".
 7. **The oldest bytes before an unreleased snapshot's migrations are on disk before any migration's
@@ -57,10 +61,9 @@ record fixes one answer in one kit and the invariants its lint rules enforce.
 8. **No event carries a secret, address, name, key id or raw error message.** Checked by: the closed
    event type (a type test); `pera/no-secret-in-logs`.
 
-The boot-time passes `resealLegacyMaterial`, `repairQuantumMaterial` and the passkey split rerun on
-launches outside the ledger (`runKeystoreMaintenance` in `extensions/provider/src/singleton.ts`).
-They belong to `keystore` as `keystore-maintenance/<pass>`, are not locked, and their caller is
-their runner.
+The boot-time passes `resealLegacyMaterial`, `repairQuantumMaterial` and the passkey split run outside
+the ledger (`runKeystoreMaintenance` in `extensions/provider/src/singleton.ts`). They belong to
+`keystore` as `keystore-maintenance/<pass>`, are not locked, and their caller is their runner.
 
 ## Outcomes
 
@@ -107,9 +110,9 @@ Helpers, all exported from `@perawallet/wallet-core-shared`:
   failed }): R`; `unreachableRead(result: never): never`, the throwing `default` of a `switch`
 - `treatFailedAsAbsent<T>(result, because: string): ReadResult<T>`, the only collapse of `failed` into
   `absent`; `because` stays on the device
-- `parseBridgedRead<T>(raw: unknown, parseValue: (value: unknown) => T): ReadResult<T>`. A non-object,
-  an unknown `status` or an unknown `reason` gives `failed` with `unknown`. A `read` with a missing or null `value`,
-  or a `parseValue` that throws, gives `failed` with `corrupt`.
+- `parseBridgedRead<T>(raw: unknown, parseValue: (value: unknown) => T): ReadResult<T>`: a non-object,
+  unknown `status` or unknown `reason` gives `failed`/`unknown`; a `read` with a missing or null
+  `value`, or a `parseValue` that throws, gives `failed`/`corrupt`.
 
 ### Wire shape
 
@@ -137,9 +140,10 @@ Bytes cross as base64, as `putBytes` (Swift) and `putBytesOrNull` (Kotlin) do.
 | `unavailable`   | `SQLiteCantOpenDatabaseException`, `IOException`, a store that is present but cannot be opened                                                       |
 | `unknown`       | Anything else                                                                                                                                        |
 
-In `LegacyMigrationData` (`extensions/platform/src/migration/models/index.ts`), each secret field
-(`secretKey`, `entropy`, `privateKey`) is a `ReadResult<Uint8Array>` and each store-level collection
-crosses as a bridged read. Both are decoded in `extensions/platform-react-native/src/services/migration.ts`.
+`LegacyMigrationData` (`extensions/platform/src/migration/models/index.ts`) types `secretKey`,
+`entropy` and `privateKey` as `Nullable<Uint8Array>`, and nothing decodes a bridged read. The contract
+makes each a `ReadResult<Uint8Array>` and each store-level collection a bridged read, decoded in
+`extensions/platform-react-native/src/services/migration.ts`.
 
 ## Outcome reporter
 
@@ -171,17 +175,14 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 
 Functions:
 
-- `reportMigrationOutcome(event): void` never throws. With no sink bound it buffers the first
-  `MIGRATION_EVENT_BUFFER_LIMIT` = 200 events, because keystore revisions run before
-  `provider.initialize()`.
-- `setMigrationOutcomeSink(sink: Nullable<MigrationOutcomeSink>): void` binds the sink and flushes the
-  buffer in order.
-- `migrationGroupingKey(event): string` returns
-  `migration:<mechanism>:<migrationId>:<operation>:<outcome>:<reason|none>`.
-- `migrationId(value: string): MigrationId` throws unless `value` matches
-  `/^[a-z0-9][a-z0-9_./-]{0,79}$/i`. `MigrationId` is a branded string and casting to it is banned, as
-  for `I18nKey` (`i18nKey` in `@perawallet/wallet-core-chain-contract`), by `pera/no-migration-id-cast`.
-  The argument is built only from code constants.
+- `reportMigrationOutcome(event): void` never throws. With no sink bound it buffers the first 200
+  events (`MIGRATION_EVENT_BUFFER_LIMIT`), because keystore revisions run before `provider.initialize()`.
+- `setMigrationOutcomeSink(sink: Nullable<MigrationOutcomeSink>): void` binds and flushes in order.
+- `migrationGroupingKey(event)` gives `migration:<mechanism>:<migrationId>:<operation>:<outcome>:<reason|none>`.
+- `migrationId(value: string): MigrationId` throws unless `value` matches `/^[a-z0-9][a-z0-9_./-]{0,79}$/i`,
+  and its argument is built only from code constants. `MigrationId` is a branded string and casting to
+  it is banned by `pera/no-migration-id-cast`, as for `I18nKey` (`i18nKey` in
+  `@perawallet/wallet-core-chain-contract`).
 
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;
@@ -290,9 +291,9 @@ passes `readValue([])`), and keys of an account the user removed in the app (`re
 in `packages/migrate/src/store/migrationGateStore.ts`). Any other secret with no replacement refuses
 with `no-replacement`.
 
-The platform delete entry points take the token: `MigrationService.wipeLegacyData(authorization:
-DeleteAuthorization): Promise<void>` and `MigrationService.wipeOrphanedLegacySecrets(authorization:
-DeleteAuthorization): Promise<boolean>`.
+The platform delete entry points take no argument; the contract adds the token as the first
+parameter: `MigrationService.wipeLegacyData(authorization: DeleteAuthorization): Promise<void>` and
+`MigrationService.wipeOrphanedLegacySecrets(authorization: DeleteAuthorization): Promise<boolean>`.
 
 ## Snapshot
 
