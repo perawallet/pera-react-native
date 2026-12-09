@@ -21,6 +21,7 @@ import {
     logger,
     toError,
     type Nullable,
+    type ReadFailureReason,
 } from '@perawallet/wallet-core-shared'
 import type {
     LegacyAccount,
@@ -147,7 +148,7 @@ export const runMigrationLoop = async (
             }
             if (!hasReadableLegacyKey(account)) {
                 // Leave the record as it is: it may be the only copy the user can see.
-                const reason = unreadLegacyKeyReason(account.secretKey)
+                const reason = unreadKeyReason(account)
                 logger.error(
                     'Existing account has no key and its Pera 6 key is unread',
                     { address: account.address, reason },
@@ -265,6 +266,9 @@ export const runMigrationLoop = async (
 
     return summary
 }
+
+const unreadKeyReason = (account: LegacyAccount): ReadFailureReason =>
+    unreadLegacyKeyReason(account.secretKey)
 
 const hasReadableLegacyKey = (account: LegacyAccount): boolean =>
     (isRead(account.secretKey) && account.secretKey.value.length > 0) ||

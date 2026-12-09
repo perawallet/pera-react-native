@@ -136,7 +136,7 @@ MigrationMechanism   = 'sqlite' | 'persisted-store' | 'keystore' | 'legacy-impor
 MigrationOperation   = 'run' | 'delete' | 'snapshot' | 'restore' | 'release'
 MigrationOutcome     = 'applied' | 'skipped' | 'deferred' | 'failed' | 'refused'
 MigrationAccountKind = 'hd' | 'single-key' | 'post-quantum' | 'hardware' | 'multisig' | 'watch'
-MigrationCounts      = { seen, changed, downgraded, failed, refused: number }
+MigrationCounts      = { seen, changed, downgraded, failed, refused, skipped: number }
 MigrationOutcomeEvent = {
   mechanism: MigrationMechanism; migrationId: MigrationId; operation: MigrationOperation
   counts?: Partial<MigrationCounts>; accounts?: Partial<Record<MigrationAccountKind, number>>
@@ -181,7 +181,7 @@ returns the production sink. It sends:
 - Every event to `crashReporting.logBreadcrumb(migrationGroupingKey(event))` and to
   `analytics.logEvent('migration_outcome', payload)`. The payload keys are `mechanism`,
   `migration_id`, `operation`, `outcome`, `reason`, `seen`, `changed`, `downgraded`, `failed`,
-  `refused` and `accounts_<kind>` (with `-` replaced by `_`).
+  `refused`, `skipped` and `accounts_<kind>` (with `-` replaced by `_`).
 - `crashReporting.recordNonFatalError(new MigrationOutcomeError(event), migrationGroupingKey(event))`
   as well, when the outcome is `deferred`, `failed` or `refused`, or `counts.downgraded > 0`.
   `MigrationOutcomeError` is an `Error` whose message is the grouping key and nothing else.
@@ -210,8 +210,26 @@ refusal calls `setLegacyWipeBlock`, so the next launch is `still-blocked`:
 | `still-blocked`                                                             | `refused`  | `refused-earlier` |
 | `failed`                                                                    | `failed`   | `threw`           |
 
-The watch-only downgrade in `packages/chain-algorand/src/backup/migrate/migrateLegacyAccount.ts`
-counts into the accounts step's one `run` event, not one event per account.
+### `legacy-import` accounts
+
+The accounts step persists one result per Pera 6 address in `useMigrationGateStore`
+(`legacyImportResults`, replaced each run), as the proof the wipe reads. Never a name or an error.
+
+| Result                      | Meaning                                                            |
+| --------------------------- | ------------------------------------------------------------------ |
+| `carried-over-with-key`     | Imported, and its key is in the keystore                           |
+| `carried-over-without-key`  | Imported without a key because Pera 6 held none                    |
+| `skipped-existing-verified` | Already in the store with its key, or Pera 6 held no key           |
+| `skipped-removed`           | The user removed it in Pera 7                                      |
+| `failed`                    | Not carried over; the step stays pending and the run is `deferred` |
+
+A key Pera 6 held that reads `failed`, `absent` or empty is `failed`. Only the `keyless` route builds
+watch custody (counted as `downgraded` in the step's one `run` event): an `absent` key on an account
+with an auth address, or of type `ledger`, `joint` or `rekeyed`. A `failed` key never qualifies. An
+existing record is skipped only once its key is in the keystore; otherwise, if Pera 6's key reads, it is
+replaced, and restored if the reimport fails. A failed passkey fails the `passkeys` step, which also
+stays pending while accounts failed, since a passkey whose account did not migrate is skipped. A source
+collection whose read `failed` fails its step instead of recording an empty one.
 
 ## Verified-delete gate
 

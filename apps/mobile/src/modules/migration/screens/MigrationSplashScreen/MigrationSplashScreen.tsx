@@ -16,6 +16,7 @@ import {
     PWButton,
     PWImage,
     PWLoadingIndicator,
+    PWScrollView,
     PWText,
     PWView,
 } from '@components/core'
@@ -28,16 +29,15 @@ export const MigrationSplashScreen = () => {
     const styles = useStyles()
     const { theme } = useTheme()
     const { t } = useLanguage()
-    const {
-        status,
-        failedAccountCount,
-        handleContinue,
-        handleSkipPermanently,
-    } = useMigrationSplashScreen()
+    const { status, failedWallets, handleContinue, handleSkipPermanently } =
+        useMigrationSplashScreen()
 
-    const failureMessage = t('migration.splash.failure_message', {
-        count: failedAccountCount,
-    })
+    const failureMessage =
+        failedWallets.length > 0
+            ? t('migration.splash.failure_wallets_message', {
+                  count: failedWallets.length,
+              })
+            : t('migration.splash.failure_generic_message')
 
     return (
         <PWView style={styles.container}>
@@ -73,6 +73,27 @@ export const MigrationSplashScreen = () => {
                             testID='migration_splash_failure'
                         >
                             {failureMessage}
+                        </PWText>
+                        {failedWallets.length > 0 && (
+                            <PWScrollView style={styles.failedWallets}>
+                                {failedWallets.map(wallet => (
+                                    <PWText
+                                        key={wallet.address}
+                                        variant='body'
+                                        style={styles.footerMessage}
+                                        testID='migration_splash_failed_wallet'
+                                    >
+                                        {wallet.displayName}
+                                    </PWText>
+                                ))}
+                            </PWScrollView>
+                        )}
+                        <PWText
+                            variant='body'
+                            style={styles.footerMessage}
+                            testID='migration_splash_kept'
+                        >
+                            {t('migration.splash.failure_kept_message')}
                         </PWText>
                         <PWView style={styles.continueButton}>
                             <PWButton

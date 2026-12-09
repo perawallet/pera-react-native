@@ -76,6 +76,7 @@ vi.mock('@perawallet/wallet-core-migrate', () => ({
     }),
 }))
 
+import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
 import { useMigrationSplashScreen } from '../useMigrationSplashScreen'
 import { runMigration } from '@perawallet/wallet-core-migrate'
 
@@ -95,7 +96,7 @@ const accountsFailedResult = {
         skipped: 0,
         failed: [
             { address: 'A', name: 'one', reason: 'oops' },
-            { address: 'B', name: 'two', reason: 'oops' },
+            { address: 'LONGADDRESS1234567890', name: '  ', reason: 'oops' },
         ],
     },
     extras: null,
@@ -123,7 +124,7 @@ describe('useMigrationSplashScreen', () => {
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         expect(result.current.status).toBe('running')
-        expect(result.current.failedAccountCount).toBe(0)
+        expect(result.current.failedWallets).toEqual([])
     })
 
     it('transitions to success and dismisses after 3 seconds', async () => {
@@ -148,25 +149,31 @@ describe('useMigrationSplashScreen', () => {
         }
     })
 
-    it('transitions to failure with the account failure count', async () => {
+    it('lists the wallets that failed, by name or by truncated address when the name is empty', async () => {
         vi.mocked(runMigration).mockResolvedValue(accountsFailedResult as never)
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
             expect(result.current.status).toBe('failure')
         })
-        expect(result.current.failedAccountCount).toBe(2)
+        expect(result.current.failedWallets).toEqual([
+            { address: 'A', displayName: 'one' },
+            {
+                address: 'LONGADDRESS1234567890',
+                displayName: truncateAlgorandAddress('LONGADDRESS1234567890'),
+            },
+        ])
         expect(dismissFn).not.toHaveBeenCalled()
     })
 
-    it('reports zero failed accounts for non-account failure modes', async () => {
+    it('lists no wallets for a failure that is not an account failure', async () => {
         vi.mocked(runMigration).mockResolvedValue(otherFailureResult as never)
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
             expect(result.current.status).toBe('failure')
         })
-        expect(result.current.failedAccountCount).toBe(0)
+        expect(result.current.failedWallets).toEqual([])
     })
 
     it('moves to failure when runMigration itself throws', async () => {
@@ -176,7 +183,7 @@ describe('useMigrationSplashScreen', () => {
         await waitFor(() => {
             expect(result.current.status).toBe('failure')
         })
-        expect(result.current.failedAccountCount).toBe(0)
+        expect(result.current.failedWallets).toEqual([])
     })
 
     it('handleContinue calls dismiss', async () => {

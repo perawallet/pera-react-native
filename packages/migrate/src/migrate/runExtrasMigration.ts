@@ -15,6 +15,7 @@ import {
     isFailed,
     logger,
     toError,
+    type Optional,
     type ReadResult,
 } from '@perawallet/wallet-core-shared'
 import type { WalletConnectV1SessionKeyStore } from '@perawallet/wallet-core-walletconnect'
@@ -205,7 +206,7 @@ export const runExtrasMigration = async (
 const isSourceUnread = (
     result: ExtrasMigrationResult,
     step: ExtrasMigrationStepName,
-    read: ReadResult<number> | undefined,
+    read: Optional<ReadResult<number>>,
 ): boolean => {
     if (read === undefined || !isFailed(read)) return false
     captureFailure(

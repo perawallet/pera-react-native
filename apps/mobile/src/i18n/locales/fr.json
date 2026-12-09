@@ -5453,8 +5453,10 @@
     "migration": {
         "splash": {
             "running_message": "Transfert de vos comptes vers la nouvelle Pera Wallet. Cela peut prendre une minute, veuillez garder l’application ouverte.",
-            "failure_message_one": "Échec de la migration de {{count}} compte",
-            "failure_message_other": "Échec de la migration de {{count}} comptes",
+            "failure_wallets_message_one": "{{count}} wallet n’a pas pu être importé",
+            "failure_wallets_message_other": "{{count}} wallets n’ont pas pu être importés",
+            "failure_generic_message": "Vos comptes n’ont pas pu être importés.",
+            "failure_kept_message": "Vos données précédentes sont toujours sur cet appareil. L’import sera relancé à la prochaine ouverture de l’application.",
             "continue": "Continuer",
             "do_not_show_again": "Ne plus afficher"
         }

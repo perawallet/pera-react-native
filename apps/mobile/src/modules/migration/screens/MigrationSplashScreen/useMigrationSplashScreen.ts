@@ -11,7 +11,11 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { logger, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    truncateAlgorandAddress,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import {
     useCreateAccount,
     useImportAccount,
@@ -32,9 +36,15 @@ const SUCCESS_DISMISS_DELAY_MS = 3000
 
 export type MigrationSplashStatus = 'running' | 'success' | 'failure'
 
+export type MigrationSplashFailedWallet = {
+    address: string
+    displayName: string
+}
+
 export type UseMigrationSplashScreenResult = {
     status: MigrationSplashStatus
-    failedAccountCount: number
+    /** Wallets the import could not carry over; empty when the run failed for another reason. */
+    failedWallets: MigrationSplashFailedWallet[]
     handleContinue: () => void
     handleSkipPermanently: () => void
 }
@@ -49,7 +59,9 @@ export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
     const requestLock = useSecurityStore(state => state.requestLock)
 
     const [status, setStatus] = useState<MigrationSplashStatus>('running')
-    const [failedAccountCount, setFailedAccountCount] = useState(0)
+    const [failedWallets, setFailedWallets] = useState<
+        MigrationSplashFailedWallet[]
+    >([])
 
     const importAccountRef = useRef(importAccount)
     importAccountRef.current = importAccount
@@ -91,7 +103,7 @@ export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
             } catch (error) {
                 logger.error('[Migration] splash run threw', { error })
                 if (cancelled) return
-                setFailedAccountCount(0)
+                setFailedWallets([])
                 setStatus('failure')
                 return
             }
@@ -107,7 +119,14 @@ export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
                 return
             }
 
-            setFailedAccountCount(result.accounts?.failed.length ?? 0)
+            setFailedWallets(
+                (result.accounts?.failed ?? []).map(failure => ({
+                    address: failure.address,
+                    displayName:
+                        failure.name.trim() ||
+                        truncateAlgorandAddress(failure.address),
+                })),
+            )
             setStatus('failure')
         }
 
@@ -132,7 +151,7 @@ export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
 
     return {
         status,
-        failedAccountCount,
+        failedWallets,
         handleContinue,
         handleSkipPermanently,
     }
