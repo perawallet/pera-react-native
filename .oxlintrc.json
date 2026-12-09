@@ -120,7 +120,8 @@
     "react/exhaustive-deps": "error",
     "pera/no-algorand-sdk-imports": "error",
     "pera/prefer-lookup-map": "error",
-    "pera/no-i18n-key-cast": "error"
+    "pera/no-i18n-key-cast": "error",
+    "pera/no-migration-id-cast": "error"
   },
   "overrides": [
     {
@@ -365,6 +366,10 @@
     {
       "files": ["packages/chain-contract/src/models/i18n.ts"],
       "rules": { "pera/no-i18n-key-cast": "off" }
+    },
+    {
+      "files": ["packages/shared/src/migration/outcome-reporter.ts"],
+      "rules": { "pera/no-migration-id-cast": "off" }
     },
     {
       "files": ["packages/*/src/**"],
