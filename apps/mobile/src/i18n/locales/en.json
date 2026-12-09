@@ -155,11 +155,13 @@
         "updating_data": "Updating your data. This may take a minute, please keep the app open.",
         "initialization_failed": {
             "title": "App Launch Failed",
-            "body": "There was an error initializing the app.  Please try restarting the app. If the issue persists, contact support.\n\nYour funds are safe on the blockchain.",
+            "body": "There was an error initializing the app. Please try restarting the app. Do not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost. If the issue persists, contact support.\n\nIf you have your recovery passphrase, your funds are safe on the blockchain.",
             "retry": "Try again",
+            "support": "Contact support",
+            "support_failed": "Please visit {{url}} in your browser to contact support.",
             "keystore": {
                 "title": "Wallet Data Error",
-                "body": "Pera couldn't read some of the wallet data stored on this device, so it can't start safely. Please contact support before reinstalling the app: reinstalling can remove accounts that exist only on this device.\n\nYour funds are safe on the blockchain."
+                "body": "Pera couldn't read some of the wallet data stored on this device, so it can't start safely. Do not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost. Please contact support.\n\nIf you have your recovery passphrase, your funds are safe on the blockchain."
             }
         }
     },
@@ -1518,7 +1520,7 @@
             },
             "group_too_large": {
                 "title": "Too many transactions",
-                "body": "Algorand accepts at most {{maxSize}} transactions at once. Try again with fewer."
+                "body": "Algorand accepts at most {{maxSize}} transactions at once, and this request has more. If it keeps happening, contact support."
             },
             "unknown_node_error": {
                 "title": "Transaction failed",
@@ -3373,7 +3375,10 @@
             "title": "Pera Wallet app is locked",
             "subtitle": "Too many incorrect PIN attempts",
             "tryagain_in": "Try again in",
-            "reset_button": "Reset All Data"
+            "reset_button": "Reset All Data",
+            "confirm_title": "Delete all data on this device?",
+            "confirm_message": "All wallets on this device will be removed. Any wallet whose recovery passphrase is not backed up cannot be recovered. This cannot be undone.",
+            "confirm_slide": "Slide to delete all data"
         },
         "biometric": {
             "enable_prompt_title": "Enable biometric login",

@@ -172,9 +172,9 @@ export const createV1RequestHandlers = (deps: {
                 ageMs,
             }
             if (replay === 'answered') {
-                // Error level so field occurrences reach crash reporting: the
-                // only trace of a bridge replay once it stops reaching the UI.
-                logger.error('[WC v1] dropped a replayed sign request', context)
+                // The bridge resends delivered frames as a matter of course (see
+                // WalletConnectV1AnsweredRequests), so dropping one is no fault.
+                logger.info('[WC v1] dropped a replayed sign request', context)
             } else {
                 logger.warn('[WC v1] dropped a duplicate sign request', context)
             }
@@ -356,7 +356,7 @@ export const createV1RequestHandlers = (deps: {
     // The code picks the error class: which refusals are reported, not the copy.
     const rejectionFor = (reason: string, code: GateRejectionCode): Error => {
         if (code === 'invalid-network')
-            return new WalletConnectInvalidNetworkError(reason)
+            return WalletConnectInvalidNetworkError.dappDriven(reason)
         if (code === 'session-not-found')
             return new WalletConnectInvalidSessionError(reason)
         if (code === 'invalid-request')
@@ -519,7 +519,7 @@ export const createV1RequestHandlers = (deps: {
             } else {
                 live.rejectRequest({
                     id: request.id,
-                    error: new WalletConnectInvalidNetworkError(),
+                    error: WalletConnectInvalidNetworkError.dappDriven(),
                 })
             }
         } catch (deliveryError) {

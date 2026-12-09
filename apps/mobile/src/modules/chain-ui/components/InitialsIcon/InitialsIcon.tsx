@@ -33,9 +33,11 @@ export const InitialsIcon = ({ label, size, testID }: InitialsIconProps) => {
             accessibilityLabel={label}
             testID={testID}
         >
+            {/* The circle is a fixed px size, so OS text scaling would push the letters out of it. */}
             <PWText
                 variant='captionSmall'
                 style={styles.initials}
+                allowFontScaling={false}
             >
                 {initials}
             </PWText>

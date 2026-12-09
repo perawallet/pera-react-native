@@ -12,7 +12,11 @@
 
 import { describe, expect, it } from 'vitest'
 import { AtomicTransactionComposer, makeEmptyTransactionSigner } from 'algosdk'
-import { BlockchainError, ErrorCategory } from '@perawallet/wallet-core-shared'
+import {
+    BlockchainError,
+    ErrorCategory,
+    isExpectedError,
+} from '@perawallet/wallet-core-shared'
 import {
     makeTestAddress,
     makeTestPaymentTx,
@@ -87,6 +91,12 @@ describe('describeAlgodError', () => {
             bodyKey: 'errors.algod.group_too_large.body',
             params: { maxSize: 16 },
         })
+    })
+
+    it('keeps an oversized group reportable, since Pera builds some groups itself', () => {
+        expect(
+            isExpectedError(new AlgodError('group_too_large', { maxSize: 16 })),
+        ).toBe(false)
     })
 
     it('leaves a plain Error nothing recognises to the caller', () => {

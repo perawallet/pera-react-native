@@ -45,16 +45,13 @@ const row = (
 
 describe('distinctSwapPairs', () => {
     it('keeps the newest completed swap of each pair, newest first', () => {
-        const pairs = distinctSwapPairs(
-            [
-                row('1', ['0', '7'], '2026-10-01T10:00:00Z'),
-                row('2', ['0', '7'], '2026-10-03T10:00:00Z'),
-                row('3', ['7', '0'], '2026-10-02T10:00:00Z'),
-                row('4', ['0', '9'], '2026-10-04T10:00:00Z', 'failed'),
-                row('5', null, '2026-10-05T10:00:00Z'),
-            ],
-            10,
-        )
+        const pairs = distinctSwapPairs([
+            row('1', ['0', '7'], '2026-10-01T10:00:00Z'),
+            row('2', ['0', '7'], '2026-10-03T10:00:00Z'),
+            row('3', ['7', '0'], '2026-10-02T10:00:00Z'),
+            row('4', ['0', '9'], '2026-10-04T10:00:00Z', 'failed'),
+            row('5', null, '2026-10-05T10:00:00Z'),
+        ])
 
         expect(pairs.map(pair => pair.swapDatetime)).toEqual([
             '2026-10-03T10:00:00Z',
@@ -63,20 +60,7 @@ describe('distinctSwapPairs', () => {
         expect(pairs[0].pairKey).toBe('algorand/0|algorand/7')
     })
 
-    it('stops at the limit', () => {
-        const pairs = distinctSwapPairs(
-            [
-                row('1', ['0', '7'], '2026-10-01T10:00:00Z'),
-                row('2', ['0', '8'], '2026-10-02T10:00:00Z'),
-            ],
-            1,
-        )
-
-        expect(pairs).toHaveLength(1)
-        expect(pairs[0].assetOut.assetId).toBe('8')
-    })
-
-    it('keeps every pair when no limit is given', () => {
+    it('keeps every pair', () => {
         const rows = Array.from({ length: 12 }, (_, i) =>
             row(`${i}`, ['0', `${i + 1}`], `2026-10-01T10:${10 + i}:00Z`),
         )

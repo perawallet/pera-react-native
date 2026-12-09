@@ -93,8 +93,8 @@ export class InvalidCredentialsFileError extends AppError {
     }
 }
 
-// A file iCloud hasn't downloaded or a binary file is the device's state, not a
-// fault, so it files no crash report.
+// A file iCloud hasn't downloaded, or a provider refusing the read, is the
+// device's state, not a fault, so it files no crash report.
 export class UnreadableCredentialsFileError extends AppError {
     constructor(originalError?: Error) {
         super(

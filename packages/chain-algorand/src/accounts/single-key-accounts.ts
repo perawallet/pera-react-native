@@ -24,6 +24,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     algo25PublicKeyFromSeed,
     algo25SignKeyId,
+    asUserEnteredMnemonicError,
     indicesToAlgo25Seed,
     kmsCore,
     PQ_DERIVATION_CANONICAL,
@@ -147,6 +148,16 @@ const resolveQuantumCandidatesToImport = async (
     }
 }
 
+// The phrase reaching these decodes is the one the user typed, so a bad one is
+// their mistake; any later failure stays reportable.
+const asUserEntered = async <T>(decode: () => T | Promise<T>): Promise<T> => {
+    try {
+        return await decode()
+    } catch (error) {
+        throw asUserEnteredMnemonicError(error)
+    }
+}
+
 // A quantum mnemonic is 25 words, indistinguishable from algo25 by count, so
 // the caller must pick quantum explicitly. Re-importing on a fresh device could
 // land on either derivation's address depending on which tool minted the
@@ -157,7 +168,9 @@ const importQuantum = async (
     scope: ChainScope,
     save: Save,
 ): Promise<WalletAccount[]> => {
-    const entropy = indicesToAlgo25Seed(mnemonicIndices)
+    const entropy = await asUserEntered(() =>
+        indicesToAlgo25Seed(mnemonicIndices),
+    )
     let candidates: QuantumAddressCandidate[]
     try {
         candidates = quantumAddressCandidates(
@@ -224,9 +237,9 @@ const importAlgo25 = async (
     scope: ChainScope,
     save: Save,
 ): Promise<WalletAccount> => {
-    const { seedKey, publicKey } = await kmsCore.createAlgo25Key({
-        mnemonicIndices,
-    })
+    const { seedKey, publicKey } = await asUserEntered(() =>
+        kmsCore.createAlgo25Key({ mnemonicIndices }),
+    )
     const minted: MintedAccount = {
         account: buildAccount({
             custody: { kind: 'local', seed: null },

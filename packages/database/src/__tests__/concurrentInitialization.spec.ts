@@ -16,7 +16,12 @@ import type {
     Database,
     DatabaseService,
 } from '@perawallet/wallet-extension-platform'
-import { initializeDatabase, resetDatabase } from '../database'
+import {
+    deleteDatabase,
+    getDatabase,
+    initializeDatabase,
+    resetDatabase,
+} from '../database'
 import { runMigrations } from '../migrator'
 import { migrations } from '../migrations'
 import { createTestDatabase } from '../test-utils'
@@ -79,5 +84,58 @@ describe('initializeDatabase with a second caller mid-migration', () => {
         expect(onUpgradeStartA).toHaveBeenCalledTimes(1)
         expect(onUpgradeStartB).toHaveBeenCalledTimes(1)
         expect(await countAppliedMigrations(db)).toBe(tags.length)
+    })
+
+    it('starts a fresh run after a reset and lets the orphaned one neither install its handle nor migrate', async () => {
+        let releaseFirstOpen: (value: Database) => void = () => {}
+        vi.mocked(service.getDatabase).mockImplementationOnce(
+            () =>
+                new Promise<Database>(resolve => {
+                    releaseFirstOpen = resolve
+                }),
+        )
+        const orphaned = initializeDatabase(service)
+
+        resetDatabase()
+        releaseFirstOpen(db)
+        await orphaned
+
+        expect(() => getDatabase()).toThrow('Database not initialized')
+        expect(await countAppliedMigrations(db).catch(() => 0)).toBe(0)
+
+        await initializeDatabase(service)
+
+        expect(service.getDatabase).toHaveBeenCalledTimes(2)
+        expect(getDatabase()).toBe(db)
+        expect(await countAppliedMigrations(db)).toBe(
+            Object.keys(migrations).length,
+        )
+    })
+
+    it('starts a fresh run for a call made while the file is being deleted', async () => {
+        let releaseFirstOpen: (value: Database) => void = () => {}
+        vi.mocked(service.getDatabase).mockImplementationOnce(
+            () =>
+                new Promise<Database>(resolve => {
+                    releaseFirstOpen = resolve
+                }),
+        )
+        let finishDelete: () => void = () => {}
+        vi.mocked(service.delete).mockImplementationOnce(
+            () =>
+                new Promise<void>(resolve => {
+                    finishDelete = resolve
+                }),
+        )
+        const orphaned = initializeDatabase(service)
+        const deleting = deleteDatabase(service)
+
+        const next = initializeDatabase(service)
+        releaseFirstOpen(db)
+        finishDelete()
+        await Promise.all([orphaned, deleting, next])
+
+        expect(service.getDatabase).toHaveBeenCalledTimes(2)
+        expect(getDatabase()).toBe(db)
     })
 })

@@ -155,11 +155,13 @@
         "updating_data": "Actualizando tus datos. Puede tardar un minuto, mantén la app abierta.",
         "initialization_failed": {
             "title": "No se pudo iniciar la app",
-            "body": "Se produjo un error al inicializar la app.  Prueba a reiniciarla. Si el problema continúa, contacta con soporte.\n\nTus fondos están seguros en la blockchain.",
+            "body": "Se produjo un error al inicializar la app. Prueba a reiniciar la app. No elimines ni reinstales la app y no borres sus datos: las claves de tus wallets están guardadas en este dispositivo y podrían perderse. Si el problema continúa, contacta con soporte.\n\nSi tienes tu passphrase de recuperación, tus fondos están seguros en la blockchain.",
             "retry": "Reintentar",
+            "support": "Contactar con soporte",
+            "support_failed": "Visita {{url}} en tu navegador para contactar con soporte.",
             "keystore": {
                 "title": "Error en los datos de la wallet",
-                "body": "Pera no pudo leer parte de los datos de la wallet guardados en este dispositivo, por lo que no puede iniciarse de forma segura. Contacta con soporte antes de reinstalar la app: al reinstalarla podrían perderse las cuentas que solo existen en este dispositivo.\n\nTus fondos están seguros en la blockchain."
+                "body": "Pera no pudo leer parte de los datos de la wallet guardados en este dispositivo, por lo que no puede iniciarse de forma segura. No elimines ni reinstales la app y no borres sus datos: las claves de tus wallets están guardadas en este dispositivo y podrían perderse. Contacta con soporte.\n\nSi tienes tu passphrase de recuperación, tus fondos están seguros en la blockchain."
             }
         }
     },
@@ -1518,7 +1520,7 @@
             },
             "group_too_large": {
                 "title": "Demasiadas transacciones",
-                "body": "Algorand acepta como máximo {{maxSize}} transacciones a la vez. Inténtalo de nuevo con menos."
+                "body": "Algorand acepta como máximo {{maxSize}} transacciones a la vez y esta solicitud tiene más. Si sigue ocurriendo, contacta con soporte."
             },
             "unknown_node_error": {
                 "title": "Transacción fallida",
@@ -3373,7 +3375,10 @@
             "title": "La app de Pera Wallet está bloqueada",
             "subtitle": "Demasiados intentos de PIN incorrectos",
             "tryagain_in": "Vuelve a intentarlo en",
-            "reset_button": "Restablecer todos los datos"
+            "reset_button": "Restablecer todos los datos",
+            "confirm_title": "¿Eliminar todos los datos de este dispositivo?",
+            "confirm_message": "Se eliminarán todas las wallets de este dispositivo. Cualquier wallet cuya passphrase de recuperación no tenga copia de seguridad no se podrá recuperar. Esta acción no se puede deshacer.",
+            "confirm_slide": "Desliza para eliminar todos los datos"
         },
         "biometric": {
             "enable_prompt_title": "Activar el inicio de sesión biométrico",
