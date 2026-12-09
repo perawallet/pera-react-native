@@ -490,6 +490,53 @@ describe('useDeviceRegistration', () => {
         })
     })
 
+    test('sends nothing while canRegister says no, and registers on the retry edge once it says yes', async () => {
+        let hasCredential = false
+        const canRegister = vi.fn(async () => hasCredential)
+        let fireEdge: () => void = () => undefined
+        const subscribeToRetryEdge = (onEdge: () => void) => {
+            fireEdge = onEdge
+            return () => {
+                fireEdge = () => undefined
+            }
+        }
+
+        const { useDeviceRegistration } =
+            await import('../useDeviceRegistration')
+        const { useDeviceStore } = await import('../../store')
+        const accounts = [registration('acct-1')]
+        renderHook(() =>
+            useDeviceRegistration(accounts, {
+                subscribeToRetryEdge,
+                canRegister,
+            }),
+        )
+        await waitFor(() => {
+            expect(
+                useDeviceStore.getState().pendingRegistrationDeployments,
+            ).toContain('live')
+        })
+
+        act(() => focusManager.setFocused(false))
+        act(() => focusManager.setFocused(true))
+        await waitFor(() => {
+            expect(canRegister).toHaveBeenCalledTimes(2)
+        })
+        expect(mockRegisterDevice).not.toHaveBeenCalled()
+
+        hasCredential = true
+        act(() => fireEdge())
+
+        await waitFor(() => {
+            expect(mockRegisterDevice).toHaveBeenCalledTimes(1)
+        })
+        await waitFor(() => {
+            expect(
+                useDeviceStore.getState().pendingRegistrationDeployments,
+            ).not.toContain('live')
+        })
+    })
+
     test('retries a failed registration when the app is foregrounded', async () => {
         mockRegisterDevice.mockRejectedValueOnce(new Error('degraded link'))
 

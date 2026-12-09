@@ -35,7 +35,10 @@ import { getNavigationTheme } from '@theme/theme'
 import { WebMainRoutes } from '@routes/WebMainRoutes.web'
 import { useOnboardingExpandedFlowNavigation } from '@routes/useExpandedFlowNavigation.web'
 import { DappRequestRoutes } from '@modules/dapp'
-import { subscribeToIntegrityReady } from '@hooks/useIntegrityAccessStore.web'
+import {
+    hasIntegrityCredential,
+    subscribeToIntegrityReady,
+} from '@hooks/useIntegrityAccessStore.web'
 import { useNavigationDocumentTitle } from '@hooks/useNavigationDocumentTitle'
 import { useWebAppShell } from '../../useWebAppShell.web'
 import { ApprovalPlaceholder } from '../ApprovalPlaceholder'
@@ -122,6 +125,7 @@ export const ShellRouter = (): React.JSX.Element => {
                         that device id. */}
                     <DeviceRegistrar
                         subscribeToRetryEdge={subscribeToIntegrityReady}
+                        canRegister={hasIntegrityCredential}
                     />
                     {/* Themed so React Navigation's DefaultTheme grey background
                         doesn't paint the onboarding scene. */}
@@ -151,6 +155,7 @@ export const ShellRouter = (): React.JSX.Element => {
                 <>
                     <DeviceRegistrar
                         subscribeToRetryEdge={subscribeToIntegrityReady}
+                        canRegister={hasIntegrityCredential}
                     />
                     <MainSurfaceLifecycle />
                     <WebMainRoutes fcmToken={fcmToken} />
