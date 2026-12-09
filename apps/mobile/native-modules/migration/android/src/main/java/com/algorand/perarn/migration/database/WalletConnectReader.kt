@@ -67,7 +67,7 @@ private fun readSessionStore(context: Context): LegacyRead<Map<String, WcSession
         val root = JSONObject(file.readText())
         val out = HashMap<String, WcSessionStoreState>()
         for (topic in root.keys()) {
-            val state = root.optJSONObject(topic) ?: continue
+            val state = root.optJSONObject(topic) ?: return failedRead(place, BridgeReadFailure.CORRUPT)
             val clientData = state.optJSONObject("clientData")
             val peerData = state.optJSONObject("peerData")
             val approved = state.optJSONArray("approvedAccounts")?.let { arr ->

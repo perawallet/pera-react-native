@@ -26,7 +26,7 @@ internal fun composeSchemaReplayResults(results: Map<String, ReplayResult>): Wri
     return out
 }
 
-/** One entry per Pera 6 database file, in the order the reader opens them; the schema version is the one it read at. */
+/** One entry per Pera 6 database file, in Pera 6's database-file order; the schema version is the one it read at. */
 internal fun composeDatabaseReads(reads: List<DatabaseRead>): WritableArray {
     val out = Arguments.createArray()
     for (read in reads) {

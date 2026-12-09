@@ -12,7 +12,8 @@
 package com.algorand.perarn.migration.sharedprefs
 
 import android.content.SharedPreferences
-import com.algorand.perarn.migration.bridge.failedRead
+import com.algorand.perarn.migration.bridge.BridgeReadFailure
+import com.algorand.perarn.migration.bridge.LegacyReadLog
 import com.algorand.perarn.migration.bridge.putBoolOrNull
 import com.algorand.perarn.migration.bridge.putDoubleOrNull
 import com.algorand.perarn.migration.bridge.putIntOrNull
@@ -206,7 +207,7 @@ internal class PreferencesReader(private val prefs: SharedPreferences) {
         val all = try {
             prefs.all
         } catch (e: Exception) {
-            failedRead("shared preferences", e)
+            LegacyReadLog.failed("shared preferences", BridgeReadFailure.forThrowable(e), e)
             return out
         }
 

@@ -103,7 +103,7 @@ export interface SimulateLegacyDatabaseArgs {
 
 export type LegacyKeyFault = 'none' | 'missing' | 'wrongLength' | 'locked'
 
-/** `invalidated` replaces the key, so every blob fails its GCM tag as it does under an invalidated key. */
+/** `invalidated` replaces the key, so every blob fails its GCM tag and reads `undecryptable`. */
 export type LegacyKeystoreFault = 'none' | 'missing' | 'invalidated'
 
 export type LegacyPreSixxBlobFault = 'none' | 'corrupt' | 'partlyParseable'
@@ -181,7 +181,7 @@ export interface LegacySkippedAccountRows {
 /** One Pera 6 Android database file. */
 export interface LegacyDatabaseRead {
     dbName: string
-    /** The schema version read at, after any replay; `failed` when the file, its replay or a table read from it failed. */
+    /** The schema version read at, after any replay; `failed` when the file, its replay or a table read from it failed; for `algorand-db` that includes the WalletConnect v1 session store the sessions are joined with. */
     schemaVersion: ReadResult<number>
 }
 

@@ -107,20 +107,19 @@ internal class LegacyAccountsBlobReader(
         }
 
         val type = obj.optStringOrNull("type")
-        val detail = obj.optJSONObject("detail")
 
         return when (type) {
             "STANDARD" -> PreSixxAccountRow.Standard(
                 address, name, isBackedUp, index,
-                secretKey = detail?.let { readSecretKey(it, "secretKey") } ?: LegacyRead.Absent,
+                secretKey = readNestedSecretKey(obj, "detail"),
             )
-            "LEDGER" -> parseLedger(address, name, isBackedUp, index, detail)
+            "LEDGER" -> parseLedger(address, name, isBackedUp, index, obj.optJSONObject("detail"))
             // REKEYED collapses to Standard; rekey relationship is chain-derived.
             "REKEYED" -> PreSixxAccountRow.Standard(
                 address, name, isBackedUp, index,
-                secretKey = detail?.let { readSecretKey(it, "secretKey") } ?: LegacyRead.Absent,
+                secretKey = readNestedSecretKey(obj, "detail"),
             )
-            "REKEYED_AUTH" -> parseRekeyedAuth(address, name, isBackedUp, index, detail)
+            "REKEYED_AUTH" -> parseRekeyedAuth(address, name, isBackedUp, index, obj.optJSONObject("detail"))
             "WATCH" -> PreSixxAccountRow.Watch(address, name, isBackedUp, index)
             // Missing/unknown type → pre-3.0.2 fallback: root-level secretKey.
             else -> readSecretKey(obj, "secretKey").let { secretKey ->
@@ -160,15 +159,22 @@ internal class LegacyAccountsBlobReader(
         detail: JSONObject?,
     ): PreSixxAccountRow? {
         if (detail == null) return null
-        val authDetail = detail.optJSONObject("authDetail")
         return when (detail.optStringOrNull("authDetailType")) {
             "STANDARD" -> PreSixxAccountRow.Standard(
                 address, name, isBackedUp, index,
-                secretKey = authDetail?.let { readSecretKey(it, "secretKey") } ?: LegacyRead.Absent,
+                secretKey = readNestedSecretKey(detail, "authDetail"),
             )
-            "LEDGER" -> parseLedger(address, name, isBackedUp, index, authDetail)
+            "LEDGER" -> parseLedger(address, name, isBackedUp, index, detail.optJSONObject("authDetail"))
             else -> null
         }
+    }
+
+    // A missing or null container is `Absent`; one that is present but not an object is `corrupt`, never a keyless account.
+    private fun readNestedSecretKey(parent: JSONObject, container: String): LegacyRead<ByteArray> {
+        if (!parent.has(container) || parent.isNull(container)) return LegacyRead.Absent
+        val nested = parent.optJSONObject(container)
+            ?: return failedRead("$KEY_ALGORAND_ACCOUNTS.$container", BridgeReadFailure.CORRUPT)
+        return readSecretKey(nested, "secretKey")
     }
 
     // No key field is `Absent`; a key that is not an array of integers is `corrupt`.

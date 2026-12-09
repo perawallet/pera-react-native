@@ -9,14 +9,14 @@ A bare base64 string or `null` is not a read and decodes as `failed`/`unknown` o
 
 ## Native mapping
 
-| Result          | Source                                                                                                                                                                                                                                                                |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `absent`        | `errSecItemNotFound`, or a missing file, table, row, preference or NULL column                                                                                                                                                                                        |
-| `locked`        | `errSecInteractionNotAllowed`, `errSecUserCanceled`, `errSecAuthFailed`, `UserNotAuthenticatedException`                                                                                                                                                              |
-| `undecryptable` | `AEADBadTagException`, `KeyPermanentlyInvalidatedException`, any other `GeneralSecurityException` on decrypt, ciphertext present but its key missing                                                                                                                  |
-| `corrupt`       | Wrong length, a JSON, plist or base64 decode failure, a Keychain result that is not data, SQLite `CORRUPT`, `NOTADB`, `FORMAT` or `ERROR` (a missing column), `SQLiteDatabaseCorruptException`                                                                        |
-| `unavailable`   | `errSecMissingEntitlement`, `errSecNoAccessForItem` (wrong access group), SQLite `CANTOPEN`, `BUSY`, `LOCKED`, `IOERR`, `PERM`, `AUTH`, `READONLY`, `NOMEM` or `FULL`, `SQLiteCantOpenDatabaseException`, `IOException`, a store that is present but cannot be opened |
-| `unknown`       | Anything else                                                                                                                                                                                                                                                         |
+| Result          | Source                                                                                                                                                                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `absent`        | `errSecItemNotFound`, or a missing file, table, row, preference or NULL column                                                                                                                                                                                                             |
+| `locked`        | `errSecInteractionNotAllowed`, `errSecUserCanceled`, `errSecAuthFailed`, `UserNotAuthenticatedException`                                                                                                                                                                                   |
+| `undecryptable` | `AEADBadTagException`, `KeyPermanentlyInvalidatedException`, any other `GeneralSecurityException` on decrypt, ciphertext present but its key missing                                                                                                                                       |
+| `corrupt`       | Wrong length, a JSON, plist or base64 decode failure, a Keychain result that is not data, SQLite `CORRUPT`, `NOTADB`, `FORMAT` or `ERROR` (a missing column), `SQLiteDatabaseCorruptException`                                                                                             |
+| `unavailable`   | `errSecMissingEntitlement`, `errSecNoAccessForItem` (wrong access group), SQLite `CANTOPEN`, `BUSY`, `LOCKED`, `IOERR`, `PERM`, `AUTH`, `READONLY`, `NOMEM` or `FULL`, `SQLiteCantOpenDatabaseException`, `IOException`, `KeyStoreException`, a store that is present but cannot be opened |
+| `unknown`       | Anything else                                                                                                                                                                                                                                                                              |
 
 Every iOS Keychain query carries a non-interactive `LAContext`, so an item behind biometrics reads
 `locked` instead of prompting. SQLite codes are judged on the primary code (`code & 0xff`). A table the
@@ -41,8 +41,9 @@ missing one; a consumer that decides a deletion treats it as "may hold a key".
 ## Android reads
 
 Every database, table, decrypt and the pre-6 blob returns `LegacyRead` (`read`, `absent` or `failed`),
-mirroring Swift's `LegacyRead`. Reader code catches `Exception`, never `Throwable`, and logs only a place
-and a reason through `LegacyReadLog`, never a message or a stack trace, which can quote key material.
+mirroring Swift's `LegacyRead`. Reader code catches `Exception`, never `Throwable`, and logs only a place,
+a reason and the exception class name through `LegacyReadLog`, never a message or a stack trace, which can
+quote key material.
 
 - `DefaultDatabaseErrorHandler` deletes a corrupt database file even on a read-only open, so every open
   passes the no-op `LegacyDatabaseErrorHandler`: a file the reader cannot open stays on disk and reads

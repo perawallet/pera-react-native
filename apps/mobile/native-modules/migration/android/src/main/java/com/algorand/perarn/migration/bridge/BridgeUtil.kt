@@ -124,12 +124,6 @@ internal fun failedRead(place: String, reason: BridgeReadFailure): LegacyRead.Fa
     return LegacyRead.Failed(reason)
 }
 
-internal inline fun <T> guardedRead(place: String, block: () -> LegacyRead<T>): LegacyRead<T> = try {
-    block()
-} catch (e: Exception) {
-    failedRead(place, e)
-}
-
 /** The maps `parseBridgedRead` decodes; see `docs/MIGRATIONS.md` Wire shape. */
 internal fun <T> LegacyRead<T>.toBridgeMap(putValue: WritableMap.(key: String, value: T) -> Unit): WritableMap {
     val map = Arguments.createMap()

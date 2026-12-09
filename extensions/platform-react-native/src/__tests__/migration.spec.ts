@@ -152,7 +152,7 @@ const buildRawAndroidReads = (overrides: Record<string, unknown> = {}) =>
         android: {
             databases: [
                 { dbName: 'address_database', schemaVersion: bridgedRead(7) },
-                { dbName: 'contact_database', schemaVersion: BRIDGED_ABSENT },
+                { dbName: 'algorand-db', schemaVersion: BRIDGED_ABSENT },
             ],
             preSixxAccounts: BRIDGED_ABSENT,
             skippedAccountRows: {
@@ -914,7 +914,7 @@ describe('RNMigrationService', () => {
                                         schemaVersion: bridgedFailed('corrupt'),
                                     },
                                     {
-                                        dbName: 'contact_database',
+                                        dbName: 'algorand-db',
                                         schemaVersion: bridgedRead(3),
                                     },
                                 ],
@@ -937,7 +937,7 @@ describe('RNMigrationService', () => {
                             schemaVersion: readFailed('corrupt'),
                         },
                         {
-                            dbName: 'contact_database',
+                            dbName: 'algorand-db',
                             schemaVersion: readValue(3),
                         },
                     ],

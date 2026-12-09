@@ -49,7 +49,7 @@ internal class AesKeystoreEncryptor {
         }
     }
 
-    // A fresh key makes every blob encrypted under the old one fail its GCM tag, as an invalidated key does.
+    // A fresh key makes every blob encrypted under the old one fail its GCM tag, so they read `undecryptable` as under an invalidated key.
     fun replaceKey() {
         deleteKey()
         ensureKey()
