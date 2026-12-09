@@ -23,13 +23,22 @@ import {
 import { makeUnsignedTransaction } from '../../__tests__/transactions'
 import type { SignRequest } from '../../models'
 
-const { mockStorage } = vi.hoisted(() => ({
-    mockStorage: {
-        getItem: vi.fn(),
-        setItem: vi.fn(),
-        removeItem: vi.fn(),
-    },
-}))
+// Backed by a map because a migration's snapshot is read back from storage.
+const { mockStorage } = vi.hoisted(() => {
+    const data = new Map<string, string>()
+    return {
+        mockStorage: {
+            data,
+            getItem: vi.fn((key: string) => data.get(key) ?? null),
+            setItem: vi.fn((key: string, value: string) => {
+                data.set(key, value)
+            }),
+            removeItem: vi.fn((key: string) => {
+                data.delete(key)
+            }),
+        },
+    }
+})
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     const original =
@@ -49,6 +58,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 describe('SigningStore', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mockStorage.data.clear()
         useSigningStore.getState().resetState()
     })
 
@@ -280,6 +290,7 @@ describe('SigningStore writes before hydration', () => {
     const loadStore = async () => {
         vi.resetModules()
         vi.clearAllMocks()
+        mockStorage.data.clear()
         return import('../store')
     }
 
