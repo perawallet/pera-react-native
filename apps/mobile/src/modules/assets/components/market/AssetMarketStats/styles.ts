@@ -18,6 +18,7 @@ export const useStyles = makeStyles(theme => ({
     },
     statsContainer: {
         flexDirection: 'row',
+        gap: theme.spacing.lg,
     },
     label: {
         color: theme.colors.textGray,
@@ -27,7 +28,8 @@ export const useStyles = makeStyles(theme => ({
         color: theme.colors.textMain,
     },
     itemContainer: {
-        width: '50%',
+        flex: 1,
+        minWidth: 0,
         gap: theme.spacing.sm,
     },
     labelContainer: {
