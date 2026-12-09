@@ -11,6 +11,7 @@
  */
 
 import Foundation
+import LocalAuthentication
 import Security
 
 enum KeychainFixture {
@@ -23,6 +24,28 @@ enum KeychainFixture {
         try writeAlgo25SecretKey()
         try writeHdWalletSeed()
         try writeHdAddressKeys()
+    }
+
+    /// One item sealed behind Face ID, as Pera 6 kept some secrets, to check the wipe removes it without a prompt.
+    /// Reading its attributes needs no authentication, so the wiper lists it like any other item. Only when biometrics
+    /// are enrolled: adding the item fails otherwise.
+    static func generateBiometryGatedItem() throws {
+        guard LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return }
+        var error: Unmanaged<CFError>?
+        guard let accessControl = SecAccessControlCreateWithFlags(
+            nil,
+            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            .biometryAny,
+            &error
+        ) else {
+            throw LegacyMigrationError.keychain(errSecParam, "SecAccessControlCreateWithFlags")
+        }
+        try write(
+            service: LegacyMigrationConstants.KeychainService.biometricStorage,
+            account: "fixture.biometry-gated",
+            data: Data("gated".utf8),
+            accessControl: accessControl
+        )
     }
 
     private static func writePin() throws {
@@ -89,21 +112,35 @@ enum KeychainFixture {
         }
     }
 
-    private static func write(service: String, account: String, data: Data) throws {
+    private static func write(
+        service: String,
+        account: String,
+        data: Data,
+        accessControl: SecAccessControl? = nil
+    ) throws {
+        guard let accessGroup = LegacyKeychainAccessGroup.resolve() else {
+            throw LegacyMigrationError.keychain(errSecMissingEntitlement, "resolve Pera 6 access group")
+        }
         let deleteQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
+            kSecAttrAccessGroup as String: accessGroup,
         ]
         SecItemDelete(deleteQuery as CFDictionary)
 
-        let addQuery: [String: Any] = [
+        var addQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
+            kSecAttrAccessGroup as String: accessGroup,
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlocked,
         ]
+        if let accessControl {
+            addQuery[kSecAttrAccessControl as String] = accessControl
+        } else {
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
+        }
         let status = SecItemAdd(addQuery as CFDictionary, nil)
         guard status == errSecSuccess else {
             throw LegacyMigrationError.keychain(

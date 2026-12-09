@@ -87,6 +87,7 @@ enum MigrationSimulator {
         }
         AppGroupResolver.shared.storeCandidates().forEach(deleteStoreFiles)
         try KeychainFixture.generate(includeAuthState: true)
+        try KeychainFixture.generateBiometryGatedItem()
         AppGroupResolver.shared.invalidateCache()
     }
 
