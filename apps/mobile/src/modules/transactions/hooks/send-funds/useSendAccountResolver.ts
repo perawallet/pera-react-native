@@ -26,7 +26,10 @@ import {
 
 type UseSendAccountResolverResult = {
     /** Reads the accounts at call time, so a caller never acts on a stale list. */
-    resolve: (chainId: ChainId) => SendAccountResolution
+    resolve: (
+        chainId: ChainId,
+        requestedSenderAddress?: string,
+    ) => SendAccountResolution
     /** Resolves undefined when the user dismisses the picker. */
     pick: (
         chainId: ChainId,
@@ -45,13 +48,16 @@ const SHEET_OPTIONS = {
 export const useSendAccountResolver = (): UseSendAccountResolverResult => {
     const { requestByType } = useBottomSheetStore()
 
-    const resolve = useCallback((chainId: ChainId) => {
-        return resolveSendAccount({
-            accounts: getAllAccounts(),
-            selectedAccountId: getSelectedAccountId(),
-            chainId,
-        })
-    }, [])
+    const resolve = useCallback(
+        (chainId: ChainId, requestedSenderAddress?: string) =>
+            resolveSendAccount({
+                accounts: getAllAccounts(),
+                selectedAccountId: getSelectedAccountId(),
+                chainId,
+                requestedSenderAddress,
+            }),
+        [],
+    )
 
     const pick = useCallback(
         async (chainId: ChainId, accounts: WalletAccount[]) => {

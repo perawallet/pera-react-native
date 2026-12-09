@@ -321,11 +321,12 @@ export const useDeepLink = (): UseDeepLinkResult => {
             chainId: ChainId,
             prefill: SendFundsDeeplinkPrefill,
             parsedType: string,
+            requestedSenderAddress?: string,
         ): boolean => {
             // An open Send reads the selected account live, so a link must not
             // pick or switch a sender under it.
             if (isRegisteredBottomSheetOpen('send-funds')) return true
-            const resolution = resolveSender(chainId)
+            const resolution = resolveSender(chainId, requestedSenderAddress)
             if (resolution.kind === 'none') {
                 showError({
                     variant: 'no-account',
@@ -552,7 +553,7 @@ export const useDeepLink = (): UseDeepLinkResult => {
                         amountBaseUnits: parsedData.amount,
                         note: parsedData.note ?? parsedData.chainData?.xnote,
                     }
-                    const { receiverName, type } = parsedData
+                    const { receiverName, senderAddress, type } = parsedData
                     if (receiverName !== undefined) {
                         // Detached, like a sheet: the lookup and the on-chain
                         // check outlast the scanner. Send opens only on a
@@ -571,13 +572,14 @@ export const useDeepLink = (): UseDeepLinkResult => {
                                     chainId,
                                     { ...prefill, destination },
                                     type,
+                                    senderAddress,
                                 )
                             }),
                             type,
                         )
                         break
                     }
-                    if (!sendOn(chainId, prefill, type)) return
+                    if (!sendOn(chainId, prefill, type, senderAddress)) return
                     break
                 }
 
