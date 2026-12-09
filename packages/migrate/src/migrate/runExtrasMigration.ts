@@ -11,7 +11,12 @@
  */
 
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
-import { logger, toError } from '@perawallet/wallet-core-shared'
+import {
+    isFailed,
+    logger,
+    toError,
+    type ReadResult,
+} from '@perawallet/wallet-core-shared'
 import type { WalletConnectV1SessionKeyStore } from '@perawallet/wallet-core-walletconnect'
 import type {
     LegacyMigrationData,
@@ -102,7 +107,7 @@ export const runExtrasMigration = async (
             lockoutMigrated: false,
         },
         walletConnect: { imported: 0, skipped: 0 },
-        passkeys: { imported: 0, skipped: 0 },
+        passkeys: { imported: 0, skipped: 0, failed: 0 },
         stashed: { walletConnectHistoryBlobStashed: false },
         failed: [],
     }
@@ -129,7 +134,10 @@ export const runExtrasMigration = async (
             result.deviceIdentifiers = true
         })
 
-    if (enabled.has('contacts'))
+    if (
+        enabled.has('contacts') &&
+        !isSourceUnread(result, 'contacts', data.reads?.contacts)
+    )
         runStep(result, 'contacts', () => {
             result.contacts = migrateContacts(data.contacts)
         })
@@ -149,7 +157,10 @@ export const runExtrasMigration = async (
     // data.walletConnectV2 is deliberately not migrated — the legacy payload
     // lacks the WC v2 keychain/session material and Pera RN has no WC v2
     // client. See LegacyWalletConnectV2Session.
-    if (enabled.has('walletConnect'))
+    if (
+        enabled.has('walletConnect') &&
+        !isSourceUnread(result, 'walletConnect', data.reads?.walletConnectV1)
+    )
         await runAsyncStep(result, 'walletConnect', async () => {
             result.walletConnect = await migrateWalletConnect(
                 data.walletConnectV1,
@@ -158,15 +169,26 @@ export const runExtrasMigration = async (
             )
         })
 
-    if (enabled.has('passkeys'))
+    if (
+        enabled.has('passkeys') &&
+        !isSourceUnread(result, 'passkeys', data.reads?.passkeys)
+    )
         await runAsyncStep(result, 'passkeys', async () => {
             result.passkeys = await migratePasskeys(
                 data.passkeys,
                 options.chainId,
             )
+            if (result.passkeys.failed > 0) {
+                throw new Error(
+                    `${result.passkeys.failed} passkeys could not be imported`,
+                )
+            }
         })
 
-    if (enabled.has('stashed'))
+    if (
+        enabled.has('stashed') &&
+        !isSourceUnread(result, 'stashed', data.reads?.walletConnectHistory)
+    )
         runStep(result, 'stashed', () => {
             result.stashed = migrateStashed({
                 walletConnectHistoryBlob: data.walletConnectHistoryBlob,
@@ -174,6 +196,24 @@ export const runExtrasMigration = async (
         })
 
     return result
+}
+
+/**
+ * A collection whose read failed arrives empty, which a step would record as
+ * done. Fails the step instead, so it runs again next launch.
+ */
+const isSourceUnread = (
+    result: ExtrasMigrationResult,
+    step: ExtrasMigrationStepName,
+    read: ReadResult<number> | undefined,
+): boolean => {
+    if (read === undefined || !isFailed(read)) return false
+    captureFailure(
+        result,
+        step,
+        new Error(`Pera 6 source could not be read: ${read.reason}`),
+    )
+    return true
 }
 
 const runStep = (

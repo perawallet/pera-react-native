@@ -11,11 +11,7 @@
  */
 
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import {
-    isRead,
-    logger,
-    truncateAlgorandAddress,
-} from '@perawallet/wallet-core-shared'
+import { logger, truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
 import {
     describeLegacySecretRead,
     type LegacyAccount,
@@ -39,36 +35,42 @@ export const migrateLegacyAccount = async (
 ): Promise<MigratedAccount> => {
     const { account } = args
 
-    if (account.type === 'watch') return imported(addWatchAccount(account))
-    if (account.joint !== null)
-        return imported(addKeylessAccountToStore(buildMultiSigAccount(account)))
-    if (account.ledger !== null)
-        return imported(addKeylessAccountToStore(buildLedgerAccount(account)))
-    if (account.hdSeedId !== null) return imported(await migrateHdAccount(args))
-    if (hasSecretKey(account)) return imported(await migrateAlgo25Account(args))
-
-    return {
-        account: migrateAccountWithoutSigningMaterial(account),
-        isDowngradedToWatch: true,
+    switch (classifyLegacyAccountRoute(account)) {
+        case 'watch': {
+            return imported(addWatchAccount(account))
+        }
+        case 'joint': {
+            return imported(
+                addKeylessAccountToStore(buildMultiSigAccount(account)),
+            )
+        }
+        case 'ledger': {
+            return imported(
+                addKeylessAccountToStore(buildLedgerAccount(account)),
+            )
+        }
+        case 'hd': {
+            return imported(await migrateHdAccount(args))
+        }
+        case 'algo25': {
+            return imported(await migrateAlgo25Account(args))
+        }
+        case 'keyless': {
+            logger.warn('Legacy account held no key; migrating as watch', {
+                detail: buildKeylessAccountDetail(account),
+            })
+            return {
+                account: addWatchAccount(account),
+                isDowngradedToWatch: true,
+            }
+        }
     }
 }
-
-const hasSecretKey = (account: LegacyAccount): boolean =>
-    isRead(account.secretKey) && account.secretKey.value.length > 0
 
 const imported = (account: WalletAccount): MigratedAccount => ({
     account,
     isDowngradedToWatch: false,
 })
-
-const migrateAccountWithoutSigningMaterial = (
-    account: LegacyAccount,
-): WalletAccount => {
-    logger.warn('Legacy account has no signing material; migrating as watch', {
-        detail: buildUnroutableAccountError(account),
-    })
-    return addWatchAccount(account)
-}
 
 const addWatchAccount = (account: LegacyAccount): WalletAccount => {
     const added = addKeylessAccountToStore(buildWatchAccount(account))
@@ -76,10 +78,10 @@ const addWatchAccount = (account: LegacyAccount): WalletAccount => {
     return added
 }
 
-export const isKeylessLegacyAccount = (account: LegacyAccount): boolean =>
-    account.type === 'watch' ||
-    account.joint !== null ||
-    account.ledger !== null
+export const isKeylessLegacyAccount = (account: LegacyAccount): boolean => {
+    const route = classifyLegacyAccountRoute(account)
+    return route !== 'hd' && route !== 'algo25'
+}
 
 export type LegacyAccountRoute =
     | 'watch'
@@ -87,8 +89,14 @@ export type LegacyAccountRoute =
     | 'ledger'
     | 'hd'
     | 'algo25'
-    | 'unroutable'
+    | 'keyless'
 
+/**
+ * `keyless` is an account Pera 6 held no key for: a rekey whose authority sits
+ * elsewhere, or a ledger or joint record that lost its details. Any other
+ * account without a readable key routes to `algo25`, which defers it instead
+ * of importing it as watch-only.
+ */
 export const classifyLegacyAccountRoute = (
     account: LegacyAccount,
 ): LegacyAccountRoute => {
@@ -96,13 +104,18 @@ export const classifyLegacyAccountRoute = (
     if (account.joint !== null) return 'joint'
     if (account.ledger !== null) return 'ledger'
     if (account.hdSeedId !== null) return 'hd'
-    if (hasSecretKey(account)) return 'algo25'
-    return 'unroutable'
+    if (account.secretKey.status === 'absent' && heldNoKeyInPera6(account))
+        return 'keyless'
+    return 'algo25'
 }
 
-const buildUnroutableAccountError = (account: LegacyAccount): string =>
-    `Cannot migrate ${truncateAlgorandAddress(account.address)}: type=${account.type}, ` +
+const heldNoKeyInPera6 = (account: LegacyAccount): boolean =>
+    account.authAddress !== null ||
+    account.type === 'ledger' ||
+    account.type === 'joint' ||
+    account.type === 'rekeyed'
+
+const buildKeylessAccountDetail = (account: LegacyAccount): string =>
+    `Migrating ${truncateAlgorandAddress(account.address)}: type=${account.type}, ` +
     `secretKey=${describeLegacySecretRead(account.secretKey)}, ` +
-    `hdSeedId=${account.hdSeedId ?? 'null'}, ` +
-    `ledger=${account.ledger ? 'set' : 'null'}, ` +
-    `joint=${account.joint ? 'set' : 'null'}`
+    `authAddress=${account.authAddress ? 'set' : 'null'}`

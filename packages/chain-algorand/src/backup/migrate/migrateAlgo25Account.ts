@@ -16,13 +16,17 @@ import { algorandAddressOf } from '../../accounts/vocabulary'
 import { algo25SecretKeyToIndices } from './legacyKeyConversion'
 import type { MigrateAccountArgs } from '@perawallet/wallet-core-migrate'
 import { isRead, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    LegacyKeyUnreadError,
+    unreadLegacyKeyReason,
+} from '@perawallet/wallet-core-migrate'
 
 export const migrateAlgo25Account = async ({
     account,
     importAccount,
 }: MigrateAccountArgs): Promise<WalletAccount> => {
-    if (!isRead(account.secretKey))
-        throw new Error('Algo25 account is missing secretKey')
+    if (!isRead(account.secretKey) || account.secretKey.value.length === 0)
+        throw new LegacyKeyUnreadError(unreadLegacyKeyReason(account.secretKey))
     const secretKey = account.secretKey.value
 
     let mnemonicIndices: Nullable<Uint16Array> = null

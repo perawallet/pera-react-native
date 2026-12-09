@@ -190,22 +190,52 @@ describe('migrateLegacyAccount dispatch', () => {
         })
     })
 
-    it('migrates an empty-secretKey account as a watch account instead of dropping it', async () => {
+    it('routes an empty-secretKey account to algo25, which refuses it, instead of importing it as watch', async () => {
         const account = buildAccount({
             secretKey: readValue(new Uint8Array(0)),
         })
 
         await migrateLegacyAccount(buildArgs(account))
 
-        expect(buildWatchAccount).toHaveBeenCalledWith(account)
-        expect(addKeylessAccountToStore).toHaveBeenCalledWith({
-            kind: 'watch-built',
-        })
-        expect(migrateAlgo25Account).not.toHaveBeenCalled()
+        expect(migrateAlgo25Account).toHaveBeenCalled()
+        expect(buildWatchAccount).not.toHaveBeenCalled()
+        expect(addKeylessAccountToStore).not.toHaveBeenCalled()
     })
 
-    it('migrates a no-signing-material account as a watch account when no branch matches', async () => {
+    it('routes an account with no key and no auth address to algo25, never to a watch account', async () => {
         const account = buildAccount({ address: 'ADDR_BAD' })
+
+        await migrateLegacyAccount(buildArgs(account))
+
+        expect(migrateAlgo25Account).toHaveBeenCalled()
+        expect(buildWatchAccount).not.toHaveBeenCalled()
+        expect(addKeylessAccountToStore).not.toHaveBeenCalled()
+    })
+
+    it('adds nothing to the store when a key that could not be read makes the import throw', async () => {
+        vi.mocked(migrateAlgo25Account).mockRejectedValueOnce(
+            new Error('unread'),
+        )
+        const account = buildAccount({
+            address: 'ADDR_LOCKED',
+            secretKey: readFailed('locked'),
+        })
+
+        await expect(migrateLegacyAccount(buildArgs(account))).rejects.toThrow(
+            'unread',
+        )
+
+        expect(addKeylessAccountToStore).not.toHaveBeenCalled()
+        expect(recordLegacyAuthority).not.toHaveBeenCalled()
+    })
+
+    it('migrates a rekeyed account with no key as a watch account, with its authority recorded and the downgrade flagged', async () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        const account = buildAccount({
+            address: 'ADDR_REKEYED',
+            authAddress: 'AUTH',
+            secretKey: readAbsent(),
+        })
 
         const result = await migrateLegacyAccount(buildArgs(account))
 
@@ -215,29 +245,43 @@ describe('migrateLegacyAccount dispatch', () => {
             isDowngradedToWatch: true,
         })
         expect(recordLegacyAuthority).toHaveBeenCalledWith(account)
-    })
-
-    it('routes a key that could not be read as it routes a missing one, and names the reason without bytes', async () => {
-        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
-        const account = buildAccount({
-            address: 'ADDR_LOCKED',
-            secretKey: readFailed('locked'),
-        })
-
-        const result = await migrateLegacyAccount(buildArgs(account))
-
-        expect(result.isDowngradedToWatch).toBe(true)
         expect(migrateAlgo25Account).not.toHaveBeenCalled()
         expect(warn).toHaveBeenCalledWith(
             expect.any(String),
             expect.objectContaining({
-                detail: expect.stringContaining('secretKey=failed: locked'),
+                detail: expect.stringContaining('secretKey=absent'),
             }),
         )
         warn.mockRestore()
     })
 
-    it('flags a downgrade only for the no-signing-material route', async () => {
+    it('migrates a ledger-typed account that lost its ledger details as a watch account', async () => {
+        const account = buildAccount({
+            type: 'ledger',
+            ledger: null,
+            secretKey: readAbsent(),
+        })
+
+        const result = await migrateLegacyAccount(buildArgs(account))
+
+        expect(result.isDowngradedToWatch).toBe(true)
+        expect(buildWatchAccount).toHaveBeenCalledWith(account)
+    })
+
+    it('does not treat a ledger-typed account whose key read failed as keyless', async () => {
+        const account = buildAccount({
+            type: 'ledger',
+            ledger: null,
+            secretKey: readFailed('locked'),
+        })
+
+        await migrateLegacyAccount(buildArgs(account))
+
+        expect(migrateAlgo25Account).toHaveBeenCalled()
+        expect(buildWatchAccount).not.toHaveBeenCalled()
+    })
+
+    it('flags a downgrade only for the keyless route', async () => {
         const ledger = {
             bluetoothAddress: 'BT',
             bluetoothName: null,
@@ -252,6 +296,8 @@ describe('migrateLegacyAccount dispatch', () => {
             buildAccount({ secretKey: readValue(new Uint8Array(32).fill(1)) }),
             buildAccount({ secretKey: readValue(new Uint8Array(0)) }),
             buildAccount(),
+            buildAccount({ type: 'rekeyed' }),
+            buildAccount({ authAddress: 'AUTH' }),
         ]
 
         const flags = await Promise.all(
@@ -262,7 +308,17 @@ describe('migrateLegacyAccount dispatch', () => {
             ),
         )
 
-        expect(flags).toEqual([false, false, false, false, false, true, true])
+        expect(flags).toEqual([
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            true,
+            true,
+        ])
     })
 })
 
@@ -299,6 +355,25 @@ describe('isKeylessLegacyAccount', () => {
                 }),
             ),
         ).toBe(true)
+    })
+
+    it('returns true for an account Pera 6 held no key for', () => {
+        expect(
+            isKeylessLegacyAccount(
+                buildAccount({ type: 'rekeyed', secretKey: readAbsent() }),
+            ),
+        ).toBe(true)
+    })
+
+    it('returns false for an account whose key could not be read', () => {
+        expect(
+            isKeylessLegacyAccount(
+                buildAccount({
+                    type: 'rekeyed',
+                    secretKey: readFailed('locked'),
+                }),
+            ),
+        ).toBe(false)
     })
 
     it('returns false for key-bearing accounts (hd, algo25)', () => {
@@ -379,16 +454,39 @@ describe('classifyLegacyAccountRoute', () => {
         ).toBe('algo25')
     })
 
-    it('returns "unroutable" for empty secretKey', () => {
+    it('returns "algo25" for an empty secretKey, so it is refused rather than downgraded', () => {
         expect(
             classifyLegacyAccountRoute(
                 buildAccount({ secretKey: readValue(new Uint8Array(0)) }),
             ),
-        ).toBe('unroutable')
+        ).toBe('algo25')
     })
 
-    it('returns "unroutable" when nothing identifies the account', () => {
-        expect(classifyLegacyAccountRoute(buildAccount())).toBe('unroutable')
+    it('returns "algo25" for a failed key read, whatever the type', () => {
+        expect(
+            classifyLegacyAccountRoute(
+                buildAccount({
+                    type: 'rekeyed',
+                    authAddress: 'AUTH',
+                    secretKey: readFailed('locked'),
+                }),
+            ),
+        ).toBe('algo25')
+    })
+
+    it('returns "algo25" for an absent key with no auth address on a standard account', () => {
+        expect(classifyLegacyAccountRoute(buildAccount())).toBe('algo25')
+    })
+
+    it.each([
+        ['an auth address', { authAddress: 'AUTH' }],
+        ['rekeyed type', { type: 'rekeyed' as const }],
+        ['ledger type', { type: 'ledger' as const }],
+        ['joint type', { type: 'joint' as const }],
+    ])('returns "keyless" for an absent key with %s', (_, overrides) => {
+        expect(classifyLegacyAccountRoute(buildAccount(overrides))).toBe(
+            'keyless',
+        )
     })
 })
 

@@ -27,7 +27,8 @@ import { getProvider } from '@perawallet/wallet-extension-provider'
 export const MIGRATION_STEP_TARGET_VERSIONS: Record<MigrationStepName, number> =
     {
         // v2: authAddress fidelity + watch-account reconciliation.
-        accounts: 2,
+        // v3: an unread key defers the account, and an existing account's key is verified.
+        accounts: 3,
         // v2: Pera 6's iOS preferences live in standard defaults, which v1 never read. The re-run
         // fills only settings still at their defaults.
         preferences: 2,
@@ -40,7 +41,8 @@ export const MIGRATION_STEP_TARGET_VERSIONS: Record<MigrationStepName, number> =
         notifications: 1,
         auth: 1,
         walletConnect: 1,
-        passkeys: 1,
+        // v2: a failed passkey import is a failure, not a skip.
+        passkeys: 2,
         stashed: 1,
     }
 

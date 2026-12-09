@@ -35,6 +35,7 @@ import {
 } from './runExtrasMigration'
 import { runMigrationLoop } from './runMigrationLoop'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
+import { useMigrationGateStore } from '../store'
 import {
     getPendingSteps,
     getStepTargetVersions,
@@ -116,10 +117,18 @@ const reportAccountsLoopResult = (
         changed: result.imported,
         downgraded: result.downgraded,
         failed: result.failed.length,
+        skipped: result.skipped,
     }
-    if (result.failed.length > 0) {
+    const unread = result.failed.find(f => f.cause.kind === 'unread')
+    if (result.failed.some(f => f.cause.kind === 'threw')) {
         reportAccountsStep(
             { outcome: 'failed', reason: 'threw' },
+            counts,
+            result.importedByKind,
+        )
+    } else if (unread?.cause.kind === 'unread') {
+        reportAccountsStep(
+            { outcome: 'deferred', reason: unread.cause.reason },
             counts,
             result.importedByKind,
         )
@@ -254,6 +263,7 @@ const runMigrationWithLegacyData = async (
         failed: [],
         downgraded: 0,
         importedByKind: {},
+        results: {},
     }
     const seen = data.accounts.length + data.undecodableAccounts.length
     if (accountsPending) {
@@ -281,6 +291,9 @@ const runMigrationWithLegacyData = async (
                 error,
             }
         }
+        useMigrationGateStore
+            .getState()
+            .setLegacyImportResults(accountResult.results)
         // Before the extras run, so an extras failure never changes this event.
         reportAccountsLoopResult(seen, accountResult)
     }
@@ -302,6 +315,7 @@ const runMigrationWithLegacyData = async (
         await recordSucceededSteps(migration, {
             accountsSucceeded:
                 accountsPending && accountResult.failed.length === 0,
+            hasAccountFailures: accountResult.failed.length > 0,
             extras: null,
             pendingExtras,
         })
@@ -317,6 +331,7 @@ const runMigrationWithLegacyData = async (
 
     await recordSucceededSteps(migration, {
         accountsSucceeded: accountsPending && accountResult.failed.length === 0,
+        hasAccountFailures: accountResult.failed.length > 0,
         extras: extrasResult,
         pendingExtras,
     })
@@ -396,6 +411,7 @@ const recordSucceededSteps = async (
     migration: MigrationService,
     args: {
         accountsSucceeded: boolean
+        hasAccountFailures: boolean
         extras: Nullable<ExtrasMigrationResult>
         pendingExtras: ExtrasMigrationStepName[]
     },
@@ -405,6 +421,8 @@ const recordSucceededSteps = async (
     if (args.extras) {
         const failedSteps = new Set(args.extras.failed.map(f => f.step))
         for (const step of args.pendingExtras) {
+            // A passkey whose account failed this run was skipped, so it runs again once the account imports.
+            if (step === 'passkeys' && args.hasAccountFailures) continue
             if (!failedSteps.has(step)) succeeded.push(step)
         }
     }

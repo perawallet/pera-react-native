@@ -11,20 +11,33 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { readAbsent, readValue } from '@perawallet/wallet-core-shared'
+import {
+    readAbsent,
+    readFailed,
+    readValue,
+} from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 
-const { accountsStoreMock, gateMock, loggerMock } = vi.hoisted(() => ({
-    accountsStoreMock: {
-        accounts: [] as WalletAccount[],
-    },
-    gateMock: { removedAccountAddresses: [] as string[] },
-    loggerMock: {
-        error: vi.fn(),
-        info: vi.fn(),
-        warn: vi.fn(),
-        debug: vi.fn(),
-    },
+const { accountsStoreMock, gateMock, loggerMock, keyMissingIds } = vi.hoisted(
+    () => ({
+        keyMissingIds: new Set<string>(),
+        accountsStoreMock: {
+            accounts: [] as WalletAccount[],
+        },
+        gateMock: { removedAccountAddresses: [] as string[] },
+        loggerMock: {
+            error: vi.fn(),
+            info: vi.fn(),
+            warn: vi.fn(),
+            debug: vi.fn(),
+        },
+    }),
+)
+
+// Stands in for the keystore: a local account holds its key unless listed.
+vi.mock('../legacyAccountKey', () => ({
+    walletAccountHoldsLegacyKey: (account: WalletAccount) =>
+        account.custody.kind === 'local' && !keyMissingIds.has(account.id),
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
@@ -62,6 +75,7 @@ import type {
 } from '@perawallet/wallet-extension-platform'
 import { ChainAdapterNotRegisteredError } from '@perawallet/wallet-core-chain-contract'
 import { migrationChainAdapters } from '../../chain-adapter'
+import { LegacyKeyUnreadError } from '../legacyKeyUnread'
 import { runMigrationLoop } from '../runMigrationLoop'
 import {
     addKeylessAccountToStore,
@@ -127,6 +141,7 @@ const buildDeps = (): MigrationRunOptions => ({
 beforeEach(() => {
     accountsStoreMock.accounts = []
     gateMock.removedAccountAddresses = []
+    keyMissingIds.clear()
     migrationChainAdapters.reset()
     migrationChainAdapters.register({
         chainId: 'algorand',
@@ -135,7 +150,10 @@ beforeEach(() => {
         recordLegacyAuthority,
         legacyPreferenceFlags: () => ({}),
         isKeylessAccount: a =>
-            a.type === 'watch' || a.joint !== null || a.ledger !== null,
+            a.type === 'watch' ||
+            a.type === 'rekeyed' ||
+            a.joint !== null ||
+            a.ledger !== null,
     })
     migrateLegacyAccount.mockReset()
     classifyLegacyAccountRoute.mockReset()
@@ -181,6 +199,7 @@ describe('runMigrationLoop', () => {
             failed: [],
             downgraded: 0,
             importedByKind: {},
+            results: {},
         })
         expect(applyAllLegacyMetadata).toHaveBeenCalledWith([], 'algorand')
         expect(applyLegacyAccountOrder).toHaveBeenCalledWith([], 'algorand')
@@ -254,6 +273,7 @@ describe('runMigrationLoop', () => {
             failed: [],
             downgraded: 0,
             importedByKind: {},
+            results: { ADDR: 'skipped-removed' },
         })
         expect(migrateLegacyAccount).not.toHaveBeenCalled()
         expect(removeAccountFromStore).not.toHaveBeenCalled()
@@ -337,6 +357,7 @@ describe('runMigrationLoop', () => {
                 address: 'ADDR_FAIL',
                 name: 'F',
                 reason: '[algo25] Error: boom',
+                cause: { kind: 'threw' },
             },
         ])
         expect(loggerMock.error).toHaveBeenCalledWith(
@@ -450,6 +471,7 @@ describe('runMigrationLoop', () => {
                 address: 'ADDR_UNDECODABLE',
                 name: 'Corrupt',
                 reason: '[undecodable] Invalid string. Length must be a multiple of 4',
+                cause: { kind: 'unread', reason: 'corrupt' },
             },
         ])
         expect(migrateLegacyAccount).not.toHaveBeenCalled()
@@ -572,6 +594,7 @@ describe('runMigrationLoop', () => {
                 address: 'RECONCILE',
                 name: '',
                 reason: '[algo25] Error: kms exploded',
+                cause: { kind: 'threw' },
             },
         ])
     })
@@ -607,7 +630,7 @@ describe('runMigrationLoop', () => {
         accountsStoreMock.accounts = [watchAccount('REKEYED')]
         const legacy = buildAccount({
             address: 'REKEYED',
-            type: 'standard',
+            type: 'rekeyed',
             secretKey: readAbsent(),
             authAddress: 'AUTH',
         })
@@ -624,7 +647,7 @@ describe('runMigrationLoop', () => {
         expect(recordLegacyAuthority).toHaveBeenCalledWith(legacy)
     })
 
-    it('still plain-skips existing non-watch accounts', async () => {
+    it('skips an existing account whose key the keystore holds, without importing it again', async () => {
         accountsStoreMock.accounts = [algo25Account('KEEPME')]
         const legacy = buildAccount({ address: 'KEEPME', type: 'standard' })
 
@@ -635,6 +658,7 @@ describe('runMigrationLoop', () => {
         })
 
         expect(result.skipped).toBe(1)
+        expect(result.results).toEqual({ KEEPME: 'skipped-existing-verified' })
         expect(migrateLegacyAccount).not.toHaveBeenCalled()
         expect(removeAccountFromStore).not.toHaveBeenCalled()
         expect(recordLegacyAuthority).not.toHaveBeenCalled()
@@ -648,7 +672,11 @@ describe('runMigrationLoop', () => {
         const result = await runMigrationLoop({
             ...buildDeps(),
             accounts: [
-                buildAccount({ address: 'NOKEY', secretKey: readAbsent() }),
+                buildAccount({
+                    address: 'NOKEY',
+                    type: 'rekeyed',
+                    secretKey: readAbsent(),
+                }),
             ],
             hdSeeds: [],
         })
@@ -656,6 +684,7 @@ describe('runMigrationLoop', () => {
         expect(result.imported).toBe(1)
         expect(result.downgraded).toBe(1)
         expect(result.importedByKind).toEqual({ watch: 1 })
+        expect(result.results).toEqual({ NOKEY: 'carried-over-without-key' })
     })
 
     it('counts imports by custody and no kind for a failed import', async () => {
@@ -676,5 +705,210 @@ describe('runMigrationLoop', () => {
 
         expect(result.importedByKind).toEqual({ 'single-key': 2 })
         expect(result.downgraded).toBe(0)
+    })
+    describe('per-account results', () => {
+        it('records one result per address for every way the loop can leave an account', async () => {
+            accountsStoreMock.accounts = [algo25Account('HELD')]
+            gateMock.removedAccountAddresses = ['REMOVED']
+            migrateLegacyAccount.mockImplementation(async ({ account }) => {
+                if (account.address === 'THREW') throw new Error('boom')
+                return account.address === 'WATCH'
+                    ? migrated(watchAccount('WATCH'))
+                    : migrated(algo25Account(account.address))
+            })
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [
+                    buildAccount({ address: 'KEYED' }),
+                    buildAccount({ address: 'WATCH', type: 'watch' }),
+                    buildAccount({ address: 'THREW' }),
+                    buildAccount({ address: 'HELD' }),
+                    buildAccount({ address: 'REMOVED' }),
+                ],
+                hdSeeds: [],
+            })
+
+            expect(result.results).toEqual({
+                KEYED: 'carried-over-with-key',
+                WATCH: 'carried-over-without-key',
+                THREW: 'failed',
+                HELD: 'skipped-existing-verified',
+                REMOVED: 'skipped-removed',
+            })
+        })
+
+        it('keeps the first result when a duplicate legacy row follows a failure', async () => {
+            migrateLegacyAccount.mockRejectedValue(new Error('boom'))
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [
+                    buildAccount({ address: 'DUP' }),
+                    buildAccount({ address: 'DUP' }),
+                ],
+                hdSeeds: [],
+            })
+
+            expect(result.results).toEqual({ DUP: 'failed' })
+        })
+
+        it('reports a key-unread failure with its reason', async () => {
+            migrateLegacyAccount.mockRejectedValueOnce(
+                new LegacyKeyUnreadError('locked'),
+            )
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [
+                    buildAccount({
+                        address: 'LOCKED',
+                        secretKey: readFailed('locked'),
+                    }),
+                ],
+                hdSeeds: [],
+            })
+
+            expect(result.failed[0].cause).toEqual({
+                kind: 'unread',
+                reason: 'locked',
+            })
+            expect(result.results).toEqual({ LOCKED: 'failed' })
+            expect(accountsStoreMock.accounts).toEqual([])
+        })
+    })
+
+    describe('existing accounts', () => {
+        it('imports the key for an existing local account the keystore lacks, when the Pera 6 key reads', async () => {
+            const stored = algo25Account('NOKEY')
+            accountsStoreMock.accounts = [stored]
+            keyMissingIds.add(stored.id)
+            migrateLegacyAccount.mockResolvedValue(
+                migrated({ ...algo25Account('NOKEY'), id: 'reimported' }),
+            )
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [buildAccount({ address: 'NOKEY' })],
+                hdSeeds: [],
+            })
+
+            expect(removeAccountFromStore).toHaveBeenCalledWith(stored.id)
+            expect(migrateLegacyAccount).toHaveBeenCalledOnce()
+            expect(result.results).toEqual({ NOKEY: 'carried-over-with-key' })
+        })
+
+        it('fails an existing account with no key when the Pera 6 key is unreadable, leaving the record', async () => {
+            const stored = algo25Account('NOKEY')
+            accountsStoreMock.accounts = [stored]
+            keyMissingIds.add(stored.id)
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [
+                    buildAccount({
+                        address: 'NOKEY',
+                        secretKey: readFailed('undecryptable'),
+                    }),
+                ],
+                hdSeeds: [],
+            })
+
+            expect(migrateLegacyAccount).not.toHaveBeenCalled()
+            expect(removeAccountFromStore).not.toHaveBeenCalled()
+            expect(result.failed).toHaveLength(1)
+            expect(result.failed[0].cause).toEqual({
+                kind: 'unread',
+                reason: 'undecryptable',
+            })
+            expect(result.results).toEqual({ NOKEY: 'failed' })
+            expect(accountsStoreMock.accounts).toEqual([stored])
+        })
+
+        it('keeps a watch record visible and failed when its Pera 6 key is still unreadable', async () => {
+            const watch = watchAccount('OLDWATCH')
+            accountsStoreMock.accounts = [watch]
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [
+                    buildAccount({
+                        address: 'OLDWATCH',
+                        secretKey: readFailed('locked'),
+                    }),
+                ],
+                hdSeeds: [],
+            })
+
+            expect(result.results).toEqual({ OLDWATCH: 'failed' })
+            expect(accountsStoreMock.accounts).toEqual([watch])
+        })
+
+        it('skips an existing record for an account Pera 6 held no key for', async () => {
+            const watch = watchAccount('NOKEYS')
+            accountsStoreMock.accounts = [watch]
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [
+                    buildAccount({
+                        address: 'NOKEYS',
+                        type: 'rekeyed',
+                        secretKey: readAbsent(),
+                    }),
+                ],
+                hdSeeds: [],
+            })
+
+            expect(result.results).toEqual({
+                NOKEYS: 'skipped-existing-verified',
+            })
+            expect(migrateLegacyAccount).not.toHaveBeenCalled()
+        })
+    })
+
+    describe('verifying the import', () => {
+        it('removes the created record and restores the reconciled one when the key is not in the keystore after import', async () => {
+            const stored = algo25Account('NOKEY')
+            accountsStoreMock.accounts = [stored]
+            keyMissingIds.add(stored.id)
+            const created = algo25Account('NOKEY')
+            migrateLegacyAccount.mockResolvedValue(migrated(created))
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [buildAccount({ address: 'NOKEY' })],
+                hdSeeds: [],
+            })
+
+            expect(removeAccountFromStore).toHaveBeenCalledWith(created.id)
+            expect(addKeylessAccountToStore).toHaveBeenCalledWith(stored)
+            expect(result.imported).toBe(0)
+            expect(result.failed[0].cause).toEqual({ kind: 'threw' })
+            expect(result.results).toEqual({ NOKEY: 'failed' })
+        })
+    })
+
+    describe('undecodable accounts', () => {
+        it('skips one whose existing record holds its key, and fails one whose record does not', async () => {
+            const keyless = algo25Account('NOKEY')
+            accountsStoreMock.accounts = [algo25Account('HELD'), keyless]
+            keyMissingIds.add(keyless.id)
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [],
+                hdSeeds: [],
+                undecodableAccounts: [
+                    { address: 'HELD', name: '', error: 'bad' },
+                    { address: 'NOKEY', name: '', error: 'bad' },
+                ],
+            })
+
+            expect(result.results).toEqual({
+                HELD: 'skipped-existing-verified',
+                NOKEY: 'failed',
+            })
+        })
     })
 })

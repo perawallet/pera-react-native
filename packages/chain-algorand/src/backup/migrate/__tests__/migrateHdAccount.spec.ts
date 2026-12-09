@@ -141,9 +141,10 @@ describe('migrateHdAccount', () => {
             hdSeedsById: new Map(),
         })
 
-        await expect(migrateHdAccount(args)).rejects.toThrow(
-            'HD parent wallet missing not found in payload',
-        )
+        await expect(migrateHdAccount(args)).rejects.toMatchObject({
+            name: 'LegacyKeyUnreadError',
+            reason: 'corrupt',
+        })
     })
 
     it('throws when the HD parent has no key entry for the address', async () => {
@@ -159,9 +160,10 @@ describe('migrateHdAccount', () => {
             hdSeedsById: new Map([[orphan.walletId, orphan]]),
         })
 
-        await expect(migrateHdAccount(args)).rejects.toThrow(
-            'HD parent wallet-orphan has no key entry for ADDR_MISSING',
-        )
+        await expect(migrateHdAccount(args)).rejects.toMatchObject({
+            name: 'LegacyKeyUnreadError',
+            reason: 'corrupt',
+        })
     })
 
     it('wipes the decrypted seed entropy after importing the HD root', async () => {

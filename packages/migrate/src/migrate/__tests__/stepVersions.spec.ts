@@ -43,6 +43,7 @@ describe('stepVersions', () => {
             'preferences',
             'swaps',
             'deviceIdentifiers',
+            'passkeys',
         ])
     })
 

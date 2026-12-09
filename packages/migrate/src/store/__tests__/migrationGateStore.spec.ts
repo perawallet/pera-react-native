@@ -111,4 +111,20 @@ describe('migrationGateStore', () => {
             ).toEqual([])
         },
     )
+
+    test('keeps the import results across launches and clears them on reset', () => {
+        useMigrationGateStore
+            .getState()
+            .setLegacyImportResults({ ADDR: 'carried-over-with-key' })
+
+        const persisted = useMigrationGateStore.persist
+            .getOptions()
+            .partialize?.(useMigrationGateStore.getState())
+        expect(persisted).toMatchObject({
+            legacyImportResults: { ADDR: 'carried-over-with-key' },
+        })
+
+        useMigrationGateStore.getState().resetState()
+        expect(useMigrationGateStore.getState().legacyImportResults).toEqual({})
+    })
 })
