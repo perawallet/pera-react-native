@@ -30,30 +30,28 @@ export const priceHistoryResponseSchema = z.array(
 
 export type PriceHistoryResponse = z.infer<typeof priceHistoryResponseSchema>
 
-/** Oldest first; `[]` for an asset the backend has no chart for, which it answers with a 404. */
 export const fetchPriceHistory = async (
     assetId: string,
     period: HistoryPeriod,
     network: AlgorandNetworkId,
 ): Promise<PriceHistoryPoint[]> => {
-    let res: { data: PriceHistoryResponse }
-    try {
-        res = await queryClient<PriceHistoryResponse, unknown>({
-            backend: 'pera',
-            scope: algorandScope(network),
-            method: 'GET',
-            url: '/v1/assets/price-chart/',
-            params: {
-                asset_id: assetId,
-                period,
-            },
-            timeout: CHART_QUERY_TIMEOUT_MS,
-            isExpectedFailure: isNotFoundError,
-        })
-    } catch (error) {
-        if (isNotFoundError(error)) return []
+    // The backend answers 404 for an asset it has no chart for, which the chart
+    // renders as its empty state, not as a failure.
+    const res = await queryClient<PriceHistoryResponse, unknown>({
+        backend: 'pera',
+        scope: algorandScope(network),
+        method: 'GET',
+        url: '/v1/assets/price-chart/',
+        params: {
+            asset_id: assetId,
+            period,
+        },
+        timeout: CHART_QUERY_TIMEOUT_MS,
+    }).catch(error => {
+        if (isNotFoundError(error)) return undefined
         throw error
-    }
+    })
+    if (!res) return []
 
     return priceHistoryResponseSchema.parse(res.data).map(point => ({
         timestamp: Date.parse(point.datetime),
