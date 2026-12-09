@@ -23,6 +23,7 @@ export type {
     MigrationRunOptions,
 } from './types'
 export { addKeylessAccountToStore } from './accountStoreOps'
+export { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 export {
     wipeMigratedLegacyData,
     type LegacyWipeOutcome,
