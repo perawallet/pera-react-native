@@ -118,6 +118,12 @@ describe('useCardOnboardingPasswordScreen', () => {
         expect(result.current.isSubmitting).toBe(false)
     })
 
+    it("exposes the account's email for password managers", () => {
+        const { result } = renderPasswordHook()
+
+        expect(result.current.email).toBe('john@example.com')
+    })
+
     it('does not call email/verify while the form is invalid', async () => {
         const { result } = renderPasswordHook()
 
