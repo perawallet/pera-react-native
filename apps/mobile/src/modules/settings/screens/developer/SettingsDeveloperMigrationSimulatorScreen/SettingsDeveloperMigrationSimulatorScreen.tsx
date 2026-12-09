@@ -11,27 +11,19 @@
  */
 
 import { Alert } from 'react-native'
-import type { LegacyKeyFault } from '@perawallet/wallet-extension-platform'
 import {
     PWButton,
     PWCheckbox,
-    PWRadioButton,
     PWScrollView,
     PWText,
     PWView,
 } from '@components/core'
 import { isAndroid, isIOS } from '@utils/platform'
+import { IosFixtureOptions } from './components/IosFixtureOptions'
 import { LegacyDatabaseCard } from './components/LegacyDatabaseCard'
 import { ResultLine } from './components/ResultLine'
 import { useStyles } from './styles'
 import { useMigrationSimulator } from './useMigrationSimulator'
-
-const KEY_FAULTS: { value: LegacyKeyFault; label: string }[] = [
-    { value: 'none', label: 'Key readable' },
-    { value: 'missing', label: 'Key missing' },
-    { value: 'wrongLength', label: 'Key wrong length' },
-    { value: 'locked', label: 'Key locked (needs Face ID enrolled)' },
-]
 
 export const SettingsDeveloperMigrationSimulatorScreen = () => {
     const styles = useStyles()
@@ -240,79 +232,17 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
                 </PWText>
 
                 {isIOS() && (
-                    <>
-                        <PWCheckbox
-                            label={
-                                <PWText
-                                    variant='body'
-                                    style={styles.qaToggleLabel}
-                                >
-                                    Old store location — pre-6.8 (QA)
-                                </PWText>
-                            }
-                            isChecked={storeInAppSandbox}
-                            onPress={() =>
-                                setStoreInAppSandbox(!storeInAppSandbox)
-                            }
-                            isDisabled={isWorking}
-                            style={styles.qaToggleRow}
-                            boxStyle={styles.qaCheckboxContainer}
-                        />
-                        <PWText
-                            variant='caption'
-                            style={styles.qaToggleHint}
-                        >
-                            Writes the store in the app sandbox, where Pera 6
-                            kept it before 6.8.0, instead of the App Group.
-                        </PWText>
-
-                        <PWCheckbox
-                            label={
-                                <PWText
-                                    variant='body'
-                                    style={styles.qaToggleLabel}
-                                >
-                                    Empty store beside it (QA)
-                                </PWText>
-                            }
-                            isChecked={includeEmptyStoreBeside}
-                            onPress={() =>
-                                setIncludeEmptyStoreBeside(
-                                    !includeEmptyStoreBeside,
-                                )
-                            }
-                            isDisabled={isWorking}
-                            style={styles.qaToggleRow}
-                            boxStyle={styles.qaCheckboxContainer}
-                        />
-                        <PWText
-                            variant='caption'
-                            style={styles.qaToggleHint}
-                        >
-                            Also writes a store with no rows in the other
-                            location, as Pera 6's passkey extension can leave.
-                            The import must read the populated one.
-                        </PWText>
-
-                        {KEY_FAULTS.map(fault => (
-                            <PWRadioButton
-                                key={fault.value}
-                                title={fault.label}
-                                isSelected={keyFault === fault.value}
-                                onPress={() => setKeyFault(fault.value)}
-                                isDisabled={isWorking}
-                                containerStyle={styles.qaToggleRow}
-                            />
-                        ))}
-                        <PWText
-                            variant='caption'
-                            style={styles.qaToggleHint}
-                        >
-                            What to do to the first standard account's Keychain
-                            key, to check that a read that fails is reported as
-                            failed, never as absent.
-                        </PWText>
-                    </>
+                    <IosFixtureOptions
+                        isDisabled={isWorking}
+                        storeInAppSandbox={storeInAppSandbox}
+                        onStoreInAppSandboxChange={setStoreInAppSandbox}
+                        includeEmptyStoreBeside={includeEmptyStoreBeside}
+                        onIncludeEmptyStoreBesideChange={
+                            setIncludeEmptyStoreBeside
+                        }
+                        keyFault={keyFault}
+                        onKeyFaultChange={setKeyFault}
+                    />
                 )}
             </PWView>
 
