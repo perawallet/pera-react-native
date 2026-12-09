@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import { useEffect } from 'react'
 import {
     afterAll,
     beforeAll,
@@ -59,8 +58,6 @@ import { RekeyToSharedIntroScreen } from '@modules/rekey/screens/rekey-to-shared
 import { RekeyToSharedSelectTargetScreen } from '@modules/rekey/screens/rekey-to-shared/RekeyToSharedSelectTargetScreen'
 import { RekeyToSharedConfirmScreen } from '@modules/rekey/screens/rekey-to-shared/RekeyToSharedConfirmScreen'
 import { RekeyToSharedSuccessScreen } from '@modules/rekey/screens/rekey-to-shared/RekeyToSharedSuccessScreen'
-import { AccountOptionsContent } from '@modules/accounts/components/AccountOptionsContent'
-import { useBottomSheet } from '@modules/bottom-sheet'
 
 import { isElementDisabled } from '@test-utils/rnw'
 import {
@@ -145,30 +142,6 @@ const REKEY_SCREENS = [
     { name: 'RekeyToShared', component: NestedNavigateRedirect },
 ]
 
-// Production opens the account-options sheet through `requestBottomSheet`
-// (mirrors AccountOptionsHost in account-management.spec.tsx); the content
-// reads `useBottomSheetResult` from the host's context.
-const AccountOptionsHost = ({ account }: { account: WalletAccount }) => {
-    const { request } = useBottomSheet()
-    useEffect(() => {
-        void request({
-            contents: (
-                <AccountOptionsContent
-                    account={account}
-                    onShowAddress={() => {}}
-                />
-            ),
-            options: {
-                size: 'auto',
-                enablePanDownToClose: true,
-                autoCreateContainer: false,
-            },
-        })
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
-    return null
-}
-
 describe('Flow: Rekey to shared account end-to-end', () => {
     beforeAll(async () => {
         await setupTestDatabase()
@@ -198,42 +171,6 @@ describe('Flow: Rekey to shared account end-to-end', () => {
             mockAlgodSendRawTransaction(),
             mockIndexerSearchForAccounts(),
         )
-    })
-
-    it('Given a standard account and a held shared account, when the user picks Rekey Account then To a shared account, then the shared flow lists the shared account as a target', async () => {
-        const { source } = await seedRekeyAccounts()
-
-        renderWithNavigation(
-            () => <AccountOptionsHost account={source} />,
-            'AccountOptionsHost',
-            {
-                additionalScreens: [
-                    {
-                        name: 'RekeyToSharedIntro',
-                        component: RekeyToSharedIntroScreen,
-                    },
-                    ...REKEY_SCREENS,
-                ],
-            },
-        )
-
-        fireEvent.click(
-            await screen.findByTestId('account_option_rekey-account'),
-        )
-        fireEvent.click(await screen.findByTestId('rekey_option_shared'))
-
-        await waitFor(() => {
-            expect(
-                screen.getByTestId('rekey-to-shared-intro-screen'),
-            ).toBeTruthy()
-        })
-        fireEvent.click(screen.getByTestId('rekey-to-shared-intro-start'))
-
-        expect(
-            await screen.findByTestId(
-                `rekey-target-row-${MULTISIG_REKEY_INTEGRATION_ADDRESS}`,
-            ),
-        ).toBeTruthy()
     })
 
     it('Given a funded source and an eligible shared target, when the user walks intro → select target → confirm, then a signed rekey payment is POSTed to algod and the success screen renders', async () => {

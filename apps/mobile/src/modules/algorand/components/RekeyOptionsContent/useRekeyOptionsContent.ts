@@ -22,8 +22,17 @@ import { ALGORAND_CHAIN_ID } from '@perawallet/wallet-core-chain-algorand/descri
 import type { IconName } from '@components/core'
 import { useCapability } from '@hooks/useCapability'
 
+/**
+ * Shared accounts never reach this sheet — they have a single destination
+ * type, so their menu row goes straight to the intro screen.
+ */
+export type RekeyTargetType = Exclude<
+    AuthorityTargetCategory,
+    typeof AuthorityTargetCategories.shared
+>
+
 export type RekeyOptionRow = {
-    target: AuthorityTargetCategory
+    target: RekeyTargetType
     testID: string
     titleKey: I18nKey
     descriptionKey: I18nKey
@@ -59,15 +68,6 @@ const ROWS: readonly RekeyOptionRow[] = [
         ),
         icon: 'quantum',
     },
-    {
-        target: AuthorityTargetCategories.shared,
-        testID: 'rekey_option_shared',
-        titleKey: i18nKey('account_options.rekey_option_shared_title'),
-        descriptionKey: i18nKey(
-            'account_options.rekey_option_shared_description',
-        ),
-        icon: 'people',
-    },
 ]
 
 export type UseRekeyOptionsContentResult = {
@@ -82,28 +82,21 @@ export const useRekeyOptionsContent = (): UseRekeyOptionsContentResult => {
         platform: 'quantum',
         anyChain: 'quantumAccounts',
     })
-    const canUseMultisig = useCapability({
-        platform: 'sharedAccounts',
-        anyChain: 'multisig',
-    })
 
     const rows = useMemo(() => {
-        const isSwitchedOn = (target: AuthorityTargetCategory): boolean => {
+        const isSwitchedOn = (target: RekeyTargetType): boolean => {
             if (target === AuthorityTargetCategories.hardware) {
                 return canUseLedger
             }
             if (target === AuthorityTargetCategories.postQuantum) {
                 return isQuantumEnabled
             }
-            if (target === AuthorityTargetCategories.shared) {
-                return canUseMultisig
-            }
             return true
         }
         return ROWS.filter(
             row => categories.includes(row.target) && isSwitchedOn(row.target),
         )
-    }, [categories, canUseLedger, isQuantumEnabled, canUseMultisig])
+    }, [categories, canUseLedger, isQuantumEnabled])
 
     return { rows }
 }
