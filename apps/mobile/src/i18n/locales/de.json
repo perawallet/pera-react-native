@@ -155,11 +155,13 @@
         "updating_data": "Deine Daten werden aktualisiert. Das kann eine Minute dauern, bitte lass die App geöffnet.",
         "initialization_failed": {
             "title": "App-Start fehlgeschlagen",
-            "body": "Beim Initialisieren der App ist ein Fehler aufgetreten.  Bitte starte die App neu. Wenn das Problem weiterhin besteht, wende dich an den Support.\n\nDein Guthaben ist auf der Blockchain sicher.",
+            "body": "Beim Initialisieren der App ist ein Fehler aufgetreten. Bitte starte die App neu. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und würden verloren gehen. Wenn das Problem weiterhin besteht, wende dich an den Support.\n\nWenn du deine Wiederherstellungsphrase hast, ist dein Guthaben auf der Blockchain sicher.",
             "retry": "Erneut versuchen",
+            "support": "Support kontaktieren",
+            "support_failed": "Besuche {{url}} in deinem Browser, um den Support zu kontaktieren.",
             "keystore": {
                 "title": "Wallet-Datenfehler",
-                "body": "Pera konnte einen Teil der auf diesem Gerät gespeicherten Wallet-Daten nicht lesen und kann deshalb nicht sicher starten. Bitte wende dich an den Support, bevor du die App neu installierst: Bei einer Neuinstallation können Konten verloren gehen, die nur auf diesem Gerät existieren.\n\nDein Guthaben ist auf der Blockchain sicher."
+                "body": "Pera konnte einen Teil der auf diesem Gerät gespeicherten Wallet-Daten nicht lesen und kann deshalb nicht sicher starten. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und würden verloren gehen. Bitte wende dich an den Support.\n\nWenn du deine Wiederherstellungsphrase hast, ist dein Guthaben auf der Blockchain sicher."
             }
         }
     },

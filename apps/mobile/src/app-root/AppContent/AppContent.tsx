@@ -11,15 +11,11 @@
  */
 
 import React from 'react'
-import { i18nKey } from '@perawallet/wallet-core-chain-contract'
 import { ThemeProvider } from '@rneui/themed'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useAppIntegrityBootstrap } from '@perawallet/wallet-core-app-integrity'
-import type { ErrorMessageKeys } from '@perawallet/wallet-core-shared'
 import { FullScreenLoadingView } from '@components/FullScreenLoadingView'
-import { EmptyView } from '@components/EmptyView/EmptyView'
-import { PWButton } from '@components/core'
 import { RootComponent } from '@components/RootComponent'
 import { useAppTheme } from '@hooks/useAppTheme'
 import { useCrashReporterBinding } from '@hooks/useCrashReporterBinding'
@@ -30,16 +26,7 @@ import { useLanguage } from '@hooks/useLanguage'
 import { AppProviders } from '../../providers/AppProviders'
 import { usePasskeyAutofillLifecycle } from '../../bootstrap/passkey-autofill'
 import { useAppBootstrap } from '../../useAppBootstrap'
-
-const KEYSTORE_INIT_ERROR_KEYS: ErrorMessageKeys = {
-    titleKey: i18nKey('app.initialization_failed.keystore.title'),
-    bodyKey: i18nKey('app.initialization_failed.keystore.body'),
-}
-
-const GENERIC_INIT_ERROR_KEYS: ErrorMessageKeys = {
-    titleKey: i18nKey('app.initialization_failed.title'),
-    bodyKey: i18nKey('app.initialization_failed.body'),
-}
+import { LaunchErrorScreen } from '../LaunchErrorScreen'
 
 // Process-wide setup (Decimal config, network status, splash hold, sheet
 // registry) runs before this tree mounts: see bootstrap/preReact.ts.
@@ -64,26 +51,12 @@ export const AppContent = () => {
     useCrashReporterBinding()
 
     if (initError) {
-        // A keystore-integrity failure recurs on every launch, so the generic
-        // "try restarting" copy would send users toward a destructive
-        // reinstall; it gets its own message instead.
-        const errorKeys =
-            initError === 'keystore'
-                ? KEYSTORE_INIT_ERROR_KEYS
-                : GENERIC_INIT_ERROR_KEYS
         return (
             <ThemeProvider theme={theme}>
                 <SafeAreaProvider>
-                    <EmptyView
-                        title={t(errorKeys.titleKey)}
-                        body={t(errorKeys.bodyKey)}
-                        button={
-                            <PWButton
-                                variant='primary'
-                                title={t('app.initialization_failed.retry')}
-                                onPress={retryBootstrap}
-                            />
-                        }
+                    <LaunchErrorScreen
+                        initError={initError}
+                        onRetry={retryBootstrap}
                     />
                 </SafeAreaProvider>
             </ThemeProvider>

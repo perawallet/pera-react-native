@@ -155,11 +155,13 @@
         "updating_data": "Mise à jour de vos données. Cela peut prendre une minute, veuillez garder l’application ouverte.",
         "initialization_failed": {
             "title": "Échec du lancement de l’app",
-            "body": "Une erreur s’est produite lors de l’initialisation de l’app. Essayez de la redémarrer. Si le problème persiste, contactez l’assistance.\n\nVos fonds sont en sécurité sur la blockchain.",
+            "body": "Une erreur s’est produite lors de l’initialisation de l’app. Essayez de redémarrer l’app. Ne supprimez pas l’app, ne la réinstallez pas et n’effacez pas ses données : les clés de vos wallets sont stockées sur cet appareil et seraient perdues. Si le problème persiste, contactez l’assistance.\n\nSi vous avez votre passphrase de récupération, vos fonds sont en sécurité sur la blockchain.",
             "retry": "Réessayer",
+            "support": "Contacter l’assistance",
+            "support_failed": "Rendez-vous sur {{url}} dans votre navigateur pour contacter l’assistance.",
             "keystore": {
                 "title": "Erreur de données du wallet",
-                "body": "Pera n’a pas pu lire une partie des données du wallet stockées sur cet appareil et ne peut donc pas démarrer en toute sécurité. Contactez l’assistance avant de réinstaller l’app : une réinstallation peut supprimer les comptes qui n’existent que sur cet appareil.\n\nVos fonds sont en sécurité sur la blockchain."
+                "body": "Pera n’a pas pu lire une partie des données du wallet stockées sur cet appareil et ne peut donc pas démarrer en toute sécurité. Ne supprimez pas l’app, ne la réinstallez pas et n’effacez pas ses données : les clés de vos wallets sont stockées sur cet appareil et seraient perdues. Contactez l’assistance.\n\nSi vous avez votre passphrase de récupération, vos fonds sont en sécurité sur la blockchain."
             }
         }
     },
