@@ -63,6 +63,27 @@ export type QuarantineReporter = {
     warn(message: string, context: Record<string, unknown>): void
 }
 
+/**
+ * The snapshot kit as the core sees it. Injected so this file stays free of
+ * the logger the kit's reporter pulls in: the mobile test mock imports it.
+ * `take` throws when the copy is not on disk.
+ */
+export type PersistedStoreSnapshots = {
+    take: (
+        storage: QuarantinableStorage,
+        storeName: string,
+        codeVersion: number,
+    ) => void
+    noteLaunch: (storage: QuarantinableStorage, storeName: string) => void
+    releaseIfDue: (
+        storage: QuarantinableStorage,
+        storeName: string,
+        codeVersion: number,
+        checks: { isMigrationDone: () => boolean; isHealthy: () => boolean },
+    ) => void
+    discard: (storage: QuarantinableStorage, storeName: string) => void
+}
+
 export class PersistedStateQuarantinedError extends AppError {
     constructor(storeName: string, reason: QuarantineReason) {
         super(
@@ -124,12 +145,14 @@ const defaultMerge = <S>(persisted: unknown, current: S): S => ({
 
 const guardOptions = <S, U>(
     reporter: QuarantineReporter,
+    snapshots: Optional<PersistedStoreSnapshots>,
     {
         storage: getStorage,
         serialize = JSON.stringify,
         deserialize = raw => JSON.parse(raw) as StorageValue<unknown>,
         migrate,
         merge = defaultMerge,
+        onRehydrateStorage,
         ...options
     }: GuardedPersistOptions<S, U>,
 ): PersistOptions<S, U> => {
@@ -140,7 +163,13 @@ const guardOptions = <S, U>(
         kv = getStorage()
     } catch {
         // An explicit undefined: omitting the key lets persist default to localStorage.
-        return { ...options, storage: undefined, migrate, merge }
+        return {
+            ...options,
+            storage: undefined,
+            migrate,
+            merge,
+            onRehydrateStorage,
+        }
     }
     const codeVersion = options.version ?? 0
     let lastRaw: Nullable<string> = null
@@ -148,9 +177,15 @@ const guardOptions = <S, U>(
     // Set only when the stored blob can't be copied aside: it is then the sole
     // copy, so writes are dropped for the session rather than overwrite it.
     let writesBlocked = false
+    // What is on disk, not what was read: the release check must not re-read
+    // the store's own key, which `gateWritesOnHydration` takes for a new
+    // hydration and drops the store's writes until the next merge.
+    let versionOnDisk: Optional<number>
+    let quarantinedThisLaunch = false
 
     const preserve = (reason: QuarantineReason, cause?: unknown): void => {
         if (lastRaw === null) return
+        quarantinedThisLaunch = true
         try {
             writeQuarantine(kv, options.name, {
                 reason,
@@ -191,6 +226,7 @@ const guardOptions = <S, U>(
         getItem: name => {
             lastRaw = null
             lastStoredVersion = undefined
+            versionOnDisk = undefined
             let raw: Nullable<string>
             try {
                 raw = kv.getItem(name)
@@ -207,6 +243,7 @@ const guardOptions = <S, U>(
             try {
                 const value = deserialize(raw)
                 lastStoredVersion = value.version
+                versionOnDisk = value.version
                 // Unvalidated until migrate/merge, which take it as unknown anyway.
                 return value as StorageValue<U>
             } catch (error) {
@@ -217,10 +254,12 @@ const guardOptions = <S, U>(
         setItem: (name, value) => {
             if (writesBlocked) return
             kv.setItem(name, serialize(value))
+            versionOnDisk = value.version
         },
         removeItem: name => {
             kv.removeItem(name)
             kv.removeItem(quarantineKeyFor(name))
+            snapshots?.discard(kv, name)
         },
     }
 
@@ -236,6 +275,16 @@ const guardOptions = <S, U>(
         if (!migrate) {
             if (version < codeVersion) preserve('missing-migrate')
             return undefined as U
+        }
+        if (snapshots && version < codeVersion) {
+            // No copy, no migration: the blob on disk is untouched, so there
+            // is nothing to quarantine, and the store runs on defaults.
+            try {
+                snapshots.take(kv, options.name, codeVersion)
+            } catch {
+                writesBlocked = true
+                return undefined as U
+            }
         }
         const onFailure = (error: unknown): U => {
             preserve('migrate-failed', error)
@@ -258,7 +307,37 @@ const guardOptions = <S, U>(
         }
     }
 
-    return { ...options, storage, migrate: guardedMigrate, merge: guardedMerge }
+    let hasCountedLaunch = false
+    const guardedOnRehydrateStorage: PersistOptions<
+        S,
+        U
+    >['onRehydrateStorage'] = state => {
+        const callback = onRehydrateStorage?.(state)
+        return (hydrated, error) => {
+            if (snapshots && !hasCountedLaunch && error === undefined) {
+                hasCountedLaunch = true
+                try {
+                    snapshots.noteLaunch(kv, options.name)
+                    snapshots.releaseIfDue(kv, options.name, codeVersion, {
+                        isMigrationDone: () => versionOnDisk === codeVersion,
+                        isHealthy: () =>
+                            !quarantinedThisLaunch && !writesBlocked,
+                    })
+                } catch {
+                    // Retention bookkeeping must not fail hydration.
+                }
+            }
+            return callback?.(hydrated, error)
+        }
+    }
+
+    return {
+        ...options,
+        storage,
+        migrate: guardedMigrate,
+        merge: guardedMerge,
+        onRehydrateStorage: guardedOnRehydrateStorage,
+    }
 }
 
 type GuardedPersist = <
@@ -280,9 +359,15 @@ type GuardedPersist = <
  * reported before the store falls back to its defaults; a blob from a newer
  * build is copied the same way before an older build rewrites it.
  * `clearStorage()` removes the quarantined copies with the store.
+ *
+ * With `snapshots`, the stored blob is also copied to `<name>::snapshot` before
+ * any `migrate` runs, and a store that cannot be copied is not migrated.
  */
 export const createGuardedPersist =
-    (reporter: QuarantineReporter): GuardedPersist =>
+    (
+        reporter: QuarantineReporter,
+        snapshots?: PersistedStoreSnapshots,
+    ): GuardedPersist =>
     <
         T,
         Mps extends [StoreMutatorIdentifier, unknown][] = [],
@@ -296,8 +381,7 @@ export const createGuardedPersist =
         >,
         options: GuardedPersistOptions<T, U>,
     ) =>
-        persist(initializer, guardOptions(reporter, options)) as StateCreator<
-            T,
-            Mps,
-            [['zustand/persist', unknown], ...Mcs]
-        >
+        persist(
+            initializer,
+            guardOptions(reporter, snapshots, options),
+        ) as StateCreator<T, Mps, [['zustand/persist', unknown], ...Mcs]>
