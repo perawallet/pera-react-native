@@ -255,8 +255,6 @@ deleteVerified(request: VerifiedDeleteRequest): Promise<VerifiedDeleteResult>
 `unique symbol`, so only the gate can mint one. `secrets` enumerates every secret `remove` destroys,
 except those the owner discarded (below).
 
-Semantics:
-
 - `secrets` failed gives `refused` with `source-unread`. `secrets` absent gives `skipped`, and `remove`
   is not called. `readValue([])` gives `applied` with `proved: 0` and calls `remove`: a store with only
   watch or hardware accounts holds no secret and is still wiped.
