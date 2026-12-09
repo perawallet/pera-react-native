@@ -17,6 +17,19 @@ Receive Shows The Account QR
     Open Receive
     Page Should Contain Element    ${RECEIVE_SHARE_ADDRESS}
 
+Menu Receive Picks An Account And Shows Its QR
+    [Tags]    id:receive.menu.account-qr    p1
+    Open Account Switcher
+    @{addresses}=    Switcher Addresses
+    Go Home
+    Open Menu
+    Tap    ${MENU_RECEIVE_BUTTON}
+    Wait Until Page Contains Element    tid=receive_account_row-${addresses}[0]    timeout=20s
+    Tap    tid=receive_account_row-${addresses}[0]
+    Choose Algorand If Asked    receive    ${RECEIVE_COPY_ADDRESS}
+    Wait Until Page Contains Element    ${RECEIVE_QR_CODE}    timeout=15s
+    Wait Until Page Contains    ${addresses}[0]    timeout=10s
+
 Receive Address Can Be Copied
     [Tags]    id:receive.address.copy    p1
     Open Receive

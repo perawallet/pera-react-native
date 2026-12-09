@@ -24,6 +24,15 @@ Account Tabs Switch Between Overview And History
     Tap    ${OVERVIEW_TAB}
     Wait Until Element Is Visible    ${MORE_BUTTON}    timeout=15s
 
+History Date Filter Narrows And Resets
+    [Tags]    id:transactions.history.date-filter    p1
+    Open History
+    Wait Until Page Contains    ${HISTORY_EMPTY_TEXT}    timeout=45s
+    Filter History By Date    last_week
+    Wait Until Page Contains    ${HISTORY_FILTERED_EMPTY_TEXT}    timeout=15s
+    Filter History By Date    all_time
+    Wait Until Page Contains    ${HISTORY_EMPTY_TEXT}    timeout=15s
+
 NFTs Tab Shows The Empty State On A New Account
     [Tags]    id:transactions.nfts.empty    p1
     Wait Until Settled    ${NFTS_TAB}

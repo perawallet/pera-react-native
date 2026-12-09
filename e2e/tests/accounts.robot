@@ -31,6 +31,26 @@ Menu Tab Lists Core Entries
     Page Should Contain Element    ${MENU_STAKING_BUTTON}
     Page Should Contain Element    ${MENU_CONTACTS_BUTTON}
 
+Get Help Opens In A Webview
+    [Tags]    id:accounts.menu.help    p2
+    Open Menu
+    Tap    ${MENU_HELP_BUTTON}
+    Wait Until Page Contains Element    ${WEBVIEW_CLOSE_BUTTON}    timeout=30s
+    Tap    ${WEBVIEW_CLOSE_BUTTON}
+    Wait Until Page Contains Element    ${MENU_SCREEN}    timeout=15s
+
+Gift Cards Open Their Intro From The Menu
+    [Documentation]    The Menu entry stays hidden until remote config turns gift cards on, so the case
+    ...                overrides the flag and puts it back.
+    [Tags]    id:accounts.menu.gift-cards    p2
+    [Teardown]    Run Keywords    Capture Failure Screenshot    AND    Clear Feature Flag Override    enable_gift_cards
+    Turn On Feature Flag    enable_gift_cards
+    Go Home
+    Open Menu
+    Wait Until Page Contains Element    ${MENU_GIFT_CARD_BUTTON}    timeout=15s
+    Tap    ${MENU_GIFT_CARD_BUTTON}
+    Wait Until Page Contains Element    ${GIFT_CARD_INTRO_BUY_BUTTON}    timeout=20s
+
 Menu Opens Settings
     [Tags]    id:accounts.menu.settings    p1
     Open Settings
@@ -135,7 +155,7 @@ Rename Saves The New Name
     Open Account Option    ${OPTION_RENAME}
     Wait Until Settled    ${RENAME_SAVE_BUTTON}
     Clear Text    ${RENAME_INPUT}
-    Input Text    ${RENAME_INPUT}    ${name}
+    Type Exactly    ${RENAME_INPUT}    ${name}
     Tap    ${RENAME_SAVE_BUTTON}
     Wait Until Page Does Not Contain Element    ${RENAME_INPUT}    timeout=10s
     Go Home

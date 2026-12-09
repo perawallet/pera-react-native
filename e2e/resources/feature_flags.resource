@@ -17,11 +17,8 @@ ${FEATURE_FLAGS_ROW}                tid=debug_tools_feature_flags_item
 
 
 *** Keywords ***
-Turn On Feature Flag
-    [Documentation]    Settings -> Developer -> Debug Tools -> Feature Flags, then the flag's override on.
-    ...                Expanding a flag creates its override switched off, and a second tap on the expand
-    ...                switch removes it again, so each switch is tapped only when it is not yet where
-    ...                it should be. Leaves the app on the Feature Flags screen.
+Open Feature Flag
+    [Documentation]    Settings -> Developer -> Debug Tools -> Feature Flags, scrolled to the flag's row.
     [Arguments]    ${flag}
     Open Settings
     Unlock Debug Tools
@@ -33,12 +30,29 @@ Turn On Feature Flag
     Wait Until Settled    ${FEATURE_FLAGS_ROW}
     Tap    ${FEATURE_FLAGS_ROW}
     Scroll Into View    feature_flag_expand_${flag}
+
+Turn On Feature Flag
+    [Documentation]    The flag's override on. Expanding a flag creates its override switched off, and a
+    ...                second tap on the expand switch removes it again, so each switch is tapped only
+    ...                when it is not yet where it should be. Leaves the app on the Feature Flags screen.
+    [Arguments]    ${flag}
+    Open Feature Flag    ${flag}
     ${overridden}=    Run Keyword And Return Status    Page Should Contain Element    tid=feature_flag_override_${flag}
     IF    not ${overridden}    Tap    tid=feature_flag_expand_${flag}
     Scroll Into View    feature_flag_override_${flag}
     ${on}=    Switch Is On    tid=feature_flag_override_${flag}
     IF    not ${on}    Tap    tid=feature_flag_override_${flag}
     Switch Should Be    tid=feature_flag_override_${flag}    ${True}
+
+Clear Feature Flag Override
+    [Documentation]    Puts the flag back on the backend's value: collapsing the flag removes its override.
+    [Arguments]    ${flag}
+    Open Feature Flag    ${flag}
+    ${overridden}=    Run Keyword And Return Status    Page Should Contain Element    tid=feature_flag_override_${flag}
+    IF    ${overridden}
+        Tap    tid=feature_flag_expand_${flag}
+        Wait Until Page Does Not Contain Element    tid=feature_flag_override_${flag}    timeout=10s
+    END
 
 Unlock Debug Tools
     [Documentation]    Ten taps on the version row, each within 1s of the last (AppVersion.tsx resets the

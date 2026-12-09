@@ -35,6 +35,7 @@ ${TESTNET_RADIO}                    tid=node_settings_algorand_testnet_radio
 
 ${SEND_BUTTON}                      tid=send_button
 ${RECEIVE_BUTTON}                   tid=receive_button
+${RECEIVE_QR_CODE}                  tid=receive_qr_code
 ${RECEIVE_COPY_ADDRESS}             tid=receive_copy_address_button
 ${RECEIVE_SHARE_ADDRESS}            tid=receive_share_address_button
 ${COPIED_TOAST_TEXT}                Copied to clipboard
@@ -207,7 +208,7 @@ Choose Own Address As Recipient
     [Arguments]    ${address}=${FUNDED_ADDRESS}
     # Typed into without focus, the controlled field drops the text; a tap focuses it first.
     Tap    ${ADDRESS_SEARCH_INPUT}
-    Input Text    ${ADDRESS_SEARCH_INPUT}    ${address}
+    Type Exactly    ${ADDRESS_SEARCH_INPUT}    ${address}
     ${row}=    Set Variable    tid=account_result_row_${address}
     Wait Until Page Contains Element    ${row}    timeout=15s
     Dismiss Keyboard

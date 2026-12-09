@@ -12,6 +12,8 @@ ${APPIUM_URL}           http://127.0.0.1:4723
 ${ANDROID_PACKAGE}      com.algorand.perarn.staging
 ${ANDROID_ACTIVITY}     com.algorand.perarn.staging.MainActivity
 ${ANDROID_UDID}         ${EMPTY}
+# The handle @gorhom/bottom-sheet labels by default.
+${SHEET_HANDLE}         accessibility_id=Bottom sheet handle
 # Off UiAutomator2's default 8200, which another session's forward can hold and crash instrumentation.
 # Give each device its own port when several run in parallel.
 ${ANDROID_SYSTEM_PORT}  8201
@@ -74,10 +76,25 @@ Open Deeplink
 Dismiss Keyboard
     Run Keyword And Ignore Error    Hide Keyboard
 
+Hide Keyboard Over Sheet
+    Dismiss Keyboard
+
 Enter Recovery Phrase
     # The import screen spreads a pasted phrase across its word fields.
     [Arguments]    ${phrase}
     Input Text    tid=import_account_word_input_0    ${phrase}
+
+Enter Restore Passphrase
+    # The restore screen spreads a pasted phrase across its word fields. Read back by index: a FOR
+    # loop over the words writes each into output.xml even at log level NONE.
+    [Arguments]    ${words}
+    Input Text    tid=cloud_backup_restore_word_input_0    ${{ ' '.join($words) }}
+    FOR    ${i}    IN RANGE    ${{ len($words) }}
+        ${landed}=    Get Text    tid=cloud_backup_restore_word_input_${i}
+        IF    $landed != $words[$i]
+            Fail    The pasted phrase did not fill backup passphrase word ${{ $i + 1 }}.
+        END
+    END
 
 Get Text In Container
     # A testID-only container is a resource-id on Android, with its text in following siblings.
@@ -108,9 +125,33 @@ Scroll Into View
 Close Sheet
     # Tap the backdrop above the sheet, as on iOS. A swipe starting on the backdrop of a short
     # sheet never reaches its pan handler, and hardware back is blocked while a sheet is open.
+    # A full-height sheet leaves only a strip between the status bar and its handle, and that
+    # strip's height in pixels depends on the screen, so aim at its middle.
     ${w}=    Get Window Width
     ${h}=    Get Window Height
-    Execute Script    mobile: clickGesture    x=${{int(${w} * 0.5)}}    y=${{int(${h} * 0.08)}}
+    ${y}=    Set Variable    ${{int(${h} * 0.08)}}
+    # Get Webelements raises on no match, and a sheet without a handle is common.
+    ${found}    ${tops}=    Run Keyword And Ignore Error    Sheet Handle Tops
+    IF    $found == 'PASS' and $tops
+        ${bars}=    Execute Script    mobile: getSystemBars
+        ${bar}=    Evaluate    $bars['statusBar']['height'] if $bars['statusBar']['visible'] else 0
+        ${y}=    Evaluate    min(${y}, (${bar} + min($tops)) // 2)
+    END
+    Execute Script    mobile: clickGesture    x=${{int(${w} * 0.5)}}    y=${y}
+
+Tappable Bottom Edge
+    [Documentation]    The lowest y a tap reaches the app at: above a three-button navigation bar, which
+    ...                takes taps over the app's edge-to-edge window.
+    ${height}=    Get Window Height
+    ${bars}=    Execute Script    mobile: getSystemBars
+    ${nav}=    Set Variable    ${bars}[navigationBar]
+    ${bottom}=    Evaluate    min($height * 0.95, $nav['y']) if $nav['visible'] and $nav['y'] > 0 else $height * 0.95
+    RETURN    ${bottom}
+
+Sheet Handle Tops
+    ${handles}=    Get Webelements    ${SHEET_HANDLE}
+    ${tops}=    Evaluate    [e.location['y'] for e in $handles]
+    RETURN    ${tops}
 
 Open Deeplink Cold
     [Documentation]    Fires the link at a stopped app, so it cold-starts on it (Linking.getInitialURL).
@@ -146,12 +187,21 @@ Grant Camera Permission
 
 Screen Should Be Capture Protected
     [Documentation]    FLAG_SECURE on the app's window is what blacks out screenshots and recordings.
-    ${windows}=    Adb    shell    dumpsys    window    ${ANDROID_PACKAGE}
-    Should Match Regexp    ${windows}    fl=.*\\bSECURE\\b    msg=No ${ANDROID_PACKAGE} window has FLAG_SECURE.
+    ${secure}=    App Window Has Flag Secure
+    Should Be True    ${secure}    No ${ANDROID_PACKAGE} window has FLAG_SECURE.
 
 Screen Should Not Be Capture Protected
+    ${secure}=    App Window Has Flag Secure
+    Should Not Be True    ${secure}    A ${ANDROID_PACKAGE} window still has FLAG_SECURE.
+
+App Window Has Flag Secure
+    [Documentation]    AOSP prints the window flags by name (fl=... SECURE ...); Samsung prints them as
+    ...                hex (fl=81812100), where FLAG_SECURE is 0x2000.
     ${windows}=    Adb    shell    dumpsys    window    ${ANDROID_PACKAGE}
-    Should Not Match Regexp    ${windows}    fl=.*\\bSECURE\\b    msg=A ${ANDROID_PACKAGE} window still has FLAG_SECURE.
+    ${secure}=    Evaluate
+    ...    any(t == 'SECURE' or (re.fullmatch(r'(0x)?[0-9a-fA-F]+', t) is not None and int(t, 16) & 0x2000 != 0) for flags in re.findall(r'\\bfl=(.*)', $windows) for t in flags.split())
+    ...    modules=re
+    RETURN    ${secure}
 
 Set Network Offline
     Execute Script    mobile: setConnectivity    wifi=${False}    data=${False}

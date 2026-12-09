@@ -33,6 +33,22 @@ Currency Survives A Restart
     Main Currency Should Be    EUR
     [Teardown]    Restore Usd
 
+Pinned Launch Account Opens After A Restart
+    [Tags]    id:persistence.launch-account.restart    p1
+    Ensure Two Accounts
+    Open Account Switcher
+    @{addresses}=    Switcher Addresses
+    Pin Launch Account    ${addresses}[0]
+    Go Home
+    Open Account Switcher
+    ${row}=    Switcher Row    ${addresses}[1]
+    Tap    ${row}
+    Wait Until Switcher Closed
+    Receive Should Show Address    ${addresses}[1]
+    Relaunch Pera
+    Receive Should Show Address    ${addresses}[0]
+    [Teardown]    Unpin Launch Account
+
 Account Name Survives A Restart
     [Tags]    id:persistence.account-name.restart    p1
     # A fixed name could already be there from an earlier run and pass without a save.

@@ -92,11 +92,11 @@ Invalid Address Offers No Add
     [Tags]    id:multisig.participant.invalid-address    p2
     Open Create Shared Account
     Open Participant Search
-    Input Text    ${ADDRESS_SEARCH_INPUT}    INVALID123
+    Type Exactly    ${ADDRESS_SEARCH_INPUT}    INVALID123
     ${add}=    Test Id    address-search-add-icon
     Page Should Not Contain Element    ${add}
     Clear Text    ${ADDRESS_SEARCH_INPUT}
-    Input Text    ${ADDRESS_SEARCH_INPUT}    ${PARTICIPANT_1}
+    Type Exactly    ${ADDRESS_SEARCH_INPUT}    ${PARTICIPANT_1}
     Wait Until Page Contains Element    ${add}    timeout=10s
 
 Watch Account Is Refused As A Participant
@@ -105,7 +105,7 @@ Watch Account Is Refused As A Participant
     Go Home
     Open Create Shared Account
     Open Participant Search
-    Input Text    ${ADDRESS_SEARCH_INPUT}    ${WATCH_ADDRESS}
+    Type Exactly    ${ADDRESS_SEARCH_INPUT}    ${WATCH_ADDRESS}
     Tap    tid=account_result_row_${WATCH_ADDRESS}
     Wait Until Page Contains    Cannot add watch account    timeout=10s
     Page Should Not Contain Element    tid=participant_item_0_${WATCH_ADDRESS}
@@ -114,7 +114,7 @@ Shared Account Is Refused As A Participant
     [Tags]    id:multisig.participant.reject-shared    p1
     Open Create Shared Account
     Open Participant Search
-    Input Text    ${ADDRESS_SEARCH_INPUT}    ${KNOWN_SHARED_ADDRESS}
+    Type Exactly    ${ADDRESS_SEARCH_INPUT}    ${KNOWN_SHARED_ADDRESS}
     ${add}=    Test Id    address-search-add-icon
     Wait Until Page Contains Element    ${add}    timeout=10s
     Tap    ${add}

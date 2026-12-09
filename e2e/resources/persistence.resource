@@ -29,6 +29,26 @@ Restore Usd
     Open Currency Settings
     Select Currency    USD
 
+Pin Launch Account
+    [Arguments]    ${address}
+    Open Settings
+    Open Advanced Preferences
+    Tap    ${ADVANCED_LAUNCH_ITEM}
+    Wait Until Page Contains Element    ${LAUNCH_SCREEN}    timeout=15s
+    Tap    ${LAUNCH_SPECIFIC_RADIO}
+    Wait Until Page Contains Element    tid=settings_launch_account-${address}    timeout=10s
+    Tap    tid=settings_launch_account-${address}
+    Switch Should Be    ${LAUNCH_SPECIFIC_RADIO}    ${True}
+
+Unpin Launch Account
+    Capture Failure Screenshot
+    Open Settings
+    Open Advanced Preferences
+    Tap    ${ADVANCED_LAUNCH_ITEM}
+    Wait Until Page Contains Element    ${LAUNCH_SCREEN}    timeout=15s
+    Tap    ${LAUNCH_LAST_USED_RADIO}
+    Switch Should Be    ${LAUNCH_LAST_USED_RADIO}    ${True}
+
 Rename Selected Account
     [Documentation]    Returns the name it replaced.
     [Arguments]    ${name}
@@ -37,7 +57,7 @@ Rename Selected Account
     Wait Until Settled    ${RENAME_SAVE_BUTTON}
     ${previous}=    Get Text    ${RENAME_INPUT}
     Clear Text    ${RENAME_INPUT}
-    Input Text    ${RENAME_INPUT}    ${name}
+    Type Exactly    ${RENAME_INPUT}    ${name}
     Tap    ${RENAME_SAVE_BUTTON}
     Wait Until Page Does Not Contain Element    ${RENAME_INPUT}    timeout=10s
     RETURN    ${previous}

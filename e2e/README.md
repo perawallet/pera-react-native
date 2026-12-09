@@ -6,6 +6,7 @@ sheet dismissal, tab selectors) lives in `resources/platforms/`. A test never br
 platform: add the difference to both adapters instead.
 
 The extension's Paste a Link flow is covered in [the Playwright deeplink spec](../apps/browser/e2e/deeplinks.spec.ts).
+[COVERAGE.md](COVERAGE.md) maps each app flow to the scenarios that prove it, and says why a flow has none.
 
 Locate a view by its testID with `tid=<id>` (`resources/libraries/PeraAppiumLibrary.py`). Android
 resolves it natively; iOS keeps an XPath lookup, the only one WDA makes wait for animations to
@@ -236,6 +237,7 @@ run before merging; `--format json` feeds a script. When a module or package get
 suite starts covering a new module, extend the tables in the script and its test.
 Pass `--base <ref>` with `--files` to include testIDs removed or renamed since that ref. CI includes
 both sides of a file rename and reads the PR base revision, so deleted source still selects its flows.
+A new scenario needs its row in [COVERAGE.md](COVERAGE.md); `test_suite_contracts.py` fails without it.
 
 ## Ethereum
 

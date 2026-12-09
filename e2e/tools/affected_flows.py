@@ -118,8 +118,9 @@ MODULES = {
     "dapp": ["walletconnect"],
     "deeplink": ["deeplinks", "multisig", "walletconnect", "contacts", "card"],
     "discover": ["discover"],
+    "gift-card": ["accounts"],
     "ledger": ["onboarding", "rekey"],
-    "menu": ["accounts", "contacts", "deeplinks", "stake", "settings"],
+    "menu": ["accounts", "contacts", "deeplinks", "stake", "settings", "send_receive"],
     "messages": ["transactions"],
     "multisig": ["multisig"],
     "network": ["settings", "send_receive", "assets"],
@@ -135,7 +136,7 @@ MODULES = {
     "transactions": ["transactions", "send_receive", "ethereum"],
     "view-passphrase": ["accounts", "device", "quantum"],
     "walletconnect": ["walletconnect", "settings"],
-    "webview": ["discover", "stake", "settings", "swap"],
+    "webview": ["discover", "stake", "settings", "swap", "accounts"],
 }
 
 # packages/<name>/ and extensions/<name>/ -> suites, for the logic under those modules.
