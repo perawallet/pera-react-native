@@ -68,7 +68,7 @@ enum LegacyReadLog {
 
     /// Names the place and the code only: never a value, an address, a key or a message that could embed one.
     static func failed(_ place: String, code: Int) {
-        NSLog("[Migration] read failed: %@ code=%d", place, code)
+        NSLog("[Migration] read failed: %@ code=%ld", place, code)
     }
 }
 
@@ -88,11 +88,6 @@ enum BridgeUtil {
 
     static func nullable(_ value: Double?) -> Any {
         value.map { $0 as Any } ?? NSNull()
-    }
-
-    static func nullableBytes(_ bytes: Data?) -> Any {
-        guard let bytes = bytes else { return NSNull() }
-        return bytes.base64EncodedString()
     }
 
     static func longString(_ value: Int64?, sentinel: Int64? = nil) -> Any {
@@ -119,10 +114,6 @@ struct BridgeMap {
 
     mutating func putDouble(_ key: String, _ value: Double?) {
         dict[key] = BridgeUtil.nullable(value)
-    }
-
-    mutating func putBytes(_ key: String, _ value: Data?) {
-        dict[key] = BridgeUtil.nullableBytes(value)
     }
 
     mutating func putLongString(_ key: String, _ value: Int64?, sentinel: Int64? = nil) {

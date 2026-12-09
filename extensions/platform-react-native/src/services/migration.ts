@@ -29,6 +29,7 @@ import {
 import {
     describeLegacyCountRead,
     type KeyValueStorageService,
+    LEGACY_ACCOUNT_TYPES,
     LEGACY_MIGRATION_SCHEMA_VERSION,
     LegacyStoreReadError,
     type LegacyAccount,
@@ -397,16 +398,8 @@ const secretDecoderFor = (
 ): SecretDecoder =>
     sourcePlatform === 'ios' ? decodeBridgedSecret : decodeUnreportedSecret
 
-const KNOWN_ACCOUNT_TYPES: readonly LegacyAccountType[] = [
-    'standard',
-    'ledger',
-    'watch',
-    'joint',
-    'rekeyed',
-]
-
 const decodeAccountType = (raw: unknown): LegacyAccountType =>
-    KNOWN_ACCOUNT_TYPES.find(type => type === raw) ?? 'unknown'
+    LEGACY_ACCOUNT_TYPES.find(type => type === raw) ?? 'unknown'
 
 const errorMessage = (err: unknown): string => toError(err).message
 
@@ -697,9 +690,12 @@ const decodePasskey = (raw: RawLegacyPasskey): LegacyPasskey => ({
     lastUsedAtMs: decodeLongString(raw.lastUsedAtMs, 'lastUsedAtMs'),
 })
 
+const isCount = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0
+
 const decodeCount = (value: unknown): number => {
-    if (typeof value !== 'number' || !Number.isFinite(value)) {
-        throw new TypeError('A bridged count is a finite number')
+    if (!isCount(value)) {
+        throw new TypeError('A bridged count is a non-negative integer')
     }
     return value
 }
@@ -721,8 +717,6 @@ const decodeStoreCandidate = (raw: unknown): Nullable<LegacyStoreCandidate> => {
 const decodeSkippedRows = (raw: unknown): Nullable<LegacySkippedRows> => {
     if (!isRecord(raw)) return null
     const { contacts, passkeys, walletConnectV1 } = raw
-    const isCount = (value: unknown): value is number =>
-        typeof value === 'number' && Number.isInteger(value) && value >= 0
     if (!isCount(contacts) || !isCount(passkeys) || !isCount(walletConnectV1)) {
         return null
     }

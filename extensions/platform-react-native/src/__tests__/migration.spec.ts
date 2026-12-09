@@ -1051,6 +1051,29 @@ describe('RNMigrationService', () => {
                 },
             )
 
+            test.each([
+                ['negative', -1],
+                ['fractional', 1.5],
+            ])(
+                'rejects with reason corrupt when the accounts count is %s',
+                async (_label, count) => {
+                    nativeModulesMock.LegacyMigration = createNativeModule({
+                        getLegacyData: vi.fn().mockResolvedValue(
+                            buildRawPayload({
+                                reads: buildRawReads({
+                                    accounts: bridgedRead(count),
+                                }),
+                            }),
+                        ),
+                    })
+
+                    const error = await service.getLegacyData().catch(e => e)
+
+                    expect(error).toBeInstanceOf(LegacyStoreReadError)
+                    expect(error.reason).toBe('corrupt')
+                },
+            )
+
             test('summarises key reads by status and reason without any key material', async () => {
                 const raw = buildRawPayload({
                     auth: {

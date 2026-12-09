@@ -91,7 +91,6 @@ final class SqliteReader {
         }
     }
 
-    /// Runs `body` on the prepared `sql` once `table` is known to exist.
     private func query<Value>(
         table: String,
         sql: String,
@@ -184,7 +183,6 @@ final class SqliteReader {
         let image: Data?
     }
 
-    /// Rows with no address are skipped and counted.
     func readContacts() -> LegacyRead<ReadRows<ContactRow>> {
         queryRows(table: "ZCONTACT", sql: "SELECT ZNAME, ZADDRESS, ZIMAGE FROM ZCONTACT;") { statement in
             let name = sqlite3_column_text(statement, 0).flatMap { String(cString: $0) } ?? ""
@@ -208,7 +206,6 @@ final class SqliteReader {
         let lastUsedSecondsSince2001: Double?
     }
 
-    /// Rows with no credential id are skipped and counted.
     func readPasskeys() -> LegacyRead<ReadRows<PasskeyRow>> {
         let sql = """
             SELECT ZADDRESS, ZCREDENTIALID, ZORIGIN, ZUSERNAME, ZDISPLAYNAME,
@@ -430,7 +427,6 @@ private func parseWCSessionBlob(_ value: Any) -> SqliteReader.WCSessionBlob? {
 
 enum LegacyMigrationError: Error, LocalizedError {
     case sqlite(String)
-    case decode(String)
     case keychain(OSStatus, String)
     case simulator(String)
     case wipe(String)
@@ -438,7 +434,6 @@ enum LegacyMigrationError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .sqlite(let msg):       return "[Migration:sqlite] \(msg)"
-        case .decode(let msg):       return "[Migration:decode] \(msg)"
         case .keychain(let status, let msg):
             return "[Migration:keychain] OSStatus=\(status) \(msg)"
         case .simulator(let msg):    return "[Migration:simulator] \(msg)"

@@ -272,13 +272,16 @@ export interface LegacyAuth {
     pin: ReadResult<Uint8Array>
 }
 
-export type LegacyAccountType =
-    | 'standard'
-    | 'ledger'
-    | 'watch'
-    | 'joint'
-    | 'rekeyed'
-    | 'unknown'
+export const LEGACY_ACCOUNT_TYPES = [
+    'standard',
+    'ledger',
+    'watch',
+    'joint',
+    'rekeyed',
+    'unknown',
+] as const
+
+export type LegacyAccountType = (typeof LEGACY_ACCOUNT_TYPES)[number]
 
 export interface LegacyAccount {
     address: string
