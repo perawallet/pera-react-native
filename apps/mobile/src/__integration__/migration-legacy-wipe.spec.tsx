@@ -22,6 +22,7 @@ import {
     chainAccountOf,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
+import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { createEmptyLegacyMigrationData } from '@perawallet/wallet-extension-platform/test-utils'
@@ -59,10 +60,15 @@ const migrateOneAlgo25Account = async () => {
 describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys are held', () => {
     afterEach(() => {
         cleanup()
+        useRemoteConfigStore.getState().resetState()
     })
 
     beforeEach(() => {
         resetTestKeystore()
+        useRemoteConfigStore.getState().resetState()
+        useRemoteConfigStore
+            .getState()
+            .setConfigOverride('pera_7_legacy_wipe', true)
         useAccountsStore.getState().setAccounts([])
         // No lock guard is mounted here, and the wipe waits for an unlocked app.
         useSecurityStore.getState().setAppLockActive(false)
@@ -129,5 +135,24 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
             getProvider().migration.wipeOrphanedLegacySecrets(),
         ).resolves.toBe(false)
         expect(useAccountsStore.getState().accounts).toEqual([])
+    })
+
+    it('keeps both the legacy store and orphaned keys while the flag is off', async () => {
+        useRemoteConfigStore.getState().resetState()
+        installStubMigrationService({
+            hasData: false,
+            hasOrphanedSecrets: true,
+        })
+        const wipeOrphans = vi.spyOn(
+            getProvider().migration,
+            'wipeOrphanedLegacySecrets',
+        )
+        const wipeStore = vi.spyOn(getProvider().migration, 'wipeLegacyData')
+
+        renderHook(() => useLegacyDataWipe({ isEnabled: true, delayMs: 0 }))
+
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(wipeOrphans).not.toHaveBeenCalled()
+        expect(wipeStore).not.toHaveBeenCalled()
     })
 })

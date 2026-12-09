@@ -31,6 +31,7 @@ import type {
 } from '@perawallet/wallet-extension-platform'
 import { getKeystore } from '@perawallet/wallet-extension-provider'
 import { useMigrationGateStore, type LegacyWipeBlock } from '../store'
+import { isLegacyWipeAllowed } from './isLegacyWipeAllowed'
 import { holdsLegacyAccountKey } from './legacyAccountKey'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 import {
@@ -43,6 +44,7 @@ export type LegacyWipeOutcome =
     | 'wiped'
     | 'orphaned-secrets-wiped'
     | 'no-legacy-data'
+    | 'disabled'
     | 'accounts-not-hydrated'
     | 'steps-pending'
     | 'still-blocked'
@@ -153,7 +155,7 @@ export const wipeMigratedLegacyData = async (
     const outcome = await resolveAndWipe(migration, chainId)
     if (outcome === 'accounts-not-hydrated') {
         logger.warn('[Migration] legacy data wipe', { outcome })
-    } else if (outcome !== 'no-legacy-data') {
+    } else if (outcome !== 'no-legacy-data' && outcome !== 'disabled') {
         logger.info('[Migration] legacy data wipe', { outcome })
     }
     return outcome
@@ -187,6 +189,7 @@ const resolveAndWipe = async (
     chainId: ChainId,
 ): Promise<LegacyWipeOutcome> => {
     try {
+        if (!isLegacyWipeAllowed()) return 'disabled'
         if (!(await migration.hasLegacyData())) {
             return (await migration.wipeOrphanedLegacySecrets())
                 ? 'orphaned-secrets-wiped'

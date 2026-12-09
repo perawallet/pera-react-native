@@ -11,7 +11,10 @@
  */
 
 import { useEffect, useRef } from 'react'
-import { wipeMigratedLegacyData } from '@perawallet/wallet-core-migrate'
+import {
+    isLegacyWipeAllowed,
+    wipeMigratedLegacyData,
+} from '@perawallet/wallet-core-migrate'
 import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
@@ -42,6 +45,9 @@ export const useLegacyDataWipe = ({
     useEffect(() => {
         if (!isEnabled || isAppLockActive || hasRunRef.current) return
         const timer = setTimeout(() => {
+            // Read when the timer fires, not at mount: remote config can finish
+            // fetching during the delay.
+            if (!isLegacyWipeAllowed()) return
             hasRunRef.current = true
             void wipeMigratedLegacyData(
                 getProvider().migration,
