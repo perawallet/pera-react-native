@@ -26,6 +26,7 @@ export const useLaunchErrorSupport = (): UseLaunchErrorSupportResult => {
     const [hasOpenFailed, setHasOpenFailed] = useState(false)
 
     const openSupport = useCallback(() => {
+        setHasOpenFailed(false)
         // oxlint-disable-next-line pera/no-unvalidated-open-url -- static config.supportBaseUrl
         Linking.openURL(config.supportBaseUrl).catch(() => {
             setHasOpenFailed(true)

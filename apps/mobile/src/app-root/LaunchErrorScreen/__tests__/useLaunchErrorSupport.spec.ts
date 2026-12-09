@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { renderHook, waitFor, act } from '@testing-library/react'
 import { Linking } from 'react-native'
 import { config } from '@perawallet/wallet-core-config'
 import { useLaunchErrorSupport } from '../useLaunchErrorSupport'
@@ -22,12 +22,29 @@ describe('useLaunchErrorSupport', () => {
         vi.spyOn(Linking, 'openURL').mockResolvedValue(true)
     })
 
-    it('opens the configured support url', () => {
+    it('opens the configured support url without flagging a failure', async () => {
         const { result } = renderHook(() => useLaunchErrorSupport())
 
-        result.current.openSupport()
+        act(() => result.current.openSupport())
 
         expect(Linking.openURL).toHaveBeenCalledWith(config.supportBaseUrl)
+        await act(async () => {
+            await Promise.resolve()
+        })
+        expect(result.current.hasOpenFailed).toBe(false)
+    })
+
+    it('clears the failure flag at the start of the next attempt', async () => {
+        vi.spyOn(Linking, 'openURL').mockRejectedValueOnce(new Error('no'))
+        const { result } = renderHook(() => useLaunchErrorSupport())
+        act(() => result.current.openSupport())
+        await waitFor(() => expect(result.current.hasOpenFailed).toBe(true))
+
+        vi.spyOn(Linking, 'openURL').mockImplementation(
+            () => new Promise(() => undefined),
+        )
+        act(() => result.current.openSupport())
+
         expect(result.current.hasOpenFailed).toBe(false)
     })
 

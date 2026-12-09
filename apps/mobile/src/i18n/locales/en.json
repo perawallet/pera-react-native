@@ -155,13 +155,13 @@
         "updating_data": "Updating your data. This may take a minute, please keep the app open.",
         "initialization_failed": {
             "title": "App Launch Failed",
-            "body": "There was an error initializing the app. Please try restarting the app. Do not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and would be lost. If the issue persists, contact support.\n\nYour funds are safe on the blockchain.",
+            "body": "There was an error initializing the app. Please try restarting the app. Do not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and would be lost. If the issue persists, contact support.\n\nIf you have your recovery passphrase, your funds are safe on the blockchain.",
             "retry": "Try again",
             "support": "Contact support",
             "support_failed": "Please visit {{url}} in your browser to contact support.",
             "keystore": {
                 "title": "Wallet Data Error",
-                "body": "Pera couldn't read some of the wallet data stored on this device, so it can't start safely. Do not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and would be lost. Please contact support.\n\nYour funds are safe on the blockchain."
+                "body": "Pera couldn't read some of the wallet data stored on this device, so it can't start safely. Do not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and would be lost. Please contact support.\n\nIf you have your recovery passphrase, your funds are safe on the blockchain."
             }
         }
     },

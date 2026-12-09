@@ -10,8 +10,10 @@
  limitations under the License
  */
 
+import React from 'react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent } from '@test-utils/render'
+import { render, screen, fireEvent } from '@testing-library/react'
+import { config } from '@perawallet/wallet-core-config'
 import type { AppInitError } from '../../../useAppBootstrap'
 import { AppContent } from '../AppContent'
 
@@ -20,6 +22,35 @@ let mockHasOpenFailed = false
 const mockRetryBootstrap = vi.fn()
 let mockInitError: AppInitError | null = 'generic'
 
+// The shared unit-test stub of @rneui/themed makes makeStyles ignore the
+// provider; the real module is needed to see a missing ThemeProvider.
+vi.mock('@rneui/themed', async importOriginal => importOriginal())
+// Core components are stubbed: with the real makeStyles their StyleSheet output
+// cannot be applied by react-dom in this environment, and they are not what
+// this spec is about.
+vi.mock('@components/EmptyView/EmptyView', () => ({
+    EmptyView: ({
+        body,
+        button,
+    }: {
+        body: string
+        button: React.ReactNode
+    }) => (
+        <div>
+            <p>{body}</p>
+            {button}
+        </div>
+    ),
+}))
+vi.mock('@components/core', async importOriginal => ({
+    ...(await importOriginal<typeof import('@components/core')>()),
+    PWButton: ({ title, onPress }: { title: string; onPress: () => void }) => (
+        <button onClick={onPress}>{title}</button>
+    ),
+    PWText: ({ children }: { children: React.ReactNode }) => (
+        <span>{children}</span>
+    ),
+}))
 vi.mock('../../../useAppBootstrap', () => ({
     useAppBootstrap: () => ({
         bootstrapped: false,
@@ -30,14 +61,17 @@ vi.mock('../../../useAppBootstrap', () => ({
         retryBootstrap: mockRetryBootstrap,
     }),
 }))
-vi.mock('../useLaunchErrorSupport', () => ({
+vi.mock('../../LaunchErrorScreen/useLaunchErrorSupport', () => ({
     useLaunchErrorSupport: () => ({
         openSupport: mockOpenSupport,
         hasOpenFailed: mockHasOpenFailed,
     }),
 }))
+const mockT = vi.fn((key: string, options?: Record<string, unknown>) =>
+    options ? `${key} ${Object.values(options).join(' ')}` : key,
+)
 vi.mock('@hooks/useLanguage', () => ({
-    useLanguage: () => ({ t: (key: string) => key }),
+    useLanguage: () => ({ t: mockT }),
 }))
 vi.mock('@perawallet/wallet-core-app-integrity', () => ({
     useAppIntegrityBootstrap: vi.fn(),
@@ -59,11 +93,19 @@ vi.mock('../../../providers/AppProviders', () => ({
 }))
 vi.mock('@components/RootComponent', () => ({ RootComponent: () => null }))
 
-describe('AppContent launch error', () => {
+// Plain render on purpose: AppContent mounts the app's only ThemeProvider, so
+// nothing above it may need a theme.
+describe('AppContent without a surrounding theme', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockInitError = 'generic'
         mockHasOpenFailed = false
+    })
+
+    it('renders the bootstrap success path without throwing', () => {
+        mockInitError = null
+
+        expect(() => render(<AppContent />)).not.toThrow()
     })
 
     it('shows the generic body and a support action that works without bootstrap', () => {
@@ -92,8 +134,14 @@ describe('AppContent launch error', () => {
 
         render(<AppContent />)
 
+        expect(mockT).toHaveBeenCalledWith(
+            'app.initialization_failed.support_failed',
+            { url: config.supportBaseUrl },
+        )
         expect(
-            screen.getByText('app.initialization_failed.support_failed'),
+            screen.getByText(
+                `app.initialization_failed.support_failed ${config.supportBaseUrl}`,
+            ),
         ).toBeTruthy()
     })
 })
