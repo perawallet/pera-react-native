@@ -308,21 +308,31 @@ const guardOptions = <S, U>(
     }
 
     let hasCountedLaunch = false
+    let hasCheckedRelease = false
     const guardedOnRehydrateStorage: PersistOptions<
         S,
         U
     >['onRehydrateStorage'] = state => {
         const callback = onRehydrateStorage?.(state)
         return (hydrated, error) => {
-            if (snapshots && !hasCountedLaunch && error === undefined) {
-                hasCountedLaunch = true
+            if (snapshots && error === undefined) {
                 try {
-                    snapshots.noteLaunch(kv, options.name)
-                    snapshots.releaseIfDue(kv, options.name, codeVersion, {
-                        isMigrationDone: () => versionOnDisk === codeVersion,
-                        isHealthy: () =>
-                            !quarantinedThisLaunch && !writesBlocked,
-                    })
+                    if (!hasCountedLaunch) {
+                        hasCountedLaunch = true
+                        snapshots.noteLaunch(kv, options.name)
+                    }
+                    // A hydration that read no blob (web storage still locked)
+                    // can't say whether the migration is done, so the check
+                    // waits for one that did.
+                    if (!hasCheckedRelease && versionOnDisk !== undefined) {
+                        hasCheckedRelease = true
+                        snapshots.releaseIfDue(kv, options.name, codeVersion, {
+                            isMigrationDone: () =>
+                                versionOnDisk === codeVersion,
+                            isHealthy: () =>
+                                !quarantinedThisLaunch && !writesBlocked,
+                        })
+                    }
                 } catch {
                     // Retention bookkeeping must not fail hydration.
                 }

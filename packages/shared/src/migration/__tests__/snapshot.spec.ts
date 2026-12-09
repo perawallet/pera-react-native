@@ -27,6 +27,7 @@ import {
     restoreSnapshot,
     snapshotKeyFor,
     snapshotLaunchesKeyFor,
+    snapshotMigratedAtKeyFor,
     takeSnapshot,
     type MigrationSubject,
 } from '../snapshot'
@@ -50,6 +51,7 @@ const memoryStorage = (initial: Record<string, string> = {}): MemoryStorage => {
 const SNAPSHOT_KEY = snapshotKeyFor('items-store')
 const DISPLACED_KEY = displacedKeyFor(SNAPSHOT_KEY)
 const LAUNCHES_KEY = snapshotLaunchesKeyFor(SNAPSHOT_KEY)
+const MIGRATED_AT_KEY = snapshotMigratedAtKeyFor(SNAPSHOT_KEY)
 const NOW = 1_800_000_000_000
 const DAY_MS = 86_400_000
 
@@ -149,6 +151,45 @@ describe('snapshot', () => {
                 outcome: 'skipped',
                 reason: 'snapshot-exists',
             })
+        })
+
+        it('restarts the retention window when a later migration runs under it, leaving the copy as it was', () => {
+            const notes = memoryStorage()
+            seedSnapshot(notes, { a: 'original' }, NOW - 40 * DAY_MS, 9)
+            const held = notes.getItem(SNAPSHOT_KEY)
+
+            take(notes, memoryStorage({ a: 'newer' }))
+
+            expect(notes.getItem(SNAPSHOT_KEY)).toBe(held)
+            expect(notes.getItem(LAUNCHES_KEY)).toBeNull()
+            expect(notes.getItem(MIGRATED_AT_KEY)).toBe(String(NOW))
+            expect(
+                releaseSnapshotIfDue({
+                    subject,
+                    notes,
+                    snapshotKey: SNAPSHOT_KEY,
+                    now: NOW + DAY_MS,
+                    isMigrationDone: () => true,
+                    isHealthy: () => true,
+                }),
+            ).toBe(false)
+        })
+
+        it('throws, so the migration does not run, when the window cannot be restarted', () => {
+            const notes = memoryStorage()
+            seedSnapshot(notes, { a: 'original' })
+            notes.setItem = () => {}
+
+            expect(() => take(notes, memoryStorage({ a: 'newer' }))).toThrow(
+                SnapshotWriteError,
+            )
+            expect(sink).toHaveBeenCalledExactlyOnceWith(
+                expect.objectContaining({
+                    operation: 'snapshot',
+                    outcome: 'deferred',
+                    reason: 'write-failed',
+                }),
+            )
         })
 
         it('writes and reports nothing when the source holds none of the keys', () => {
@@ -425,6 +466,36 @@ describe('snapshot', () => {
             expect(target.getItem('a')).toBe('migrated')
         })
 
+        it('writes nothing and defers when the target holds a value canDisplace refuses', () => {
+            const notes = memoryStorage()
+            seedSnapshot(notes, { a: 'original-a', b: 'original-b' })
+            const target = memoryStorage({
+                a: 'migrated-a',
+                b: 'plaintext-secret',
+            })
+
+            const result = restoreSnapshot({
+                subject,
+                notes,
+                snapshotKey: SNAPSHOT_KEY,
+                target,
+                now: NOW,
+                canDisplace: (_key, value) => value !== 'plaintext-secret',
+            })
+
+            expect(result).toEqual({ status: 'failed', reason: 'unknown' })
+            expect(target.getItem('a')).toBe('migrated-a')
+            expect(target.getItem('b')).toBe('plaintext-secret')
+            expect(notes.getItem(DISPLACED_KEY)).toBeNull()
+            expect(sink).toHaveBeenCalledExactlyOnceWith({
+                mechanism: 'persisted-store',
+                migrationId: 'items-store/v2',
+                operation: 'restore',
+                outcome: 'deferred',
+                reason: 'unknown',
+            })
+        })
+
         it('returns a killed migration to the pre-migration bytes', () => {
             const target = memoryStorage({ a: 'old-a', b: 'old-b' })
             const notes = memoryStorage()
@@ -566,8 +637,11 @@ describe('snapshot', () => {
             expect(sink).not.toHaveBeenCalled()
         })
 
-        it('defers with the read failure when the snapshot is unreadable', () => {
-            const notes = memoryStorage({ [SNAPSHOT_KEY]: '{nope' })
+        it('defers with the read failure when the snapshot cannot be read', () => {
+            const notes = memoryStorage()
+            notes.getItem = () => {
+                throw new Error('locked')
+            }
 
             expect(release(notes)).toBe(false)
             expect(sink).toHaveBeenCalledExactlyOnceWith({
@@ -575,8 +649,46 @@ describe('snapshot', () => {
                 migrationId: 'items-store/v2',
                 operation: 'release',
                 outcome: 'deferred',
-                reason: 'corrupt',
+                reason: 'unavailable',
             })
+        })
+
+        it('discards a corrupt snapshot, which restores nothing, once launched enough', () => {
+            const notes = memoryStorage({
+                [SNAPSHOT_KEY]: '{nope',
+                [LAUNCHES_KEY]: String(SNAPSHOT_MIN_LAUNCHES),
+            })
+
+            expect(release(notes)).toBe(true)
+            expect(notes.data.size).toBe(0)
+        })
+
+        it('keeps a corrupt snapshot launched too few times, or while unhealthy', () => {
+            const young = memoryStorage({
+                [SNAPSHOT_KEY]: '{nope',
+                [LAUNCHES_KEY]: String(SNAPSHOT_MIN_LAUNCHES - 1),
+            })
+            const sick = memoryStorage({
+                [SNAPSHOT_KEY]: '{nope',
+                [LAUNCHES_KEY]: String(SNAPSHOT_MIN_LAUNCHES),
+            })
+
+            expect(release(young)).toBe(false)
+            expect(release(sick, { isHealthy: () => false })).toBe(false)
+            expect(young.getItem(SNAPSHOT_KEY)).not.toBeNull()
+            expect(sick.getItem(SNAPSHOT_KEY)).not.toBeNull()
+        })
+
+        it('counts the window from the latest migration that ran under the copy', () => {
+            const notes = memoryStorage({
+                [MIGRATED_AT_KEY]: String(dueAt - DAY_MS),
+            })
+            seedSnapshot(notes, { a: '1' }, NOW, SNAPSHOT_MIN_LAUNCHES)
+
+            expect(release(notes)).toBe(false)
+            expect(
+                release(notes, { now: dueAt - DAY_MS + SNAPSHOT_MIN_AGE_MS }),
+            ).toBe(true)
         })
 
         it('reports failed and keeps the snapshot when a removal throws', () => {
@@ -599,9 +711,10 @@ describe('snapshot', () => {
     })
 
     describe('discardSnapshot', () => {
-        it('removes the snapshot, the displaced copy and the launch counter', () => {
+        it('removes the snapshot, the displaced copy and its retention marks', () => {
             const notes = memoryStorage({
                 [DISPLACED_KEY]: '{}',
+                [MIGRATED_AT_KEY]: '5',
                 other: 'kept',
             })
             seedSnapshot(notes, { a: '1' }, NOW, 2)

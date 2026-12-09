@@ -64,6 +64,12 @@ export type RestoreSnapshotRequest = {
     snapshotKey: string
     target: QuarantinableStorage
     now: number
+    /**
+     * Asked before the target's current value is saved aside. When it says no
+     * for any key, the restore writes nothing: the displaced copy must not
+     * hold a value the snapshot itself would refuse to copy.
+     */
+    canDisplace?: (key: string, value: string) => boolean
 }
 
 export type ReleaseSnapshotRequest = {
@@ -88,6 +94,9 @@ export const displacedKeyFor = (snapshotKey: string): string =>
 
 export const snapshotLaunchesKeyFor = (snapshotKey: string): string =>
     `${snapshotKey}::launches`
+
+export const snapshotMigratedAtKeyFor = (snapshotKey: string): string =>
+    `${snapshotKey}::migratedAt`
 
 export class SnapshotWriteError extends AppError {
     constructor() {
@@ -178,6 +187,21 @@ const readLaunches = (
     }
 }
 
+// Epoch ms when a later migration restarted the retention window, if one did.
+const readMigratedAt = (
+    notes: QuarantinableStorage,
+    snapshotKey: string,
+): Optional<number> => {
+    try {
+        const raw = notes.getItem(snapshotMigratedAtKeyFor(snapshotKey))
+        if (raw === null || !/^\d+$/.test(raw)) return undefined
+        const at = Number(raw)
+        return Number.isSafeInteger(at) ? at : undefined
+    } catch {
+        return undefined
+    }
+}
+
 export const readSnapshot = (
     notes: QuarantinableStorage,
     snapshotKey: string,
@@ -200,6 +224,23 @@ const writeAndVerify = (
     return notes.getItem(key) === value
 }
 
+const restartRetention = (
+    notes: QuarantinableStorage,
+    snapshotKey: string,
+    now: number,
+): boolean => {
+    try {
+        notes.removeItem(snapshotLaunchesKeyFor(snapshotKey))
+        return writeAndVerify(
+            notes,
+            snapshotMigratedAtKeyFor(snapshotKey),
+            String(now),
+        )
+    } catch {
+        return false
+    }
+}
+
 /**
  * Copies `keys` from `source` into `notes` before a migration's first write.
  * The first copy wins until released, so a restore returns to the earliest
@@ -213,6 +254,15 @@ export const takeSnapshot = (
 
     const existing = readBlob(notes, snapshotKey)
     if (existing.status === 'read') {
+        // Another migration is about to write under this copy, so the copy
+        // must outlive it too: the old window may already be due.
+        if (!restartRetention(notes, snapshotKey, now)) {
+            emit(subject, 'snapshot', {
+                outcome: 'deferred',
+                reason: 'write-failed',
+            })
+            throw new SnapshotWriteError()
+        }
         emit(subject, 'snapshot', {
             outcome: 'skipped',
             reason: 'snapshot-exists',
@@ -247,8 +297,9 @@ export const takeSnapshot = (
 
     let written = false
     try {
-        // A counter left by an earlier copy must not shorten this one's retention.
+        // Marks left by an earlier copy must not shorten this one's retention.
         notes.removeItem(snapshotLaunchesKeyFor(snapshotKey))
+        notes.removeItem(snapshotMigratedAtKeyFor(snapshotKey))
         written = writeAndVerify(
             notes,
             snapshotKey,
@@ -277,7 +328,7 @@ export const takeSnapshot = (
 export const restoreSnapshot = (
     request: RestoreSnapshotRequest,
 ): ReadResult<number> => {
-    const { subject, notes, snapshotKey, target, now } = request
+    const { subject, notes, snapshotKey, target, now, canDisplace } = request
     const displacedKey = displacedKeyFor(snapshotKey)
 
     const snapshot = readBlob(notes, snapshotKey)
@@ -306,10 +357,12 @@ export const restoreSnapshot = (
 
     const { entries } = snapshot.value
     const overwritten: Record<string, string> = {}
+    let refused = false
     try {
         for (const [key, original] of Object.entries(entries)) {
             const current = target.getItem(key)
             if (current !== null && current !== original) {
+                if (canDisplace && !canDisplace(key, current)) refused = true
                 overwritten[key] = current
             }
         }
@@ -319,6 +372,11 @@ export const restoreSnapshot = (
             reason: 'unavailable',
         })
         return readFailed('unavailable')
+    }
+    if (refused) {
+        // Overwriting would destroy a value that cannot be saved safely.
+        emit(subject, 'restore', { outcome: 'deferred', reason: 'unknown' })
+        return readFailed('unknown')
     }
 
     if (Object.keys(overwritten).length > 0) {
@@ -388,32 +446,44 @@ export const discardSnapshot = (
     snapshotKey: string,
 ): void => {
     notes.removeItem(snapshotLaunchesKeyFor(snapshotKey))
+    notes.removeItem(snapshotMigratedAtKeyFor(snapshotKey))
     notes.removeItem(displacedKeyFor(snapshotKey))
     notes.removeItem(snapshotKey)
 }
 
 /**
- * Discards the snapshot once it is old enough, has been through enough
- * launches, and the migration is done and the launch healthy. A clock set
- * behind `takenAt` is never due.
+ * Discards the snapshot once its retention window has passed (age and
+ * launches, counted from the latest migration that ran under it) and the
+ * migration is done and the launch healthy. A clock set behind the window's
+ * start is never due. A copy that no longer parses restores nothing, so it
+ * is discarded on launches alone.
  */
 export const releaseSnapshotIfDue = (
     request: ReleaseSnapshotRequest,
 ): boolean => {
     const { subject, notes, snapshotKey, now } = request
 
-    const snapshot = readSnapshot(notes, snapshotKey)
+    const snapshot = readBlob(notes, snapshotKey)
     if (snapshot.status === 'absent') return false
-    if (snapshot.status === 'failed') {
+    if (snapshot.status === 'failed' && snapshot.reason !== 'corrupt') {
         emit(subject, 'release', {
             outcome: 'deferred',
             reason: snapshot.reason,
         })
         return false
     }
-    const { takenAt, launches } = snapshot.value
-    if (now - takenAt < SNAPSHOT_MIN_AGE_MS) return false
-    if (launches < SNAPSHOT_MIN_LAUNCHES) return false
+    const starts = [readMigratedAt(notes, snapshotKey)]
+    if (snapshot.status === 'read') starts.push(snapshot.value.takenAt)
+    const windowStart = Math.max(
+        ...starts.filter((at): at is number => at !== undefined),
+    )
+    if (
+        Number.isFinite(windowStart) &&
+        now - windowStart < SNAPSHOT_MIN_AGE_MS
+    ) {
+        return false
+    }
+    if (readLaunches(notes, snapshotKey) < SNAPSHOT_MIN_LAUNCHES) return false
     if (!request.isMigrationDone() || !request.isHealthy()) return false
 
     try {

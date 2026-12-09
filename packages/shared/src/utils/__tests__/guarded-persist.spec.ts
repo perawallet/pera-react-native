@@ -515,6 +515,46 @@ describe('guardedPersist snapshots', () => {
             expect(storage.getItem(LAUNCHES_KEY)).toBe('5')
         })
 
+        it('waits for a rehydrate that reads the blob when the first read found none', async () => {
+            seedDueSnapshot()
+            const store = createItemsStore(storage, {})
+            expect(storage.getItem(SNAPSHOT_KEY)).not.toBeNull()
+
+            storage.setItem(NAME, stored({ items: ['a'] }, 2))
+            await store.persist.rehydrate()
+
+            expect(storage.getItem(SNAPSHOT_KEY)).toBeNull()
+            expect(storage.getItem(LAUNCHES_KEY)).toBeNull()
+        })
+
+        it('counts the launch once across the hydration that read nothing and the rehydrate', async () => {
+            storage.setItem(
+                SNAPSHOT_KEY,
+                JSON.stringify({
+                    takenAt: Date.now(),
+                    entries: { [NAME]: v1Raw },
+                }),
+            )
+            const store = createItemsStore(storage, {})
+
+            storage.setItem(NAME, stored({ items: ['a'] }, 2))
+            await store.persist.rehydrate()
+
+            expect(storage.getItem(LAUNCHES_KEY)).toBe('1')
+        })
+
+        it('does not release in the launch a migration runs under a snapshot that is already due', () => {
+            storage.setItem(NAME, v1Raw)
+            seedDueSnapshot()
+            const held = storage.getItem(SNAPSHOT_KEY)
+
+            createItemsStore(storage, { migrate: migrateList })
+
+            expect(JSON.parse(storage.getItem(NAME)!).version).toBe(2)
+            expect(storage.getItem(SNAPSHOT_KEY)).toBe(held)
+            expect(storage.getItem(LAUNCHES_KEY)).toBe('1')
+        })
+
         it('keeps the snapshot when that hydration quarantined', () => {
             storage.setItem(NAME, stored({ items: ['a'] }, 2))
             seedDueSnapshot()

@@ -32,7 +32,7 @@ import {
 import { peraMigrationNoteStore } from '../migrationsLedger'
 import { isModuleDeferred } from './deferredRevisions'
 import { KEYSTORE_MIGRATION_MODULES } from '../keystoreMigrationModules'
-import { carriesSecretName } from './canary13'
+import { carriesSecretName, wipeSecrets } from './canary13'
 import { isFlatCandidate } from './flatCandidate'
 import { safeWarn } from './safeLog'
 
@@ -97,11 +97,23 @@ const isSealedPayload = (value: string): boolean => {
 // A `k/` record that still carries a secret name is a plaintext key: it is
 // left out, and a rewrite of it seals through `sealAndVerify` instead.
 const isSecretFreeMetadata = (value: string): boolean => {
+    let decoded: unknown
     try {
-        return !carriesSecretName(decode(value))
+        decoded = decode(value)
+        return !carriesSecretName(decoded)
     } catch {
         return false
+    } finally {
+        // `decode` turns a plaintext key's fields into bytes.
+        wipeSecrets(decoded)
     }
+}
+
+/** Whether a stored value is one the snapshot may hold: the filter of `keystoreSnapshotKeys`. */
+const isSnapshotSafe = (key: string, value: string): boolean => {
+    if (key.startsWith(MATERIAL_PREFIX)) return true
+    if (key.startsWith(METADATA_PREFIX)) return isSecretFreeMetadata(value)
+    return isFlatCandidate(key) && isSealedPayload(value)
 }
 
 /**
@@ -113,10 +125,7 @@ const isSecretFreeMetadata = (value: string): boolean => {
 export const keystoreSnapshotKeys = (keystore: KeychainStorage): string[] =>
     keystore.getAllKeys().filter(key => {
         const value = keystore.getString(key)
-        if (value === undefined) return false
-        if (key.startsWith(MATERIAL_PREFIX)) return true
-        if (key.startsWith(METADATA_PREFIX)) return isSecretFreeMetadata(value)
-        return isFlatCandidate(key) && isSealedPayload(value)
+        return value !== undefined && isSnapshotSafe(key, value)
     })
 
 /** Throws `SnapshotWriteError` when the copy is not on disk. */
@@ -164,6 +173,9 @@ export const restoreKeystoreSnapshot = (
         snapshotKey: KEYSTORE_SNAPSHOT_KEY,
         target: asStorage(keystore),
         now: Date.now(),
+        // A record a migration left holding a plaintext key stays where it is:
+        // saving it aside would put the key in the note store.
+        canDisplace: isSnapshotSafe,
     })
 }
 

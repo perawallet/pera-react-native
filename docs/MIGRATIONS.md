@@ -306,11 +306,11 @@ A snapshot copies store blobs and keystore records only: a way back, not a backu
   `ensureKeystoreSnapshot()`, which copies the keystore instance into `peraMigrationNoteStore()` under
   `com.perawallet.wallet/snapshots/keystore`, never into the keystore's own instance, which mints its
   master key only while empty and which upstream adoption scans. If the copy fails, all three modules
-  defer and nothing is rewritten. The copy holds `m/` values, flat
-  records shaped as a sealed payload and the `k/` records that decode with no `SECRET_FIELDS` name, as
-  stored (`keystoreSnapshotKeys`). Plaintext flat records, a `k/` record holding a secret name, the
-  ledger, the layout stamp and the master key are left out. `clearKeystore()` calls
-  `clearKeystoreSnapshots()`, which discards the copy and compacts the note store.
+  defer and nothing is rewritten. The copy holds `m/` values, flat records shaped as a sealed payload
+  and the `k/` records that decode with no `SECRET_FIELDS` name, as stored (`keystoreSnapshotKeys`).
+  Plaintext flat records, a `k/` record holding a secret name, the ledger, the layout stamp and the
+  master key are left out. `clearKeystore()` calls `clearKeystoreSnapshots()`, which discards the copy
+  and compacts the note store.
 
 ```text
 MigrationSubject  = { mechanism: MigrationMechanism; migrationId: MigrationId }
@@ -321,42 +321,42 @@ SNAPSHOT_MIN_LAUNCHES = 5
 
 snapshotKeyFor(storeName): string      // `<name>::snapshot`
 displacedKeyFor(snapshotKey): string   // `<snapshotKey>::displaced`
-snapshotLaunchesKeyFor(snapshotKey): string // `<snapshotKey>::launches`
+snapshotLaunchesKeyFor(snapshotKey): string // `<snapshotKey>::launches`; `snapshotMigratedAtKeyFor` is `::migratedAt`
 takeSnapshot({ subject, notes, snapshotKey, source, keys: readonly string[], now }): 'taken' | 'exists' | 'empty'
     // throws SnapshotWriteError if the copy is not on disk; 'empty': no key had a value
 readSnapshot(notes, snapshotKey): ReadResult<MigrationSnapshot>
-restoreSnapshot({ subject, notes, snapshotKey, target, now }): ReadResult<number>  // entries restored
+restoreSnapshot({ subject, notes, snapshotKey, target, now, canDisplace? }): ReadResult<number>  // entries restored
 noteSnapshotLaunch(notes, snapshotKey): void
 releaseSnapshotIfDue({ subject, notes, snapshotKey, now, isMigrationDone, isHealthy }): boolean
 discardSnapshot(notes, snapshotKey): void
 ```
 
-`notes`, `source` and `target` are `QuarantinableStorage`, the type from
-`packages/shared/src/utils/guarded-persist-core.ts`, which stays free of the logger: the kit reaches it
-through the injected `PersistedStoreSnapshots`. Each function emits its own `snapshot`, `restore` or
-`release` event; the release checks are thunks, called once age and launches pass. The keystore
-binding, in `@perawallet/wallet-extension-provider`, is `takeKeystoreSnapshot()`,
-`restoreKeystoreSnapshot(): ReadResult<number>` and `clearKeystoreSnapshots(): void`.
+`notes`, `source` and `target` are `QuarantinableStorage` (`guarded-persist-core.ts`, which stays free
+of the logger: the kit reaches it through the injected `PersistedStoreSnapshots`). Each function emits
+its own `snapshot`, `restore` or `release` event; the release checks are thunks, called once age and
+launches pass. The keystore binding, in `@perawallet/wallet-extension-provider`, is
+`takeKeystoreSnapshot()`, `restoreKeystoreSnapshot()` and `clearKeystoreSnapshots()`.
 
-**First snapshot wins until released**: the oldest pre-migration bytes are the most useful, and a
-second migration inside the release window loses what changed in between on restore.
-
-**Release.** `noteSnapshotLaunch` counts one launch per process per snapshot, at a store's first
-hydration (later rehydrations do not count) and in `runKeystoreMaintenance`
-(`extensions/provider/src/singleton.ts`). A snapshot is released when all of these hold:
+**First snapshot wins until released**: the oldest bytes are the most useful, and a later migration
+under it restarts the retention window (`::migratedAt`, launch count reset), so it is never released
+in its own launch. **Release.** `noteSnapshotLaunch` counts one launch per process per snapshot, at a
+store's first hydration and in `runKeystoreMaintenance` (`extensions/provider/src/singleton.ts`). A
+snapshot is released when all of these hold:
 
 - Migrations are done: the store's blob on disk is at the code version, tracked by `guardedPersist`
-  (re-reading the store's key makes `gateWritesOnHydration` drop its writes); no keystore module has a
-  deferred revision (`isModuleDeferred`).
-- `SNAPSHOT_MIN_AGE_MS` and `SNAPSHOT_MIN_LAUNCHES` have passed. A clock behind `takenAt` is never due.
-- This launch is healthy: a store hydrated without quarantine or blocked writes; for the keystore,
-  `keystore.ready` resolved and `readPersistedKeys().failedIds` is empty. Unsealing every key is not
-  required.
+  (re-reading the store's key makes `gateWritesOnHydration` drop its writes), checked at the first
+  hydration that read a blob (web storage can start locked); no keystore module has a deferred
+  revision (`isModuleDeferred`).
+- `SNAPSHOT_MIN_AGE_MS` and `SNAPSHOT_MIN_LAUNCHES` have passed, from the later of `takenAt` and
+  `::migratedAt`; a clock behind that is never due. A copy that no longer parses is released on launches.
+- This launch is healthy: no quarantine or blocked writes; for the keystore, `keystore.ready` resolved
+  and `readPersistedKeys().failedIds` is empty (no unsealing needed).
 
 **Restore** is never automatic: a recovery flow or a fixing migration runs it. It first saves what it
 displaces under `displacedKeyFor(snapshotKey)`, where an earlier entry wins, never removes a key and
-restores nothing if that save fails, so it is undoable and destroys no secret. A keystore restore does
-not rewind the migrations ledger: pair it with `resetKeystoreMigrationModule` and a relaunch.
+restores nothing if that save fails or `canDisplace` refuses a value (the keystore refuses a record
+holding a plaintext key, which the note store must never hold), so it destroys no secret. A keystore
+restore does not rewind the migrations ledger: pair it with `resetKeystoreMigrationModule` and a relaunch.
 
 ## Where the kit lives
 

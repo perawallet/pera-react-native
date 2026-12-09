@@ -283,6 +283,53 @@ describe('keystore snapshot', () => {
         })
     })
 
+    describe('restoring over a record that now carries a plaintext key', () => {
+        it('writes nothing and keeps the key out of the note store', async () => {
+            const keystore = await seedKeystore()
+            const notes = withNotes()
+            takeKeystoreSnapshot({ keystore, notes })
+            const worse = serializeKey(
+                metadataRecord('a', {
+                    metadata: {
+                        rootKey: { id: 'root', privateKey: NESTED_PRIVATE_KEY },
+                    },
+                }),
+            )
+            keystore.set(`${METADATA_PREFIX}a`, worse)
+            keystore.set(`${MATERIAL_PREFIX}a`, 'rewritten')
+            sink.mockClear()
+
+            const result = restoreKeystoreSnapshot({ keystore, notes })
+
+            expect(result).toEqual({ status: 'failed', reason: 'unknown' })
+            expect(keystore.getString(`${METADATA_PREFIX}a`)).toBe(worse)
+            expect(keystore.getString(`${MATERIAL_PREFIX}a`)).toBe('rewritten')
+            expect(notes.getString(DISPLACED_KEY)).toBeUndefined()
+            expect(sink).toHaveBeenCalledExactlyOnceWith(
+                expect.objectContaining({
+                    operation: 'restore',
+                    outcome: 'deferred',
+                    reason: 'unknown',
+                }),
+            )
+        })
+    })
+
+    describe('decoded records', () => {
+        it('zeroes the key bytes the filter decodes from a record it rejects', async () => {
+            const keystore = await seedKeystore()
+            const typedArray = Object.getPrototypeOf(Uint8Array.prototype) as {
+                fill: (value: number) => unknown
+            }
+            const fill = vi.spyOn(typedArray, 'fill')
+
+            keystoreSnapshotKeys(keystore)
+
+            expect(fill).toHaveBeenCalledWith(0)
+            fill.mockRestore()
+        })
+    })
+
     describe('clearKeystoreSnapshots', () => {
         it('removes the snapshot, displaced and launch keys and compacts the store', () => {
             const notes = withNotes({
@@ -338,6 +385,16 @@ describe('keystore snapshot', () => {
             const notes = seedDue()
             deferRevisionToNextLaunch(PREFLIGHT_MODULE_ID, 1)
 
+            maintainKeystoreSnapshot({ isHealthy: true }, { notes })
+
+            expect(notes.getString(KEYSTORE_SNAPSHOT_KEY)).toBeDefined()
+        })
+
+        it('keeps a due snapshot in the launch a later revision ran under it', async () => {
+            const notes = seedDue()
+            const keystore = await seedKeystore()
+
+            expect(ensureKeystoreSnapshot({ keystore, notes })).toBe(true)
             maintainKeystoreSnapshot({ isHealthy: true }, { notes })
 
             expect(notes.getString(KEYSTORE_SNAPSHOT_KEY)).toBeDefined()
