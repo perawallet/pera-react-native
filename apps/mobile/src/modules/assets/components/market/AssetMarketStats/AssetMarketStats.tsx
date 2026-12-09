@@ -70,6 +70,7 @@ export const AssetMarketStats = ({
                     <PreferredAmount
                         variant='h2'
                         density='unitPrice'
+                        shouldFitWidth
                         sourceAmount={new Decimal(1)}
                         sourceAssetId={assetDetails.assetId}
                         scope={scope}
