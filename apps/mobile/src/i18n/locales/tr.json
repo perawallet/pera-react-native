@@ -683,8 +683,6 @@
         "rekey_option_standard_description": "İşlemler cüzdanındaki başka bir hesap tarafından yetkilendirilecek.",
         "rekey_option_quantum_title": "Bir Quantum hesabına",
         "rekey_option_quantum_description": "Algorand işlemlerini cüzdanındaki kuantuma dayanıklı bir hesapla koru. Algorand’ın yerel kuantum sonrası imzaları üzerine kuruludur.",
-        "rekey_option_shared_title": "Bir paylaşılan hesaba",
-        "rekey_option_shared_description": "İşlemler cüzdanındaki bir paylaşılan hesabın imzalayanları tarafından yetkilendirilecek.",
         "quantum_secure_algorand": "Kuantum güvenli · Algorand",
         "export_share_account": "Hesabı dışa aktar/paylaş",
         "scan_rekeyed": "Rekey yapılmış hesapları tara",
