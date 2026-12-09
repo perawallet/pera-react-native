@@ -310,6 +310,22 @@ describe('backup sync QR payload', () => {
             )
         })
 
+        test.each([
+            ['is not base64', 'not base64!'],
+            ['is too short to derive from', 'abcd'],
+        ])('refuses a sealed encryption key that %s', async (_label, salt) => {
+            await expect(
+                decryptBackupSyncQr(
+                    resealWith(envelope, {
+                        mnemonic: MNEMONIC,
+                        salt,
+                        argon2id: SERIALIZED_CONFIG,
+                    }),
+                    CODE,
+                ),
+            ).rejects.toBeInstanceOf(BackupSyncQrError)
+        })
+
         // In bounds, so the envelope's own ceiling never sees it — but the
         // master key is only reproducible under the canonical parameters, so a
         // weakened block derives a key that opens nothing.

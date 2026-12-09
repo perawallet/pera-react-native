@@ -1241,6 +1241,7 @@
             "progress_hint": "Bei Backups mit vielen Konten kann das über eine Minute dauern. Lass Pera geöffnet, bis der Vorgang abgeschlossen ist.",
             "error_not_found": "Kein Backup für diese Zugangsdaten gefunden.",
             "error_invalid_credentials": "Falsche Passphrase oder falscher Backup-Schlüssel.",
+            "error_invalid_encryption_key": "Dieser Backup-Schlüssel ist unvollständig oder ungültig. Vergleiche ihn mit dem gespeicherten Schlüssel.",
             "error_unknown": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
             "success": "Backup wiederhergestellt",
             "partial_success": "{{count}} Konten konnten nicht vollständig wiederhergestellt werden.",

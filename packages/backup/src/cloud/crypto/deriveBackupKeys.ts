@@ -12,8 +12,9 @@
 
 import { zeroBytes } from '@perawallet/wallet-core-kms'
 import type { Nullable } from '@perawallet/wallet-core-shared'
+import { MalformedBackupEncryptionKeyError } from '../../errors'
 import type { Argon2idConfig, BackupId } from '../models'
-import { decodeBase64Salt } from './argon2idConfig'
+import { decodeBase64Salt, isDerivableSaltLength } from './argon2idConfig'
 import { deriveBackupAuthKeypair } from './deriveBackupAuthKeypair'
 import { encodeBackupId } from './wireFormat'
 import {
@@ -56,9 +57,11 @@ export const deriveBackupKeys = async ({
 
     // base64-js maps characters outside the alphabet to zero bytes, so a
     // garbled paste of the right length would otherwise derive a plausible key
-    // that opens nothing.
+    // that opens nothing. A short one fails inside the native Argon2 instead.
     const saltBytes = decodeBase64Salt(salt)
-    if (!saltBytes) throw new Error('Backup salt is not base64')
+    if (!saltBytes || !isDerivableSaltLength(saltBytes.length)) {
+        throw new MalformedBackupEncryptionKeyError()
+    }
 
     try {
         password = backupMnemonicToPassword(mnemonic)
