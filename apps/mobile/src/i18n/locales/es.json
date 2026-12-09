@@ -155,11 +155,13 @@
         "updating_data": "Actualizando tus datos. Puede tardar un minuto, mantén la app abierta.",
         "initialization_failed": {
             "title": "No se pudo iniciar la app",
-            "body": "Se produjo un error al inicializar la app.  Prueba a reiniciarla. Si el problema continúa, contacta con soporte.\n\nTus fondos están seguros en la blockchain.",
+            "body": "Se produjo un error al inicializar la app. Prueba a reiniciar la app. No elimines ni reinstales la app y no borres sus datos: las claves de tus wallets están guardadas en este dispositivo y se perderían. Si el problema continúa, contacta con soporte.\n\nTus fondos están seguros en la blockchain.",
             "retry": "Reintentar",
+            "support": "Contactar con soporte",
+            "support_failed": "Visita {{url}} en tu navegador para contactar con soporte.",
             "keystore": {
                 "title": "Error en los datos de la wallet",
-                "body": "Pera no pudo leer parte de los datos de la wallet guardados en este dispositivo, por lo que no puede iniciarse de forma segura. Contacta con soporte antes de reinstalar la app: al reinstalarla podrían perderse las cuentas que solo existen en este dispositivo.\n\nTus fondos están seguros en la blockchain."
+                "body": "Pera no pudo leer parte de los datos de la wallet guardados en este dispositivo, por lo que no puede iniciarse de forma segura. No elimines ni reinstales la app y no borres sus datos: las claves de tus wallets están guardadas en este dispositivo y se perderían. Contacta con soporte.\n\nTus fondos están seguros en la blockchain."
             }
         }
     },

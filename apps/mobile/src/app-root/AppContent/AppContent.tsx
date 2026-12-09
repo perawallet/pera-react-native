@@ -12,6 +12,7 @@
 
 import React from 'react'
 import { i18nKey } from '@perawallet/wallet-core-chain-contract'
+import { config } from '@perawallet/wallet-core-config'
 import { ThemeProvider } from '@rneui/themed'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -19,7 +20,7 @@ import { useAppIntegrityBootstrap } from '@perawallet/wallet-core-app-integrity'
 import type { ErrorMessageKeys } from '@perawallet/wallet-core-shared'
 import { FullScreenLoadingView } from '@components/FullScreenLoadingView'
 import { EmptyView } from '@components/EmptyView/EmptyView'
-import { PWButton } from '@components/core'
+import { PWButton, PWText } from '@components/core'
 import { RootComponent } from '@components/RootComponent'
 import { useAppTheme } from '@hooks/useAppTheme'
 import { useCrashReporterBinding } from '@hooks/useCrashReporterBinding'
@@ -30,6 +31,8 @@ import { useLanguage } from '@hooks/useLanguage'
 import { AppProviders } from '../../providers/AppProviders'
 import { usePasskeyAutofillLifecycle } from '../../bootstrap/passkey-autofill'
 import { useAppBootstrap } from '../../useAppBootstrap'
+import { useLaunchErrorSupport } from './useLaunchErrorSupport'
+import { useStyles } from './styles'
 
 const KEYSTORE_INIT_ERROR_KEYS: ErrorMessageKeys = {
     titleKey: i18nKey('app.initialization_failed.keystore.title'),
@@ -57,6 +60,9 @@ export const AppContent = () => {
         retryBootstrap,
     } = useAppBootstrap()
 
+    const { openSupport, hasOpenFailed } = useLaunchErrorSupport()
+    const styles = useStyles()
+
     useSystemBarsAppearance(isDarkMode)
     useOrientationPolicy()
     usePasskeyAutofillLifecycle()
@@ -77,12 +83,35 @@ export const AppContent = () => {
                     <EmptyView
                         title={t(errorKeys.titleKey)}
                         body={t(errorKeys.bodyKey)}
+                        shouldTruncateBody={false}
                         button={
-                            <PWButton
-                                variant='primary'
-                                title={t('app.initialization_failed.retry')}
-                                onPress={retryBootstrap}
-                            />
+                            <>
+                                <PWButton
+                                    variant='primary'
+                                    title={t('app.initialization_failed.retry')}
+                                    onPress={retryBootstrap}
+                                />
+                                <PWButton
+                                    variant='secondary'
+                                    title={t(
+                                        'app.initialization_failed.support',
+                                    )}
+                                    onPress={openSupport}
+                                />
+                                {hasOpenFailed && (
+                                    <PWText
+                                        variant='caption'
+                                        style={styles.supportFailedText}
+                                    >
+                                        {t(
+                                            'app.initialization_failed.support_failed',
+                                            {
+                                                url: config.supportBaseUrl,
+                                            },
+                                        )}
+                                    </PWText>
+                                )}
+                            </>
                         }
                     />
                 </SafeAreaProvider>
