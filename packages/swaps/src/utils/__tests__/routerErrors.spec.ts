@@ -19,7 +19,6 @@ import {
 import { SwapQuoteMismatchError } from '../../errors'
 import {
     isAccountNotOnDeviceError,
-    isExpectedSwapQuoteRefusal,
     isSwapQuoteGoneError,
     swapOrderRefusalOf,
     swapQuoteFailureOf,
@@ -208,67 +207,5 @@ describe('swapQuoteFailureOf', () => {
         expect(swapQuoteFailureOf(error)).toEqual({
             kind: 'network-unavailable',
         })
-    })
-})
-
-describe('isExpectedSwapQuoteRefusal', () => {
-    it.each([
-        [422, 'amount_too_low'],
-        [422, 'amount_too_high'],
-        [422, 'pair_not_supported'],
-        [403, 'pair_restricted_in_country'],
-        [422, 'chain_not_enabled'],
-    ])('treats %i %s as a refusal the form explains', (status, code) => {
-        expect(
-            isExpectedSwapQuoteRefusal(
-                routerRefusal(status, { error: 'Nope', code }),
-            ),
-        ).toBe(true)
-    })
-
-    it('treats a missing route as a refusal the form explains', () => {
-        expect(
-            isExpectedSwapQuoteRefusal(
-                new PeraNetworkError('client', { status: 404 }),
-            ),
-        ).toBe(true)
-    })
-
-    it.each([
-        [422, 'invalid_amount'],
-        [422, 'invalid_asset_id'],
-        [422, 'something_new'],
-    ])('keeps %i %s reportable', (status, code) => {
-        expect(
-            isExpectedSwapQuoteRefusal(
-                routerRefusal(status, { error: 'Nope', code }),
-            ),
-        ).toBe(false)
-    })
-
-    it('keeps an error that is not a router answer reportable', () => {
-        expect(isExpectedSwapQuoteRefusal(new TypeError('boom'))).toBe(false)
-    })
-})
-
-describe('isExpectedSwapQuoteRefusal on a raw HTTP error', () => {
-    // The request layer checks before the error is normalized, so the check
-    // reads the body ky parsed onto `data`.
-    it('places a raw router refusal by its body', () => {
-        const raw = Object.assign(new Error('Request failed'), {
-            response: { status: 422 },
-            data: { error: 'Too low', code: 'amount_too_low' },
-        })
-
-        expect(isExpectedSwapQuoteRefusal(raw)).toBe(true)
-    })
-
-    it('keeps a raw refusal it cannot place reportable', () => {
-        const raw = Object.assign(new Error('Request failed'), {
-            response: { status: 422 },
-            data: { error: 'Bad', code: 'invalid_amount' },
-        })
-
-        expect(isExpectedSwapQuoteRefusal(raw)).toBe(false)
     })
 })

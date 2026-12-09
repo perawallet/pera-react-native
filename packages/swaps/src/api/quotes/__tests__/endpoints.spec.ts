@@ -15,7 +15,6 @@ import { beforeEach, describe, expect, test, vi, type Mock } from 'vitest'
 import { queryClient } from '@perawallet/wallet-core-shared'
 import { SwapQuoteMismatchError } from '../../../errors'
 import type { SwapQuoteRequest } from '../../../models'
-import { isExpectedSwapQuoteRefusal } from '../../../utils/routerErrors'
 import { createSwapQuotes } from '../endpoints'
 import {
     routerAsset,
@@ -66,18 +65,6 @@ describe('createSwapQuotes', () => {
                     destination_account: 'fake-a:main:RECEIVER',
                     slippage: '0.5',
                 },
-            }),
-        )
-    })
-
-    test('lets the request layer log the refusals the swap form explains at info', async () => {
-        respondWith([])
-
-        await createSwapQuotes(request)
-
-        expect(queryClient).toHaveBeenCalledWith(
-            expect.objectContaining({
-                isExpectedFailure: isExpectedSwapQuoteRefusal,
             }),
         )
     })

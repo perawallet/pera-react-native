@@ -44,8 +44,6 @@ type RouterRequest = {
     path: string
     params?: Record<string, string | number>
     data?: unknown
-    /** Refusals the caller handles itself; see `RequestConfiguration`. */
-    isExpectedFailure?: (error: unknown) => boolean
 }
 
 // Every router route sits behind the app-integrity guard.
@@ -55,7 +53,6 @@ export const routerRequest = async ({
     path,
     params,
     data,
-    isExpectedFailure,
 }: RouterRequest): Promise<unknown> => {
     const response = await queryClient<unknown>({
         backend: 'pera',
@@ -66,7 +63,6 @@ export const routerRequest = async ({
         expectedErrorCodes: ROUTER_REFUSAL_CODES,
         ...(params ? { params } : {}),
         ...(data !== undefined ? { data } : {}),
-        ...(isExpectedFailure ? { isExpectedFailure } : {}),
     })
     return response.data
 }

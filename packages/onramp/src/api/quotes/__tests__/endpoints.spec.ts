@@ -104,7 +104,7 @@ describe('createRampQuote request logging', () => {
 
         expect(errorSpy).not.toHaveBeenCalled()
         expect(infoSpy).toHaveBeenCalledWith(
-            'Request refused as expected',
+            'Request refused',
             expect.objectContaining({ status: 422 }),
         )
     })

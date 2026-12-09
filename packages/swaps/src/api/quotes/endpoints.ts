@@ -12,7 +12,6 @@
 
 import type { SwapQuote, SwapQuoteRequest } from '../../models'
 import { SwapQuoteMismatchError } from '../../errors'
-import { isExpectedSwapQuoteRefusal } from '../../utils/routerErrors'
 import { isRouterSlippage } from '../../utils/swapSlippage'
 import { routerRequest } from '../router-request'
 import {
@@ -63,7 +62,6 @@ export const createSwapQuotes = async (
         method: 'POST',
         path: 'quotes/',
         data: body,
-        isExpectedFailure: isExpectedSwapQuoteRefusal,
     })
     const parsed = createSwapQuotesResponseSchema.parse(data)
 
