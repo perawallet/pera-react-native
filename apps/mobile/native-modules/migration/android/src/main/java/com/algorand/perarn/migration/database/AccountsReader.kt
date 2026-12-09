@@ -157,6 +157,8 @@ internal class AccountsReader(
                     address = c.optString(COLUMN_PARTICIPANT_ADDRESS) ?: return@readRows null,
                 )
             }
+            // A joint account without its participants would import as a broken multisig.
+            if (participantsRead is LegacyRead.Failed) return@openLegacyDatabaseReadOnly participantsRead
             val participants = participantsRead.valueOrNull()
             val byAddress = participants?.rows.orEmpty().groupBy { it.jointAddress }
 
