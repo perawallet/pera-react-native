@@ -22,11 +22,11 @@ on:
       - "**/PER-*"
       - "per-*"
       - "**/per-*"
-  # pull_request_target, not pull_request: this repo is public, and a fork's
-  # pull_request run gets no secrets. Safe because no PR code is checked out or
-  # run — the checkout is the base ref, and the PR title/branch reach the script
-  # through env, never interpolated into a shell command.
-  pull_request_target:
+  # pull_request, not pull_request_target: GitHub blocks the latter on public
+  # repos by default. The workflow and script therefore run from the PR branch,
+  # so a change here reaches an open branch only once it merges main. Fork runs
+  # get no secrets, which is why every job below skips fork PRs.
+  pull_request:
     types: [opened, ready_for_review, closed]
 
 permissions:
@@ -55,10 +55,9 @@ jobs:
 
   in-code-review:
     name: PR ready → In Code Review
-    # Drafts stay In Progress; marking one ready is what signals review. Fork
-    # PRs are ignored, or anyone could move a ticket by naming it in a title.
+    # Drafts stay In Progress; marking one ready is what signals review.
     if: >-
-      github.event_name == 'pull_request_target' &&
+      github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action == 'ready_for_review' ||
         (github.event.action == 'opened' && github.event.pull_request.draft == false))
@@ -81,7 +80,7 @@ jobs:
     # never pulled back. A PR closed after its replacement opened drags the
     # ticket back too; the replacement's next ready_for_review restores it.
     if: >-
-      github.event_name == 'pull_request_target' &&
+      github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.action == 'closed' &&
       github.event.pull_request.merged == false
