@@ -12,12 +12,16 @@
 
 import { describe, expectTypeOf, it } from 'vitest'
 import {
+    isFailed,
     isRead,
     matchRead,
+    parseBridgedRead,
     readAbsent,
     readFailed,
+    readValue,
     treatFailedAsAbsent,
     unreachableRead,
+    type ReadFailureReason,
     type ReadResult,
 } from '../../index'
 
@@ -91,6 +95,17 @@ describe('ReadResult types', () => {
         expectTypeOf(readAbsent()).toExtend<ReadResult<Uint8Array>>()
         expectTypeOf(readFailed('locked')).toExtend<
             ReadResult<readonly string[]>
+        >()
+    })
+
+    it('reaches every name through the package index', () => {
+        expectTypeOf(readValue([] as string[])).toEqualTypeOf<
+            ReadResult<string[]>
+        >()
+        expectTypeOf(isFailed).toBeFunction()
+        expectTypeOf(parseBridgedRead).toBeFunction()
+        expectTypeOf<ReadFailureReason>().toEqualTypeOf<
+            'locked' | 'corrupt' | 'undecryptable' | 'unavailable' | 'unknown'
         >()
     })
 })

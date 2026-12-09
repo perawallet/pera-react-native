@@ -85,6 +85,18 @@ describe('parseBridgedRead', () => {
         },
     )
 
+    it.each([
+        ['an empty string', ''],
+        ['an empty array', []],
+        ['zero', 0],
+        ['false', false],
+    ])('decodes a read of %s as read, not corrupt', (_name, value) => {
+        expect(parseBridgedRead({ status: 'read', value }, identity)).toEqual({
+            status: 'read',
+            value,
+        })
+    })
+
     it('treats a throwing parseValue as corrupt without throwing or logging', () => {
         const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
         const error = vi.spyOn(logger, 'error').mockImplementation(() => {})

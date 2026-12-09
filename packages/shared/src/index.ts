@@ -19,8 +19,8 @@ export * from './api/account-fast-lookup'
 export * from './api/schemas'
 export * from './constants'
 export * from './hooks'
-export * from './models'
 export * from './migration'
+export * from './models'
 export * from './utils'
 
 // Error infrastructure
