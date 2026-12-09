@@ -32,10 +32,14 @@ const SECRET_PATTERNS: Array<{ re: RegExp; label: string }> = [
     { re: /\b(?:0x)?[0-9a-fA-F]{64,}\b/g, label: '[redacted-hex]' },
 ]
 
+// A URL's query carries asset ids and search text: each value would become its
+// own Sentry issue, and search text is the user's own input.
+const URL_QUERY = /(https?:\/\/[^\s?#"'()<>]+)\?[^\s#"'()<>]*/g
+
 const scrubString = (value: string): string =>
     SECRET_PATTERNS.reduce(
         (acc, { re, label }) => acc.replace(re, label),
-        value,
+        value.replace(URL_QUERY, '$1'),
     )
 
 /**
@@ -43,6 +47,16 @@ const scrubString = (value: string): string =>
  * free-form containers Sentry would otherwise carry and redacts secret-shaped
  * text from the fields that remain.
  */
+// A PeraNetworkError's message is the ky error's own behind this prefix.
+const NETWORK_ERROR_PREFIX = /^\[network:\w+\](?: \d+)? /
+
+// ky names its error with a literal, which survives minification; a
+// PeraNetworkError's class name may not, but its message prefix does.
+const isHttpFailure = (error: Error): boolean =>
+    error.name === 'HTTPError' ||
+    (typeof error.message === 'string' &&
+        NETWORK_ERROR_PREFIX.test(error.message))
+
 const scrubEvent = (event: Sentry.ErrorEvent): Sentry.ErrorEvent => {
     // `extra`/`contexts` are arbitrary caller-supplied payloads and
     // breadcrumbs replay recent activity — none is worth the exfiltration risk
@@ -125,12 +139,43 @@ export class ChromeCrashReportingService implements CrashReportingService {
         this.initialized = true
     }
 
-    recordNonFatalError(error: unknown): void {
+    recordNonFatalError(
+        error: unknown,
+        _groupingKey?: string,
+        withoutContext?: Error,
+    ): void {
         if (!this.initialized) {
             console.error('[pera] non-fatal', error)
             return
         }
-        Sentry.captureException(toError(error))
+        // Sentry groups by exception text when frames don't separate events,
+        // so the logged context in `error`'s message would split one cause
+        // into many issues. `scrubEvent` drops extra and contexts, so the
+        // context has nowhere else to go; it stays out.
+        const report = toError(withoutContext ?? error)
+        // Name, message and stack only: an error's own fields, such as ky's
+        // request body on `options`, stay out whatever integrations run.
+        const bare = new Error(report.message)
+        bare.name = report.name
+        bare.stack = report.stack
+        if (!isHttpFailure(report)) {
+            Sentry.captureException(bare)
+            return
+        }
+        // ky builds every HTTPError, and the request layer every
+        // PeraNetworkError, at one place, so their stacks are identical and
+        // can't tell two endpoints apart. Without the prefix, the request
+        // hook's and the cache's report of one failure share an issue.
+        // Scrubbed first: the fingerprint is sent with the event.
+        Sentry.captureException(bare, {
+            fingerprint: [
+                'http-failure',
+                scrubString(String(report.message)).replace(
+                    NETWORK_ERROR_PREFIX,
+                    '',
+                ),
+            ],
+        })
     }
 
     logBreadcrumb(_message: string): void {

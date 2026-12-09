@@ -75,9 +75,125 @@ describe('ChromeCrashReportingService', () => {
         const service = new ChromeCrashReportingService()
         service.initializeCrashReporting()
 
-        const error = new Error('boom')
+        const error = new TypeError('boom')
         service.recordNonFatalError(error)
-        expect(captureExceptionMock).toHaveBeenCalledWith(error)
+
+        const reported = captureExceptionMock.mock.calls[0][0] as Error
+        expect(reported.name).toBe('TypeError')
+        expect(reported.message).toBe('boom')
+        expect(reported.stack).toBe(error.stack)
+    })
+
+    it('reports the error without its logged context when it has one', () => {
+        configMock.isDebug = false
+        configMock.config.sentryDsn = 'https://key@o0.ingest.sentry.io/0'
+        const service = new ChromeCrashReportingService()
+        service.initializeCrashReporting()
+        const original = new Error('Database not initialized')
+
+        service.recordNonFatalError(
+            new Error('Query failed | context: {"queryKey":["a"]}'),
+            'Query failed',
+            original,
+        )
+
+        const reported = captureExceptionMock.mock.calls[0][0] as Error
+        expect(reported.message).toBe('Database not initialized')
+        expect(reported.stack).toBe(original.stack)
+    })
+
+    // ky's HTTPError carries the stringified request body on `options`.
+    it('sends none of the error own fields', () => {
+        configMock.isDebug = false
+        configMock.config.sentryDsn = 'https://key@o0.ingest.sentry.io/0'
+        const service = new ChromeCrashReportingService()
+        service.initializeCrashReporting()
+        const httpError = Object.assign(new Error('Request failed'), {
+            name: 'HTTPError',
+            options: { body: '{"password":"hunter2"}' },
+            data: { detail: 'nope' },
+        })
+
+        service.recordNonFatalError(httpError)
+
+        const reported = captureExceptionMock.mock.calls[0][0] as Error
+        expect(reported.name).toBe('HTTPError')
+        expect(reported).not.toHaveProperty('options')
+        expect(reported).not.toHaveProperty('data')
+    })
+
+    describe('grouping HTTP failures', () => {
+        const report = (error: Error) => {
+            configMock.isDebug = false
+            configMock.config.sentryDsn = 'https://key@o0.ingest.sentry.io/0'
+            const service = new ChromeCrashReportingService()
+            service.initializeCrashReporting()
+            service.recordNonFatalError(error)
+            return captureExceptionMock.mock.calls[0][1] as
+                | { fingerprint?: string[] }
+                | undefined
+        }
+
+        // Every HTTPError is built inside ky, so the stack can't separate
+        // endpoints; the fingerprint does, without the query.
+        it('fingerprints an HTTPError by its scrubbed status, method and URL', () => {
+            const httpError = Object.assign(
+                new Error(
+                    'Request failed with status code 500 Internal Server Error: GET https://h.example/v1/assets/price-chart/?asset_id=123',
+                ),
+                { name: 'HTTPError' },
+            )
+
+            expect(report(httpError)?.fingerprint).toEqual([
+                'http-failure',
+                'Request failed with status code 500 Internal Server Error: GET https://h.example/v1/assets/price-chart/',
+            ])
+        })
+
+        it('fingerprints a PeraNetworkError by its message, whatever its minified name', () => {
+            const networkError = Object.assign(
+                new Error(
+                    '[network:client] 403 Request failed with status code 403 Forbidden: GET https://h.example/v1/ramp/regions/',
+                ),
+                { name: 't' },
+            )
+
+            expect(report(networkError)?.fingerprint).toEqual([
+                'http-failure',
+                'Request failed with status code 403 Forbidden: GET https://h.example/v1/ramp/regions/',
+            ])
+        })
+
+        // The request hook reports the HTTPError and the query cache the
+        // PeraNetworkError wrapping it: one failure, one issue.
+        it('gives both reports of one failure the same fingerprint', () => {
+            const httpError = Object.assign(
+                new Error(
+                    'Request failed with status code 400 Bad Request: GET https://h.example/v1/x/?q=1',
+                ),
+                { name: 'HTTPError' },
+            )
+            const networkError = new Error(
+                '[network:client] 400 Request failed with status code 400 Bad Request: GET https://h.example/v1/x/?q=1',
+            )
+
+            const fromHook = report(httpError)?.fingerprint
+            captureExceptionMock.mockClear()
+            const fromCache = report(networkError)?.fingerprint
+
+            expect(fromCache).toEqual(fromHook)
+        })
+
+        it('leaves any other error to the default grouping', () => {
+            expect(report(new TypeError('boom'))).toBeUndefined()
+        })
+
+        it('still reports an error whose message is not a string', () => {
+            const odd = Object.assign(new Error('x'), { message: 42 })
+
+            expect(report(odd as unknown as Error)).toBeUndefined()
+            expect(captureExceptionMock).toHaveBeenCalledTimes(1)
+        })
     })
 
     it('wraps non-Error values before forwarding', () => {
@@ -165,6 +281,37 @@ describe('event scrubbing before send', () => {
 
         expect(scrubbed.message).not.toContain(secret)
         expect(scrubbed.message).toContain('boom')
+    })
+
+    it('drops URL query strings, so one endpoint stays one issue', () => {
+        const { beforeSend } = initAndGetOptions()
+
+        const scrubbed = beforeSend({
+            exception: {
+                values: [
+                    {
+                        value: 'Request failed with status code 500 Internal Server Error: GET https://mainnet.api.perawallet.app/v1/assets/price-chart/?asset_id=123&period=one-day',
+                    },
+                ],
+            },
+        }) as { exception: { values: Array<{ value: string }> } }
+
+        expect(scrubbed.exception.values[0].value).toBe(
+            'Request failed with status code 500 Internal Server Error: GET https://mainnet.api.perawallet.app/v1/assets/price-chart/',
+        )
+    })
+
+    it('keeps the quote or bracket around a URL when dropping its query', () => {
+        const { beforeSend } = initAndGetOptions()
+
+        const scrubbed = beforeSend({
+            message:
+                'Failed "https://h.example/p?x=1" (https://h.example/q?y=2)',
+        }) as { message: string }
+
+        expect(scrubbed.message).toBe(
+            'Failed "https://h.example/p" (https://h.example/q)',
+        )
     })
 
     it('leaves ordinary diagnostics readable', () => {

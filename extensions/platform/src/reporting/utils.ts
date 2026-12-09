@@ -29,6 +29,7 @@ export type ErrorReportPayload = {
      * logger rather than the caller.
      */
     groupingKey?: string
+    withoutContext?: Error
 }
 
 type CrashReportingAdapter = Partial<CrashReportingService> & {
@@ -51,7 +52,12 @@ const describeForBreadcrumb = (
 export const createCrashReportingErrorReporter = (
     crashReporting?: Nullable<CrashReportingAdapter>,
 ) => {
-    return ({ severity, error, groupingKey }: ErrorReportPayload) => {
+    return ({
+        severity,
+        error,
+        groupingKey,
+        withoutContext,
+    }: ErrorReportPayload) => {
         try {
             if (severity === 'expected') {
                 crashReporting?.logBreadcrumb?.(
@@ -65,7 +71,11 @@ export const createCrashReportingErrorReporter = (
             }
 
             if (typeof crashReporting?.recordNonFatalError === 'function') {
-                crashReporting.recordNonFatalError(error, groupingKey)
+                crashReporting.recordNonFatalError(
+                    error,
+                    groupingKey,
+                    withoutContext,
+                )
 
                 return
             }

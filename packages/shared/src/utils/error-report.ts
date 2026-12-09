@@ -24,6 +24,13 @@ export type ErrorReportPayload = {
      * on the stack need it to tell two sites apart; see `reportError`.
      */
     groupingKey?: string
+    /**
+     * The report with the logged context left out: the error the log was
+     * about, or one carrying only the log message. Absent when `error` already
+     * has no context. For reporters that group by exception text, where context
+     * in the message would split one cause into many issues.
+     */
+    withoutContext?: Error
 }
 
 export type ErrorReporter = (payload: ErrorReportPayload) => void

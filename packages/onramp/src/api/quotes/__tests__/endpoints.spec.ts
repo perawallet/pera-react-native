@@ -18,10 +18,12 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest'
 import { Decimal } from 'decimal.js'
 import { http, HttpResponse, type JsonBodyType } from 'msw'
 import { setupServer } from 'msw/node'
+import { logger } from '@perawallet/wallet-core-shared'
 
 import {
     COIN_ID,
@@ -81,6 +83,44 @@ const capture = (status: number, body: JsonBodyType): { bodies: unknown[] } => {
     )
     return captured
 }
+
+describe('createRampQuote request logging', () => {
+    afterEach(() => vi.restoreAllMocks())
+
+    // Through the real request layer: its own error hook is the first to see
+    // a refusal, before any query or mutation does.
+    it('logs an out-of-range refusal at info instead of reporting it', async () => {
+        const errorSpy = vi.spyOn(logger, 'error')
+        const infoSpy = vi.spyOn(logger, 'info')
+        capture(422, {
+            error: 'Too low',
+            code: 'amount_too_low',
+            source_amount_minimum: '1000',
+        })
+
+        await expect(createRampQuote(fiatParams, SCOPE)).rejects.toBeInstanceOf(
+            RampAmountOutOfRangeError,
+        )
+
+        expect(errorSpy).not.toHaveBeenCalled()
+        expect(infoSpy).toHaveBeenCalledWith(
+            'Request refused',
+            expect.objectContaining({ status: 422 }),
+        )
+    })
+
+    it('still reports a refusal Fund does not explain', async () => {
+        const errorSpy = vi.spyOn(logger, 'error')
+        capture(422, { error: 'Bad account', code: 'invalid_account' })
+
+        await expect(createRampQuote(fiatParams, SCOPE)).rejects.toThrow()
+
+        expect(errorSpy).toHaveBeenCalledWith(
+            'Request error encountered',
+            expect.objectContaining({ status: 422 }),
+        )
+    })
+})
 
 describe('createRampQuote', () => {
     it('sends a fiat amount in the fiat base units, to the CAIP-10 account, with the country', async () => {

@@ -23,8 +23,12 @@ describe('createCrashReportingErrorReporter', () => {
 
         reporter({ severity: 'error', error })
 
-        // Second argument is the optional groupingKey, absent here.
-        expect(recordNonFatalError).toHaveBeenCalledWith(error, undefined)
+        // groupingKey and withoutContext are optional, absent here.
+        expect(recordNonFatalError).toHaveBeenCalledWith(
+            error,
+            undefined,
+            undefined,
+        )
     })
 
     test('reports when severity is critical', () => {
@@ -36,7 +40,11 @@ describe('createCrashReportingErrorReporter', () => {
 
         reporter({ severity: 'critical', error })
 
-        expect(recordNonFatalError).toHaveBeenCalledWith(error, undefined)
+        expect(recordNonFatalError).toHaveBeenCalledWith(
+            error,
+            undefined,
+            undefined,
+        )
     })
 
     test('forwards groupingKey to the adapter', () => {
@@ -55,6 +63,29 @@ describe('createCrashReportingErrorReporter', () => {
         expect(recordNonFatalError).toHaveBeenCalledWith(
             error,
             'Request error encountered',
+            undefined,
+        )
+    })
+
+    test('forwards the report without its context to the adapter', () => {
+        const recordNonFatalError = vi.fn()
+        const reporter = createCrashReportingErrorReporter({
+            recordNonFatalError,
+        })
+        const error = new Error('Query failed | context: {}')
+        const withoutContext = new Error('boom')
+
+        reporter({
+            severity: 'error',
+            error,
+            groupingKey: 'Query failed',
+            withoutContext,
+        })
+
+        expect(recordNonFatalError).toHaveBeenCalledWith(
+            error,
+            'Query failed',
+            withoutContext,
         )
     })
 

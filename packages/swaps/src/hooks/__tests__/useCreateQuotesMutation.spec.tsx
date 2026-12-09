@@ -15,6 +15,7 @@ import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
+import { PeraNetworkError } from '@perawallet/wallet-core-shared'
 import { useCreateQuotesMutation } from '../useCreateQuotesMutation'
 import { createSwapQuotes } from '../../api'
 import { makeSwapQuote } from '../../__tests__/swapQuoteFixture'
@@ -66,5 +67,41 @@ describe('swaps/useCreateQuotesMutation', () => {
         })
 
         await waitFor(() => expect(result.current.isError).toBe(true))
+    })
+
+    // Router refusal codes reach the cache already marked expected; only a
+    // missing route needs the mutation to say so.
+    test('marks only a missing route as an expected failure', async () => {
+        const queryClient = new QueryClient()
+        const wrapper = ({ children }: { children: React.ReactNode }) =>
+            React.createElement(
+                QueryClientProvider,
+                { client: queryClient },
+                children,
+            )
+        const { result } = renderHook(() => useCreateQuotesMutation(), {
+            wrapper,
+        })
+
+        act(() => {
+            result.current.mutate(quote.request)
+        })
+        await waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+        const [mutation] = queryClient.getMutationCache().getAll()
+        const isExpectedFailure = mutation.meta?.isExpectedFailure as (
+            error: unknown,
+        ) => boolean
+        expect(
+            isExpectedFailure(new PeraNetworkError('client', { status: 404 })),
+        ).toBe(true)
+        expect(
+            isExpectedFailure(
+                new PeraNetworkError('client', {
+                    status: 422,
+                    backendCode: 'invalid_asset_id',
+                }),
+            ),
+        ).toBe(false)
     })
 })
