@@ -647,6 +647,7 @@
             "swap": "Swap",
             "send": "Gönder",
             "receive": "Al",
+            "approve": "Onayla",
             "more": "Daha fazla"
         },
         "watch_button_panel": {
@@ -692,6 +693,7 @@
         "mute_notifications": "Bildirimleri sessize al",
         "unmute_notifications": "Bildirim sesini aç",
         "remove_account": "Hesabı kaldır",
+        "invite": "Davet et",
         "rename_title": "Hesabı yeniden adlandır",
         "rename_label": "Hesap adı",
         "rename_save": "Bitti",
@@ -749,6 +751,8 @@
         "type_multisig": "Paylaşılan hesap",
         "type_multisig_signers": "Paylaşılan · {{threshold}}/{{total}} imzalayan",
         "type_quantum": "Quantum hesabı",
+        "type_pq_enterprise": "PQ Enterprise Hesabı",
+        "passkey_secured": "ML-DSA-87 geçiş anahtarıyla korunuyor",
         "type_rekeyed": "Rekey yapılmış hesap",
         "type_rekeyed_signer": "Rekey yapıldı ({{to}} imzalıyor)",
         "type_rekeyed_on_algorand_signer": "Algorand’da rekey yapıldı ({{to}} imzalıyor)",
@@ -757,6 +761,7 @@
         "rekey_signer_watch": "İzleme hesabı",
         "rekey_signer_shared": "Paylaşılan hesap",
         "rekey_signer_quantum": "Quantum hesabı",
+        "rekey_signer_pq_enterprise": "bir PQ Enterprise hesabı",
         "type_no_auth": "Yetki yok",
         "type_unknown": "Bilinmeyen hesap"
     },
@@ -782,6 +787,8 @@
         "multisig_description": "Hesabın paylaşılan bir hesap. Bu hesaba ait işlemlerin birden fazla imzalayan tarafından onaylanması gerekir.",
         "multisig_no_auth_description": "Bu paylaşılan bir hesap, ancak imzalayan hesaplarından hiçbiri cüzdanında değil. Bu hesap için işlem imzalayamazsın. İmzalamak için imzalayan hesaplardan birini cüzdanına ekle.",
         "quantum_title": "Quantum hesabı",
+        "pq_enterprise_title": "PQ Enterprise Hesabı",
+        "pq_enterprise_description": "PQ Enterprise çalışma alanının sakladığı bir cüzdan. Pera anahtarlarını hiçbir zaman tutmaz: bir gönderim transfer isteğine dönüşür, çalışma alanı da onaylayıcıları onayladığında imzalayıp gönderir.",
         "quantum_description": "Gelecekteki kuantum bilgisayarlara karşı bile varlıklarını güvende tutmak için tasarlanmış, kuantum sonrası kriptografiyle korunan standart bir hesap.",
         "private_key_title": "Özel anahtarlı hesap",
         "private_key_description": "Hesabın cüzdanına özel anahtarıyla eklendi. Kurtarma passphrase’i yoktur, bu yüzden özel anahtarın bir kopyasını güvenli bir yerde sakla.",
@@ -2826,7 +2833,9 @@
             "create_multisig_option_description": "Birden fazla imzacı gerektiren, gelişmiş güvenlikli yeni bir Algorand çoklu imza hesabı oluştur",
             "pera_card_option_title": "Pera Card hesabı ekle",
             "pera_card_option_description": "Pera Card ile kriptonu gerçek dünyada harca",
-            "see_other_options": "Diğer seçenekleri gör"
+            "see_other_options": "Diğer seçenekleri gör",
+            "pq_enterprise_option_title": "PQ Enterprise hesabı",
+            "pq_enterprise_option_description": "Kuantum güvenli bir PQ Enterprise çalışma alanına bağlan ve cüzdanlarını hesap olarak ekle."
         },
         "add_account_options": {
             "title": "Hesap ekle",
@@ -5533,5 +5542,55 @@
             "bridge_payout_body": "Diğer ağda alacağın token'ı ve tutarı uygulama belirler, Pera da bunları kontrol etmek için o ağı göremez. Yalnızca bu uygulamaya güveniyorsan devam et."
         },
         "simulation": {}
+    },
+    "pq_enterprise": {
+        "connect": {
+            "title": "PQ Enterprise'a bağlan",
+            "join_description": "Çalışma alanının bir yöneticisinin gönderdiği davet bağlantısını yapıştır. Pera bu çalışma alanı için bir geçiş anahtarı oluşturur ve bu cihazda saklar.",
+            "create_description": "Pera'nın ilk yönetici olduğu yeni bir çalışma alanı oluştur. Pera bunun için bir geçiş anahtarı oluşturur ve bu cihazda saklar.",
+            "invitation_label": "Davet bağlantısı",
+            "invitation_placeholder": "http://localhost:3000/register?token=…",
+            "workspace_label": "Çalışma alanı adı",
+            "name_label": "Adın",
+            "email_label": "E-postan",
+            "api_url_label": "API adresi",
+            "origin_label": "Konsol adresi",
+            "join_button": "Çalışma alanına katıl",
+            "create_button": "Çalışma alanı oluştur",
+            "switch_to_create": "Bunun yerine yeni bir çalışma alanı oluştur",
+            "switch_to_join": "Bunun yerine davet bağlantısıyla katıl"
+        },
+        "approvals": {
+            "title": "Onaylar",
+            "transfer_summary": "Tutar: {{amount}} · Alıcı: {{address}}",
+            "transfer_unknown": "Transfer",
+            "expires": "Bitiş: {{time}}",
+            "approve_button": "Onayla",
+            "deny_button": "Reddet",
+            "submit_button": "Ağa gönder",
+            "empty_title": "Henüz transfer yok",
+            "empty_body": "Bu hesaptan gönderdiğin transferler, çalışma alanı onaylarken burada görünür."
+        },
+        "invite": {
+            "title": "Çalışma alanına davet et",
+            "description": "Davet edilen kişi Pera veya PQ Enterprise konsolundan bir geçiş anahtarıyla katılır.",
+            "name_label": "Ad",
+            "email_label": "E-posta",
+            "role_label": "Rol",
+            "roles": {
+                "approver": "Onaylayıcı",
+                "initiator": "Başlatıcı",
+                "viewer": "Görüntüleyici",
+                "auditor": "Denetçi",
+                "admin": "Yönetici"
+            },
+            "invite_button": "Davet gönder",
+            "link_title": "Davet bağlantısı hazır",
+            "link_body": "Bu bağlantıyı {{name}} ile paylaş. Geçerlilik süresi: {{time}}.",
+            "copy_button": "Bağlantıyı kopyala",
+            "share_button": "Bağlantıyı paylaş",
+            "done_button": "Bitti",
+            "share_message": "Bir PQ Enterprise çalışma alanına davet edildin. Buradan katıl: {{link}}"
+        }
     }
 }

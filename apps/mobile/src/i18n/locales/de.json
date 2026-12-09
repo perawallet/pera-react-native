@@ -647,6 +647,7 @@
             "swap": "Tauschen",
             "send": "Senden",
             "receive": "Empfangen",
+            "approve": "Genehmigen",
             "more": "Mehr"
         },
         "watch_button_panel": {
@@ -692,6 +693,7 @@
         "mute_notifications": "Mitteilungen aus",
         "unmute_notifications": "Mitteilungen ein",
         "remove_account": "Konto entfernen",
+        "invite": "Einladen",
         "rename_title": "Konto umbenennen",
         "rename_label": "Kontoname",
         "rename_save": "Fertig",
@@ -749,6 +751,8 @@
         "type_multisig": "Gemeinschaftskonto",
         "type_multisig_signers": "Gemeinsam · {{threshold}} von {{total}} Signierern",
         "type_quantum": "Quantum-Konto",
+        "type_pq_enterprise": "PQ-Enterprise-Konto",
+        "passkey_secured": "Gesichert mit einem ML-DSA-87-Passkey",
         "type_rekeyed": "Rekeyed Konto",
         "type_rekeyed_signer": "Rekeyed (Signiert von {{to}})",
         "type_rekeyed_on_algorand_signer": "Rekeyed auf Algorand (Signiert von {{to}})",
@@ -757,6 +761,7 @@
         "rekey_signer_watch": "einem Beobachtungskonto",
         "rekey_signer_shared": "einem Gemeinschaftskonto",
         "rekey_signer_quantum": "einem Quantum-Konto",
+        "rekey_signer_pq_enterprise": "ein PQ-Enterprise-Konto",
         "type_no_auth": "Keine Auth",
         "type_unknown": "Unbekanntes Konto"
     },
@@ -782,6 +787,8 @@
         "multisig_description": "Dein Konto ist ein Gemeinschaftskonto. Transaktionen für dieses Konto müssen von mehreren Signierern genehmigt werden.",
         "multisig_no_auth_description": "Dies ist ein Gemeinschaftskonto, aber keines seiner Signier-Konten befindet sich in deinem Wallet. Du kannst keine Transaktionen dafür signieren. Um zu signieren, füge eines seiner Signier-Konten zu deinem Wallet hinzu.",
         "quantum_title": "Quantum-Konto",
+        "pq_enterprise_title": "PQ-Enterprise-Konto",
+        "pq_enterprise_description": "Eine Wallet, die dein PQ-Enterprise-Workspace verwahrt. Pera hat nie ihre Schlüssel: Eine Überweisung wird zur Anfrage, die der Workspace signiert und sendet, sobald seine Freigebenden zustimmen.",
         "quantum_description": "Ein Standardkonto, das mit Post-Quanten-Kryptografie geschützt ist und deine Assets auch gegen zukünftige Quantencomputer sicher halten soll.",
         "private_key_title": "Konto mit privatem Schlüssel",
         "private_key_description": "Dein Konto wurde mit seinem privaten Schlüssel zu deiner Wallet hinzugefügt. Es hat keine Wiederherstellungsphrase, bewahre daher eine Kopie des privaten Schlüssels an einem sicheren Ort auf.",
@@ -2818,7 +2825,9 @@
             "create_multisig_option_description": "Neues Algorand-Multisig-Konto mit erhöhter Sicherheit erstellen, das mehrere Signierer erfordert",
             "pera_card_option_title": "Pera Card Konto hinzufügen",
             "pera_card_option_description": "Gib dein Krypto in der realen Welt mit der Pera Card aus",
-            "see_other_options": "Weitere Optionen anzeigen"
+            "see_other_options": "Weitere Optionen anzeigen",
+            "pq_enterprise_option_title": "PQ-Enterprise-Konto",
+            "pq_enterprise_option_description": "Verbinde einen quantensicheren PQ-Enterprise-Workspace und füge seine Wallets als Konten hinzu."
         },
         "add_account_options": {
             "title": "Konto hinzufügen",
@@ -5533,5 +5542,55 @@
             "bridge_payout_body": "Die App legt fest, welchen Token und welchen Betrag du im anderen Netzwerk erhältst, und Pera kann dieses Netzwerk nicht einsehen, um sie zu prüfen. Fahre nur fort, wenn du dieser App vertraust."
         },
         "simulation": {}
+    },
+    "pq_enterprise": {
+        "connect": {
+            "title": "PQ Enterprise verbinden",
+            "join_description": "Füge den Einladungslink ein, den dir ein Admin deines Workspace geschickt hat. Pera erstellt einen Passkey für diesen Workspace und speichert ihn auf diesem Gerät.",
+            "create_description": "Erstelle einen neuen Workspace mit Pera als erstem Admin. Pera erstellt einen Passkey dafür und speichert ihn auf diesem Gerät.",
+            "invitation_label": "Einladungslink",
+            "invitation_placeholder": "http://localhost:3000/register?token=…",
+            "workspace_label": "Name des Workspace",
+            "name_label": "Dein Name",
+            "email_label": "Deine E-Mail",
+            "api_url_label": "API-Adresse",
+            "origin_label": "Konsolenadresse",
+            "join_button": "Workspace beitreten",
+            "create_button": "Workspace erstellen",
+            "switch_to_create": "Stattdessen einen neuen Workspace erstellen",
+            "switch_to_join": "Stattdessen mit einem Einladungslink beitreten"
+        },
+        "approvals": {
+            "title": "Freigaben",
+            "transfer_summary": "{{amount}} an {{address}}",
+            "transfer_unknown": "Überweisung",
+            "expires": "Läuft ab {{time}}",
+            "approve_button": "Freigeben",
+            "deny_button": "Ablehnen",
+            "submit_button": "An das Netzwerk senden",
+            "empty_title": "Noch keine Überweisungen",
+            "empty_body": "Überweisungen von diesem Konto erscheinen hier, während der Workspace sie freigibt."
+        },
+        "invite": {
+            "title": "In den Workspace einladen",
+            "description": "Der Beitritt erfolgt mit einem Passkey, in Pera oder in der PQ Enterprise-Konsole.",
+            "name_label": "Name",
+            "email_label": "E-Mail",
+            "role_label": "Rolle",
+            "roles": {
+                "approver": "Genehmiger",
+                "initiator": "Initiator",
+                "viewer": "Betrachter",
+                "auditor": "Prüfer",
+                "admin": "Admin"
+            },
+            "invite_button": "Einladung senden",
+            "link_title": "Einladungslink bereit",
+            "link_body": "Teile diesen Link mit {{name}}. Er läuft am {{time}} ab.",
+            "copy_button": "Link kopieren",
+            "share_button": "Link teilen",
+            "done_button": "Fertig",
+            "share_message": "Du bist zu einem PQ Enterprise-Workspace eingeladen. Tritt hier bei: {{link}}"
+        }
     }
 }

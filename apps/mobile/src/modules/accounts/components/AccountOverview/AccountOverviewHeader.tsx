@@ -65,6 +65,7 @@ export const AccountOverviewHeader = ({
         hasBalance,
         isBalanceComplete,
         canSign,
+        isCustodied,
         togglePrivacyMode,
         handleChartSelectionChange,
     } = useAccountOverviewHeader(account, chartVisible)
@@ -159,12 +160,16 @@ export const AccountOverviewHeader = ({
                         </PWView>
                     </ExpandablePanel>
 
-                    {canSign ? <ButtonPanel /> : <WatchAccountButtonPanel />}
+                    {canSign || isCustodied ? (
+                        <ButtonPanel />
+                    ) : (
+                        <WatchAccountButtonPanel />
+                    )}
                 </>
             )
         }
 
-        if (!canSign) {
+        if (!canSign && !isCustodied) {
             return <WatchAccountButtonPanel />
         }
 
@@ -184,12 +189,14 @@ export const AccountOverviewHeader = ({
                         {t('account_details.no_balance.get_started')}
                     </PWText>
                 </PWView>
-                <NoFundsButtonPanel />
+                {/* There is no Buy for a custodied wallet, and its approvals stay one tap away. */}
+                {isCustodied ? <ButtonPanel /> : <NoFundsButtonPanel />}
             </>
         )
     }, [
         showPrimary,
         canSign,
+        isCustodied,
         togglePrivacyMode,
         styles,
         selectedPoint,

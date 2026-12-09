@@ -1008,6 +1008,14 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         isMultisigAccount: vi.fn(
             (account: any) => kindOf(account) === 'multisig',
         ),
+        isPqEnterpriseAccount: vi.fn(
+            (account: any) => kindOf(account) === 'pqEnterprise',
+        ),
+        sendsThroughCustodian: vi.fn(
+            (account: any, chainId: string) =>
+                kindOf(account) === 'pqEnterprise' &&
+                !!account?.chains?.[chainId],
+        ),
         hasSigningKeys: vi.fn(hasSigningKeys),
         canSignWith: vi.fn((account: any) => hasSigningKeys(account)),
         signingAccountAddressesOn: vi.fn(() => []),

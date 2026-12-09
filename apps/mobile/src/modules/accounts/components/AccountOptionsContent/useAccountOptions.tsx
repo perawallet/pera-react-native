@@ -23,6 +23,7 @@ import {
     hasSigningKeys,
     isMultisigAccount,
     isDelegatedAccount,
+    isPqEnterpriseAccount,
     multisigParametersOf,
     ownKeyChainIdOf,
     standaloneSecretOf,
@@ -37,6 +38,7 @@ import {
     useUpdateAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
+import { usePqeMeQuery } from '@perawallet/wallet-core-pq-enterprise'
 import {
     i18nKey,
     type ChainId,
@@ -520,6 +522,12 @@ export const useAccountOptions = ({
 
     const networks = useAccountNetworks({ account, onClose, onShowAddress })
 
+    const { isAdmin: canInvite } = usePqeMeQuery(isPqEnterpriseAccount(account))
+    const handleOpenInvite = useCallback(() => {
+        onClose()
+        navigation.navigate('PqEnterprise', { screen: 'PqEnterpriseInvite' })
+    }, [onClose, navigation])
+
     const topActions = useMemo(() => {
         const items: SheetOption[] = [
             {
@@ -539,6 +547,15 @@ export const useAccountOptions = ({
                     : t('account_options.unmute_notifications'),
                 onPress: handleToggleNotifications,
                 disabled: isNotificationTogglePending,
+            })
+        }
+
+        if (canInvite) {
+            items.push({
+                id: 'invite-to-workspace',
+                icon: 'people',
+                title: t('account_options.invite'),
+                onPress: handleOpenInvite,
             })
         }
 
@@ -576,6 +593,8 @@ export const useAccountOptions = ({
         canToggleNotifications,
         notificationsEnabled,
         isNotificationTogglePending,
+        canInvite,
+        handleOpenInvite,
         handleViewPassphrase,
         handleViewPrivateKey,
         handleOpenRename,

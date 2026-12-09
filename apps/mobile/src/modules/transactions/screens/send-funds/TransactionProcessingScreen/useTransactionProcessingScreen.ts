@@ -17,6 +17,7 @@ import {
     chainAccountOf,
     hardwareDeviceNameOf,
     isHardwareWalletAccount,
+    isPqEnterpriseAccount,
     accountKindIdOf,
     resolveAuthAccount,
     useAccountBalancesInvalidator,
@@ -45,6 +46,7 @@ import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { bottomSheetNotifier } from '@components/core'
 import { navigateToAccountHistory } from '@modules/deeplink/core'
+import { usePqeTransferRequest } from '@modules/pq-enterprise'
 import { useSendFunds, useSendScope } from '@modules/transactions/hooks'
 import { trackEvent, TransactionsEvent, AnalyticsMetadataKey } from '@analytics'
 import { useErrorToast } from '@hooks/useErrorToast'
@@ -115,6 +117,7 @@ export const useTransactionProcessingScreen =
             useAccountBalancesInvalidator()
 
         const { execute } = useTransactionSendFlow(scope)
+        const { requestTransfer, openApprovals } = usePqeTransferRequest()
 
         // Multisig propose returns via the `proposed` transport result instead
         // of resolving the algod submission Promise — `execute()` never settles
@@ -156,6 +159,39 @@ export const useTransactionProcessingScreen =
                 'hardwareBackPress',
                 () => true,
             )
+
+            // The custodian builds and signs a PQ Enterprise transfer once the
+            // workspace approves it, so the send ends at the request and the
+            // approvals screen takes over.
+            if (selectedAccount && isPqEnterpriseAccount(selectedAccount)) {
+                if (!selectedAsset || !amount || !destination) {
+                    navigation.goBack()
+                    return () => subscription.remove()
+                }
+                requestTransfer({
+                    account: selectedAccount,
+                    scope,
+                    asset: selectedAsset,
+                    amount,
+                    destination,
+                })
+                    .then(isRequested => {
+                        if (!isRequested) {
+                            navigation.goBack()
+                            return
+                        }
+                        onFinishedRef.current?.()
+                        openApprovals(selectedAccount.id)
+                    })
+                    .catch(error => {
+                        handleSubmitError(error)
+                        showError(error, undefined, {
+                            notifier: bottomSheetNotifier.current ?? undefined,
+                        })
+                        navigation.goBack()
+                    })
+                return () => subscription.remove()
+            }
 
             const sendParams = {
                 sendMode,

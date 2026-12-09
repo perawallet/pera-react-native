@@ -44,9 +44,9 @@ const ACCOUNT_FOR_GOLDEN: Record<
 // the adapter that produces them.
 describe('algorandDeviceAdapter wire format', () => {
     it('spells exactly the golden account types', () => {
-        expect(Object.values(ALGORAND_DEVICE_ACCOUNT_TYPES).sort()).toEqual(
-            Object.values(GOLDEN_DEVICE_ACCOUNT_TYPES).sort(),
-        )
+        expect(
+            [...new Set(Object.values(ALGORAND_DEVICE_ACCOUNT_TYPES))].sort(),
+        ).toEqual(Object.values(GOLDEN_DEVICE_ACCOUNT_TYPES).sort())
     })
 
     it.each(Object.entries(GOLDEN_DEVICE_ACCOUNT_TYPES))(

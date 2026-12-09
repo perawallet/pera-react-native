@@ -50,7 +50,16 @@ const { mockShowToast, mockErrorToast } = vi.hoisted(() => ({
     mockShowToast: vi.fn(),
     mockErrorToast: vi.fn(),
 }))
-const { mockNavigate } = vi.hoisted(() => ({ mockNavigate: vi.fn() }))
+const { mockNavigate, mockIsPqeAdmin } = vi.hoisted(() => ({
+    mockNavigate: vi.fn(),
+    mockIsPqeAdmin: vi.fn(() => false),
+}))
+
+vi.mock('@perawallet/wallet-core-pq-enterprise', () => ({
+    usePqeMeQuery: (isEnabled: boolean) => ({
+        isAdmin: isEnabled && mockIsPqeAdmin(),
+    }),
+}))
 const { mockIsAccountEnabled, mockSetAccountEnabled } = vi.hoisted(() => ({
     mockIsAccountEnabled: vi.fn((_address: string) => true),
     mockSetAccountEnabled: vi.fn(),
@@ -2109,6 +2118,46 @@ describe('useAccountOptions', () => {
             mockIsCoveredByCloudBackup.mockReturnValue(true)
 
             expect(optionFor(watchAccount)).toBeUndefined()
+        })
+    })
+
+    describe('workspace invite', () => {
+        const pqeAccount: WalletAccount = {
+            id: 'acc-pqe',
+            name: 'Treasury',
+            chains: { algorand: { address: 'PQEADDRESS' } },
+            custody: { kind: 'pqEnterprise', walletId: 'wal_1' },
+        }
+        const inviteOf = (account: WalletAccount) =>
+            renderHook(() =>
+                useAccountOptions({
+                    account,
+                    onClose: mockOnClose,
+                    onShowAddress: mockOnShowAddress,
+                }),
+            ).result.current.topActions.find(
+                action => action.id === 'invite-to-workspace',
+            )
+
+        it("offers a workspace admin an invite that opens PQ Enterprise's invite screen", () => {
+            mockIsPqeAdmin.mockReturnValue(true)
+
+            const invite = inviteOf(pqeAccount)
+
+            act(() => invite?.onPress())
+
+            expect(mockOnClose).toHaveBeenCalled()
+            expect(mockNavigate).toHaveBeenCalledWith('PqEnterprise', {
+                screen: 'PqEnterpriseInvite',
+            })
+        })
+
+        it('offers no invite to a member without the admin role, or on any other account', () => {
+            mockIsPqeAdmin.mockReturnValue(false)
+            expect(inviteOf(pqeAccount)).toBeUndefined()
+
+            mockIsPqeAdmin.mockReturnValue(true)
+            expect(inviteOf(algo25Account)).toBeUndefined()
         })
     })
 })

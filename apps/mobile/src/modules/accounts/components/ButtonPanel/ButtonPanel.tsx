@@ -23,9 +23,11 @@ export const ButtonPanel = () => {
         canSwap,
         canSend,
         canReceive,
+        canApprove,
         handleSwap,
         handleSend,
         handleReceive,
+        handleApprove,
         handleMore,
     } = useButtonPanel()
 
@@ -61,6 +63,16 @@ export const ButtonPanel = () => {
                     variant='secondary'
                     onPress={handleReceive}
                     testID='receive_button'
+                    style={themeStyle.button}
+                />
+            )}
+            {canApprove && (
+                <RoundButton
+                    title={t('account_details.button_panel.approve')}
+                    icon='check'
+                    variant='secondary'
+                    onPress={handleApprove}
+                    testID='approve_button'
                     style={themeStyle.button}
                 />
             )}

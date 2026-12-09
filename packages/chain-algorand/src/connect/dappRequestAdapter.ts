@@ -67,6 +67,7 @@ const BRIDGE_ACCOUNT_TYPES: Record<AccountType, string> = {
     // signature verifiable against a recoverable public key, and a quantum
     // account yields neither.
     [AccountTypes.quantum]: 'Quantum',
+    [AccountTypes.pqEnterprise]: 'Unsignable',
 }
 
 /**

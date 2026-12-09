@@ -30,6 +30,7 @@ import {
     isSameAddress,
     isWatchAccount,
     ownKeyChainIdOf,
+    sendsThroughCustodian,
 } from '../utils'
 import type { WalletAccount } from '../models'
 import {
@@ -199,6 +200,24 @@ describe('utils - signing capability', () => {
         seedAuthority('W', 'LOCAL-ADDR')
 
         expect(canSignArbitraryData(account)).toBe(false)
+    })
+})
+
+describe('utils - sendsThroughCustodian', () => {
+    const pqe = buildTestAccount(
+        { kind: 'pqEnterprise', walletId: 'wal_1' },
+        { [FAKE_CHAIN_ID]: { address: 'PQE-ADDR' } },
+    )
+
+    test('a PQ Enterprise account sends on the chain its wallet lives on, and no other', () => {
+        expect(sendsThroughCustodian(pqe, FAKE_CHAIN_ID)).toBe(true)
+        expect(sendsThroughCustodian(pqe, OTHER_CHAIN_ID)).toBe(false)
+    })
+
+    test('no other custody sends through a custodian', () => {
+        expect(sendsThroughCustodian(testAccount('watch'), FAKE_CHAIN_ID)).toBe(
+            false,
+        )
     })
 })
 

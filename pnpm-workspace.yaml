@@ -43,6 +43,7 @@ catalog:
   # pin: follows @scure/bip32
   # pin: follows @scure/bip39
   "@noble/hashes": ^2.4.0
+  "@noble/post-quantum": ^0.7.1
   "@noble/secp256k1": ^3.2.0
   "@perawallet/walletconnect": 1.0.4
   "@playwright/test": ^1.53.0

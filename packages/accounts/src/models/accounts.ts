@@ -50,6 +50,7 @@ export type LocalAccount = AccountWithCustody<'local'>
 export type HardwareWalletAccount = AccountWithCustody<'hardware'>
 export type MultiSigAccount = AccountWithCustody<'multisig'>
 export type WatchAccount = AccountWithCustody<'watch'>
+export type PqEnterpriseAccount = AccountWithCustody<'pqEnterprise'>
 
 export type AccountAddress = string
 

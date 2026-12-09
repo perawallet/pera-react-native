@@ -28,6 +28,7 @@ import { useButtonPanel } from '../useButtonPanel'
 const overview = vi.hoisted(() => ({ account: null as unknown }))
 const mockTrackEvent = vi.hoisted(() => vi.fn())
 const mockReplace = vi.hoisted(() => vi.fn())
+const mockNavigate = vi.hoisted(() => vi.fn())
 const mockSetSwapAccountId = vi.hoisted(() => vi.fn())
 // Unset, Swap is on the account the panel shows.
 const swap = vi.hoisted(() => ({ accountId: null as string | null }))
@@ -38,7 +39,7 @@ vi.mock('@analytics', async () => ({
 }))
 
 vi.mock('@hooks/useAppNavigation', () => ({
-    useAppNavigation: () => ({ replace: mockReplace }),
+    useAppNavigation: () => ({ replace: mockReplace, navigate: mockNavigate }),
 }))
 
 vi.mock('../../AccountOverview/AccountOverviewModalContext', () => ({
@@ -207,6 +208,33 @@ describe('useButtonPanel', () => {
 
         expect(result.current.canSend).toBe(false)
         expect(result.current.canSwap).toBe(false)
+    })
+
+    it('offers send and approve on a PQ Enterprise account, which nothing on the device signs for, and opens its approvals', () => {
+        vi.mocked(useCanSignWithCheck).mockReturnValue(() => false)
+        overview.account = {
+            ...onAlgorand,
+            custody: { kind: 'pqEnterprise', walletId: 'wal_1' },
+            chains: { algorand: { address: 'PQE-ADDR' } },
+        }
+
+        const { result } = renderHook(() => useButtonPanel())
+
+        expect(result.current.canSend).toBe(true)
+        expect(result.current.canApprove).toBe(true)
+
+        act(() => result.current.handleApprove())
+
+        expect(mockNavigate).toHaveBeenCalledWith('PqEnterprise', {
+            screen: 'PqEnterpriseApprovals',
+            params: { accountId: 'algo' },
+        })
+    })
+
+    it('offers no approvals on an account Pera signs for itself', () => {
+        const { result } = renderHook(() => useButtonPanel())
+
+        expect(result.current.canApprove).toBe(false)
     })
 
     it('opens Swap on the network the chip narrows to', () => {

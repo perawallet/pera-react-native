@@ -49,6 +49,11 @@ const ALLOWED: readonly AllowedImport[] = [
         specifier: '@algorandfoundation/react-native-keystore',
         reason: "Writes into the native autofill module's keystore envelope, which has no provider API.",
     },
+    {
+        file: 'packages/pq-enterprise/src/passkey/sealedKey.ts',
+        specifier: '@algorandfoundation/react-native-keystore',
+        reason: 'Seals the PQ Enterprise passkey under the keystore master key; no provider API seals an arbitrary secret.',
+    },
 ]
 
 const packageNameOf = (specifier: string): string => {

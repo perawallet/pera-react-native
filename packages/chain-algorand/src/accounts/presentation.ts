@@ -71,6 +71,13 @@ const KIND_COPY: Record<AccountType, AccountKindPresentation> = {
         glyph: 'accounts/glyph/quantum-account',
         supportUrl: config.quantumAccountSupportUrl,
     },
+    [AccountTypes.pqEnterprise]: {
+        labelKey: i18nKey('account_info.type_pq_enterprise'),
+        infoTitleKey: i18nKey('account_type_info.pq_enterprise_title'),
+        infoBodyKey: i18nKey('account_type_info.pq_enterprise_description'),
+        glyph: 'accounts/glyph/quantum-account',
+        supportUrl: config.accountTypeSupportUrl,
+    },
 }
 
 // A multisig with no participant held locally can't sign, so it reads as a
@@ -91,6 +98,9 @@ const SIGNER_KEY: Record<AccountType, I18nKey> = {
     [AccountTypes.multisig]: i18nKey('account_info.rekey_signer_shared'),
     [AccountTypes.watch]: i18nKey('account_info.rekey_signer_watch'),
     [AccountTypes.quantum]: i18nKey('account_info.rekey_signer_quantum'),
+    [AccountTypes.pqEnterprise]: i18nKey(
+        'account_info.rekey_signer_pq_enterprise',
+    ),
 }
 
 const transitionDescriptionKey = (

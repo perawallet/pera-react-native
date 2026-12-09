@@ -21,6 +21,7 @@ import type {
     ChainAccount,
     HardwareWalletAccount,
     MultiSigAccount,
+    PqEnterpriseAccount,
     WalletAccount,
     WatchAccount,
 } from './models'
@@ -84,6 +85,20 @@ export const isWatchAccount = (
 export const isMultisigAccount = (
     account: WalletAccount,
 ): account is MultiSigAccount => hasCustody(account, 'multisig')
+
+export const isPqEnterpriseAccount = (
+    account: WalletAccount,
+): account is PqEnterpriseAccount => hasCustody(account, 'pqEnterprise')
+
+/**
+ * A PQ Enterprise account sends on its chain with no signer held here: the
+ * custodian builds and signs the transfer once the workspace approves it.
+ */
+export const sendsThroughCustodian = (
+    account: WalletAccount,
+    chainId: ChainId,
+): boolean =>
+    isPqEnterpriseAccount(account) && !!chainAccountOf(account, chainId)
 
 /** Whether the account holds a local key on any chain. */
 export const hasSigningKeys = (account: WalletAccount): boolean =>

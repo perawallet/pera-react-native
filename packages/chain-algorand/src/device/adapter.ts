@@ -31,6 +31,8 @@ export const ALGORAND_DEVICE_ACCOUNT_TYPES = {
     multisig: 'multisig',
     watch: 'watch',
     quantum: 'quantum',
+    // The device can't sign for it, which is all the backend reads a watch account as.
+    pqEnterprise: 'watch',
 } as const satisfies Record<AccountType, string>
 
 export type AlgorandDeviceAccountType =

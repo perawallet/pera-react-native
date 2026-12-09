@@ -22,6 +22,7 @@ import { AddAccountOptionsScreen } from '@modules/onboarding/screens/AddAccountO
 import { WatchInfoScreen } from '@modules/onboarding/screens/WatchInfoScreen'
 import { WatchAccountScreen } from '@modules/onboarding/screens/WatchAccountScreen'
 import { SelectHDWalletScreen } from '@modules/onboarding/screens/SelectHDWalletScreen'
+import { PqEnterpriseConnectScreen } from '@modules/pq-enterprise/routes'
 import { screenListeners } from '@routes/listeners'
 import { useCapabilityCheck } from '@hooks/useCapability'
 import { fullScreenLayout } from '@layouts/index'
@@ -45,6 +46,9 @@ const WatchInfoScreenWithErrorBoundary =
     withAccountErrorBoundary(WatchInfoScreen)
 const WatchAccountScreenWithErrorBoundary =
     withAccountErrorBoundary(WatchAccountScreen)
+const PqEnterpriseConnectScreenWithErrorBoundary = withAccountErrorBoundary(
+    PqEnterpriseConnectScreen,
+)
 
 const AddAccountStack = createAppStackNavigator<AddAccountStackParamList>()
 
@@ -103,6 +107,11 @@ export const AddAccountStackNavigator = () => {
                     component={WatchAccountScreenWithErrorBoundary}
                 />
             )}
+            <AddAccountStack.Screen
+                name='PqEnterpriseConnect'
+                options={{ title: '' }}
+                component={PqEnterpriseConnectScreenWithErrorBoundary}
+            />
             {renderImportFlowScreens(
                 AddAccountStack as unknown as ImportFlowStack,
                 isAllowed,

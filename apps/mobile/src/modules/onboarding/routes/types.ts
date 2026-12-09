@@ -188,6 +188,7 @@ export type AddAccountStackParamList = ImportFlowParamList & {
         returnTo?: PostCreateReturnTarget
     }
     WatchInfo: undefined
+    PqEnterpriseConnect: undefined
     WatchAccount: Optional<{
         // Set by the watch-account / register-watch-account deeplinks so the
         // address field starts populated and the user only has to confirm.
