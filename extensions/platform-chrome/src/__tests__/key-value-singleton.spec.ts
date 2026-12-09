@@ -11,6 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { displacedKeyFor, snapshotKeyFor } from '@perawallet/wallet-core-shared'
 import { createChromeFake, type ChromeFake } from '../test-utils/chrome'
 import { sealKvRecord } from '../kv-record'
 
@@ -86,6 +87,37 @@ describe('key-value-singleton', () => {
             expect(
                 singleton.keyValueStorage.getItem('network-store'),
             ).toBeNull()
+        })
+    })
+
+    describe('snapshot copies of an authenticated key', () => {
+        const SNAPSHOT = snapshotKeyFor('network-store')
+        const DISPLACED = displacedKeyFor(SNAPSHOT)
+
+        beforeEach(async () => {
+            await singleton.hydratePlatform()
+            singleton.setKvAuthKey(KEY)
+        })
+
+        it.each([SNAPSHOT, DISPLACED])(
+            'seals %s under its own name and reads it back',
+            key => {
+                singleton.keyValueStorage.setItem(key, NETWORK)
+
+                expect(fake.data.get(`kv:${key}`)).toBe(
+                    sealKvRecord(KEY, key, NETWORK),
+                )
+                expect(singleton.keyValueStorage.getItem(key)).toBe(NETWORK)
+            },
+        )
+
+        it('reads an unsealed or forged copy as absent', () => {
+            fake.emitExternalChange(`kv:${SNAPSHOT}`, NETWORK)
+            const copied = sealKvRecord(KEY, 'network-store', NETWORK)
+            fake.emitExternalChange(`kv:${DISPLACED}`, copied)
+
+            expect(singleton.keyValueStorage.getItem(SNAPSHOT)).toBeNull()
+            expect(singleton.keyValueStorage.getItem(DISPLACED)).toBeNull()
         })
     })
 })

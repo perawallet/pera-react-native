@@ -325,7 +325,15 @@ describe('keystore snapshot', () => {
 
             keystoreSnapshotKeys(keystore)
 
-            expect(fill).toHaveBeenCalledWith(0)
+            const wiped = fill.mock.contexts.filter(
+                (context): context is Uint8Array =>
+                    context instanceof Uint8Array &&
+                    context.length === NESTED_PRIVATE_KEY.length,
+            )
+            expect(wiped.length).toBeGreaterThanOrEqual(2)
+            for (const bytes of wiped) {
+                expect(bytes.every(byte => byte === 0)).toBe(true)
+            }
             fill.mockRestore()
         })
     })

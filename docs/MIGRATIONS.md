@@ -335,13 +335,15 @@ discardSnapshot(notes, snapshotKey): void
 of the logger: the kit reaches it through the injected `PersistedStoreSnapshots`). Each function emits
 its own `snapshot`, `restore` or `release` event; the release checks are thunks, called once age and
 launches pass. The keystore binding, in `@perawallet/wallet-extension-provider`, is
-`takeKeystoreSnapshot()`, `restoreKeystoreSnapshot()` and `clearKeystoreSnapshots()`.
+`takeKeystoreSnapshot()`, `restoreKeystoreSnapshot()` and `clearKeystoreSnapshots()`. On the extension,
+`AuthenticatedKeyValueStorage` seals the copy of an authenticated key under its own name.
 
-**First snapshot wins until released**: the oldest bytes are the most useful, and a later migration
-under it restarts the retention window (`::migratedAt`, launch count reset), so it is never released
-in its own launch. **Release.** `noteSnapshotLaunch` counts one launch per process per snapshot, at a
-store's first hydration and in `runKeystoreMaintenance` (`extensions/provider/src/singleton.ts`). A
-snapshot is released when all of these hold:
+**First snapshot wins until released**: the oldest bytes are the most useful. A later migration inside
+the window restarts retention (`::migratedAt`, launch count reset) but is not copied, so a restore
+loses what it changed, and a keystore record created after the first copy has no copy at all.
+**Release.** `noteSnapshotLaunch` counts one launch per process per snapshot, at a store's first
+hydration and in `runKeystoreMaintenance` (`extensions/provider/src/singleton.ts`). A snapshot is
+released when all of these hold:
 
 - Migrations are done: the store's blob on disk is at the code version, tracked by `guardedPersist`
   (re-reading the store's key makes `gateWritesOnHydration` drop its writes), checked at the first
@@ -368,8 +370,7 @@ restore does not rewind the migrations ledger: pair it with `resetKeystoreMigrat
 | Keystore snapshot binding                             | `@perawallet/wallet-extension-provider`, `src/keystore/migrations/keystoreSnapshot.ts`                                                                                          |
 | Bridge helpers                                        | `apps/mobile/native-modules/migration/ios/BridgeUtil.swift` and `apps/mobile/native-modules/migration/android/src/main/java/com/algorand/perarn/migration/bridge/BridgeUtil.kt` |
 
-`packages/shared` cannot reach `getProvider()`, so pure logic lives there and the platform parts are
-bound at startup, as with `logger.setErrorReporter`.
+Pure logic lives in `packages/shared`, which cannot reach `getProvider()`; platform parts bind at startup.
 
 ## Adding a migration
 
@@ -386,13 +387,12 @@ event and advances the marker. Then, per mechanism:
 ## Decided questions
 
 **Is `pera_7_migration` on in production?** It defaults to `false` in
-`extensions/platform/src/remote-config/models/index.ts`. Its production value lives in Firebase Remote
-Config and changes without a release, so no rule depends on it and the import counts as reachable for
-every user with Pera 6 data. The live value is not in the repo.
+`extensions/platform/src/remote-config/models/index.ts`, but its production value lives in Firebase
+Remote Config and changes without a release. No rule depends on it: the import counts as reachable for
+every user with Pera 6 data.
 
-**Is an accounts-store snapshot sensitive?** It holds addresses, names and key ids but no key
-material. It gets the live store's care: the same storage instance, cleared with it, never in events
-or logs, and not sealed, which would protect the copy more than the original.
+**Is an accounts-store snapshot sensitive?** It holds addresses, names and key ids, no key material.
+It gets the live store's care (same storage, cleared with it, never in events) and is not sealed.
 
 **How many releases back does the harness cover?** Every stable release tag (`vX.Y.Z`, no
 pre-release suffix) from `v7.0.0` on, plus every Pera 6 schema from each plan's `oldestSupported`
