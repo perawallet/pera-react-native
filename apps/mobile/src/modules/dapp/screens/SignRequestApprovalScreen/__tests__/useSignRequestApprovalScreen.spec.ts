@@ -294,10 +294,17 @@ describe('useSignRequestApprovalScreen', () => {
             expect(mocks.enqueueInboundRequest).toHaveBeenCalledTimes(1)
         })
 
-        it('does not hold a request that never reads the database', () => {
+        it('holds an Algorand signing request until the database is ready', () => {
             useDatabaseReadinessStore.getState().setReadiness('pending')
 
-            renderHook(() => useSignRequestApprovalScreen())
+            const { result } = renderHook(() => useSignRequestApprovalScreen())
+
+            expect(mocks.enqueueInboundRequest).not.toHaveBeenCalled()
+            expect(result.current.isLoading).toBe(true)
+
+            act(() => {
+                useDatabaseReadinessStore.getState().setReadiness('ready')
+            })
 
             expect(mocks.enqueueInboundRequest).toHaveBeenCalledTimes(1)
         })

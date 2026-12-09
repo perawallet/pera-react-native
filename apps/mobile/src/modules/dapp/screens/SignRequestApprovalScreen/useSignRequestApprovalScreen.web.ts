@@ -96,17 +96,14 @@ export const useSignRequestApprovalScreen =
             // the resolver would throw against an empty set. Reaching this
             // screen required a granted account, so it hydrates non-empty.
             if (allAccounts.length === 0) return
-            // Building a send allocates its nonce from the submission ledger,
-            // and adding a token writes the accounts database; the shell opens
-            // both only after this window has rendered. Other operations skip
-            // the wait so the window stays quick for them.
-            const needsDatabase =
-                approval.operation.type === 'send-transaction' ||
-                approval.operation.type === 'watch-asset'
-            if (needsDatabase && databaseReadiness === 'pending') return
+            // The shell opens the database only after this window has
+            // rendered, and every operation reads it: a review values assets
+            // and balances from it, a send allocates its nonce from the
+            // submission ledger, adding a token writes it.
+            if (databaseReadiness === 'pending') return
             enqueuedRef.current = true
 
-            if (needsDatabase && databaseReadiness === 'failed') {
+            if (databaseReadiness === 'failed') {
                 setError(t('dapp.sign.error.body'))
                 void failConnectionRequest(requestId)
                 return
