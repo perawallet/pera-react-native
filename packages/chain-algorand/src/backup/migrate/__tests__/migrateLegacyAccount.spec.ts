@@ -167,7 +167,10 @@ describe('migrateLegacyAccount dispatch', () => {
         const result = await migrateLegacyAccount(buildArgs(account))
 
         expect(migrateHdAccount).toHaveBeenCalled()
-        expect(result).toEqual({ kind: 'hd-imported' })
+        expect(result).toEqual({
+            account: { kind: 'hd-imported' },
+            isDowngradedToWatch: false,
+        })
         expect(migrateAlgo25Account).not.toHaveBeenCalled()
     })
 
@@ -179,7 +182,10 @@ describe('migrateLegacyAccount dispatch', () => {
         const result = await migrateLegacyAccount(buildArgs(account))
 
         expect(migrateAlgo25Account).toHaveBeenCalled()
-        expect(result).toEqual({ kind: 'algo25-imported' })
+        expect(result).toEqual({
+            account: { kind: 'algo25-imported' },
+            isDowngradedToWatch: false,
+        })
     })
 
     it('migrates an empty-secretKey account as a watch account instead of dropping it', async () => {
@@ -200,8 +206,39 @@ describe('migrateLegacyAccount dispatch', () => {
         const result = await migrateLegacyAccount(buildArgs(account))
 
         expect(buildWatchAccount).toHaveBeenCalledWith(account)
-        expect(result).toEqual({ kind: 'watch-built' })
+        expect(result).toEqual({
+            account: { kind: 'watch-built' },
+            isDowngradedToWatch: true,
+        })
         expect(recordLegacyAuthority).toHaveBeenCalledWith(account)
+    })
+
+    it('flags a downgrade only for the no-signing-material route', async () => {
+        const ledger = {
+            bluetoothAddress: 'BT',
+            bluetoothName: null,
+            positionInLedger: 0,
+        }
+        const joint = { threshold: 2, version: 1, participants: ['P1', 'P2'] }
+        const accounts = [
+            buildAccount({ type: 'watch' }),
+            buildAccount({ joint }),
+            buildAccount({ ledger }),
+            buildAccount({ hdSeedId: 'wallet-x' }),
+            buildAccount({ secretKey: new Uint8Array(32).fill(1) }),
+            buildAccount({ secretKey: new Uint8Array(0) }),
+            buildAccount(),
+        ]
+
+        const flags = await Promise.all(
+            accounts.map(
+                async account =>
+                    (await migrateLegacyAccount(buildArgs(account)))
+                        .isDowngradedToWatch,
+            ),
+        )
+
+        expect(flags).toEqual([false, false, false, false, false, true, true])
     })
 })
 
@@ -350,7 +387,9 @@ describe('migrateLegacyAccount with authAddress', () => {
             authAddress: 'AUTHADDR',
         })
 
-        const created = await migrateLegacyAccount(buildArgs(account))
+        const { account: created } = await migrateLegacyAccount(
+            buildArgs(account),
+        )
 
         expect(accountType(created)).toBe('watch')
         expect(recordLegacyAuthority).toHaveBeenCalledWith(account)

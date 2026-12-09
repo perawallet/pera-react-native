@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import {
     createChainAdapterRegistry,
     type ChainId,
@@ -20,12 +19,12 @@ import type {
     LegacyPreferences,
 } from '@perawallet/wallet-extension-platform'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import type { MigrateAccountArgs } from './migrate/types'
+import type { MigrateAccountArgs, MigratedAccount } from './migrate/types'
 
 /** The per-account steps of a Pera 6 migration; registered by the chain package. */
 export interface MigrationChainAdapter {
     chainId: ChainId
-    migrateAccount(args: MigrateAccountArgs): Promise<WalletAccount>
+    migrateAccount(args: MigrateAccountArgs): Promise<MigratedAccount>
     /** Keyless accounts import after key-bearing ones, so a delegation target exists first. */
     isKeylessAccount(account: LegacyAccount): boolean
     /** Short label for the failure reason and log. */

@@ -21,6 +21,7 @@ import { moduleEntryNamedExports } from './rules/module-entry-named-exports.js'
 import { hookResultType } from './rules/hook-result-type.js'
 import { noAlgorandSdkImports } from './rules/no-algorand-sdk-imports.js'
 import { noI18nKeyCast } from './rules/no-i18n-key-cast.js'
+import { noMigrationIdCast } from './rules/no-migration-id-cast.js'
 import { hdDeriveClaimed } from './rules/hd-derive-claimed.js'
 import { noManualUnitConversion } from './rules/no-manual-unit-conversion.js'
 import { mutationScopeInVariables } from './rules/mutation-scope-in-variables.js'
@@ -61,6 +62,7 @@ export default {
         'hook-result-type': hookResultType,
         'no-algorand-sdk-imports': noAlgorandSdkImports,
         'no-i18n-key-cast': noI18nKeyCast,
+        'no-migration-id-cast': noMigrationIdCast,
         'hd-derive-claimed': hdDeriveClaimed,
         'no-manual-unit-conversion': noManualUnitConversion,
         'mutation-scope-in-variables': mutationScopeInVariables,

@@ -31,6 +31,7 @@ import {
     removeAccountFromStore,
 } from './accountStoreOps'
 import { migrationChainAdapters } from '../chain-adapter'
+import { migrationAccountKindOf } from './migrationAccountKind'
 import { useMigrationGateStore } from '../store'
 import type {
     ImportedHdRoot,
@@ -59,7 +60,13 @@ export const runMigrationLoop = async (
     const adapter = migrationChainAdapters.get(chainId)
     const addressOf = (account: WalletAccount) =>
         migratedAddressOf(account, chainId)
-    const summary: MigrationResult = { imported: 0, skipped: 0, failed: [] }
+    const summary: MigrationResult = {
+        imported: 0,
+        skipped: 0,
+        failed: [],
+        downgraded: 0,
+        importedByKind: {},
+    }
     const existingAddresses = new Set(
         useAccountsStore.getState().accounts.map(addressOf),
     )
@@ -116,15 +123,16 @@ export const runMigrationLoop = async (
         }
 
         try {
-            const created = await adapter.migrateAccount({
-                account,
-                hdSeedsById,
-                importedHdRoots,
-                importAccount: args.importAccount,
-                createHdWalletAccount: args.createHdWalletAccount,
-                createHDWalletKey: args.createHDWalletKey,
-                hasSeedWithEntropy: args.hasSeedWithEntropy,
-            })
+            const { account: created, isDowngradedToWatch } =
+                await adapter.migrateAccount({
+                    account,
+                    hdSeedsById,
+                    importedHdRoots,
+                    importAccount: args.importAccount,
+                    createHdWalletAccount: args.createHdWalletAccount,
+                    createHDWalletKey: args.createHDWalletKey,
+                    hasSeedWithEntropy: args.hasSeedWithEntropy,
+                })
             if (
                 account.authAddress !== null &&
                 !isDelegatedAccount(created, chainId)
@@ -138,6 +146,10 @@ export const runMigrationLoop = async (
             existingAddresses.add(addressOf(created))
             pendingMetadata.push({ created, legacy: account })
             summary.imported += 1
+            if (isDowngradedToWatch) summary.downgraded += 1
+            const kind = migrationAccountKindOf(created)
+            summary.importedByKind[kind] =
+                (summary.importedByKind[kind] ?? 0) + 1
         } catch (e) {
             if (removedForReconcile !== null) {
                 // Restore the watch account we removed for reconciliation so a

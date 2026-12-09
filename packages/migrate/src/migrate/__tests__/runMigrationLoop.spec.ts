@@ -67,7 +67,11 @@ import {
     markLegacyBackedUpAccounts,
     removeAccountFromStore,
 } from '../accountStoreOps'
-import type { MigrationDeps, MigrationRunOptions } from '../types'
+import type {
+    MigratedAccount,
+    MigrationDeps,
+    MigrationRunOptions,
+} from '../types'
 
 const migrateLegacyAccount = vi.fn()
 const classifyLegacyAccountRoute = vi.fn()
@@ -101,6 +105,11 @@ const watchAccount = (address: string): WalletAccount => ({
     custody: { kind: 'watch' },
     chains: { algorand: { address } },
 })
+
+const migrated = (
+    account: WalletAccount,
+    isDowngradedToWatch = false,
+): MigratedAccount => ({ account, isDowngradedToWatch })
 
 const buildDeps = (): MigrationRunOptions => ({
     chainId: 'algorand',
@@ -163,7 +172,13 @@ describe('runMigrationLoop', () => {
             hdSeeds: [],
         })
 
-        expect(result).toEqual({ imported: 0, skipped: 0, failed: [] })
+        expect(result).toEqual({
+            imported: 0,
+            skipped: 0,
+            failed: [],
+            downgraded: 0,
+            importedByKind: {},
+        })
         expect(applyAllLegacyMetadata).toHaveBeenCalledWith([], 'algorand')
         expect(applyLegacyAccountOrder).toHaveBeenCalledWith([], 'algorand')
         expect(migrateLegacyAccount).not.toHaveBeenCalled()
@@ -172,7 +187,7 @@ describe('runMigrationLoop', () => {
     it('skips accounts whose address is already in the wallet store', async () => {
         accountsStoreMock.accounts = [algo25Account('ADDR_EXISTING')]
         migrateLegacyAccount.mockResolvedValue(
-            algo25Account('ADDR_NEW') as never,
+            migrated(algo25Account('ADDR_NEW')),
         )
 
         const result = await runMigrationLoop({
@@ -190,7 +205,7 @@ describe('runMigrationLoop', () => {
     })
 
     it('does not re-import a migrated account the user removed when the step re-runs', async () => {
-        migrateLegacyAccount.mockResolvedValue(algo25Account('ADDR') as never)
+        migrateLegacyAccount.mockResolvedValue(migrated(algo25Account('ADDR')))
         await runMigrationLoop({
             ...buildDeps(),
             accounts: [buildAccount()],
@@ -230,7 +245,13 @@ describe('runMigrationLoop', () => {
             isRerun: true,
         })
 
-        expect(result).toEqual({ imported: 0, skipped: 1, failed: [] })
+        expect(result).toEqual({
+            imported: 0,
+            skipped: 1,
+            failed: [],
+            downgraded: 0,
+            importedByKind: {},
+        })
         expect(migrateLegacyAccount).not.toHaveBeenCalled()
         expect(removeAccountFromStore).not.toHaveBeenCalled()
         expect(accountsStoreMock.accounts).toEqual([watch])
@@ -239,7 +260,7 @@ describe('runMigrationLoop', () => {
     it('records imported accounts as MigratedAccountPair entries on the metadata batch', async () => {
         const legacy = buildAccount({ address: 'ADDR_NEW', name: 'N' })
         migrateLegacyAccount.mockResolvedValue(
-            algo25Account('ADDR_NEW') as never,
+            migrated(algo25Account('ADDR_NEW')),
         )
 
         await runMigrationLoop({
@@ -256,7 +277,7 @@ describe('runMigrationLoop', () => {
         const legacy = buildAccount({ address: 'ADDR_NEW' })
         const markAccountBackedUp = vi.fn()
         migrateLegacyAccount.mockResolvedValue(
-            algo25Account('ADDR_NEW') as never,
+            migrated(algo25Account('ADDR_NEW')),
         )
 
         await runMigrationLoop({
@@ -279,7 +300,7 @@ describe('runMigrationLoop', () => {
             entropy: new Uint8Array(32).fill(1),
             keys: [],
         }
-        migrateLegacyAccount.mockResolvedValue(algo25Account('ADDR') as never)
+        migrateLegacyAccount.mockResolvedValue(migrated(algo25Account('ADDR')))
 
         await runMigrationLoop({
             ...buildDeps(),
@@ -296,7 +317,7 @@ describe('runMigrationLoop', () => {
     it('captures a failure and continues with the rest of the loop', async () => {
         migrateLegacyAccount
             .mockRejectedValueOnce(new Error('boom'))
-            .mockResolvedValueOnce(algo25Account('ADDR_OK') as never)
+            .mockResolvedValueOnce(migrated(algo25Account('ADDR_OK')))
 
         const result = await runMigrationLoop({
             ...buildDeps(),
@@ -336,7 +357,7 @@ describe('runMigrationLoop', () => {
 
     it('treats imports as deduplicated against later legacy entries that share the address', async () => {
         migrateLegacyAccount.mockResolvedValue(
-            algo25Account('ADDR_NEW') as never,
+            migrated(algo25Account('ADDR_NEW')),
         )
 
         const result = await runMigrationLoop({
@@ -393,7 +414,7 @@ describe('runMigrationLoop', () => {
             buildAccount({ address: 'A', preferredOrder: 0 }),
             buildAccount({ address: 'B', preferredOrder: 1 }),
         ]
-        migrateLegacyAccount.mockResolvedValue(algo25Account('X') as never)
+        migrateLegacyAccount.mockResolvedValue(migrated(algo25Account('X')))
 
         await runMigrationLoop({
             ...buildDeps(),
@@ -456,7 +477,7 @@ describe('runMigrationLoop', () => {
             authAddress: null,
         })
         migrateLegacyAccount.mockResolvedValue(
-            algo25Account('UPGRADEME') as never,
+            migrated(algo25Account('UPGRADEME')),
         )
 
         const result = await runMigrationLoop({
@@ -485,7 +506,7 @@ describe('runMigrationLoop', () => {
             authAddress: 'AUTH',
         })
         migrateLegacyAccount.mockResolvedValue(
-            algo25Account('UPGRADEME') as never,
+            migrated(algo25Account('UPGRADEME')),
         )
 
         const result = await runMigrationLoop({
@@ -505,10 +526,12 @@ describe('runMigrationLoop', () => {
             secretKey: null,
             authAddress: 'AUTH',
         })
-        migrateLegacyAccount.mockResolvedValue({
-            ...watchAccount('WATCHED'),
-            authority: 'AUTH',
-        } as never)
+        migrateLegacyAccount.mockResolvedValue(
+            migrated({
+                ...watchAccount('WATCHED'),
+                authority: 'AUTH',
+            } as never),
+        )
 
         await runMigrationLoop({
             ...buildDeps(),
@@ -565,7 +588,7 @@ describe('runMigrationLoop', () => {
     })
 
     it('skips applyLegacyAccountOrder on an accounts-v2 re-run to preserve user reordering', async () => {
-        migrateLegacyAccount.mockResolvedValue(algo25Account('X') as never)
+        migrateLegacyAccount.mockResolvedValue(migrated(algo25Account('X')))
 
         await runMigrationLoop({
             ...buildDeps(),
@@ -612,5 +635,41 @@ describe('runMigrationLoop', () => {
         expect(migrateLegacyAccount).not.toHaveBeenCalled()
         expect(removeAccountFromStore).not.toHaveBeenCalled()
         expect(recordLegacyAuthority).not.toHaveBeenCalled()
+    })
+
+    it('counts a downgraded import and the custody it was imported with', async () => {
+        migrateLegacyAccount.mockResolvedValue(
+            migrated(watchAccount('NOKEY'), true),
+        )
+
+        const result = await runMigrationLoop({
+            ...buildDeps(),
+            accounts: [buildAccount({ address: 'NOKEY', secretKey: null })],
+            hdSeeds: [],
+        })
+
+        expect(result.imported).toBe(1)
+        expect(result.downgraded).toBe(1)
+        expect(result.importedByKind).toEqual({ watch: 1 })
+    })
+
+    it('counts imports by custody and no kind for a failed import', async () => {
+        migrateLegacyAccount
+            .mockResolvedValueOnce(migrated(algo25Account('A')))
+            .mockResolvedValueOnce(migrated(algo25Account('B')))
+            .mockRejectedValueOnce(new Error('boom'))
+
+        const result = await runMigrationLoop({
+            ...buildDeps(),
+            accounts: [
+                buildAccount({ address: 'A' }),
+                buildAccount({ address: 'B' }),
+                buildAccount({ address: 'C' }),
+            ],
+            hdSeeds: [],
+        })
+
+        expect(result.importedByKind).toEqual({ 'single-key': 2 })
+        expect(result.downgraded).toBe(0)
     })
 })

@@ -19,7 +19,11 @@ import {
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     logger,
+    migrationId,
+    reportMigrationOutcome,
     toError,
+    type MigrationCounts,
+    type MigrationOutcomeResult,
     type Nullable,
     type Optional,
 } from '@perawallet/wallet-core-shared'
@@ -62,7 +66,17 @@ type BlockingReason = Extract<
     | 'keyed-account-removed'
 >
 
-type WipeBlockFinding = { reason: BlockingReason; addresses: string[] }
+type WipeBlockFinding = {
+    reason: BlockingReason
+    addresses: string[]
+    /** How many keyed accounts block the wipe; for `undecodable-accounts`, the unreadable records. */
+    refused: number
+}
+
+type WipeResolution = {
+    outcome: LegacyWipeOutcome
+    counts?: Partial<MigrationCounts>
+}
 
 const hasSigningMaterial = (account: LegacyAccount): boolean =>
     (account.secretKey !== null && account.secretKey.length > 0) ||
@@ -103,7 +117,11 @@ const findBlock = (
 ): Nullable<WipeBlockFinding> => {
     // A future decoder fix can only recover these from the legacy store.
     if (data.undecodableAccounts.length > 0) {
-        return { reason: 'undecodable-accounts', addresses: [] }
+        return {
+            reason: 'undecodable-accounts',
+            addresses: [],
+            refused: data.undecodableAccounts.length,
+        }
     }
     const byAddress = migratedAccountsByAddress(chainId)
     let reason: Nullable<BlockingReason> = null
@@ -119,7 +137,9 @@ const findBlock = (
         addresses.push(legacy.address)
         if (reason !== 'keys-held-as-watch') reason = accountReason
     }
-    return reason === null ? null : { reason, addresses }
+    return reason === null
+        ? null
+        : { reason, addresses, refused: addresses.length }
 }
 
 // Checks only the accounts store and keystore, never the legacy payload.
@@ -153,13 +173,52 @@ export const wipeMigratedLegacyData = async (
     migration: MigrationService,
     chainId: ChainId,
 ): Promise<LegacyWipeOutcome> => {
-    const outcome = await resolveAndWipe(migration, chainId)
-    if (outcome === 'accounts-not-hydrated') {
-        logger.warn('[Migration] legacy data wipe', { outcome })
-    } else if (outcome !== 'no-legacy-data' && outcome !== 'disabled') {
-        logger.info('[Migration] legacy data wipe', { outcome })
+    const resolution = await resolveAndWipe(migration, chainId)
+    reportLegacyWipe(resolution)
+    return resolution.outcome
+}
+
+// Every outcome but `no-legacy-data` reports, the quiet ones included: they
+// are what explain a device whose Pera 6 data was or was not wiped.
+const LEGACY_WIPE_RESULTS: Record<
+    LegacyWipeOutcome,
+    Nullable<MigrationOutcomeResult>
+> = {
+    wiped: { outcome: 'applied' },
+    'orphaned-secrets-wiped': { outcome: 'applied' },
+    'no-legacy-data': null,
+    disabled: { outcome: 'skipped', reason: 'flag-off' },
+    'steps-pending': { outcome: 'skipped', reason: 'waiting-on-step' },
+    'accounts-not-hydrated': { outcome: 'deferred', reason: 'not-hydrated' },
+    'undecodable-accounts': { outcome: 'refused', reason: 'source-unread' },
+    'keys-held-as-watch': { outcome: 'refused', reason: 'no-replacement' },
+    'keys-missing-from-keystore': {
+        outcome: 'refused',
+        reason: 'no-replacement',
+    },
+    'keyed-account-removed': { outcome: 'refused', reason: 'no-replacement' },
+    'still-blocked': { outcome: 'refused', reason: 'refused-earlier' },
+    failed: { outcome: 'failed', reason: 'threw' },
+}
+
+const reportLegacyWipe = ({ outcome, counts }: WipeResolution): void => {
+    const result = LEGACY_WIPE_RESULTS[outcome]
+    if (result === null) return
+    try {
+        reportMigrationOutcome({
+            mechanism: 'legacy-wipe',
+            migrationId: migrationId(
+                outcome === 'orphaned-secrets-wiped'
+                    ? 'legacy-wipe/orphaned-secrets'
+                    : 'legacy-wipe/store',
+            ),
+            operation: 'run',
+            counts,
+            ...result,
+        })
+    } catch {
+        // Reporting never changes what the wipe returns.
     }
-    return outcome
 }
 
 // zustand never notifies onFinishHydration when rehydration throws, so the wait
@@ -188,33 +247,39 @@ const accountsHydrated = (): Promise<boolean> =>
 const resolveAndWipe = async (
     migration: MigrationService,
     chainId: ChainId,
-): Promise<LegacyWipeOutcome> => {
+): Promise<WipeResolution> => {
     try {
-        if (!isLegacyWipeAllowed()) return 'disabled'
+        if (!isLegacyWipeAllowed()) return { outcome: 'disabled' }
         if (!(await migration.hasLegacyData())) {
-            return (await migration.wipeOrphanedLegacySecrets())
-                ? 'orphaned-secrets-wiped'
-                : 'no-legacy-data'
+            return {
+                outcome: (await migration.wipeOrphanedLegacySecrets())
+                    ? 'orphaned-secrets-wiped'
+                    : 'no-legacy-data',
+            }
         }
-        if (!(await accountsHydrated())) return 'accounts-not-hydrated'
+        if (!(await accountsHydrated())) {
+            return { outcome: 'accounts-not-hydrated' }
+        }
         // Until its metadata loads, every key would read as missing.
         await getKeystore().ready
         const completed = await resolveCompletedStepVersions(migration)
         if (pendingStepsFromVersions(completed).length > 0) {
-            return 'steps-pending'
+            return { outcome: 'steps-pending' }
         }
         const gate = useMigrationGateStore.getState()
         // Reading the payload brings every legacy secret into the JS heap as
         // base64 strings that can't be zeroed, so a refused wipe is retried
         // only once something that refused it has changed.
         if (isStillBlocked(gate.legacyWipeBlock, completed, chainId)) {
-            return 'still-blocked'
+            return { outcome: 'still-blocked' }
         }
 
         const data = await migration.getLegacyData()
         let block: Nullable<WipeBlockFinding>
+        let seen: number
         try {
             block = findBlock(data, chainId)
+            seen = data.accounts.length + data.undecodableAccounts.length
         } finally {
             scrubLegacyPayloadSecrets(data)
         }
@@ -223,16 +288,19 @@ const resolveAndWipe = async (
                 versions: completed,
                 addresses: block.addresses,
             })
-            return block.reason
+            return {
+                outcome: block.reason,
+                counts: { seen, refused: block.refused },
+            }
         }
 
         await migration.wipeLegacyData()
         gate.setLegacyWipeBlock(null)
-        return 'wiped'
+        return { outcome: 'wiped', counts: { seen } }
     } catch (err) {
         logger.error('[Migration] legacy data wipe failed', {
             error: toError(err),
         })
-        return 'failed'
+        return { outcome: 'failed' }
     }
 }

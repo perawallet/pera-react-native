@@ -10,7 +10,16 @@
  limitations under the License
  */
 
-import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    migrationId,
+    reportMigrationOutcome,
+    toError,
+    type MigrationAccountCounts,
+    type MigrationCounts,
+    type MigrationOutcomeResult,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import type {
     LegacyMigrationData,
     MigrationService,
@@ -76,6 +85,57 @@ const logStepVersions = async (migration: MigrationService): Promise<void> => {
     }
 }
 
+const reportAccountsStep = (
+    result: MigrationOutcomeResult,
+    counts?: Partial<MigrationCounts>,
+    accounts?: MigrationAccountCounts,
+): void => {
+    try {
+        reportMigrationOutcome({
+            mechanism: 'legacy-import',
+            migrationId: migrationId(
+                `legacy-import/accounts/v${getStepTargetVersions().accounts}`,
+            ),
+            operation: 'run',
+            counts,
+            accounts,
+            ...result,
+        })
+    } catch {
+        // Reporting never changes how the migration ends.
+    }
+}
+
+const reportAccountsLoopResult = (
+    seen: number,
+    result: MigrationResult,
+): void => {
+    const counts = {
+        seen,
+        changed: result.imported,
+        downgraded: result.downgraded,
+        failed: result.failed.length,
+    }
+    if (result.failed.length > 0) {
+        reportAccountsStep(
+            { outcome: 'failed', reason: 'threw' },
+            counts,
+            result.importedByKind,
+        )
+    } else if (result.imported > 0) {
+        reportAccountsStep(
+            { outcome: 'applied' },
+            counts,
+            result.importedByKind,
+        )
+    } else {
+        reportAccountsStep(
+            { outcome: 'skipped', reason: 'nothing-to-do' },
+            counts,
+        )
+    }
+}
+
 export const runMigration = async (
     migration: MigrationService,
     options: MigrationRunOptions,
@@ -86,6 +146,7 @@ export const runMigration = async (
     } catch (err) {
         const error = toError(err)
         logger.error('[Migration] hasLegacyData threw', { error })
+        reportAccountsStep({ outcome: 'deferred', reason: 'unknown' })
         await logStepVersions(migration)
         return {
             completed: false,
@@ -108,7 +169,13 @@ export const runMigration = async (
         }
     }
 
-    const resolved = await resolveCompletedStepVersions(migration)
+    let resolved: MigrationStepVersions
+    try {
+        resolved = await resolveCompletedStepVersions(migration)
+    } catch (err) {
+        reportAccountsStep({ outcome: 'deferred', reason: 'unknown' })
+        throw err
+    }
     const pending = pendingStepsFromVersions(resolved)
     if (pending.length === 0) {
         await logStepVersions(migration)
@@ -129,6 +196,9 @@ export const runMigration = async (
             '[Migration] getLegacyData threw; sentinel not set, will retry next launch',
             { error },
         )
+        if (pending.includes('accounts')) {
+            reportAccountsStep({ outcome: 'deferred', reason: 'unknown' })
+        }
         await logStepVersions(migration)
         return {
             completed: false,
@@ -171,7 +241,14 @@ const runMigrationWithLegacyData = async (
         (step): step is ExtrasMigrationStepName => step !== 'accounts',
     )
 
-    let accountResult: MigrationResult = { imported: 0, skipped: 0, failed: [] }
+    let accountResult: MigrationResult = {
+        imported: 0,
+        skipped: 0,
+        failed: [],
+        downgraded: 0,
+        importedByKind: {},
+    }
+    const seen = data.accounts.length + data.undecodableAccounts.length
     if (accountsPending) {
         try {
             accountResult = await runMigrationLoop({
@@ -187,6 +264,7 @@ const runMigrationWithLegacyData = async (
                 '[Migration] runMigrationLoop threw; sentinel not set, will retry next launch',
                 { error },
             )
+            reportAccountsStep({ outcome: 'failed', reason: 'threw' }, { seen })
             await logStepVersions(migration)
             return {
                 completed: false,
@@ -196,6 +274,8 @@ const runMigrationWithLegacyData = async (
                 error,
             }
         }
+        // Before the extras run, so an extras failure never changes this event.
+        reportAccountsLoopResult(seen, accountResult)
     }
 
     let extrasResult: ExtrasMigrationResult

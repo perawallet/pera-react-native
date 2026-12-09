@@ -23,24 +23,35 @@ import {
 import { describeBytes } from './legacyKeyConversion'
 import { migrateAlgo25Account } from './migrateAlgo25Account'
 import { migrateHdAccount } from './migrateHdAccount'
-import type { MigrateAccountArgs } from '@perawallet/wallet-core-migrate'
+import type {
+    MigratedAccount,
+    MigrateAccountArgs,
+} from '@perawallet/wallet-core-migrate'
 
 export const migrateLegacyAccount = async (
     args: MigrateAccountArgs,
-): Promise<WalletAccount> => {
+): Promise<MigratedAccount> => {
     const { account } = args
 
-    if (account.type === 'watch') return addWatchAccount(account)
+    if (account.type === 'watch') return imported(addWatchAccount(account))
     if (account.joint !== null)
-        return addKeylessAccountToStore(buildMultiSigAccount(account))
+        return imported(addKeylessAccountToStore(buildMultiSigAccount(account)))
     if (account.ledger !== null)
-        return addKeylessAccountToStore(buildLedgerAccount(account))
-    if (account.hdSeedId !== null) return migrateHdAccount(args)
+        return imported(addKeylessAccountToStore(buildLedgerAccount(account)))
+    if (account.hdSeedId !== null) return imported(await migrateHdAccount(args))
     if (account.secretKey !== null && account.secretKey.length > 0)
-        return migrateAlgo25Account(args)
+        return imported(await migrateAlgo25Account(args))
 
-    return migrateAccountWithoutSigningMaterial(account)
+    return {
+        account: migrateAccountWithoutSigningMaterial(account),
+        isDowngradedToWatch: true,
+    }
 }
+
+const imported = (account: WalletAccount): MigratedAccount => ({
+    account,
+    isDowngradedToWatch: false,
+})
 
 const migrateAccountWithoutSigningMaterial = (
     account: LegacyAccount,
