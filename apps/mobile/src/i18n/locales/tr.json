@@ -4579,6 +4579,7 @@
             "slippage_tolerance": "Kayma toleransı",
             "slippage_custom_hint": "Özel kayma belirle",
             "slippage_error": "Kayma {{min}} ile {{max}} arasında olmalı",
+            "slippage_decimals_error": "Kayma en fazla {{max}} ondalık basamak içerebilir",
             "primary_currency": "Birincil para birimi",
             "use_local_currency": "Yerel para birimini kullan",
             "custom": "Özel",

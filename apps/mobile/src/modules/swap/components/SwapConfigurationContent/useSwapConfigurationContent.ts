@@ -29,6 +29,7 @@ import {
     MIN_SLIPPAGE,
     SLIPPAGE_PRESETS,
     type BalancePreset,
+    type SlippageInputError,
     type SlippageOption,
     type SlippagePreset,
 } from './constants'
@@ -48,7 +49,7 @@ type UseSwapConfigurationContentResult = {
     setSlippageText: (text: string) => void
     selectedSlippagePreset: Nullable<SlippagePreset>
     selectSlippageOption: (option: SlippageOption) => void
-    isSlippageError: boolean
+    slippageError: Nullable<SlippageInputError>
     useLocalCurrency: boolean
     setUseLocalCurrency: (value: boolean) => void
     isApplyEnabled: boolean
@@ -74,13 +75,14 @@ const toCanonicalSlippage = (text: string): Nullable<string> => {
     }
 }
 
-const isSlippageInvalid = (text: string): boolean => {
-    if (text === '') return false
+// Range first, so "0.001" or "10.5" reads as out of range rather than a decimals problem.
+const getSlippageError = (text: string): Nullable<SlippageInputError> => {
+    if (text === '') return null
     const canonical = toCanonicalSlippage(text)
-    if (canonical === null) return true
+    if (canonical === null) return 'out_of_range'
     const value = Number(canonical)
-    if (value < MIN_SLIPPAGE || value > MAX_SLIPPAGE) return true
-    return !isRouterSlippage(canonical)
+    if (value < MIN_SLIPPAGE || value > MAX_SLIPPAGE) return 'out_of_range'
+    return isRouterSlippage(canonical) ? null : 'too_many_decimals'
 }
 
 const presetMatching = <T extends number>(
@@ -153,12 +155,12 @@ export const useSwapConfigurationContent = ({
         () => isBalanceInvalid(balanceText),
         [balanceText],
     )
-    const isSlippageError = useMemo(
-        () => isSlippageInvalid(slippageText),
+    const slippageError = useMemo(
+        () => getSlippageError(slippageText),
         [slippageText],
     )
 
-    const isApplyEnabled = !isBalanceError && !isSlippageError
+    const isApplyEnabled = !isBalanceError && slippageError === null
 
     const handleApply = useCallback(() => {
         if (!isApplyEnabled) return
@@ -202,7 +204,7 @@ export const useSwapConfigurationContent = ({
         setSlippageText,
         selectedSlippagePreset,
         selectSlippageOption,
-        isSlippageError,
+        slippageError,
         useLocalCurrency,
         setUseLocalCurrency,
         isApplyEnabled,

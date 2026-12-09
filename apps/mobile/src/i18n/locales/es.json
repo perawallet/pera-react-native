@@ -4579,6 +4579,7 @@
             "slippage_tolerance": "Tolerancia de deslizamiento",
             "slippage_custom_hint": "Definir deslizamiento personalizado",
             "slippage_error": "El deslizamiento debe estar entre {{min}} y {{max}}",
+            "slippage_decimals_error": "El deslizamiento puede tener como máximo {{max}} decimales",
             "primary_currency": "Moneda principal",
             "use_local_currency": "Usar moneda local",
             "custom": "Personalizado",
