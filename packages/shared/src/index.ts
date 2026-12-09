@@ -20,6 +20,7 @@ export * from './api/schemas'
 export * from './constants'
 export * from './hooks'
 export * from './models'
+export * from './migration'
 export * from './utils'
 
 // Error infrastructure
