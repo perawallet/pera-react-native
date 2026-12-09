@@ -17,6 +17,7 @@ import type {
     WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { useKMS } from '@perawallet/wallet-core-kms'
+import type { MigrationAccountCounts } from '@perawallet/wallet-core-shared'
 import type { WalletConnectV1SessionKeyStore } from '@perawallet/wallet-core-walletconnect'
 import type {
     LegacyAccount,
@@ -33,6 +34,10 @@ export type MigrationResult = {
     imported: number
     skipped: number
     failed: MigrationFailure[]
+    /** Accounts imported as watch-only that held no signing material. */
+    downgraded: number
+    /** Imported accounts by the custody they were imported with. */
+    importedByKind: MigrationAccountCounts
 }
 
 export type MigrationDeps = {
@@ -60,6 +65,12 @@ export type MigrateAccountArgs = MigrationDeps & {
     account: LegacyAccount
     hdSeedsById: Map<string, LegacyHDWallet>
     importedHdRoots: Map<string, ImportedHdRoot>
+}
+
+export type MigratedAccount = {
+    account: WalletAccount
+    /** True when a record that was not a watch account, and held no signing material, was imported as watch-only. */
+    isDowngradedToWatch: boolean
 }
 
 export type MigratedAccountPair = {

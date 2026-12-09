@@ -10,8 +10,12 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { logger } from '@perawallet/wallet-core-shared'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+    logger,
+    setMigrationOutcomeSink,
+    type MigrationOutcomeEvent,
+} from '@perawallet/wallet-core-shared'
 import type {
     LegacyMigrationData,
     MigrationService,
@@ -24,6 +28,7 @@ const emptyLegacyData = (): LegacyMigrationData =>
         auth: { pin: null },
         accounts: [],
         hdSeeds: [],
+        undecodableAccounts: [],
     }) as unknown as LegacyMigrationData
 
 import { runMigration } from '../runMigration'
@@ -79,7 +84,13 @@ const buildDeps = (): MigrationRunOptions => ({
         vi.fn() as unknown as MigrationDeps['hasSeedWithEntropy'],
 })
 
-const successfulAccountResult = { imported: 1, skipped: 0, failed: [] }
+const successfulAccountResult = {
+    imported: 1,
+    skipped: 0,
+    failed: [],
+    downgraded: 0,
+    importedByKind: { 'single-key': 1 },
+}
 const successfulExtrasResult = {
     preferences: true,
     swaps: true,
@@ -270,6 +281,7 @@ describe('runMigration', () => {
         expect(mockedRunMigrationLoop).toHaveBeenCalledWith({
             accounts: data.accounts,
             hdSeeds: data.hdSeeds,
+            undecodableAccounts: data.undecodableAccounts,
             isRerun: false,
             chainId: 'algorand',
             importAccount: deps.importAccount,
@@ -573,5 +585,183 @@ describe('step-version health logging', () => {
         expect(result.completed).toBe(false)
         expect(result.incompleteReason).toBe('has-legacy-data-threw')
         expect(result.error?.message).toBe('boom')
+    })
+
+    describe('accounts step outcome event', () => {
+        const sink = vi.fn<(event: MigrationOutcomeEvent) => void>()
+        const accountsId = `legacy-import/accounts/v${MIGRATION_STEP_TARGET_VERSIONS.accounts}`
+        const reportedImports = () =>
+            sink.mock.calls
+                .map(([event]) => event)
+                .filter(event => event.mechanism === 'legacy-import')
+
+        beforeEach(() => {
+            // Events earlier tests reported while unbound would flush into this sink.
+            setMigrationOutcomeSink(vi.fn())
+            sink.mockReset()
+            setMigrationOutcomeSink(sink)
+        })
+
+        afterEach(() => {
+            setMigrationOutcomeSink(null)
+        })
+
+        it('defers with reason unknown when getLegacyData throws', async () => {
+            const migration = buildMigrationService({
+                getLegacyData: vi.fn().mockRejectedValue(new Error('broke')),
+            })
+
+            await runMigration(migration, buildDeps())
+
+            expect(reportedImports()).toEqual([
+                {
+                    mechanism: 'legacy-import',
+                    migrationId: accountsId,
+                    operation: 'run',
+                    outcome: 'deferred',
+                    reason: 'unknown',
+                },
+            ])
+        })
+
+        it('fails with the seen count when the loop throws', async () => {
+            mockedRunMigrationLoop.mockRejectedValue(new Error('kms exploded'))
+            const data = emptyLegacyData()
+            data.accounts = [{}, {}] as LegacyMigrationData['accounts']
+            data.undecodableAccounts = [
+                {},
+            ] as LegacyMigrationData['undecodableAccounts']
+            const migration = buildMigrationService({
+                getLegacyData: vi.fn().mockResolvedValue(data),
+            })
+
+            await runMigration(migration, buildDeps())
+
+            expect(reportedImports()).toEqual([
+                {
+                    mechanism: 'legacy-import',
+                    migrationId: accountsId,
+                    operation: 'run',
+                    outcome: 'failed',
+                    reason: 'threw',
+                    counts: { seen: 3 },
+                },
+            ])
+        })
+
+        it('fails with full counts when an account failed to import', async () => {
+            mockedRunMigrationLoop.mockResolvedValue({
+                imported: 2,
+                skipped: 0,
+                failed: [{ address: 'A', name: 'n', reason: 'r' }],
+                downgraded: 1,
+                importedByKind: { hd: 1, watch: 1 },
+            })
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(reportedImports()).toEqual([
+                {
+                    mechanism: 'legacy-import',
+                    migrationId: accountsId,
+                    operation: 'run',
+                    outcome: 'failed',
+                    reason: 'threw',
+                    counts: { seen: 0, changed: 2, downgraded: 1, failed: 1 },
+                    accounts: { hd: 1, watch: 1 },
+                },
+            ])
+        })
+
+        it('applies with full counts and the custody breakdown', async () => {
+            mockedRunMigrationLoop.mockResolvedValue({
+                imported: 3,
+                skipped: 1,
+                failed: [],
+                downgraded: 1,
+                importedByKind: { 'single-key': 2, watch: 1 },
+            })
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(reportedImports()).toEqual([
+                {
+                    mechanism: 'legacy-import',
+                    migrationId: accountsId,
+                    operation: 'run',
+                    outcome: 'applied',
+                    counts: { seen: 0, changed: 3, downgraded: 1, failed: 0 },
+                    accounts: { 'single-key': 2, watch: 1 },
+                },
+            ])
+        })
+
+        it('skips with nothing-to-do when every account already exists', async () => {
+            mockedRunMigrationLoop.mockResolvedValue({
+                imported: 0,
+                skipped: 2,
+                failed: [],
+                downgraded: 0,
+                importedByKind: {},
+            })
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(reportedImports()).toEqual([
+                {
+                    mechanism: 'legacy-import',
+                    migrationId: accountsId,
+                    operation: 'run',
+                    outcome: 'skipped',
+                    reason: 'nothing-to-do',
+                    counts: { seen: 0, changed: 0, downgraded: 0, failed: 0 },
+                },
+            ])
+        })
+
+        it('reports once, before the extras run, so an extras failure leaves it unchanged', async () => {
+            mockedRunExtrasMigration.mockImplementation(() => {
+                expect(reportedImports()).toHaveLength(1)
+                throw new Error('zustand broke')
+            })
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(reportedImports()).toHaveLength(1)
+            expect(reportedImports()[0]?.outcome).toBe('applied')
+        })
+
+        it('reports nothing when hasLegacyData throws', async () => {
+            const migration = buildMigrationService({
+                hasLegacyData: vi.fn().mockRejectedValue(new Error('boom')),
+            })
+
+            await runMigration(migration, buildDeps())
+
+            expect(reportedImports()).toEqual([])
+        })
+
+        it('reports nothing when there is no legacy data', async () => {
+            const migration = buildMigrationService({
+                hasLegacyData: vi.fn().mockResolvedValue(false),
+            })
+
+            await runMigration(migration, buildDeps())
+
+            expect(reportedImports()).toEqual([])
+        })
+
+        it('reports nothing when only extras steps are pending', async () => {
+            const migration = buildMigrationService({
+                getCompletedStepVersions: vi.fn().mockResolvedValue({
+                    ...allStepsAtTarget(),
+                    deviceIdentifiers: 0,
+                }),
+            })
+
+            await runMigration(migration, buildDeps())
+
+            expect(reportedImports()).toEqual([])
+        })
     })
 })

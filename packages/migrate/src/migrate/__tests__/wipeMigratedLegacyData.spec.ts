@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { MigrationStepVersions } from '@perawallet/wallet-extension-platform'
 
@@ -94,6 +94,10 @@ import type {
     LegacyMigrationData,
     MigrationService,
 } from '@perawallet/wallet-extension-platform'
+import {
+    setMigrationOutcomeSink,
+    type MigrationOutcomeEvent,
+} from '@perawallet/wallet-core-shared'
 import { MIGRATION_STEP_TARGET_VERSIONS } from '../stepVersions'
 import { wipeMigratedLegacyData } from '../wipeMigratedLegacyData'
 
@@ -128,6 +132,24 @@ const watchAccount = (address: string): WalletAccount => ({
     chains: { algorand: { address } },
 })
 
+const sink = vi.fn<(event: MigrationOutcomeEvent) => void>()
+
+type Result = Pick<MigrationOutcomeEvent, 'outcome'> & { reason?: string }
+
+const wipeEvent = (
+    result: Result,
+    counts?: Record<string, number>,
+    id = 'legacy-wipe/store',
+) => ({
+    mechanism: 'legacy-wipe',
+    migrationId: id,
+    operation: 'run',
+    ...result,
+    ...(counts ? { counts } : {}),
+})
+
+const reported = () => sink.mock.calls.map(([event]) => event)
+
 const buildService = (
     overrides: {
         hasLegacyData?: boolean
@@ -160,6 +182,10 @@ const buildService = (
 
 describe('wipeMigratedLegacyData', () => {
     beforeEach(() => {
+        // Drains anything reported while unbound, then binds this test's sink.
+        setMigrationOutcomeSink(vi.fn())
+        sink.mockReset()
+        setMigrationOutcomeSink(sink)
         wipeAllowedMock.mockReturnValue(true)
         accountsStoreMock.accounts = [localAccount('ADDR')]
         hydrationMock.hasHydrated.mockReturnValue(true)
@@ -170,6 +196,10 @@ describe('wipeMigratedLegacyData', () => {
         gateMock.setLegacyWipeBlock.mockClear()
         gateMock.removedAccountAddresses = []
         gateMock.removedKeyAddresses = []
+    })
+
+    afterEach(() => {
+        setMigrationOutcomeSink(null)
     })
 
     it('deletes nothing while the flag is off, with or without a legacy store', async () => {
@@ -189,6 +219,11 @@ describe('wipeMigratedLegacyData', () => {
         expect(withData.service.wipeLegacyData).not.toHaveBeenCalled()
         expect(orphans.service.wipeOrphanedLegacySecrets).not.toHaveBeenCalled()
         expect(withData.service.getLegacyData).not.toHaveBeenCalled()
+        expect(reported()).toEqual(
+            Array.from({ length: 2 }, () =>
+                wipeEvent({ outcome: 'skipped', reason: 'flag-off' }),
+            ),
+        )
     })
 
     it('wipes when the user removed the key-bearing account themselves', async () => {
@@ -241,6 +276,9 @@ describe('wipeMigratedLegacyData', () => {
         expect(gateMock.setLegacyWipeBlock).toHaveBeenCalledWith(null)
         expect(data.accounts[0].secretKey?.every(b => b === 0)).toBe(true)
         expect(data.auth.pin?.every(b => b === 0)).toBe(true)
+        expect(reported()).toEqual([
+            wipeEvent({ outcome: 'applied' }, { seen: 1 }),
+        ])
     })
 
     it('keeps and remembers the refusal when a key-bearing account was removed', async () => {
@@ -255,6 +293,12 @@ describe('wipeMigratedLegacyData', () => {
             versions: MIGRATION_STEP_TARGET_VERSIONS,
             addresses: ['ADDR'],
         })
+        expect(reported()).toEqual([
+            wipeEvent(
+                { outcome: 'refused', reason: 'no-replacement' },
+                { seen: 1, refused: 1 },
+            ),
+        ])
     })
 
     it('wipes when a removed account had no key in the legacy store', async () => {
@@ -276,6 +320,7 @@ describe('wipeMigratedLegacyData', () => {
         )
         expect(service.getLegacyData).not.toHaveBeenCalled()
         expect(service.wipeLegacyData).not.toHaveBeenCalled()
+        expect(reported()).toEqual([])
     })
 
     it('wipes secrets Pera 6 left without a store, without migrating them', async () => {
@@ -290,6 +335,13 @@ describe('wipeMigratedLegacyData', () => {
         expect(service.wipeOrphanedLegacySecrets).toHaveBeenCalledOnce()
         expect(service.getLegacyData).not.toHaveBeenCalled()
         expect(service.wipeLegacyData).not.toHaveBeenCalled()
+        expect(reported()).toEqual([
+            wipeEvent(
+                { outcome: 'applied' },
+                undefined,
+                'legacy-wipe/orphaned-secrets',
+            ),
+        ])
     })
 
     it('leaves orphaned secrets alone while the store exists', async () => {
@@ -306,6 +358,9 @@ describe('wipeMigratedLegacyData', () => {
         )
 
         expect(await wipeMigratedLegacyData(service, 'algorand')).toBe('failed')
+        expect(reported()).toEqual([
+            wipeEvent({ outcome: 'failed', reason: 'threw' }),
+        ])
     })
 
     it('waits for the accounts store to rehydrate before checking', async () => {
@@ -336,6 +391,9 @@ describe('wipeMigratedLegacyData', () => {
             await vi.advanceTimersByTimeAsync(30_000)
 
             expect(await pending).toBe('accounts-not-hydrated')
+            expect(reported()).toEqual([
+                wipeEvent({ outcome: 'deferred', reason: 'not-hydrated' }),
+            ])
             expect(service.getLegacyData).not.toHaveBeenCalled()
             expect(service.wipeLegacyData).not.toHaveBeenCalled()
             const unsubscribe =
@@ -356,6 +414,9 @@ describe('wipeMigratedLegacyData', () => {
         )
         expect(service.getLegacyData).not.toHaveBeenCalled()
         expect(service.wipeLegacyData).not.toHaveBeenCalled()
+        expect(reported()).toEqual([
+            wipeEvent({ outcome: 'skipped', reason: 'waiting-on-step' }),
+        ])
     })
 
     it('keeps and remembers the refusal while an account could not be decoded', async () => {
@@ -376,6 +437,12 @@ describe('wipeMigratedLegacyData', () => {
             addresses: [],
         })
         expect(data.accounts[0].secretKey?.every(b => b === 0)).toBe(true)
+        expect(reported()).toEqual([
+            wipeEvent(
+                { outcome: 'refused', reason: 'source-unread' },
+                { seen: 2, refused: 1 },
+            ),
+        ])
     })
 
     it.each([
@@ -400,6 +467,12 @@ describe('wipeMigratedLegacyData', () => {
                 versions: MIGRATION_STEP_TARGET_VERSIONS,
                 addresses: ['ADDR'],
             })
+            expect(reported()).toEqual([
+                wipeEvent(
+                    { outcome: 'refused', reason: 'no-replacement' },
+                    { seen: 1, refused: 1 },
+                ),
+            ])
         },
     )
 
@@ -427,6 +500,9 @@ describe('wipeMigratedLegacyData', () => {
         )
         expect(service.getLegacyData).not.toHaveBeenCalled()
         expect(service.wipeLegacyData).not.toHaveBeenCalled()
+        expect(reported()).toEqual([
+            wipeEvent({ outcome: 'refused', reason: 'refused-earlier' }),
+        ])
     })
 
     it('stays blocked on an undecodable account until a step version moves', async () => {
@@ -488,6 +564,12 @@ describe('wipeMigratedLegacyData', () => {
             versions: MIGRATION_STEP_TARGET_VERSIONS,
             addresses: ['ADDR'],
         })
+        expect(reported()).toEqual([
+            wipeEvent(
+                { outcome: 'refused', reason: 'no-replacement' },
+                { seen: 1, refused: 1 },
+            ),
+        ])
     })
 
     it('keeps the store when an HD key is held but its seed is gone', async () => {
@@ -540,5 +622,8 @@ describe('wipeMigratedLegacyData', () => {
         vi.mocked(service.wipeLegacyData).mockRejectedValue(new Error('io'))
 
         expect(await wipeMigratedLegacyData(service, 'algorand')).toBe('failed')
+        expect(reported()).toEqual([
+            wipeEvent({ outcome: 'failed', reason: 'threw' }),
+        ])
     })
 })

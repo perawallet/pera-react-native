@@ -17,6 +17,7 @@ export {
 } from './runMigration'
 export type {
     ImportedHdRoot,
+    MigratedAccount,
     MigrateAccountArgs,
     MigrationDeps,
     MigrationResult,
