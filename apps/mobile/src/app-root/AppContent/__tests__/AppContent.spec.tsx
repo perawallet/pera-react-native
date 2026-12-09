@@ -108,7 +108,7 @@ describe('AppContent without a surrounding theme', () => {
         expect(() => render(<AppContent />)).not.toThrow()
     })
 
-    it('shows the generic body and a support action that works without bootstrap', () => {
+    it('shows the generic body and wires the support action', () => {
         render(<AppContent />)
 
         expect(screen.getByText('app.initialization_failed.body')).toBeTruthy()
