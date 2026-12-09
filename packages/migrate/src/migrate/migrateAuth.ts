@@ -19,6 +19,7 @@ import {
     serializePinRecord,
 } from '@perawallet/wallet-core-security'
 import { commitSecret, withSecret } from '@perawallet/wallet-core-kms'
+import { isRead } from '@perawallet/wallet-core-shared'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type {
     LegacyAuth,
@@ -41,8 +42,8 @@ export const migrateAuth = async (
         lockoutMigrated: false,
     }
 
-    const pinBytes = auth.pin
-    if (!pinBytes || pinBytes.length === 0) return result
+    if (!isRead(auth.pin) || auth.pin.value.length === 0) return result
+    const pinBytes = auth.pin.value
 
     try {
         const hasExistingPin = await withSecret(PIN_RECORD_KEY_ID, () => true)

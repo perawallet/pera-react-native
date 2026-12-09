@@ -11,8 +11,15 @@
  */
 
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
-import { logger, truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
-import type { LegacyAccount } from '@perawallet/wallet-extension-platform'
+import {
+    isRead,
+    logger,
+    truncateAlgorandAddress,
+} from '@perawallet/wallet-core-shared'
+import {
+    describeLegacySecretRead,
+    type LegacyAccount,
+} from '@perawallet/wallet-extension-platform'
 import { addKeylessAccountToStore } from '@perawallet/wallet-core-migrate'
 import {
     buildLedgerAccount,
@@ -20,7 +27,6 @@ import {
     buildWatchAccount,
     recordLegacyAuthority,
 } from './buildKeylessAccount'
-import { describeBytes } from './legacyKeyConversion'
 import { migrateAlgo25Account } from './migrateAlgo25Account'
 import { migrateHdAccount } from './migrateHdAccount'
 import type {
@@ -39,14 +45,16 @@ export const migrateLegacyAccount = async (
     if (account.ledger !== null)
         return imported(addKeylessAccountToStore(buildLedgerAccount(account)))
     if (account.hdSeedId !== null) return imported(await migrateHdAccount(args))
-    if (account.secretKey !== null && account.secretKey.length > 0)
-        return imported(await migrateAlgo25Account(args))
+    if (hasSecretKey(account)) return imported(await migrateAlgo25Account(args))
 
     return {
         account: migrateAccountWithoutSigningMaterial(account),
         isDowngradedToWatch: true,
     }
 }
+
+const hasSecretKey = (account: LegacyAccount): boolean =>
+    isRead(account.secretKey) && account.secretKey.value.length > 0
 
 const imported = (account: WalletAccount): MigratedAccount => ({
     account,
@@ -88,14 +96,13 @@ export const classifyLegacyAccountRoute = (
     if (account.joint !== null) return 'joint'
     if (account.ledger !== null) return 'ledger'
     if (account.hdSeedId !== null) return 'hd'
-    if (account.secretKey !== null && account.secretKey.length > 0)
-        return 'algo25'
+    if (hasSecretKey(account)) return 'algo25'
     return 'unroutable'
 }
 
 const buildUnroutableAccountError = (account: LegacyAccount): string =>
     `Cannot migrate ${truncateAlgorandAddress(account.address)}: type=${account.type}, ` +
-    `secretKey=${describeBytes(account.secretKey)}, ` +
+    `secretKey=${describeLegacySecretRead(account.secretKey)}, ` +
     `hdSeedId=${account.hdSeedId ?? 'null'}, ` +
     `ledger=${account.ledger ? 'set' : 'null'}, ` +
     `joint=${account.joint ? 'set' : 'null'}`

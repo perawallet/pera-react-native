@@ -11,6 +11,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { readAbsent } from '@perawallet/wallet-core-shared'
 import {
     chainAccountOf,
     useAccountsStore,
@@ -71,7 +72,7 @@ const buildLegacyAccount = (
         type: 'standard',
         preferredOrder: 0,
         isBackedUp: true,
-        secretKey: null,
+        secretKey: readAbsent(),
         hdSeedId: null,
         authAddress: null,
         ...overrides,

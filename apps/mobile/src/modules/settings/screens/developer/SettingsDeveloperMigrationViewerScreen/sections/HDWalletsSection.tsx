@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import type { LegacyHDWallet } from '@perawallet/wallet-extension-platform'
+import {
+    describeLegacySecretRead,
+    type LegacyHDWallet,
+} from '@perawallet/wallet-extension-platform'
 import { MigrationDataSection } from '../components/MigrationDataSection'
 import { EmptyDataHint } from '../components/EmptyDataHint'
 import { MigrationDataRow } from '../components/MigrationDataRow'
@@ -45,7 +48,7 @@ export const HDWalletsSection = ({ hdSeeds }: HDWalletsSectionProps) => {
                         />
                         <MigrationDataRow
                             label='entropy'
-                            value={w.entropy}
+                            value={describeLegacySecretRead(w.entropy)}
                         />
                         <MigrationDataSubBlock
                             title={`keys (${w.keys.length})`}

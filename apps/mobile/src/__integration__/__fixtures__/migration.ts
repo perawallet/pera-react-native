@@ -13,6 +13,7 @@
 import { mnemonicToEntropy } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/english.js'
 import { mnemonicToSecretKey } from 'algosdk'
+import { readAbsent, readValue } from '@perawallet/wallet-core-shared'
 import type {
     LegacyAccount,
     LegacyHDWallet,
@@ -38,7 +39,7 @@ const legacyAccount = (
     type: 'standard',
     preferredOrder: 0,
     isBackedUp: true,
-    secretKey: null,
+    secretKey: readAbsent(),
     hdSeedId: null,
     ledger: null,
     joint: null,
@@ -58,7 +59,7 @@ export const legacyAlgo25Account = (
     legacyAccount({
         address,
         name: 'Trading',
-        secretKey: mnemonicToSecretKey(ALGO25_TEST_MNEMONIC).sk,
+        secretKey: readValue(mnemonicToSecretKey(ALGO25_TEST_MNEMONIC).sk),
         ...overrides,
     })
 
@@ -82,7 +83,7 @@ export const LEGACY_HD_WALLET_ID = 'legacy-hd-wallet'
 export const legacyHdWallet = (): LegacyHDWallet => ({
     walletId: LEGACY_HD_WALLET_ID,
     name: null,
-    entropy: mnemonicToEntropy(HD_TEST_MNEMONIC_24, wordlist),
+    entropy: readValue(mnemonicToEntropy(HD_TEST_MNEMONIC_24, wordlist)),
     keys: [
         {
             address: HD_TEST_ADDRESS,
@@ -90,7 +91,7 @@ export const legacyHdWallet = (): LegacyHDWallet => ({
             change: 0,
             keyIndex: 0,
             derivationType: 32,
-            privateKey: null,
+            privateKey: readAbsent(),
         },
     ],
 })

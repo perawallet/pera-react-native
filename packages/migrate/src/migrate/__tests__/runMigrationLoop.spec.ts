@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readAbsent, readValue } from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 
 const { accountsStoreMock, gateMock, loggerMock } = vi.hoisted(() => ({
@@ -34,8 +35,10 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         account.custody?.kind === 'watch',
 }))
 
-vi.mock('@perawallet/wallet-core-shared', () => ({
-    toError: (e: unknown) => (e instanceof Error ? e : new Error(String(e))),
+vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('@perawallet/wallet-core-shared')
+    >()),
     logger: loggerMock,
 }))
 
@@ -84,7 +87,7 @@ const buildAccount = (overrides: Partial<LegacyAccount> = {}): LegacyAccount =>
         type: 'standard',
         preferredOrder: 0,
         isBackedUp: true,
-        secretKey: new Uint8Array(32).fill(1),
+        secretKey: readValue(new Uint8Array(32).fill(1)),
         hdSeedId: null,
         ledger: null,
         joint: null,
@@ -297,7 +300,7 @@ describe('runMigrationLoop', () => {
         const hd: LegacyHDWallet = {
             walletId: 'wallet-1',
             name: null,
-            entropy: new Uint8Array(32).fill(1),
+            entropy: readValue(new Uint8Array(32).fill(1)),
             keys: [],
         }
         migrateLegacyAccount.mockResolvedValue(migrated(algo25Account('ADDR')))
@@ -383,16 +386,16 @@ describe('runMigrationLoop', () => {
 
         const algo25 = buildAccount({
             address: 'ALGO25',
-            secretKey: new Uint8Array(32),
+            secretKey: readValue(new Uint8Array(32)),
         })
         const watch = buildAccount({
             address: 'WATCH',
             type: 'watch',
-            secretKey: null,
+            secretKey: readAbsent(),
         })
         const joint = buildAccount({
             address: 'JOINT',
-            secretKey: null,
+            secretKey: readAbsent(),
             joint: {
                 threshold: 1,
                 version: 1,
@@ -473,7 +476,7 @@ describe('runMigrationLoop', () => {
         const legacy = buildAccount({
             address: 'UPGRADEME',
             type: 'standard',
-            secretKey: new Uint8Array(64),
+            secretKey: readValue(new Uint8Array(64)),
             authAddress: null,
         })
         migrateLegacyAccount.mockResolvedValue(
@@ -502,7 +505,7 @@ describe('runMigrationLoop', () => {
         const legacy = buildAccount({
             address: 'UPGRADEME',
             type: 'standard',
-            secretKey: new Uint8Array(64).fill(3),
+            secretKey: readValue(new Uint8Array(64).fill(3)),
             authAddress: 'AUTH',
         })
         migrateLegacyAccount.mockResolvedValue(
@@ -523,7 +526,7 @@ describe('runMigrationLoop', () => {
         const legacy = buildAccount({
             address: 'WATCHED',
             type: 'watch',
-            secretKey: null,
+            secretKey: readAbsent(),
             authAddress: 'AUTH',
         })
         migrateLegacyAccount.mockResolvedValue(
@@ -548,7 +551,7 @@ describe('runMigrationLoop', () => {
         const legacy = buildAccount({
             address: 'RECONCILE',
             type: 'standard',
-            secretKey: new Uint8Array(64).fill(2),
+            secretKey: readValue(new Uint8Array(64).fill(2)),
             authAddress: null,
         })
         migrateLegacyAccount.mockRejectedValueOnce(new Error('kms exploded'))
@@ -605,7 +608,7 @@ describe('runMigrationLoop', () => {
         const legacy = buildAccount({
             address: 'REKEYED',
             type: 'standard',
-            secretKey: null,
+            secretKey: readAbsent(),
             authAddress: 'AUTH',
         })
 
@@ -644,7 +647,9 @@ describe('runMigrationLoop', () => {
 
         const result = await runMigrationLoop({
             ...buildDeps(),
-            accounts: [buildAccount({ address: 'NOKEY', secretKey: null })],
+            accounts: [
+                buildAccount({ address: 'NOKEY', secretKey: readAbsent() }),
+            ],
             hdSeeds: [],
         })
 

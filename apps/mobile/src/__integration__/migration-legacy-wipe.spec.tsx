@@ -27,7 +27,10 @@ import {
     getStepTargetVersions,
     wipeMigratedLegacyData,
 } from '@perawallet/wallet-core-migrate'
-import { setMigrationOutcomeSink } from '@perawallet/wallet-core-shared'
+import {
+    readAbsent,
+    setMigrationOutcomeSink,
+} from '@perawallet/wallet-core-shared'
 import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { createEmptyLegacyMigrationData } from '@perawallet/wallet-extension-platform/test-utils'
@@ -186,7 +189,9 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
 
     it('reports a downgrade when a legacy account holds no signing material', async () => {
         await migrateOneAlgo25Account(
-            legacyAlgo25Account(ALGO25_TEST_ADDRESS, { secretKey: null }),
+            legacyAlgo25Account(ALGO25_TEST_ADDRESS, {
+                secretKey: readAbsent(),
+            }),
         )
 
         expect(outcomePayloads()).toContainEqual(

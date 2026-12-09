@@ -18,6 +18,8 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
+    isFailed,
+    isRead,
     logger,
     migrationId,
     reportMigrationOutcome,
@@ -78,8 +80,10 @@ type WipeResolution = {
     counts?: Partial<MigrationCounts>
 }
 
+// A key that could not be read may still be there, so it counts as held.
 const hasSigningMaterial = (account: LegacyAccount): boolean =>
-    (account.secretKey !== null && account.secretKey.length > 0) ||
+    isFailed(account.secretKey) ||
+    (isRead(account.secretKey) && account.secretKey.value.length > 0) ||
     account.hdSeedId !== null
 
 const migratedAccountsByAddress = (

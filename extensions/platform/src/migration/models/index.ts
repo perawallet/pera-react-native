@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import type { Nullable, ReadResult } from '@perawallet/wallet-core-shared'
 
 export const LEGACY_MIGRATION_SCHEMA_VERSION = 1
 
@@ -91,7 +91,13 @@ export interface SimulateLegacyDatabaseArgs {
     includeAuthState?: boolean
     /** iOS: writes the store where Pera 6 kept it before 6.8.0 (the app sandbox), not the App Group. */
     storeInAppSandbox?: boolean
+    /** iOS: what to do to the algo25 account's Keychain item, to check each read outcome reaches the import. */
+    keyFault?: LegacyKeyFault
+    /** iOS: also writes a store with no rows in the other location, as Pera 6's passkey extension can leave. */
+    includeEmptyStoreBeside?: boolean
 }
+
+export type LegacyKeyFault = 'none' | 'missing' | 'wrongLength' | 'locked'
 
 export interface MigrationPlanSummary {
     dbName: string
@@ -126,6 +132,43 @@ export interface LegacyMigrationData {
     dismissedBanners: LegacyDismissedBanners
     schemaReplayResults?: Record<string, LegacySchemaReplayResult>
     undecodableAccounts: LegacyUndecodableAccount[]
+    /** `null` when the platform's reader does not report read status. */
+    reads: Nullable<LegacyReadReport>
+}
+
+export type LegacyStoreLocation = 'sandbox' | 'appGroup'
+
+export interface LegacyStoreCandidate {
+    location: LegacyStoreLocation
+    /** Accounts in this store's user record: `absent` for no store, `failed` when it could not be read. */
+    accountCount: ReadResult<number>
+}
+
+/** Rows a reader did not use, by collection: counted, never silently dropped. */
+export interface LegacySkippedRows {
+    contacts: number
+    passkeys: number
+    walletConnectV1: number
+}
+
+/** Accounts whose stored type was missing or not one of `LegacyAccountType`, counted while decoding. */
+export interface LegacyAccountTypeCounts {
+    missing: number
+    unknown: number
+}
+
+/** What the reader could and could not read; the collections it lists still arrive empty when their read failed. */
+export interface LegacyReadReport {
+    storeCandidates: LegacyStoreCandidate[]
+    selectedStore: Nullable<LegacyStoreLocation>
+    accounts: ReadResult<number>
+    /** Each collection's value is the number of rows read (bytes, for the WalletConnect history). */
+    contacts: ReadResult<number>
+    passkeys: ReadResult<number>
+    walletConnectV1: ReadResult<number>
+    walletConnectHistory: ReadResult<number>
+    skippedRows: LegacySkippedRows
+    accountTypes: LegacyAccountTypeCounts
 }
 
 export interface LegacyUndecodableAccount {
@@ -226,10 +269,16 @@ export interface LegacyPreferences {
 export type LegacyRawFlagValue = string | number | boolean | null
 
 export interface LegacyAuth {
-    pin: Nullable<Uint8Array>
+    pin: ReadResult<Uint8Array>
 }
 
-export type LegacyAccountType = 'standard' | 'ledger' | 'watch' | 'joint'
+export type LegacyAccountType =
+    | 'standard'
+    | 'ledger'
+    | 'watch'
+    | 'joint'
+    | 'rekeyed'
+    | 'unknown'
 
 export interface LegacyAccount {
     address: string
@@ -239,7 +288,8 @@ export interface LegacyAccount {
     preferredOrder: number
     isBackedUp: boolean
 
-    secretKey: Nullable<Uint8Array>
+    /** The 64-byte algo25 secret key (seed, then public key). */
+    secretKey: ReadResult<Uint8Array>
 
     hdSeedId: Nullable<string>
 
@@ -270,7 +320,8 @@ export interface LegacyJointAccountDetails {
 export interface LegacyHDWallet {
     walletId: string
     name: Nullable<string>
-    entropy: Nullable<Uint8Array>
+    /** BIP39 entropy. */
+    entropy: ReadResult<Uint8Array>
     keys: LegacyHDKey[]
 }
 
@@ -280,7 +331,7 @@ export interface LegacyHDKey {
     change: number
     keyIndex: number
     derivationType: number
-    privateKey: Nullable<Uint8Array>
+    privateKey: ReadResult<Uint8Array>
 }
 
 export interface LegacyContact {

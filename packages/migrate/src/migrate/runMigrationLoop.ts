@@ -16,7 +16,12 @@ import {
     useAccountsStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
-import { logger, toError, type Nullable } from '@perawallet/wallet-core-shared'
+import {
+    isRead,
+    logger,
+    toError,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 import type {
     LegacyAccount,
     LegacyHDWallet,
@@ -95,7 +100,8 @@ export const runMigrationLoop = async (
                 .getState()
                 .accounts.find(a => addressOf(a) === account.address)
             const hasSigningMaterial =
-                (account.secretKey !== null && account.secretKey.length > 0) ||
+                (isRead(account.secretKey) &&
+                    account.secretKey.value.length > 0) ||
                 account.hdSeedId !== null
 
             if (

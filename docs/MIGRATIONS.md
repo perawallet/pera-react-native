@@ -131,19 +131,52 @@ Bytes cross as base64, as `putBytes` (Swift) and `putBytesOrNull` (Kotlin) do.
 
 ### Native mapping
 
-| Result          | Source                                                                                                                                               |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `absent`        | `errSecItemNotFound`, or a missing file, preference or row                                                                                           |
-| `locked`        | `errSecInteractionNotAllowed`, `errSecUserCanceled`, `errSecAuthFailed`, `UserNotAuthenticatedException`                                             |
-| `undecryptable` | `AEADBadTagException`, `KeyPermanentlyInvalidatedException`, any other `GeneralSecurityException` on decrypt, ciphertext present but its key missing |
-| `corrupt`       | Wrong length, a JSON or plist decode failure, `SQLiteDatabaseCorruptException`                                                                       |
-| `unavailable`   | `SQLiteCantOpenDatabaseException`, `IOException`, a store that is present but cannot be opened                                                       |
-| `unknown`       | Anything else                                                                                                                                        |
+| Result          | Source                                                                                                                                                                                                                                                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `absent`        | `errSecItemNotFound`, or a missing file, table, row, preference or NULL column                                                                                                                                                                                        |
+| `locked`        | `errSecInteractionNotAllowed`, `errSecUserCanceled`, `errSecAuthFailed`, `UserNotAuthenticatedException`                                                                                                                                                              |
+| `undecryptable` | `AEADBadTagException`, `KeyPermanentlyInvalidatedException`, any other `GeneralSecurityException` on decrypt, ciphertext present but its key missing                                                                                                                  |
+| `corrupt`       | Wrong length, a JSON, plist or base64 decode failure, a Keychain result that is not data, SQLite `CORRUPT`, `NOTADB`, `FORMAT` or `ERROR` (a missing column), `SQLiteDatabaseCorruptException`                                                                        |
+| `unavailable`   | `errSecMissingEntitlement`, `errSecNoAccessForItem` (wrong access group), SQLite `CANTOPEN`, `BUSY`, `LOCKED`, `IOERR`, `PERM`, `AUTH`, `READONLY`, `NOMEM` or `FULL`, `SQLiteCantOpenDatabaseException`, `IOException`, a store that is present but cannot be opened |
+| `unknown`       | Anything else                                                                                                                                                                                                                                                         |
+
+Every iOS Keychain query carries a non-interactive `LAContext`, so an item behind biometrics reads
+`locked` instead of prompting. SQLite codes are judged on the primary code (`code & 0xff`), so an extended code lands with its family.
+A table the store never had (older stores lack `ZPASSKEY` and `ZWCSESSIONLIST`) is `absent`. A row loop
+that ends in anything but `SQLITE_DONE` is `failed`, never a shorter list.
+
+### What JS receives
 
 `LegacyMigrationData` (`extensions/platform/src/migration/models/index.ts`) types `secretKey`,
-`entropy` and `privateKey` as `Nullable<Uint8Array>`, and nothing decodes a bridged read. The contract
-makes each a `ReadResult<Uint8Array>` and each store-level collection a bridged read, decoded in
-`extensions/platform-react-native/src/services/migration.ts`.
+`entropy`, `privateKey` and `auth.pin` as `ReadResult<Uint8Array>`, and carries a `reads` report with
+one `ReadResult<number>` per store-level collection, the account count of each candidate store, the
+selected store and the rows the reader skipped. `extensions/platform-react-native/src/services/migration.ts`
+decodes by `sourcePlatform`:
+
+- **iOS** decodes every secret and collection with `parseBridgedRead`, so a bare value or `null` is
+  `failed`/`unknown`, never `absent`. `reads` is required: a payload without a valid one, or whose
+  `reads.accounts` failed, rejects with `LegacyStoreReadError` before any secret is decoded. `runMigration`
+  defers with that error's reason and retries next launch.
+- **Android** sends bare base64 or `null`, which decode as `read` and `absent`, with `reads: null`.
+
+An account `type` the reader did not understand is `unknown` and counted in `reads.accountTypes`;
+nothing defaults it to `standard`. A consumer that only routes an account treats a `failed` key as a
+missing one. A consumer that decides a deletion treats `failed` as "may hold a key".
+
+### Store selection (iOS)
+
+Pera 6 may have its store in the app sandbox (before 6.8.0) or the App Group, and an empty one can sit
+beside the real one in either place. `LegacyStoreSelection` inspects every candidate and counts its
+accounts. First match wins:
+
+1. A candidate that failed: nothing is selected and `accounts` is that failure, because it may hold the accounts.
+2. More than one candidate with accounts: nothing is selected and `accounts` is `failed`/`unknown`.
+3. Exactly one with accounts: that store.
+4. Otherwise the first store with no accounts, so a user with only an empty store still imports nothing.
+5. Otherwise nothing, and `accounts` is `absent`.
+
+With nothing selected the reader reads nothing else, and every store-level read and `auth.pin` repeat
+the `accounts` status. `resolve()` and `hasLegacyData()` stay presence-based because the wipe uses them.
 
 ## Outcome reporter
 

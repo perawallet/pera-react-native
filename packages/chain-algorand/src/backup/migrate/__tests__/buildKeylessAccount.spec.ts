@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readAbsent } from '@perawallet/wallet-core-shared'
 import '../../../__tests__/registerAlgorandAccounts'
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({
@@ -55,7 +56,7 @@ const buildLegacyAccount = (
         type: 'standard',
         preferredOrder: 0,
         isBackedUp: true,
-        secretKey: null,
+        secretKey: readAbsent(),
         hdSeedId: null,
         ledger: null,
         joint: null,
@@ -119,7 +120,7 @@ describe('buildWatchAccount', () => {
         const account = buildWatchAccount(
             buildLegacyAccount({
                 type: 'standard',
-                secretKey: null,
+                secretKey: readAbsent(),
                 authAddress: 'AUTHADDR',
             }),
         )

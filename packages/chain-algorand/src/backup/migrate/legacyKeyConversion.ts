@@ -15,15 +15,15 @@ import {
     entropyToIndices,
 } from '@perawallet/wallet-core-kms'
 import type { LegacyHDWallet } from '@perawallet/wallet-extension-platform'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import { isRead } from '@perawallet/wallet-core-shared'
 
 export { algo25SecretKeyToIndices }
 
 export const hdWalletEntropyToIndices = (
     parent: LegacyHDWallet,
 ): Uint16Array => {
-    if (parent.entropy && parent.entropy.length > 0) {
-        const entropy = Uint8Array.from(parent.entropy)
+    if (isRead(parent.entropy) && parent.entropy.value.length > 0) {
+        const entropy = Uint8Array.from(parent.entropy.value)
         try {
             return entropyToIndices(entropy)
         } finally {
@@ -31,10 +31,4 @@ export const hdWalletEntropyToIndices = (
         }
     }
     throw new Error(`HD wallet ${parent.walletId} has no entropy`)
-}
-
-export const describeBytes = (bytes: Nullable<Uint8Array>): string => {
-    if (bytes === null) return 'null'
-    if (bytes.length === 0) return 'empty'
-    return `${bytes.length}B`
 }

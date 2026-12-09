@@ -12,10 +12,18 @@
 
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import {
+    readAbsent,
+    readFailed,
+    readValue,
+    type ReadFailureReason,
+} from '@perawallet/wallet-core-shared'
+import {
     LEGACY_MIGRATION_SCHEMA_VERSION,
+    LegacyStoreReadError,
     MIGRATION_SENTINEL_KEY,
     MIGRATION_STEPS_KEY,
     type KeyValueStorageService,
+    type LegacyKeyFault,
     type LegacyMigrationData,
     type MigrationSentinelValue,
 } from '@perawallet/wallet-extension-platform'
@@ -100,6 +108,56 @@ const createKeyValueStorage = (): KeyValueStorageService => {
     }
 }
 
+const BRIDGED_ABSENT = { status: 'absent' } as const
+const bridgedRead = (value: unknown) => ({ status: 'read', value })
+const bridgedFailed = (reason: string) => ({ status: 'failed', reason })
+
+// base64 'AQID' === bytes [1,2,3]
+const KEY_B64 = 'AQID'
+const KEY_BYTES = new Uint8Array([1, 2, 3])
+
+// What the iOS reader sends for a key under each simulator fault.
+const bridgedKeyForFault = (fault: LegacyKeyFault) => {
+    switch (fault) {
+        case 'none':
+            return bridgedRead(KEY_B64)
+        case 'missing':
+            return BRIDGED_ABSENT
+        case 'wrongLength':
+            return bridgedFailed('corrupt')
+        case 'locked':
+            return bridgedFailed('locked')
+    }
+}
+
+const buildRawReads = (overrides: Record<string, unknown> = {}) => ({
+    storeCandidates: [
+        { location: 'sandbox', accountCount: bridgedRead(0) },
+        { location: 'appGroup', accountCount: bridgedRead(1) },
+    ],
+    selectedStore: 'appGroup',
+    accounts: bridgedRead(1),
+    contacts: bridgedRead(0),
+    passkeys: bridgedRead(0),
+    walletConnectV1: bridgedRead(0),
+    walletConnectHistory: BRIDGED_ABSENT,
+    skippedRows: { contacts: 0, passkeys: 0, walletConnectV1: 0 },
+    ...overrides,
+})
+
+const buildRawAccount = (overrides: Record<string, unknown> = {}) => ({
+    address: 'A1',
+    name: 'Acc',
+    type: 'standard',
+    preferredOrder: 0,
+    isBackedUp: true,
+    secretKey: bridgedRead(KEY_B64),
+    hdWalletId: null,
+    ledger: null,
+    joint: null,
+    ...overrides,
+})
+
 const buildRawPayload = (overrides: Record<string, unknown> = {}) => ({
     schemaVersion: LEGACY_MIGRATION_SCHEMA_VERSION,
     sourcePlatform: 'ios' as const,
@@ -132,7 +190,8 @@ const buildRawPayload = (overrides: Record<string, unknown> = {}) => ({
         swapTermsAccepted: true,
         rawFlags: {},
     },
-    auth: { pin: null },
+    auth: { pin: BRIDGED_ABSENT },
+    reads: buildRawReads(),
     accounts: [],
     hdWallets: [],
     contacts: [],
@@ -218,7 +277,8 @@ describe('RNMigrationService', () => {
             expect(data.accounts).toEqual([])
             expect(data.hdSeeds).toEqual([])
             expect(data.preferences.theme).toBeNull()
-            expect(data.auth.pin).toBeNull()
+            expect(data.auth.pin).toEqual(readAbsent())
+            expect(data.reads).toBeNull()
             expect(data.dismissedBanners.bannerIds).toEqual([])
         })
 
@@ -350,14 +410,13 @@ describe('RNMigrationService', () => {
             const data: LegacyMigrationData = await service.getLegacyData()
 
             expect(data.sourcePlatform).toBe('android')
-            expect(data.auth.pin).toEqual(new Uint8Array([1, 2, 3]))
-            expect(data.accounts[0].secretKey).toEqual(
-                new Uint8Array([1, 2, 3]),
-            )
-            expect(data.hdSeeds[0].entropy).toEqual(new Uint8Array([1, 2, 3]))
+            expect(data.auth.pin).toEqual(readValue(KEY_BYTES))
+            expect(data.accounts[0].secretKey).toEqual(readValue(KEY_BYTES))
+            expect(data.hdSeeds[0].entropy).toEqual(readValue(KEY_BYTES))
             expect(data.hdSeeds[0].keys[0].privateKey).toEqual(
-                new Uint8Array([1, 2, 3]),
+                readValue(KEY_BYTES),
             )
+            expect(data.reads).toBeNull()
             expect(data.walletConnectV1[0].dateTimestampMs).toBe(1700000000000)
             expect(data.walletConnectV1[0].clientId).toBe('client-1')
             expect(data.walletConnectV1[0].peerId).toBe('peer-1')
@@ -376,8 +435,9 @@ describe('RNMigrationService', () => {
             expect(data.contacts).toHaveLength(1)
         })
 
-        test('decodeBase64 returns null for non-string and empty Uint8Array for empty string', async () => {
+        test('Android: a non-string key is not understood, and an empty string is an empty key', async () => {
             const raw = buildRawPayload({
+                sourcePlatform: 'android',
                 auth: { pin: '' },
                 accounts: [
                     {
@@ -386,7 +446,6 @@ describe('RNMigrationService', () => {
                         type: 'standard',
                         preferredOrder: 0,
                         isBackedUp: false,
-                        // non-string → null
                         secretKey: 42,
                         hdWalletId: null,
                         ledger: null,
@@ -400,8 +459,8 @@ describe('RNMigrationService', () => {
 
             const data = await service.getLegacyData()
 
-            expect(data.auth.pin).toEqual(new Uint8Array(0))
-            expect(data.accounts[0].secretKey).toBeNull()
+            expect(data.auth.pin).toEqual(readValue(new Uint8Array(0)))
+            expect(data.accounts[0].secretKey).toEqual(readFailed('unknown'))
         })
 
         test('decodeLongString still parses values exceeding MAX_SAFE_INTEGER (with precision loss)', async () => {
@@ -522,7 +581,7 @@ describe('RNMigrationService', () => {
                         type: 'standard',
                         preferredOrder: 0,
                         isBackedUp: true,
-                        secretKey: 'AQID',
+                        secretKey: bridgedRead(KEY_B64),
                         hdWalletId: 'w1',
                         ledger: null,
                         joint: null,
@@ -533,7 +592,7 @@ describe('RNMigrationService', () => {
                         type: 'ledger',
                         preferredOrder: 1,
                         isBackedUp: false,
-                        secretKey: null,
+                        secretKey: BRIDGED_ABSENT,
                         hdWalletId: null,
                         ledger: {
                             bluetoothAddress: 'bt',
@@ -548,7 +607,7 @@ describe('RNMigrationService', () => {
                         type: 'joint',
                         preferredOrder: 2,
                         isBackedUp: false,
-                        secretKey: null,
+                        secretKey: BRIDGED_ABSENT,
                         hdWalletId: null,
                         ledger: null,
                         joint: {
@@ -588,7 +647,7 @@ describe('RNMigrationService', () => {
                                 type: 'standard',
                                 preferredOrder: 0,
                                 isBackedUp: false,
-                                secretKey: null,
+                                secretKey: BRIDGED_ABSENT,
                                 hdWalletId: 'W1',
                                 ledger: null,
                                 joint: null,
@@ -615,7 +674,7 @@ describe('RNMigrationService', () => {
                                 type: 'standard',
                                 preferredOrder: 0,
                                 isBackedUp: false,
-                                secretKey: null,
+                                secretKey: BRIDGED_ABSENT,
                                 hdWalletId: null,
                                 ledger: null,
                                 joint: null,
@@ -642,7 +701,7 @@ describe('RNMigrationService', () => {
                                 type: 'watch',
                                 preferredOrder: 0,
                                 isBackedUp: false,
-                                secretKey: null,
+                                secretKey: BRIDGED_ABSENT,
                                 hdWalletId: null,
                                 ledger: null,
                                 joint: null,
@@ -657,94 +716,418 @@ describe('RNMigrationService', () => {
             expect(data.accounts[0].authAddress).toBeNull()
         })
 
-        describe('corrupt-blob resilience', () => {
-            const CORRUPT_BASE64 = 'AQI'
-
-            test('records an account whose secretKey blob is corrupt as undecodable and still decodes the rest', async () => {
-                const raw = buildRawPayload({
-                    accounts: [
-                        {
-                            address: 'BAD',
-                            name: 'Corrupt',
-                            type: 'standard',
-                            preferredOrder: 0,
-                            isBackedUp: true,
-                            secretKey: CORRUPT_BASE64,
-                            hdWalletId: null,
-                            ledger: null,
-                            joint: null,
-                        },
-                        {
-                            address: 'GOOD',
-                            name: 'Valid',
-                            type: 'standard',
-                            preferredOrder: 1,
-                            isBackedUp: true,
-                            secretKey: 'AQID',
-                            hdWalletId: null,
-                            ledger: null,
-                            joint: null,
-                        },
-                    ],
-                })
+        describe('read status', () => {
+            const decodeWith = async (raw: Record<string, unknown>) => {
                 nativeModulesMock.LegacyMigration = createNativeModule({
                     getLegacyData: vi.fn().mockResolvedValue(raw),
                 })
+                return service.getLegacyData()
+            }
 
-                const data = await service.getLegacyData()
-
-                expect(data.accounts).toHaveLength(1)
-                expect(data.accounts[0].address).toBe('GOOD')
-                expect(data.accounts[0].secretKey).toEqual(
-                    new Uint8Array([1, 2, 3]),
-                )
-                expect(data.undecodableAccounts).toHaveLength(1)
-                expect(data.undecodableAccounts[0].address).toBe('BAD')
-                expect(data.undecodableAccounts[0].name).toBe('Corrupt')
-                expect(data.undecodableAccounts[0].error).toBeTruthy()
-                expect(loggerMock.warn).toHaveBeenCalled()
-            })
-
-            test('drops an HD wallet whose blob is corrupt instead of throwing', async () => {
-                const raw = buildRawPayload({
+            const walletPayload = (fault: LegacyKeyFault) =>
+                buildRawPayload({
+                    auth: { pin: bridgedKeyForFault(fault) },
+                    accounts: [
+                        buildRawAccount({
+                            secretKey: bridgedKeyForFault(fault),
+                        }),
+                    ],
                     hdWallets: [
                         {
-                            walletId: 'W_BAD',
-                            name: 'Corrupt',
-                            entropy: CORRUPT_BASE64,
-                            keys: [],
-                        },
-                        {
-                            walletId: 'W_GOOD',
-                            name: 'Valid',
-                            entropy: 'AQID',
-                            keys: [],
+                            walletId: 'W1',
+                            name: 'Wallet',
+                            entropy: bridgedKeyForFault(fault),
+                            keys: [
+                                {
+                                    address: 'K1',
+                                    account: 0,
+                                    change: 0,
+                                    keyIndex: 0,
+                                    derivationType: 32,
+                                    privateKey: bridgedKeyForFault(fault),
+                                },
+                            ],
                         },
                     ],
                 })
-                nativeModulesMock.LegacyMigration = createNativeModule({
-                    getLegacyData: vi.fn().mockResolvedValue(raw),
-                })
 
-                const data = await service.getLegacyData()
+            test.each([
+                ['none', readValue(KEY_BYTES)],
+                ['missing', readAbsent()],
+                ['wrongLength', readFailed('corrupt')],
+                ['locked', readFailed('locked')],
+            ] as const)(
+                'decodes every iOS key read under the %s key fault',
+                async (fault, expected) => {
+                    const data = await decodeWith(walletPayload(fault))
 
-                expect(data.hdSeeds).toHaveLength(1)
-                expect(data.hdSeeds[0].walletId).toBe('W_GOOD')
+                    expect(data.accounts[0].secretKey).toEqual(expected)
+                    expect(data.hdSeeds[0].entropy).toEqual(expected)
+                    expect(data.hdSeeds[0].keys[0].privateKey).toEqual(expected)
+                    expect(data.auth.pin).toEqual(expected)
+                },
+            )
+
+            test('one locked key leaves the rest of the payload readable', async () => {
+                const data = await decodeWith(
+                    buildRawPayload({
+                        accounts: [
+                            buildRawAccount({
+                                address: 'LOCKED',
+                                secretKey: bridgedFailed('locked'),
+                            }),
+                            buildRawAccount({ address: 'FINE' }),
+                        ],
+                    }),
+                )
+
+                expect(data.accounts.map(a => a.secretKey)).toEqual([
+                    readFailed('locked'),
+                    readValue(KEY_BYTES),
+                ])
+            })
+
+            test('iOS: a bare value or null where a bridged read belongs is a failed read, never absent', async () => {
+                const data = await decodeWith(
+                    buildRawPayload({
+                        auth: { pin: null },
+                        accounts: [
+                            buildRawAccount({
+                                address: 'BARE',
+                                secretKey: KEY_B64,
+                            }),
+                            buildRawAccount({
+                                address: 'NULL',
+                                secretKey: null,
+                            }),
+                        ],
+                    }),
+                )
+
+                expect(data.accounts.map(a => a.secretKey)).toEqual([
+                    readFailed('unknown'),
+                    readFailed('unknown'),
+                ])
+                expect(data.auth.pin).toEqual(readFailed('unknown'))
+            })
+
+            test.each([
+                ['invalid base64', bridgedRead('AQI')],
+                ['empty base64', bridgedRead('')],
+                ['a non-string value', bridgedRead(42)],
+            ])(
+                'iOS: a bridged read with %s is failed/corrupt',
+                async (_label, key) => {
+                    const data = await decodeWith(
+                        buildRawPayload({
+                            accounts: [buildRawAccount({ secretKey: key })],
+                        }),
+                    )
+
+                    expect(data.accounts[0].secretKey).toEqual(
+                        readFailed('corrupt'),
+                    )
+                    expect(data.undecodableAccounts).toEqual([])
+                },
+            )
+
+            test('iOS: an unknown failure reason is failed/unknown', async () => {
+                const data = await decodeWith(
+                    buildRawPayload({
+                        accounts: [
+                            buildRawAccount({
+                                secretKey: bridgedFailed('on-fire'),
+                            }),
+                        ],
+                    }),
+                )
+
+                expect(data.accounts[0].secretKey).toEqual(
+                    readFailed('unknown'),
+                )
+            })
+
+            test('Android: bare base64 is a read, null is absent, and there is no read report', async () => {
+                const data = await decodeWith(
+                    buildRawPayload({
+                        sourcePlatform: 'android',
+                        reads: undefined,
+                        auth: { pin: null },
+                        accounts: [
+                            buildRawAccount({
+                                address: 'KEY',
+                                secretKey: KEY_B64,
+                            }),
+                            buildRawAccount({
+                                address: 'NONE',
+                                secretKey: null,
+                            }),
+                        ],
+                    }),
+                )
+
+                expect(data.accounts.map(a => a.secretKey)).toEqual([
+                    readValue(KEY_BYTES),
+                    readAbsent(),
+                ])
+                expect(data.auth.pin).toEqual(readAbsent())
+                expect(data.reads).toBeNull()
+            })
+
+            test('Android: corrupt base64 is failed/corrupt and the account is still decoded', async () => {
+                const data = await decodeWith(
+                    buildRawPayload({
+                        sourcePlatform: 'android',
+                        auth: { pin: 'AQI' },
+                        accounts: [buildRawAccount({ secretKey: 'AQI' })],
+                    }),
+                )
+
+                expect(data.accounts[0].secretKey).toEqual(
+                    readFailed('corrupt'),
+                )
+                expect(data.auth.pin).toEqual(readFailed('corrupt'))
+                expect(data.undecodableAccounts).toEqual([])
                 expect(loggerMock.warn).toHaveBeenCalled()
             })
 
-            test('nulls a corrupt auth.pin blob instead of throwing', async () => {
+            test('decodes the read report', async () => {
+                const data = await decodeWith(
+                    buildRawPayload({
+                        reads: buildRawReads({
+                            contacts: bridgedFailed('corrupt'),
+                            skippedRows: {
+                                contacts: 2,
+                                passkeys: 0,
+                                walletConnectV1: 1,
+                            },
+                        }),
+                        accounts: [buildRawAccount()],
+                    }),
+                )
+
+                expect(data.reads).toEqual({
+                    storeCandidates: [
+                        { location: 'sandbox', accountCount: readValue(0) },
+                        { location: 'appGroup', accountCount: readValue(1) },
+                    ],
+                    selectedStore: 'appGroup',
+                    accounts: readValue(1),
+                    contacts: readFailed('corrupt'),
+                    passkeys: readValue(0),
+                    walletConnectV1: readValue(0),
+                    walletConnectHistory: readAbsent(),
+                    skippedRows: {
+                        contacts: 2,
+                        passkeys: 0,
+                        walletConnectV1: 1,
+                    },
+                    accountTypes: { missing: 0, unknown: 0 },
+                })
+            })
+
+            test('counts accounts with a missing or unknown type and keeps rekeyed', async () => {
+                const data = await decodeWith(
+                    buildRawPayload({
+                        accounts: [
+                            buildRawAccount({ address: 'NULL', type: null }),
+                            buildRawAccount({ address: 'FOO', type: 'foo' }),
+                            buildRawAccount({
+                                address: 'REKEYED',
+                                type: 'rekeyed',
+                            }),
+                            buildRawAccount({ address: 'STD' }),
+                        ],
+                    }),
+                )
+
+                expect(data.accounts.map(a => a.type)).toEqual([
+                    'unknown',
+                    'unknown',
+                    'rekeyed',
+                    'standard',
+                ])
+                expect(data.reads?.accountTypes).toEqual({
+                    missing: 1,
+                    unknown: 1,
+                })
+            })
+
+            test('rejects with the failure reason and every store when the accounts read failed', async () => {
                 const raw = buildRawPayload({
-                    auth: { pin: CORRUPT_BASE64 },
+                    reads: buildRawReads({
+                        accounts: bridgedFailed('locked'),
+                        selectedStore: null,
+                        storeCandidates: [
+                            {
+                                location: 'sandbox',
+                                accountCount: bridgedFailed('unavailable'),
+                            },
+                            {
+                                location: 'appGroup',
+                                accountCount: bridgedRead(3),
+                            },
+                        ],
+                    }),
                 })
                 nativeModulesMock.LegacyMigration = createNativeModule({
                     getLegacyData: vi.fn().mockResolvedValue(raw),
                 })
 
-                const data = await service.getLegacyData()
+                const error = await service.getLegacyData().catch(e => e)
 
-                expect(data.auth.pin).toBeNull()
-                expect(loggerMock.warn).toHaveBeenCalled()
+                expect(error).toBeInstanceOf(LegacyStoreReadError)
+                expect(error.reason).toBe('locked')
+                expect(error.storeCandidates).toEqual([
+                    {
+                        location: 'sandbox',
+                        accountCount: readFailed('unavailable'),
+                    },
+                    { location: 'appGroup', accountCount: readValue(3) },
+                ])
+            })
+
+            test('rejects when two stores hold accounts', async () => {
+                const raw = buildRawPayload({
+                    reads: buildRawReads({
+                        accounts: bridgedFailed('unknown'),
+                        selectedStore: null,
+                        storeCandidates: [
+                            {
+                                location: 'sandbox',
+                                accountCount: bridgedRead(2),
+                            },
+                            {
+                                location: 'appGroup',
+                                accountCount: bridgedRead(3),
+                            },
+                        ],
+                    }),
+                })
+                nativeModulesMock.LegacyMigration = createNativeModule({
+                    getLegacyData: vi.fn().mockResolvedValue(raw),
+                })
+
+                const error = await service.getLegacyData().catch(e => e)
+
+                expect(error).toBeInstanceOf(LegacyStoreReadError)
+                expect(error.reason).toBe('unknown')
+                expect(error.storeCandidates).toHaveLength(2)
+            })
+
+            test.each([
+                ['missing', undefined],
+                ['not an object', 'reads'],
+                [
+                    'holding an invalid store candidate',
+                    buildRawReads({
+                        storeCandidates: [{ location: 'nowhere' }],
+                    }),
+                ],
+                [
+                    'holding a negative skipped count',
+                    buildRawReads({
+                        skippedRows: {
+                            contacts: -1,
+                            passkeys: 0,
+                            walletConnectV1: 0,
+                        },
+                    }),
+                ],
+            ])(
+                'rejects with reason unknown when iOS reads are %s',
+                async (_label, reads) => {
+                    nativeModulesMock.LegacyMigration = createNativeModule({
+                        getLegacyData: vi
+                            .fn()
+                            .mockResolvedValue(buildRawPayload({ reads })),
+                    })
+
+                    const error = await service.getLegacyData().catch(e => e)
+
+                    expect(error).toBeInstanceOf(LegacyStoreReadError)
+                    expect(error.reason).toBe('unknown')
+                    expect(error.storeCandidates).toEqual([])
+                },
+            )
+
+            test('summarises key reads by status and reason without any key material', async () => {
+                const raw = buildRawPayload({
+                    auth: {
+                        pin: bridgedRead(
+                            Buffer.from('482913').toString('base64'),
+                        ),
+                    },
+                    accounts: [
+                        buildRawAccount({ address: 'OK' }),
+                        buildRawAccount({
+                            address: 'LOCKED',
+                            secretKey: bridgedFailed('locked'),
+                        }),
+                        buildRawAccount({
+                            address: 'NONE',
+                            secretKey: BRIDGED_ABSENT,
+                        }),
+                    ],
+                })
+
+                await decodeWith(raw)
+
+                const summaryCall = loggerMock.info.mock.calls.find(call =>
+                    String(call[0]).includes('decoded'),
+                )
+                const summary = summaryCall![1] as Record<string, unknown>
+                expect(summary.secretKeyReads).toEqual({
+                    read: 1,
+                    'failed:locked': 1,
+                    absent: 1,
+                })
+                expect(summary.pinRead).toBe('read')
+            })
+
+            test('never logs key bytes, their encodings or the PIN digits', async () => {
+                const keyBytes = new Uint8Array(64).fill(0xab)
+                const keyB64 = Buffer.from(keyBytes).toString('base64')
+                const keyHex = Buffer.from(keyBytes).toString('hex')
+                const pinDigits = '482913'
+                const raw = buildRawPayload({
+                    auth: {
+                        pin: bridgedRead(
+                            Buffer.from(pinDigits).toString('base64'),
+                        ),
+                    },
+                    accounts: [
+                        buildRawAccount({ secretKey: bridgedRead(keyB64) }),
+                    ],
+                    hdWallets: [
+                        {
+                            walletId: 'W1',
+                            name: null,
+                            entropy: bridgedRead(keyB64),
+                            keys: [
+                                {
+                                    address: 'K1',
+                                    account: 0,
+                                    change: 0,
+                                    keyIndex: 0,
+                                    derivationType: 32,
+                                    privateKey: bridgedRead(keyB64),
+                                },
+                            ],
+                        },
+                    ],
+                })
+
+                await decodeWith(raw)
+
+                const logged = JSON.stringify([
+                    ...loggerMock.info.mock.calls,
+                    ...loggerMock.warn.mock.calls,
+                    ...loggerMock.error.mock.calls,
+                ])
+                expect(logged).not.toContain(keyB64)
+                expect(logged).not.toContain(keyHex)
+                expect(logged).not.toContain(pinDigits)
             })
         })
     })

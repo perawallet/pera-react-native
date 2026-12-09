@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MigrationDevTools } from '@perawallet/wallet-extension-platform'
 import { useMigrationSimulator } from '../useMigrationSimulator'
@@ -56,5 +56,26 @@ describe('useMigrationSimulator', () => {
 
         await waitFor(() => expect(result.current.isLoadingPlans).toBe(false))
         expect(result.current.canSimulate).toBe(false)
+    })
+
+    it('defaults to a readable key and no empty store beside the populated one', async () => {
+        const { result } = renderHook(() => useMigrationSimulator())
+
+        await waitFor(() => expect(result.current.isLoadingPlans).toBe(false))
+        expect(result.current.keyFault).toBe('none')
+        expect(result.current.includeEmptyStoreBeside).toBe(false)
+    })
+
+    it('exposes setters that move the key fault and the empty store toggle', async () => {
+        const { result } = renderHook(() => useMigrationSimulator())
+        await waitFor(() => expect(result.current.isLoadingPlans).toBe(false))
+
+        act(() => {
+            result.current.setKeyFault('wrongLength')
+            result.current.setIncludeEmptyStoreBeside(true)
+        })
+
+        expect(result.current.keyFault).toBe('wrongLength')
+        expect(result.current.includeEmptyStoreBeside).toBe(true)
     })
 })
