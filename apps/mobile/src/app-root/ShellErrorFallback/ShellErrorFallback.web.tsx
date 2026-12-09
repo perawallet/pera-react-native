@@ -34,6 +34,7 @@ export const ShellErrorFallback = ({
                 <EmptyView
                     title={t('app.initialization_failed.title')}
                     body={t('app.initialization_failed.body')}
+                    shouldTruncateBody={false}
                     testID='shell-error-fallback'
                     button={
                         <PWButton
