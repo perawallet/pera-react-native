@@ -155,13 +155,13 @@
         "updating_data": "Verilerin güncelleniyor. Bu bir dakika sürebilir, lütfen uygulamayı açık tut.",
         "initialization_failed": {
             "title": "Uygulama başlatılamadı",
-            "body": "Uygulama başlatılırken bir hata oluştu. Lütfen uygulamayı yeniden başlatmayı dene. Uygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolur. Sorun devam ederse destek ekibiyle iletişime geç.\n\nKurtarma passphrase’ine sahipsen, fonların blok zincirinde güvende.",
+            "body": "Uygulama başlatılırken bir hata oluştu. Lütfen uygulamayı yeniden başlatmayı dene. Uygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolabilir. Sorun devam ederse destek ekibiyle iletişime geç.\n\nKurtarma passphrase’ine sahipsen, fonların blok zincirinde güvende.",
             "retry": "Tekrar dene",
             "support": "Destekle iletişime geç",
             "support_failed": "Destek ekibiyle iletişime geçmek için tarayıcında {{url}} adresini ziyaret et.",
             "keystore": {
                 "title": "Cüzdan verisi hatası",
-                "body": "Pera, bu cihazda saklanan cüzdan verilerinin bir kısmını okuyamadığı için güvenli şekilde başlatılamıyor. Uygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolur. Lütfen destek ekibiyle iletişime geç.\n\nKurtarma passphrase’ine sahipsen, fonların blok zincirinde güvende."
+                "body": "Pera, bu cihazda saklanan cüzdan verilerinin bir kısmını okuyamadığı için güvenli şekilde başlatılamıyor. Uygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolabilir. Lütfen destek ekibiyle iletişime geç.\n\nKurtarma passphrase’ine sahipsen, fonların blok zincirinde güvende."
             }
         }
     },

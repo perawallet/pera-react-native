@@ -46,9 +46,8 @@ export const LaunchErrorScreen = ({
     const styles = useStyles()
     const { openSupport, hasOpenFailed } = useLaunchErrorSupport()
 
-    // A keystore-integrity failure recurs on every launch, so the generic
-    // "try restarting" copy would send users toward a destructive
-    // reinstall; it gets its own message instead.
+    // A keystore-integrity failure recurs on every launch, so it gets copy
+    // that doesn't suggest restarting.
     const errorKeys =
         initError === 'keystore'
             ? KEYSTORE_INIT_ERROR_KEYS
