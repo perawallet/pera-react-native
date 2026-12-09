@@ -43,6 +43,7 @@ export const SECRET_PRODUCERS: readonly string[] = [
     'prepareHDMasterKey',
     'requireSessionMasterKey',
     'unwrapMasterKeyWithPassword',
+    'unwrapProofBytes',
     'utf8BytesToIndices',
     // bip39/algosdk calls with no production caller, listed so a new one is checked.
     'mnemonicToEntropy',

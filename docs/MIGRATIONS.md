@@ -260,16 +260,17 @@ Semantics:
 - `secrets` failed gives `refused` with `source-unread`. `secrets` absent gives `skipped`, and `remove`
   is not called. `readValue([])` gives `applied` with `proved: 0` and calls `remove`: a store with only
   watch or hardware accounts holds no secret and is still wiped.
-- Per proof, in order: `source` not `read` is `source-unread`; a `replacement` that is `absent` is
-  `no-replacement`, `failed` is `replacement-unread`; a throwing thunk is `proof-threw`; a
-  constant-time compare finding them unequal is `mismatch`.
+- Per proof, `source` runs first: not `read` is `source-unread`. Then `replacement`: `absent` is
+  `no-replacement`, `failed` is `replacement-unread`; a throwing thunk is `proof-threw`; unequal under
+  a constant-time compare, empty, or the same buffer from both thunks is `mismatch`.
 - All or nothing per call. The first refusal stops it and nothing is deleted.
-- Both buffers are zeroed with `.fill(0)` in a `finally` (`pera/secret-buffer-zeroed`).
+- Both buffers are zeroed with `.fill(0)` in a `finally` (`pera/secret-buffer-zeroed`); thunks return a
+  copy, never a view of a buffer they keep.
 - It never throws; a throwing `remove` gives `failed` with `write-failed`. One `delete` event per call.
 
 ### What counts as proof
 
-Both thunks return the same derivation, the replacement unsealed first. Presence is never proof.
+Both thunks return the same derivation, the replacement's coming from actually unsealing it. Presence is never proof.
 
 | Kind                 | Both thunks return                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
