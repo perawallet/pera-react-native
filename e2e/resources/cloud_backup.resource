@@ -126,11 +126,18 @@ Start At Setup Passphrase
     Wait Until Page Contains Element    ${CB_SETUP_SCREEN}    timeout=30s
 
 Start At Verify Quiz
-    [Documentation]    Returns the passphrase the setup screen showed, for answering the quiz.
+    [Documentation]    Keeps the passphrase the setup screen showed in the test variable
+    ...                ${CB_QUIZ_WORDS} for Answer Verify Quiz. Not returned: a caller's assignment
+    ...                and arguments would log the words. The read runs at log level NONE.
     Start At Setup Passphrase
-    @{words}=    Read Passphrase
+    ${level}=    Set Log Level    NONE
+    TRY
+        @{words}=    Read Passphrase
+        Set Test Variable    \${CB_QUIZ_WORDS}    ${words}
+    FINALLY
+        Set Log Level    ${level}
+    END
     Proceed To Verify Quiz
-    RETURN    @{words}
 
 Proceed To Verify Quiz
     Acknowledge Passphrase
@@ -142,8 +149,8 @@ Proceed To Verify Quiz
     Wait Until Page Contains Element    ${QUIZ_OPTION_ANY}    timeout=20s
 
 Start At Store Key
-    @{words}=    Start At Verify Quiz
-    Answer Verify Quiz    ${words}
+    Start At Verify Quiz
+    Answer Verify Quiz
     Tap    ${CB_VERIFY_PROCEED}
     Wait Until Page Contains Element    ${CB_STORE_KEY_SCREEN}    timeout=25s
 
@@ -163,22 +170,18 @@ Start With Fresh Backup Credentials
     ...                in the test variables ${CB_RESTORE_WORDS} and ${CB_RESTORE_KEY} for Restore
     ...                Manually. Together they restore the backup, so they are not returned (a
     ...                caller's assignment logs what it receives), and every step holding them runs
-    ...                at log level NONE.
+    ...                at log level NONE (Answer Verify Quiz sets that itself).
     Start At Setup Passphrase
     ${level}=    Set Log Level    NONE
     TRY
         @{words}=    Read Passphrase
         Set Test Variable    \${CB_RESTORE_WORDS}    ${words}
+        Set Test Variable    \${CB_QUIZ_WORDS}    ${words}
     FINALLY
         Set Log Level    ${level}
     END
     Proceed To Verify Quiz
-    ${level}=    Set Log Level    NONE
-    TRY
-        Answer Verify Quiz    ${CB_RESTORE_WORDS}
-    FINALLY
-        Set Log Level    ${level}
-    END
+    Answer Verify Quiz
     Tap    ${CB_VERIFY_PROCEED}
     Wait Until Page Contains Element    ${CB_STORE_KEY_SCREEN}    timeout=25s
     ${level}=    Set Log Level    NONE
@@ -256,9 +259,12 @@ Read Passphrase
     ...                and the word follow it as text nodes (siblings on Android, children on iOS,
     ...                where each text also appears twice, nested in itself). Walking one page source
     ...                in document order reads both trees the same way: the word is the second
-    ...                distinct text after its cell. Safe to read: a fresh backup-encryption key for
-    ...                the throwaway wallet, not an account passphrase.
-    ${src}=    Get Source
+    ...                distinct text after its cell. The words restore the backup, so the caller holds
+    ...                logging off and does not pass them on as arguments.
+    ${fetched}    ${src}=    Run Keyword And Ignore Error    Get Source
+    IF    '${fetched}' != 'PASS'
+        Fail    Could not read the page source to find the passphrase cells.
+    END
     @{cells}=    Get Regexp Matches    ${src}    (?:resource-id|name)="passphrase_word_(\\d+)"    1
     @{cells}=    Remove Duplicates    ${cells}
     VAR    @{words}    @{EMPTY}
@@ -270,6 +276,24 @@ Read Passphrase
         Append To List    ${words}    ${word}
     END
     RETURN    @{words}
+
+Passphrase Cells Should Be Readable Words
+    [Documentation]    Every setup-screen cell reads back as a lowercase word. Reads and checks at log
+    ...                level NONE and names only the failing cell positions, never a cell's text.
+    ${level}=    Set Log Level    NONE
+    TRY
+        @{words}=    Read Passphrase
+        ${count}=    Get Length    ${words}
+        ${bad}=    Evaluate    [i + 1 for i, w in enumerate($words) if not re.fullmatch(r'[a-z]+', w)]
+    FINALLY
+        Set Log Level    ${level}
+    END
+    IF    ${count} != 12
+        Fail    The encryption passphrase did not render 12 words; a partial key cannot decrypt the backup.
+    END
+    IF    $bad
+        Fail    Passphrase cells ${bad} do not read as a word: the cell exposes an id, a number or nothing.
+    END
 
 Quiz Item
     [Arguments]    ${index}
@@ -322,8 +346,12 @@ Distractor Position For
     ...
     ...                The options draw a moment after the item scrolls in, so this keeps asking.
     [Arguments]    ${index}    ${correct}
-    ${position}=    Wait Until Keyword Succeeds    15s    1s
+    ${status}    ${position}=    Run Keyword And Ignore Error    Wait Until Keyword Succeeds    15s    1s
     ...    Position Not Showing The Asked Word    ${index}    ${correct}
+    # Generic on purpose: the retry's own failure echoes the word through its arguments.
+    IF    '${status}' != 'PASS'
+        Fail    Item ${index} offers no alternative option.
+    END
     RETURN    ${position}
 
 Position Not Showing The Asked Word
@@ -346,30 +374,46 @@ Position Not Showing The Asked Word
     Fail    Item ${index} offers nothing but the word it asked for, so answering it wrong proves nothing.
 
 Answer Verify Quiz
-    [Documentation]    Answers every item from the passphrase the setup screen showed. With
+    [Documentation]    Answers every item from the passphrase kept in ${CB_QUIZ_WORDS}. With
     ...                wrong_index, that one item gets a distractor instead; returns which option
     ...                that was, by position, so a failure can name it without naming a seed word.
     ...                Each item is answered once: selection is a style only, so a replaced answer
     ...                cannot be read back to confirm it took.
-    [Arguments]    ${words}    ${wrong_index}=${-1}
+    ...
+    ...                Runs at log level NONE and fails only with messages free of the words: the
+    ...                option locators embed them, and a failure's text is recorded whatever the
+    ...                level.
+    [Arguments]    ${wrong_index}=${-1}
     VAR    ${wrong}    ${EMPTY}
-    FOR    ${i}    IN RANGE    ${CB_QUIZ_ITEMS}
-        ${item}=    Quiz Item    ${i}
-        Swipe Until In View    ${item}
-        ${n}=    Asked Word Position    ${i}
-        ${word}=    Get From List    ${words}    ${{int($n) - 1}}
-        IF    ${i} == ${wrong_index}
-            ${position}=    Distractor Position For    ${i}    ${word}
-            ${option}=    Quiz Option At    ${i}    ${position}
-            VAR    ${wrong}    item ${i}'s option ${position}
-        ELSE
-            ${option}=    Quiz Option Locator    ${i}    ${word}
+    ${level}=    Set Log Level    NONE
+    TRY
+        FOR    ${i}    IN RANGE    ${CB_QUIZ_ITEMS}
+            ${item}=    Quiz Item    ${i}
+            Swipe Until In View    ${item}
+            ${n}=    Asked Word Position    ${i}
+            ${word}=    Get From List    ${CB_QUIZ_WORDS}    ${{int($n) - 1}}
+            IF    ${i} == ${wrong_index}
+                ${position}=    Distractor Position For    ${i}    ${word}
+                ${option}=    Quiz Option At    ${i}    ${position}
+                VAR    ${wrong}    item ${i}'s option ${position}
+            ELSE
+                ${option}=    Quiz Option Locator    ${i}    ${word}
+            END
+            ${picked}=    Run Keyword And Return Status    Pick Quiz Option    ${option}
+            IF    not ${picked}
+                Fail    Could not pick the answer for quiz item ${i}.
+            END
         END
-        # The last item's options sit just above the sticky footer, below where Swipe Until In View settles.
-        Scroll Until Tappable    ${option}
-        Tap    ${option}
+    FINALLY
+        Set Log Level    ${level}
     END
     RETURN    ${wrong}
+
+Pick Quiz Option
+    [Arguments]    ${option}
+    # The last item's options sit just above the sticky footer, below where Swipe Until In View settles.
+    Scroll Until Tappable    ${option}
+    Tap    ${option}
 
 Account Row Should Declare Its Backup State
     Page Should Contain Element    ${CB_ACCOUNT_ROW_ANY}

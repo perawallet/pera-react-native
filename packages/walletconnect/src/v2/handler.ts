@@ -656,7 +656,7 @@ export const createWalletConnectV2Handler = (
                 topic,
                 id,
                 'UNSUPPORTED_CHAINS',
-                new WalletConnectInvalidNetworkError(),
+                WalletConnectInvalidNetworkError.dappDriven(),
             )
             return
         }
@@ -731,7 +731,7 @@ export const createWalletConnectV2Handler = (
                 'UNSUPPORTED_CHAINS',
                 route.kind === 'public-data'
                     ? null
-                    : new WalletConnectInvalidNetworkError(),
+                    : WalletConnectInvalidNetworkError.dappDriven(),
                 { support, failure: 'unselected-chain' },
             )
             return
@@ -1072,7 +1072,7 @@ export const createWalletConnectV2Handler = (
     ): Promise<void> => {
         const caip2 = chain.support.caip2ChainIdFor(networkId)
         if (caip2 === null || getNetworkId(chain.chainId) !== networkId) {
-            throw new WalletConnectInvalidNetworkError()
+            throw WalletConnectInvalidNetworkError.dappDriven()
         }
         await includeChainInSession(record, chain, caip2)
         announceChain(record.id, chain, networkId)
@@ -1273,7 +1273,7 @@ export const createWalletConnectV2Handler = (
                 granted.some((network, index) => network !== seen[index])
             )
         })
-        if (isMoved) throw new WalletConnectInvalidNetworkError()
+        if (isMoved) throw WalletConnectInvalidNetworkError.dappDriven()
 
         // A required chain whose capability flipped off while the sheet was
         // open is no longer in `chains`, so it never reaches `uncovered` below.

@@ -24,6 +24,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     algo25PublicKeyFromSeed,
     algo25SignKeyId,
+    asUserEnteredMnemonicError,
     indicesToAlgo25Seed,
     kmsCore,
     PQ_DERIVATION_CANONICAL,
@@ -313,9 +314,14 @@ export const algorandSingleKeyAccounts: SingleKeyAccountOps = {
     },
     importMnemonic: async ({ seed, mnemonicIndices, isHeld }, scope, save) => {
         assertSingleKey(seed)
-        return seed === SeedScheme.Quantum
-            ? importQuantum(mnemonicIndices, isHeld, scope, save)
-            : importAlgo25(mnemonicIndices, scope, save)
+        try {
+            return await (seed === SeedScheme.Quantum
+                ? importQuantum(mnemonicIndices, isHeld, scope, save)
+                : importAlgo25(mnemonicIndices, scope, save))
+        } catch (error) {
+            // The phrase came from the user here, so a bad one is not our defect.
+            throw asUserEnteredMnemonicError(error)
+        }
     },
     // Standalone and quantum phrases share the algo25 encoding.
     isValidMnemonic: (_seed, mnemonicIndices) => {

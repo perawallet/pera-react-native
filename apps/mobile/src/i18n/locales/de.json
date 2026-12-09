@@ -1512,7 +1512,7 @@
             },
             "group_too_large": {
                 "title": "Zu viele Transaktionen",
-                "body": "Algorand akzeptiert höchstens {{maxSize}} Transaktionen auf einmal. Versuche es mit weniger erneut."
+                "body": "Algorand akzeptiert höchstens {{maxSize}} Transaktionen auf einmal, und diese Anfrage enthält mehr. Wenn das weiterhin passiert, wende dich an den Support."
             },
             "unknown_node_error": {
                 "title": "Transaktion fehlgeschlagen",

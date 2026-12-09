@@ -194,29 +194,29 @@ export const AssetMarkets = ({
                 </PWView>
             </PWView>
 
-            {hasPriceHistory && (
+            {/* The chart preference collapses the panel, so the no-data line sits outside it. */}
+            {hasPriceHistory && hasNoMarketData && (
+                <PWText
+                    style={styles.noMarketData}
+                    testID='asset_markets_no_market_data'
+                >
+                    {t('asset_details.markets.no_market_data')}
+                </PWText>
+            )}
+            {hasPriceHistory && !hasNoMarketData && (
                 <ExpandablePanel isExpanded={chartVisible}>
-                    {hasNoMarketData ? (
-                        <PWText
-                            style={styles.noMarketData}
-                            testID='asset_markets_no_market_data'
-                        >
-                            {t('asset_details.markets.no_market_data')}
-                        </PWText>
-                    ) : (
-                        <PWView style={styles.chartContainer}>
-                            <AssetPriceChart
-                                asset={asset}
-                                scope={scope}
-                                period={period}
-                                onSelectionChanged={handleDataPointSelection}
-                            />
-                            <ChartPeriodSelection
-                                value={period}
-                                onChange={setPeriod}
-                            />
-                        </PWView>
-                    )}
+                    <PWView style={styles.chartContainer}>
+                        <AssetPriceChart
+                            asset={asset}
+                            scope={scope}
+                            period={period}
+                            onSelectionChanged={handleDataPointSelection}
+                        />
+                        <ChartPeriodSelection
+                            value={period}
+                            onChange={setPeriod}
+                        />
+                    </PWView>
                 </ExpandablePanel>
             )}
 

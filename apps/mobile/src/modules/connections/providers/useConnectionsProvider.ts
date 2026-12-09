@@ -24,7 +24,10 @@ import {
     setActiveWalletConnectV1Delivery,
 } from '@modules/walletconnect'
 import { useShowDappTransaction } from '../hooks'
-import { getConnectionsRuntime } from './connectionsRuntime'
+import {
+    getConnectionsRuntime,
+    retainConnectionsRuntime,
+} from './connectionsRuntime'
 import { useConnectionsBoot } from './useConnectionsBoot'
 import { useConnectionErrorToasts } from './useConnectionErrorToasts'
 import { useNetworkSwitchPrompt } from './useNetworkSwitchPrompt'
@@ -37,7 +40,10 @@ export const useConnectionsProvider = (): ConnectionRegistry => {
 
     useEffect(() => {
         setActiveWalletConnectV1Delivery(v1Handler)
-        return () => clearActiveWalletConnectV1Delivery(v1Handler)
+        const release = retainConnectionsRuntime('delivery')
+        return () => {
+            if (release()) clearActiveWalletConnectV1Delivery(v1Handler)
+        }
     }, [v1Handler])
 
     const confirmNetworkSwitch = useNetworkSwitchPrompt()

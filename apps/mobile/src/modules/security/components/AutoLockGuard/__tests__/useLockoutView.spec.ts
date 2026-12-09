@@ -44,6 +44,20 @@ describe('useLockoutView', () => {
         expect(onResetData).not.toHaveBeenCalled()
     })
 
+    it('ignores a confirmation in the same frame as cancel', async () => {
+        const onResetData = vi.fn()
+        const { result } = renderHook(() => useLockoutView({ onResetData }))
+        act(() => result.current.requestReset())
+        const { confirmReset } = result.current
+
+        await act(async () => {
+            result.current.cancelReset()
+            await confirmReset()
+        })
+
+        expect(onResetData).not.toHaveBeenCalled()
+    })
+
     it('leaves the data alone and returns to the lockout view on cancel', () => {
         const onResetData = vi.fn()
         const { result } = renderHook(() => useLockoutView({ onResetData }))
@@ -99,7 +113,7 @@ describe('useLockoutView', () => {
             expect(result.current.isConfirmingReset).toBe(true)
         })
 
-        it('lets the user retry or cancel when the reset rejects', async () => {
+        it('clears the running flag and accepts another confirmation when onResetData rejects', async () => {
             const onResetData = vi
                 .fn<() => Promise<void>>()
                 .mockRejectedValueOnce(new Error('wipe failed'))

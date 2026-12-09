@@ -356,7 +356,7 @@ export const createV1RequestHandlers = (deps: {
     // The code picks the error class: which refusals are reported, not the copy.
     const rejectionFor = (reason: string, code: GateRejectionCode): Error => {
         if (code === 'invalid-network')
-            return new WalletConnectInvalidNetworkError(reason)
+            return WalletConnectInvalidNetworkError.dappDriven(reason)
         if (code === 'session-not-found')
             return new WalletConnectInvalidSessionError(reason)
         if (code === 'invalid-request')
@@ -519,7 +519,7 @@ export const createV1RequestHandlers = (deps: {
             } else {
                 live.rejectRequest({
                     id: request.id,
-                    error: new WalletConnectInvalidNetworkError(),
+                    error: WalletConnectInvalidNetworkError.dappDriven(),
                 })
             }
         } catch (deliveryError) {

@@ -518,6 +518,32 @@ describe('useConnectionsProvider', () => {
         expect(mockTeardown).toHaveBeenCalledTimes(1)
     })
 
+    // Android can mount the new tree's effects before the old tree's cleanups run.
+    it('keeps the shared runtime live until the last overlapping mount unmounts', async () => {
+        gate.isChecking = false
+        const a = renderHook(() => useConnectionsProvider())
+        await waitFor(() => expect(mockInitialize).toHaveBeenCalledTimes(1))
+        const b = renderHook(() => useConnectionsProvider())
+        await waitFor(() => expect(mockInitialize).toHaveBeenCalledTimes(2))
+        const v1 = mockCreateV1.mock.results[0].value
+
+        a.unmount()
+        await flush()
+
+        expect(mockTeardown).not.toHaveBeenCalled()
+        expect(getActiveConnectionRegistry()).toBe(b.result.current)
+        await deliverApprove('c1', 7, [])
+        expect(v1.deliverApprove).toHaveBeenCalledWith('c1', 7, [])
+
+        b.unmount()
+
+        await waitFor(() => expect(mockTeardown).toHaveBeenCalledTimes(1))
+        expect(getActiveConnectionRegistry()).toBeNull()
+        await expect(deliverApprove('c1', 8, [])).rejects.toThrow(
+            'No WalletConnect v1 handler is mounted',
+        )
+    })
+
     // The multisig handoff resolver mounts beside this provider and answers a
     // resumed v1 request through the handler it registered.
     it('publishes its v1 handler for delivery while mounted', async () => {

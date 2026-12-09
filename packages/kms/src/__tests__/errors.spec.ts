@@ -17,6 +17,7 @@ import {
     KeyNotFoundError,
     InvalidKeyError,
     InvalidMnemonicError,
+    asUserEnteredMnemonicError,
 } from '../errors'
 import {
     AppError,
@@ -167,13 +168,31 @@ describe('kms error copy', () => {
     })
 
     describe('InvalidMnemonicError', () => {
-        test('is an expected validation error, not a key-store fault', () => {
+        test('is a reportable validation error by default', () => {
             const error = new InvalidMnemonicError('BIP39', 'checksum')
             expect(error).toBeInstanceOf(AppError)
             expect(error).not.toBeInstanceOf(KeyManagementError)
             expect(error.metadata.category).toBe(ErrorCategory.VALIDATION)
-            expect(isExpectedError(error)).toBe(true)
+            expect(isExpectedError(error)).toBe(false)
             expect(error.message).toBe('Invalid BIP39 mnemonic checksum')
+        })
+
+        test('asUserEnteredMnemonicError marks it expected and keeps the fault', () => {
+            const marked = asUserEnteredMnemonicError(
+                new InvalidMnemonicError('algo25', 'encoding'),
+            )
+
+            expect(marked).toBeInstanceOf(InvalidMnemonicError)
+            expect(isExpectedError(marked)).toBe(true)
+            expect((marked as Error).message).toBe(
+                'Invalid algo25 mnemonic encoding',
+            )
+        })
+
+        test('asUserEnteredMnemonicError passes other errors through', () => {
+            const other = new Error('boom')
+
+            expect(asUserEnteredMnemonicError(other)).toBe(other)
         })
     })
 })

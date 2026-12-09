@@ -74,6 +74,8 @@ const { resetTestDatabase, setupTestDatabase, teardownTestDatabase } =
 const { AssetDetailsScreen } =
     await import('@modules/assets/screens/AssetDetailsScreen')
 const { useBottomSheetStore } = await import('@modules/bottom-sheet')
+const { UserPreferences } = await import('@constants/user-preferences')
+const { useSettingsStore } = await import('@perawallet/wallet-core-settings')
 const { ETH_SCOPE, ETH_USDC, LOOKALIKE, seedHoldings, TWO_CHAIN_ACCOUNT } =
     await import('./__fixtures__/multichainHoldings')
 
@@ -107,6 +109,7 @@ describe('Flow: Asset details for a token with no market data', () => {
     beforeEach(async () => {
         await resetTestDatabase()
         useRemoteConfigStore.getState().resetState()
+        useSettingsStore.getState().resetState()
         useBottomSheetStore.getState().resetState()
         useBottomSheetStore.getState().registerBottomSheetHost()
         await seedHoldings()
@@ -151,6 +154,25 @@ describe('Flow: Asset details for a token with no market data', () => {
         ).toBeTruthy()
         expect(screen.queryAllByTestId('balance-chart-retry')).toHaveLength(0)
         expect(screen.queryAllByText('common.error.title')).toHaveLength(0)
+    })
+
+    it('Given the chart preference is off, when a token with no market data opens, then Markets still shows the no-market-data line outside the collapsed chart', async () => {
+        useSettingsStore
+            .getState()
+            .setPreference(UserPreferences.chartVisible, false)
+        await recordPriceMisses({ assetIds: [LOOKALIKE], scope: ETH_SCOPE })
+
+        renderDetails(LOOKALIKE)
+
+        const line = await screen.findByTestId(
+            'asset_markets_no_market_data',
+            undefined,
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
+        )
+        // A sibling of the stats section, not inside the chart's collapsed panel.
+        expect(line.parentElement?.textContent).toContain(
+            'asset_details.markets.stats',
+        )
     })
 
     it('Given a priced Ethereum token, when its chart request fails, then the chart shows the error and Retry', async () => {

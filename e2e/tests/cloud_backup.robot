@@ -40,13 +40,7 @@ Every Encryption Passphrase Word Is Readable
     ...                read back as an id while the screen still looks right.
     [Tags]    id:cloud-backup.setup.passphrase-readable    p1
     Start At Setup Passphrase
-    @{words}=    Read Passphrase
-    Length Should Be    ${words}    12
-    ...    msg=The encryption passphrase did not render 12 words; a partial key cannot decrypt the backup.
-    FOR    ${w}    IN    @{words}
-        Should Match Regexp    ${w}    ^[a-z]+$
-        ...    msg=Passphrase cell reads "${w}", not a word: the cell exposes an id, a number or nothing.
-    END
+    Passphrase Cells Should Be Readable Words
 
 Proceed Stays Disabled Until The Passphrase Is Acknowledged
     [Tags]    id:cloud-backup.setup.proceed-gated    p2    integration-covered
@@ -78,8 +72,8 @@ Verify Quiz Asks For Words And Gates Proceed
 
 Answering Every Word Correctly Unlocks Proceed
     [Tags]    id:cloud-backup.verify.correct    p2    integration-covered
-    @{words}=    Start At Verify Quiz
-    Answer Verify Quiz    ${words}
+    Start At Verify Quiz
+    Answer Verify Quiz
     Should Be Enabled    ${CB_VERIFY_PROCEED}    true
     ...    Proceed stayed disabled after every word was answered from the passphrase the app showed.
 
@@ -89,8 +83,8 @@ A Wrong Word Is Refused On Submit
     ...                describes a submit that never fired. Refused before registration, so this
     ...                needs no backend key.
     [Tags]    id:cloud-backup.verify.wrong-word    p1
-    @{words}=    Start At Verify Quiz
-    ${wrong}=    Answer Verify Quiz    ${words}    wrong_index=0
+    Start At Verify Quiz
+    ${wrong}=    Answer Verify Quiz    wrong_index=0
     Tap    ${CB_VERIFY_PROCEED}
     Wait Until Page Contains Element    ${CB_VERIFY_WRONG_TOAST}    timeout=5s
     ...    error=Submitting ${wrong}, which is not the word the quiz asked for, showed no "Incorrect selection" feedback.

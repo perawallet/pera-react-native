@@ -97,9 +97,20 @@ describe('WalletConnect error classification', () => {
         )
     })
 
-    it('a wrong-network refusal is expected', () => {
+    it('a wrong-network error is reportable by default', () => {
         expect(isExpectedError(new WalletConnectInvalidNetworkError())).toBe(
-            true,
+            false,
+        )
+    })
+
+    it('a dApp-driven wrong-network refusal is expected and keeps the network copy', () => {
+        const error = WalletConnectInvalidNetworkError.dappDriven('x')
+
+        expect(isExpectedError(error)).toBe(true)
+        expect(error).toBeInstanceOf(WalletConnectInvalidNetworkError)
+        expect(error.message).toBe('x')
+        expect(error.metadata.messageKey).toBe(
+            'errors.walletconnect.invalid_network_body',
         )
     })
 

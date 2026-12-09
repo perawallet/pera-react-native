@@ -1520,7 +1520,7 @@
             },
             "group_too_large": {
                 "title": "Çok fazla işlem",
-                "body": "Algorand tek seferde en fazla {{maxSize}} işlemi kabul eder. Daha az işlemle tekrar dene."
+                "body": "Algorand tek seferde en fazla {{maxSize}} işlemi kabul eder ve bu istek daha fazlasını içeriyor. Sorun devam ederse destekle iletişime geç."
             },
             "unknown_node_error": {
                 "title": "İşlem başarısız oldu",

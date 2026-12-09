@@ -78,17 +78,33 @@ export class InvalidKeyError extends KeyManagementError {
     }
 }
 
-/** A mistyped or wrong recovery phrase, not a key-store fault. */
+/**
+ * An invalid recovery phrase. Reportable by default: the kms utilities also run
+ * on phrases we generated or stored, where a bad checksum is our defect. Only
+ * the entry point that took the phrase from the user marks it expected, via
+ * {@link asUserEnteredMnemonicError}.
+ */
 export class InvalidMnemonicError extends AppError {
-    constructor(scheme: 'BIP39' | 'algo25', fault: 'checksum' | 'encoding') {
+    constructor(
+        readonly scheme: 'BIP39' | 'algo25',
+        readonly fault: 'checksum' | 'encoding',
+        options: { isUserEntered?: boolean } = {},
+    ) {
         super(`Invalid ${scheme} mnemonic ${fault}`, {
             severity: ErrorSeverity.LOW,
             category: ErrorCategory.VALIDATION,
             retryable: false,
-            expected: true,
+            expected: options.isUserEntered === true,
         })
     }
 }
+
+export const asUserEnteredMnemonicError = (error: unknown): unknown =>
+    error instanceof InvalidMnemonicError
+        ? new InvalidMnemonicError(error.scheme, error.fault, {
+              isUserEntered: true,
+          })
+        : error
 
 /**
  * A Universal Wallet whose entropy record is missing or unreadable: no passphrase

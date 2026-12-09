@@ -100,6 +100,7 @@ describe('WalletConnect v2 with no chain adapter registered', () => {
         expect(context.onError).toHaveBeenCalledWith(
             expect.objectContaining({
                 name: 'WalletConnectInvalidNetworkError',
+                metadata: expect.objectContaining({ expected: false }),
             }),
             expect.objectContaining({ pairingId: PAIRING_TOPIC }),
         )

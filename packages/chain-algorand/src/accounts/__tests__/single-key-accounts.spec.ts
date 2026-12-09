@@ -21,13 +21,14 @@ import {
 } from '@perawallet/wallet-core-accounts'
 import {
     algo25SignKeyId,
+    InvalidMnemonicError,
     mnemonicWordsToIndices,
     quantumAddressCandidates,
     PQ_DERIVATION_CANONICAL,
     PQ_DERIVATION_LEGACY,
     SeedScheme,
 } from '@perawallet/wallet-core-kms'
-import { encodeToBase64 } from '@perawallet/wallet-core-shared'
+import { encodeToBase64, isExpectedError } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../../chain-id'
 import { algorandAddressCodec } from '../address-codec'
 import { algorandAccountExists } from '../discovery'
@@ -241,6 +242,23 @@ describe('algorandSingleKeyAccounts', () => {
     })
 
     describe('importMnemonic', () => {
+        it('reports a mistyped quantum phrase as an expected error', async () => {
+            const bad = await algorandSingleKeyAccounts
+                .importMnemonic(
+                    {
+                        seed: SeedScheme.Quantum,
+                        mnemonicIndices: new Uint16Array(25),
+                        isHeld: () => false,
+                    },
+                    scope,
+                    async () => {},
+                )
+                .catch((e: unknown) => e)
+
+            expect(bad).toBeInstanceOf(InvalidMnemonicError)
+            expect(isExpectedError(bad)).toBe(true)
+        })
+
         it('imports algo25 from the minted public key without looking a key up', async () => {
             const indices = new Uint16Array(25)
             const save = vi.fn(async () => {})
