@@ -51,6 +51,7 @@ import type { Persister } from '@tanstack/react-query-persist-client'
 import { queryClient } from './providers/QueryProvider'
 import { keystoreMaintenanceDependencies } from './bootstrap/keystore-maintenance'
 import { runPasskeyAutofillBootstrap } from './bootstrap/passkey-autofill'
+import { bindMigrationOutcomeSink } from './bootstrap/migration-outcome-sink'
 import { updateQueryHeaders } from './bootstrap/query-headers'
 import { waitForStoreHydration } from './bootstrap/waitForStoreHydration'
 import { getEffectiveSupportedLocales } from './i18n/effectiveLocales'
@@ -176,6 +177,7 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                 // offline start; nothing in bootstrap needs the
                 // token, so it lands whenever it lands.
                 const { notifications } = await provider.initialize()
+                bindMigrationOutcomeSink()
                 void notifications.then(({ token }) =>
                     setFcmToken(token ?? null),
                 )

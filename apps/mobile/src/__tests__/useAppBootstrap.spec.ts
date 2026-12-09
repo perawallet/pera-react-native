@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
             this.failedIds = failedIds
         }
     }
+    const bindMigrationOutcomeSink = vi.fn()
     const provider = {
         initialize: vi.fn(),
         database: {},
@@ -53,6 +54,7 @@ const mocks = vi.hoisted(() => {
     }
     return {
         provider,
+        bindMigrationOutcomeSink,
         KeystoreHydrationError,
         runKeystoreMaintenance: vi.fn(),
         getProvider: vi.fn(() => provider),
@@ -125,6 +127,10 @@ vi.mock('expo-splash-screen', () => ({
 
 vi.mock('../providers/QueryProvider', () => ({
     queryClient: {},
+}))
+
+vi.mock('../bootstrap/migration-outcome-sink', () => ({
+    bindMigrationOutcomeSink: mocks.bindMigrationOutcomeSink,
 }))
 
 vi.mock('../bootstrap/passkey-autofill', () => ({
@@ -208,6 +214,8 @@ describe('useAppBootstrap', () => {
             passkeySplit: { split: [], normalized: [], failed: [] },
             failedDecodeIds: [],
         })
+        mocks.bindMigrationOutcomeSink.mockClear()
+        mocks.provider.initialize.mockClear()
         mocks.initializeDatabase.mockResolvedValue(undefined)
         mocks.seedNativeAssets.mockResolvedValue(undefined)
         mocks.hydrateAccountChainStates.mockResolvedValue(undefined)
@@ -302,6 +310,31 @@ describe('useAppBootstrap', () => {
         expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1)
         expect(result.current.bootstrapped).toBe(false)
         expect(result.current.initError).toBeNull()
+    })
+
+    it('binds the migration outcome sink after provider.initialize() resolves', async () => {
+        renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.bindMigrationOutcomeSink).toHaveBeenCalledOnce()
+        expect(
+            mocks.provider.initialize.mock.invocationCallOrder[0],
+        ).toBeLessThan(
+            mocks.bindMigrationOutcomeSink.mock.invocationCallOrder[0],
+        )
+    })
+
+    it('does not bind the migration outcome sink when provider.initialize() rejects', async () => {
+        mocks.provider.initialize.mockRejectedValue(new Error('boom'))
+        renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(mocks.bindMigrationOutcomeSink).not.toHaveBeenCalled()
     })
 
     it('sets initError and hides splash when provider.initialize() rejects', async () => {

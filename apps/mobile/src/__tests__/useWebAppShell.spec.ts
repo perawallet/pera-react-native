@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
     getCurrentApproval: vi
         .fn<() => Promise<{ requestId: string; kind: string } | null>>()
         .mockResolvedValue(null),
+    bindMigrationOutcomeSink: vi.fn(),
     platformInitialize: vi
         .fn<() => Promise<{ token: string | undefined }>>()
         .mockResolvedValue({ token: undefined }),
@@ -92,6 +93,10 @@ vi.mock('@perawallet/wallet-core-accounts', async importOriginal => {
         backfillAccountRecords: () => mocks.backfillAccountRecords(),
     }
 })
+
+vi.mock('../bootstrap/migration-outcome-sink', () => ({
+    bindMigrationOutcomeSink: mocks.bindMigrationOutcomeSink,
+}))
 
 vi.mock('@perawallet/wallet-extension-provider', async importOriginal => {
     const original =
@@ -222,6 +227,7 @@ describe('useWebAppShell', () => {
         mocks.getCurrentApproval.mockResolvedValue(null)
         mocks.hydratePasskeySetup.mockResolvedValue(undefined)
         mocks.platformInitialize.mockResolvedValue({ token: undefined })
+        mocks.bindMigrationOutcomeSink.mockClear()
         mocks.checkLegacyMaterial.mockResolvedValue({
             reminted: 0,
             unrecoverable: [],
@@ -240,6 +246,29 @@ describe('useWebAppShell', () => {
         await flush()
         expect(mocks.platformInitialize).toHaveBeenCalledOnce()
         expect(mocks.keystoreReady).not.toHaveBeenCalled()
+    })
+
+    it('binds the migration outcome sink once the platform services have initialized', async () => {
+        mocks.surface = 'popup'
+        mocks.isInitialized = true
+        mocks.isUnlocked = false
+        let resolveInit: (value: {
+            token: string | undefined
+        }) => void = () => {}
+        mocks.platformInitialize.mockReturnValue(
+            new Promise(resolve => {
+                resolveInit = resolve
+            }),
+        )
+
+        renderHook(() => useWebAppShell())
+        await flush()
+        expect(mocks.bindMigrationOutcomeSink).not.toHaveBeenCalled()
+
+        resolveInit({ token: undefined })
+        await flush()
+
+        expect(mocks.bindMigrationOutcomeSink).toHaveBeenCalledOnce()
     })
 
     it('initializes platform services only once across re-renders', async () => {
