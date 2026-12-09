@@ -122,54 +122,9 @@ The native modules return one of these maps, and `parseBridgedRead` decodes it:
 { "status": "read", "value": … }  |  { "status": "absent" }  |  { "status": "failed", "reason": "<ReadFailureReason>" }
 ```
 
-Bytes cross as base64 inside a `read` value: `BridgeMap.putRead` (Swift) and `putBytesOrNull` (Kotlin).
-A bare base64 string or `null` is not a read and decodes as `failed`/`unknown` on iOS.
-
-### Native mapping
-
-| Result          | Source                                                                                                                                                                                                                                                                |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `absent`        | `errSecItemNotFound`, or a missing file, table, row, preference or NULL column                                                                                                                                                                                        |
-| `locked`        | `errSecInteractionNotAllowed`, `errSecUserCanceled`, `errSecAuthFailed`, `UserNotAuthenticatedException`                                                                                                                                                              |
-| `undecryptable` | `AEADBadTagException`, `KeyPermanentlyInvalidatedException`, any other `GeneralSecurityException` on decrypt, ciphertext present but its key missing                                                                                                                  |
-| `corrupt`       | Wrong length, a JSON, plist or base64 decode failure, a Keychain result that is not data, SQLite `CORRUPT`, `NOTADB`, `FORMAT` or `ERROR` (a missing column), `SQLiteDatabaseCorruptException`                                                                        |
-| `unavailable`   | `errSecMissingEntitlement`, `errSecNoAccessForItem` (wrong access group), SQLite `CANTOPEN`, `BUSY`, `LOCKED`, `IOERR`, `PERM`, `AUTH`, `READONLY`, `NOMEM` or `FULL`, `SQLiteCantOpenDatabaseException`, `IOException`, a store that is present but cannot be opened |
-| `unknown`       | Anything else                                                                                                                                                                                                                                                         |
-
-Every iOS Keychain query carries a non-interactive `LAContext`, so an item behind biometrics reads
-`locked` instead of prompting. SQLite codes are judged on the primary code (`code & 0xff`). A table the
-store never had is `absent`; a row loop that does not end in `SQLITE_DONE` is `failed`, never a shorter list.
-
-### What JS receives
-
-`LegacyMigrationData` (`extensions/platform/src/migration/models/index.ts`) types `secretKey`,
-`entropy`, `privateKey` and `auth.pin` as `ReadResult<Uint8Array>`, and carries a `reads` report with a
-`ReadResult<number>` per store-level collection, the candidate stores, the selected store and the
-skipped-row counts. `extensions/platform-react-native/src/services/migration.ts` decodes by `sourcePlatform`:
-
-- **iOS** decodes every secret and collection with `parseBridgedRead`. `reads` is required: a payload
-  without a valid one, or whose `reads.accounts` failed, rejects with `LegacyStoreReadError` before any
-  secret is decoded, and `runMigration` defers with that error's reason.
-- **Android** sends bare base64 or `null`, which decode as `read` and `absent`, with `reads: null`.
-
-An account `type` the reader did not understand is `unknown` and counted in `reads.accountTypes`;
-nothing defaults it to `standard`. A consumer that only routes an account treats a `failed` key as a
-missing one; a consumer that decides a deletion treats it as "may hold a key".
-
-### Store selection (iOS)
-
-Pera 6 may have its store in the app sandbox (before 6.8.0) or the App Group, and an empty one can sit
-beside the real one. `LegacyStoreSelection` inspects every candidate and counts its accounts; the first
-match wins:
-
-1. A candidate that failed: nothing is selected and `accounts` is that failure.
-2. More than one candidate with accounts: nothing is selected and `accounts` is `failed`/`unknown`.
-3. Exactly one with accounts: that store.
-4. Otherwise the first store with no accounts.
-5. Otherwise nothing, and `accounts` is `absent`.
-
-With nothing selected, every store-level read and `auth.pin` repeat the `accounts` status.
-`resolve()` and `hasLegacyData()` stay presence-based.
+Bytes cross as base64 inside a `read` value. How each platform maps its errors onto these results,
+what JS receives and how iOS picks the Pera 6 store are in the
+[migration native module's README](../apps/mobile/native-modules/migration/README.md).
 
 ## Outcome reporter
 
