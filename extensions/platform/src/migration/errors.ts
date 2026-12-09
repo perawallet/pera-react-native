@@ -24,7 +24,7 @@ import type { LegacyStoreCandidate } from './models'
 export class LegacyStoreReadError extends AppError {
     readonly reason: ReadFailureReason
 
-    /** Empty when `reads` was malformed; otherwise says which stores hold accounts. */
+    /** Empty when `reads` was malformed, and always on Android, which has no store candidates; otherwise says which stores hold accounts. */
     readonly storeCandidates: LegacyStoreCandidate[]
 
     constructor(
