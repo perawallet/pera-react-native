@@ -86,6 +86,19 @@ const SECOND_ALGORAND_SENDER: WalletAccount = {
 const UNHELD_ALGORAND_ADDRESS =
     'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY5HFKQ'
 
+// Hardhat account #2.
+const SECOND_ETHEREUM_SENDER: WalletAccount = {
+    id: 'eth-second',
+    custody: { kind: 'local', seed: 'bip39', hd: { account: 1, keyIndex: 0 } },
+    chains: {
+        ethereum: {
+            address: '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC',
+            keyPairId: 'eth-second-key',
+        },
+    },
+    name: 'Second eth sender',
+} as WalletAccount
+
 type DeepLinkDispatch = ReturnType<typeof useDeepLink>['handleDeepLink']
 const captured: { handleDeepLink: Optional<DeepLinkDispatch> } = {
     handleDeepLink: undefined,
@@ -266,6 +279,44 @@ describe('Flow: deeplinks route by their own chain', () => {
             )
             expect(useSendFundsStore.getState().destination).toBe(
                 ALGORAND_RECEIVER,
+            )
+            expect(openedSheets()).toEqual([SendFundsContent])
+        })
+    })
+
+    describe('Given two Ethereum accounts are held and the second is selected', () => {
+        beforeEach(() => {
+            holdAccounts(
+                [ETHEREUM_SENDER, SECOND_ETHEREUM_SENDER],
+                'eth-second',
+            )
+        })
+
+        // dApps often send a lowercase address; the wallet stores the EIP-55
+        // form, so the match has to go through the chain's address codec.
+        it('When an Ethereum transfer link names the first in lowercase, then the send opens from the first account', async () => {
+            await scan(
+                `perawallet://app/asset-transfer/?chain=eip155:1&receiverAddress=${RECEIVER}&amount=0&senderAddress=${ETHEREUM_SENDER_ADDRESS.toLowerCase()}`,
+            )
+
+            expect(useAccountsStore.getState().selectedAccountId).toBe(
+                'eth-sender',
+            )
+            const send = useSendFundsStore.getState()
+            expect(send.chainId).toBe('ethereum')
+            expect(send.destination).toBe(RECEIVER)
+            expect(openedSheets()).toEqual([SendFundsContent])
+        })
+
+        // Guards the case above: without a named sender, the selected second
+        // account is the one that sends.
+        it('When the same link names no sender, then the send opens from the selected account', async () => {
+            await scan(
+                `perawallet://app/asset-transfer/?chain=eip155:1&receiverAddress=${RECEIVER}&amount=0`,
+            )
+
+            expect(useAccountsStore.getState().selectedAccountId).toBe(
+                'eth-second',
             )
             expect(openedSheets()).toEqual([SendFundsContent])
         })
