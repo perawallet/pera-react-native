@@ -150,16 +150,18 @@ crosses as a bridged read. Both are decoded in `extensions/platform-react-native
 MigrationMechanism   = 'sqlite' | 'persisted-store' | 'keystore' | 'legacy-import' | 'legacy-wipe'
 MigrationOperation   = 'run' | 'delete' | 'snapshot' | 'restore' | 'release'
 MigrationOutcome     = 'applied' | 'skipped' | 'deferred' | 'failed' | 'refused'
-MigrationAccountKind = 'hd' | 'standalone' | 'post-quantum' | 'hardware' | 'multisig' | 'watch'
+MigrationAccountKind = 'hd' | 'single-key' | 'post-quantum' | 'hardware' | 'multisig' | 'watch'
 MigrationCounts      = { seen, changed, downgraded, failed, refused: number }
 MigrationOutcomeEvent = {
   mechanism: MigrationMechanism; migrationId: MigrationId; operation: MigrationOperation
   counts?: Partial<MigrationCounts>; accounts?: Partial<Record<MigrationAccountKind, number>>
-} & ({ outcome: 'applied' } | { outcome: Exclude<MigrationOutcome, 'applied'>; reason: MigrationReason })
+} & MigrationOutcomeResult
 MigrationOutcomeSink = (event: MigrationOutcomeEvent) => void
 ```
 
-`MigrationReason` is `ReadFailureReason` plus the reasons below, by outcome:
+`MigrationOutcomeResult` pairs each outcome with the reasons its row below allows, so a `skipped` cannot
+say `threw`. `accounts` counts by custody: a `local` account with no seed is `single-key`. The reasons are
+`ReadFailureReason` plus those below, by outcome:
 
 | Outcome    | Reasons                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------- |
@@ -179,7 +181,7 @@ Functions:
   `migration:<mechanism>:<migrationId>:<operation>:<outcome>:<reason|none>`.
 - `migrationId(value: string): MigrationId` throws unless `value` matches
   `/^[a-z0-9][a-z0-9_./-]{0,79}$/i`. `MigrationId` is a branded string and casting to it is banned, as
-  for `I18nKey` (`i18nKey` in `@perawallet/wallet-core-chain-contract`). The argument is built only
+  for `I18nKey` (`i18nKey` in `@perawallet/wallet-core-chain-contract`), by `pera/no-migration-id-cast`. The argument is built only
   from code constants.
 
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
