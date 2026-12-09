@@ -207,7 +207,9 @@ export const useDeleteAllData = (): UseDeleteAllDataResult => {
             logger.error('Failed to clear database', { error: e })
         }
 
-        // 9. Remove legacy (v6) migration data + sentinel so a re-upgrade starts clean
+        // 9. Remove legacy (v6) migration data + sentinel so a re-upgrade starts clean.
+        // Deliberately not behind the legacy-wipe flag: a full wipe the user asked
+        // for, duress included, must remove the Pera 6 copy too.
         try {
             await getProvider().migration.resetLegacyData()
         } catch (e) {

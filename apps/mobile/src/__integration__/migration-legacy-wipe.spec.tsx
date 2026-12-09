@@ -23,6 +23,7 @@ import {
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
+import { wipeMigratedLegacyData } from '@perawallet/wallet-core-migrate'
 import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { createEmptyLegacyMigrationData } from '@perawallet/wallet-extension-platform/test-utils'
@@ -149,9 +150,10 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
         )
         const wipeStore = vi.spyOn(getProvider().migration, 'wipeLegacyData')
 
-        renderHook(() => useLegacyDataWipe({ isEnabled: true, delayMs: 0 }))
+        await expect(
+            wipeMigratedLegacyData(getProvider().migration, 'algorand'),
+        ).resolves.toBe('disabled')
 
-        await new Promise(resolve => setTimeout(resolve, 50))
         expect(wipeOrphans).not.toHaveBeenCalled()
         expect(wipeStore).not.toHaveBeenCalled()
     })

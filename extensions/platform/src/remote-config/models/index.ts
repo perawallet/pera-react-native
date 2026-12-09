@@ -64,8 +64,8 @@ export const RemoteConfigDefaults: Readonly<
     // IOS_ICLOUD_CONTAINER_ID shows the iCloud row and fails it at write time.
     enable_backup_credentials_cloud_storage: false,
     pera_7_migration: false,
-    // Kill switch for deleting the Pera 6 store after import. Off until the
-    // wipe's safety checks are trusted; the store is the only fallback copy.
+    // Remote kill switch: the Pera 6 store is the only fallback copy of a key
+    // the import missed, and deleting it cannot be undone.
     pera_7_legacy_wipe: false,
     force_platform_age_gate: false,
     // JSON map of source-currency symbol -> max fraction digits, extending the

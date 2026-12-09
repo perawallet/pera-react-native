@@ -146,7 +146,8 @@ const isStillBlocked = (
  * Deletes the Pera 6 store (keys, HD entropy, PIN) once every migration step
  * is at its target version and nothing in it is still needed to recover an
  * account. With no store, deletes any Pera 6 secrets it left behind. Never
- * throws: any failure leaves the data for the next launch.
+ * throws: any failure leaves the data for the next launch. While the remote
+ * wipe flag is off it does nothing and returns `'disabled'`.
  */
 export const wipeMigratedLegacyData = async (
     migration: MigrationService,
