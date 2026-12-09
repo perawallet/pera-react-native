@@ -16,10 +16,28 @@ import {
     type IntegritySnapshot,
 } from '@perawallet/wallet-core-browser-runtime'
 import {
+    readIntegrityToken,
+    waitForIntegrityToken,
+} from '@perawallet/wallet-core-shared'
+import {
+    hasIntegrityCredential,
     nextIntegrityDerivationAt,
     subscribeToIntegrityReady,
     useIntegrityAccessStore,
 } from '../useIntegrityAccessStore.web'
+
+const flags = vi.hoisted(() => ({ bearer: true, apiKey: '' }))
+
+vi.mock('@perawallet/wallet-core-config', () => ({
+    config: {
+        get webIntegrityBearerEnabled() {
+            return flags.bearer
+        },
+        get backendAPIKey() {
+            return flags.apiKey
+        },
+    },
+}))
 
 const NOW = 1_800_000_000_000
 
@@ -167,5 +185,39 @@ describe('nextIntegrityDerivationAt', () => {
 
     it('is null when nothing is due', () => {
         expect(nextIntegrityDerivationAt(EMPTY, null, NOW)).toBeNull()
+    })
+})
+
+describe('hasIntegrityCredential', () => {
+    beforeEach(() => {
+        flags.bearer = true
+        flags.apiKey = ''
+        vi.mocked(readIntegrityToken).mockReturnValue(null)
+        vi.mocked(waitForIntegrityToken).mockClear()
+    })
+
+    it('is false when the bearer is the only credential and no token arrived', async () => {
+        await expect(hasIntegrityCredential()).resolves.toBe(false)
+        expect(waitForIntegrityToken).toHaveBeenCalledTimes(1)
+    })
+
+    it('is true once a token is held', async () => {
+        vi.mocked(readIntegrityToken).mockReturnValue('header.payload.sig')
+
+        await expect(hasIntegrityCredential()).resolves.toBe(true)
+    })
+
+    it('is true without waiting when the token is not the credential', async () => {
+        flags.bearer = false
+
+        await expect(hasIntegrityCredential()).resolves.toBe(true)
+        expect(waitForIntegrityToken).not.toHaveBeenCalled()
+    })
+
+    it('is true without waiting when an API key is baked in', async () => {
+        flags.apiKey = 'dev-key'
+
+        await expect(hasIntegrityCredential()).resolves.toBe(true)
+        expect(waitForIntegrityToken).not.toHaveBeenCalled()
     })
 })

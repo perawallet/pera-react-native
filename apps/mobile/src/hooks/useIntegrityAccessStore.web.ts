@@ -15,7 +15,12 @@ import {
     INTEGRITY_PENDING_GRACE_MS,
     type IntegritySnapshot,
 } from '@perawallet/wallet-core-browser-runtime'
-import type { Nullable } from '@perawallet/wallet-core-shared'
+import { config } from '@perawallet/wallet-core-config'
+import {
+    readIntegrityToken,
+    waitForIntegrityToken,
+    type Nullable,
+} from '@perawallet/wallet-core-shared'
 
 // Session facts mirrored from the service worker, which is their only writer;
 // nothing here is persisted.
@@ -78,6 +83,18 @@ export const subscribeToIntegrityReady = (onReady: () => void): (() => void) =>
     useIntegrityAccessStore.subscribe((state, previous) => {
         if (state.readyEpoch !== previous.readyEpoch) onReady()
     })
+
+/**
+ * Whether a guarded Pera request would carry a credential, after waiting for a
+ * token already on its way. Without one the backend can only answer 401.
+ */
+export const hasIntegrityCredential = async (): Promise<boolean> => {
+    if (!config.webIntegrityBearerEnabled || config.backendAPIKey.length > 0) {
+        return true
+    }
+    await waitForIntegrityToken()
+    return readIntegrityToken() !== null
+}
 
 /**
  * The next moment the derived state can change with no new fact from the
