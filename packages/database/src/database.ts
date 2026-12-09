@@ -56,13 +56,17 @@ type InitializationRun = { promise: Promise<void>; upgrade: UpgradeSignal }
 
 // Android can remount the app root mid-upgrade; a second migrator's BEGIN would land inside the first's open transaction.
 let activeInitialization: Nullable<InitializationRun> = null
+// Bumped by reset and delete, so a run they orphaned can't install its handle or migrate under the next run.
+let generation = 0
 
 const runInitialization = async (
     database: DatabaseService,
     recovery: InitializeDatabaseOptions['recovery'],
     upgrade: UpgradeSignal,
 ): Promise<void> => {
+    const startedIn = generation
     const db = await database.getDatabase(DATABASE_NAME)
+    if (startedIn !== generation) return
 
     instance = db
     await runMigrations(db, migrations, {
@@ -81,7 +85,9 @@ const runInitialization = async (
 /**
  * A call made while an earlier one is still running joins it: it settles with
  * that run, its `onUpgradeStart` fires when (or at once if) that run's upgrade
- * started, and its `database` and `recovery` are ignored.
+ * started, and its `database` and `recovery` are ignored. `resetDatabase` and
+ * `deleteDatabase` drop the shared run, so the next call starts a fresh one;
+ * `clearDatabase` keeps the connection and leaves it alone.
  */
 export const initializeDatabase = (
     database: DatabaseService,
@@ -123,6 +129,7 @@ export const getDatabase = (): Database => {
 }
 
 export const resetDatabase = (): void => {
+    generation += 1
     instance = null
     activeInitialization = null
 }
@@ -130,6 +137,7 @@ export const resetDatabase = (): void => {
 export const deleteDatabase = async (
     databaseService: DatabaseService,
 ): Promise<void> => {
+    generation += 1
     await databaseService.delete(DATABASE_NAME)
     instance = null
     activeInitialization = null

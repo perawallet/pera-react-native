@@ -49,6 +49,12 @@ const isDappConnectEnabled = (chainId: ChainId): boolean => {
 }
 
 let runtime: Nullable<ConnectionsRuntime> = null
+type HolderKind = 'delivery' | 'registry' | 'boot'
+const holders: Record<HolderKind, number> = {
+    delivery: 0,
+    registry: 0,
+    boot: 0,
+}
 
 /**
  * Built once per JS runtime: Android recreates the React tree inside a live
@@ -115,6 +121,28 @@ export const getConnectionsRuntime = (): ConnectionsRuntime => {
     runtime = { registry, v1Handler }
     setConnectionsRuntimeReset(() => {
         runtime = null
+        holders.delivery = 0
+        holders.registry = 0
+        holders.boot = 0
     })
     return runtime
+}
+
+/**
+ * The runtime outlives any one provider mount, and an Android remount can run
+ * the new tree's effects before the old tree's cleanups. The returned release
+ * is idempotent and reports whether it was the last holder of that kind, so
+ * only the last one clears the shared delivery slot or active registry, or
+ * tears the registry down. A wipe re-boots the sole boot holder, which
+ * releases as last and so still tears down.
+ */
+export const retainConnectionsRuntime = (kind: HolderKind): (() => boolean) => {
+    holders[kind] += 1
+    let released = false
+    return () => {
+        if (released) return false
+        released = true
+        holders[kind] -= 1
+        return holders[kind] === 0
+    }
 }

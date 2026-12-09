@@ -22,6 +22,7 @@ import { logger, type Nullable } from '@perawallet/wallet-core-shared'
 // lanekeep-ignore-next-line pera/no-wc-imports-in-connections-module reason: the legacy v1 import is a boot step of the composition root, not a protocol decision
 import { importLegacyConnections } from '@perawallet/wallet-core-walletconnect'
 import { getKeystore, getProvider } from '@perawallet/wallet-extension-provider'
+import { retainConnectionsRuntime } from './connectionsRuntime'
 
 // The importer and `migrateWalletConnect` both dedupe against a `store.list()`
 // snapshot, so the migration gate is what keeps them from running concurrently.
@@ -31,7 +32,10 @@ export const useConnectionsBoot = (registry: ConnectionRegistry): void => {
     // pairs the clear with a set.
     useEffect(() => {
         setActiveConnectionRegistry(registry, getProvider().connections.store)
-        return () => setActiveConnectionRegistry(null)
+        const release = retainConnectionsRuntime('registry')
+        return () => {
+            if (release()) setActiveConnectionRegistry(null)
+        }
     }, [registry])
 
     const { isChecking, needsMigration } = useNeedsMigration()
@@ -44,6 +48,7 @@ export const useConnectionsBoot = (registry: ConnectionRegistry): void => {
         bootStartedRef.current = true
 
         let cancelled = false
+        const releaseBoot = retainConnectionsRuntime('boot')
 
         void bootConnections({
             registry,
@@ -77,11 +82,13 @@ export const useConnectionsBoot = (registry: ConnectionRegistry): void => {
             // A full data wipe reopens the migration gate while this stays
             // mounted; tearing down and resetting the guard lets the next
             // pass boot this same registry instance again.
-            void registry.teardown().catch((error: unknown) => {
-                logger.error('Connections registry teardown failed', {
-                    error,
+            if (releaseBoot()) {
+                void registry.teardown().catch((error: unknown) => {
+                    logger.error('Connections registry teardown failed', {
+                        error,
+                    })
                 })
-            })
+            }
             bootStartedRef.current = false
         }
     }, [isChecking, needsMigration, registry])

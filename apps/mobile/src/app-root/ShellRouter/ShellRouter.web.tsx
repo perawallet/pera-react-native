@@ -162,6 +162,7 @@ export const ShellRouter = (): React.JSX.Element => {
                 <EmptyView
                     title={t('app.initialization_failed.title')}
                     body={t('app.initialization_failed.body')}
+                    shouldTruncateBody={false}
                 />
             )
         }

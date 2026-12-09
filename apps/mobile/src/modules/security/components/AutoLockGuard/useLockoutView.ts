@@ -30,27 +30,34 @@ export const useLockoutView = ({
     const [isConfirmingReset, setIsConfirmingReset] = useState(false)
     const [isResetting, setIsResetting] = useState(false)
     // The wipe has no re-entry guard, and a state flag is stale until the next
-    // render, so a second slide in the same frame needs a ref.
+    // render, so both guards on the wipe read refs.
+    const isConfirmingRef = useRef(false)
     const isResettingRef = useRef(false)
 
-    const requestReset = useCallback(() => setIsConfirmingReset(true), [])
+    const requestReset = useCallback(() => {
+        isConfirmingRef.current = true
+        setIsConfirmingReset(true)
+    }, [])
     const cancelReset = useCallback(() => {
         if (isResettingRef.current) return
+        isConfirmingRef.current = false
         setIsConfirmingReset(false)
     }, [])
     const confirmReset = useCallback(async () => {
-        if (!isConfirmingReset || isResettingRef.current) return
+        if (!isConfirmingRef.current || isResettingRef.current) return
         isResettingRef.current = true
         setIsResetting(true)
         try {
             await onResetData?.()
         } catch {
-            // The wipe failed and the view is still up: let the user retry or cancel.
+            // onResetData is expected to settle on its own (the app's unlocks
+            // even when the wipe fails); this only keeps a rejection from
+            // leaving the slide stuck.
         } finally {
             isResettingRef.current = false
             setIsResetting(false)
         }
-    }, [isConfirmingReset, onResetData])
+    }, [onResetData])
 
     return {
         isConfirmingReset,

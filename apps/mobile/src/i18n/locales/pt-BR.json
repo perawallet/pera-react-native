@@ -1520,7 +1520,7 @@
             },
             "group_too_large": {
                 "title": "Transações demais",
-                "body": "A Algorand aceita no máximo {{maxSize}} transações de uma vez. Tente de novo com menos."
+                "body": "A Algorand aceita no máximo {{maxSize}} transações de uma vez, e esta solicitação tem mais. Se continuar acontecendo, fale com o suporte."
             },
             "unknown_node_error": {
                 "title": "A transação falhou",

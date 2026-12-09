@@ -1520,7 +1520,7 @@
             },
             "group_too_large": {
                 "title": "Demasiadas transacciones",
-                "body": "Algorand acepta como máximo {{maxSize}} transacciones a la vez. Inténtalo de nuevo con menos."
+                "body": "Algorand acepta como máximo {{maxSize}} transacciones a la vez y esta solicitud tiene más. Si sigue ocurriendo, contacta con soporte."
             },
             "unknown_node_error": {
                 "title": "Transacción fallida",

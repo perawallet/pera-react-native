@@ -266,7 +266,7 @@ export const createV1ProposalHandlers = (deps: {
                 abandonDeclinedPairing(clientId, connector)
             }
             reportError(
-                new WalletConnectInvalidNetworkError(),
+                WalletConnectInvalidNetworkError.dappDriven(),
                 pairingScope(clientId),
             )
             return

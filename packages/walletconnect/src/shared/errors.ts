@@ -91,8 +91,17 @@ export class WalletConnectPermissionError extends WalletConnectError {
     }
 }
 
+/**
+ * Reportable by default: some sites throw it on a registry or adapter invariant
+ * failure, which is our defect. Sites where the dApp or the user picked the
+ * wrong network use {@link WalletConnectInvalidNetworkError.dappDriven}.
+ */
 export class WalletConnectInvalidNetworkError extends WalletConnectError {
-    constructor(message?: string, originalError?: Error) {
+    constructor(
+        message?: string,
+        originalError?: Error,
+        options: { isDappDriven?: boolean } = {},
+    ) {
         super(
             message ??
                 "The network doesn't match with the network your app is currently connected to.",
@@ -101,9 +110,15 @@ export class WalletConnectInvalidNetworkError extends WalletConnectError {
                 messageKey: i18nKey(
                     'errors.walletconnect.invalid_network_body',
                 ),
-                expected: true,
+                expected: options.isDappDriven === true,
             },
         )
+    }
+
+    static dappDriven(message?: string): WalletConnectInvalidNetworkError {
+        return new WalletConnectInvalidNetworkError(message, undefined, {
+            isDappDriven: true,
+        })
     }
 }
 

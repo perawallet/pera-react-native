@@ -150,8 +150,8 @@ describe('validateEthereumSendTransaction', () => {
         expect(validate(ok)).toMatchObject({ ok: true })
     })
 
-    it.each(['1', 1.5, -1, 2 ** 53, Number.NaN])(
-        'refuses a chainId that is not a hex quantity or a safe non-negative integer: %s',
+    it.each(['1', 1.5, -1, 2 ** 53, Number.NaN, Number.POSITIVE_INFINITY])(
+        'refuses a chainId given as a decimal string, fractional, negative, unsafe, NaN or infinite number: %s',
         chainId => {
             expect(validate({ ...ok, chainId })).toMatchObject({
                 ok: false,
@@ -388,7 +388,7 @@ describe('validateEthereumSendTransaction', () => {
         })
     })
 
-    it.each(['0x5', 'two', 5, 3, 4, 2.5, '0x'])(
+    it.each(['0x5', 'two', 5, 3, 4, 2.5, -1, 2 ** 53, '0x'])(
         'refuses any other type: %s',
         type => {
             expect(validate({ ...ok, type })).toMatchObject({
