@@ -972,6 +972,186 @@ describe('RNMigrationService', () => {
                 expect(logged).toContain('address_database: read')
             })
 
+            test('Android: an unopenable address_database rejects with reason corrupt and names the failed file', async () => {
+                const raw = buildRawPayload({
+                    sourcePlatform: 'android',
+                    reads: buildRawAndroidReads({
+                        accounts: bridgedFailed('corrupt'),
+                        android: {
+                            databases: [
+                                {
+                                    dbName: 'address_database',
+                                    schemaVersion: bridgedFailed('corrupt'),
+                                },
+                            ],
+                            preSixxAccounts: BRIDGED_ABSENT,
+                            skippedAccountRows: {
+                                addressDatabase: 0,
+                                hdSeeds: 0,
+                                preSixxBlob: 0,
+                            },
+                        },
+                    }),
+                })
+                nativeModulesMock.LegacyMigration = createNativeModule({
+                    getLegacyData: vi.fn().mockResolvedValue(raw),
+                })
+
+                const error = await service.getLegacyData().catch(e => e)
+
+                expect(error).toBeInstanceOf(LegacyStoreReadError)
+                expect(error.reason).toBe('corrupt')
+                expect(JSON.stringify(loggerMock.error.mock.calls)).toContain(
+                    'address_database: failed',
+                )
+            })
+
+            test.each(['missing', 'invalidated'])(
+                'Android: a %s Keystore key fails every encrypted key as undecryptable and leaves watch keys absent',
+                async () => {
+                    const data = await decodeWith(
+                        buildRawPayload({
+                            sourcePlatform: 'android',
+                            reads: buildRawAndroidReads(),
+                            auth: { pin: bridgedFailed('undecryptable') },
+                            accounts: [
+                                buildRawAccount({
+                                    address: 'STD',
+                                    secretKey: bridgedFailed('undecryptable'),
+                                }),
+                                buildRawAccount({
+                                    address: 'WATCH',
+                                    type: 'watch',
+                                    secretKey: BRIDGED_ABSENT,
+                                }),
+                            ],
+                            hdWallets: [
+                                {
+                                    walletId: 'W1',
+                                    name: null,
+                                    entropy: bridgedFailed('undecryptable'),
+                                    keys: [
+                                        {
+                                            address: 'K1',
+                                            account: 0,
+                                            change: 0,
+                                            keyIndex: 0,
+                                            derivationType: 32,
+                                            privateKey:
+                                                bridgedFailed('undecryptable'),
+                                        },
+                                    ],
+                                },
+                            ],
+                        }),
+                    )
+
+                    expect(data.accounts.map(a => a.secretKey)).toEqual([
+                        readFailed('undecryptable'),
+                        readAbsent(),
+                    ])
+                    expect(data.hdSeeds[0].entropy).toEqual(
+                        readFailed('undecryptable'),
+                    )
+                    expect(data.hdSeeds[0].keys[0].privateKey).toEqual(
+                        readFailed('undecryptable'),
+                    )
+                    expect(data.auth.pin).toEqual(readFailed('undecryptable'))
+                },
+            )
+
+            test('Android: a corrupt pre-6 blob rejects with reason corrupt', async () => {
+                const raw = buildRawPayload({
+                    sourcePlatform: 'android',
+                    reads: buildRawAndroidReads({
+                        accounts: bridgedFailed('corrupt'),
+                        android: {
+                            databases: [],
+                            preSixxAccounts: bridgedFailed('corrupt'),
+                            skippedAccountRows: {
+                                addressDatabase: 0,
+                                hdSeeds: 0,
+                                preSixxBlob: 0,
+                            },
+                        },
+                    }),
+                })
+                nativeModulesMock.LegacyMigration = createNativeModule({
+                    getLegacyData: vi.fn().mockResolvedValue(raw),
+                })
+
+                const error = await service.getLegacyData().catch(e => e)
+
+                expect(error).toBeInstanceOf(LegacyStoreReadError)
+                expect(error.reason).toBe('corrupt')
+            })
+
+            test('Android: a partly parseable pre-6 blob resolves and reports what was lost', async () => {
+                const data = await decodeWith(
+                    buildRawPayload({
+                        sourcePlatform: 'android',
+                        reads: buildRawAndroidReads({
+                            accounts: bridgedRead(3),
+                            android: {
+                                databases: [],
+                                preSixxAccounts: bridgedRead(3),
+                                skippedAccountRows: {
+                                    addressDatabase: 0,
+                                    hdSeeds: 0,
+                                    preSixxBlob: 3,
+                                },
+                            },
+                        }),
+                    }),
+                )
+
+                expect(data.reads?.android?.preSixxAccounts).toEqual(
+                    readValue(3),
+                )
+                expect(
+                    data.reads?.android?.skippedAccountRows.preSixxBlob,
+                ).toBe(3)
+            })
+
+            test('Android: the summary log carries the database labels and no key material', async () => {
+                const keyBytes = new Uint8Array(64).fill(0xcd)
+                const keyB64 = Buffer.from(keyBytes).toString('base64')
+                const keyHex = Buffer.from(keyBytes).toString('hex')
+                const pinDigits = '735108'
+
+                await decodeWith(
+                    buildRawPayload({
+                        sourcePlatform: 'android',
+                        reads: buildRawAndroidReads(),
+                        auth: {
+                            pin: bridgedRead(
+                                Buffer.from(pinDigits).toString('base64'),
+                            ),
+                        },
+                        accounts: [
+                            buildRawAccount({
+                                secretKey: bridgedRead(keyB64),
+                            }),
+                        ],
+                    }),
+                )
+
+                const summaryCall = loggerMock.info.mock.calls.find(call =>
+                    String(call[0]).includes('decoded'),
+                )
+                expect(JSON.stringify(summaryCall)).toContain(
+                    'address_database: read',
+                )
+                const logged = JSON.stringify([
+                    ...loggerMock.info.mock.calls,
+                    ...loggerMock.warn.mock.calls,
+                    ...loggerMock.error.mock.calls,
+                ])
+                expect(logged).not.toContain(keyB64)
+                expect(logged).not.toContain(keyHex)
+                expect(logged).not.toContain(pinDigits)
+            })
+
             test.each([
                 ['missing', undefined],
                 ['without the android section', buildRawReads()],
