@@ -1249,6 +1249,7 @@
             "progress_hint": "Isso pode levar mais de um minuto em backups com muitas contas. Não feche a Pera até terminar.",
             "error_not_found": "Nenhum backup encontrado para essas credenciais.",
             "error_invalid_credentials": "Frase de backup ou chave de criptografia incorreta.",
+            "error_invalid_encryption_key": "Esta chave de criptografia está incompleta ou é inválida. Confira com a chave que você salvou.",
             "error_unknown": "Algo deu errado. Tente novamente.",
             "success": "Backup restaurado",
             "partial_success": "Não foi possível restaurar completamente {{count}} contas.",

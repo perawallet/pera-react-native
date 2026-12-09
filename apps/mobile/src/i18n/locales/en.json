@@ -1249,6 +1249,7 @@
             "progress_hint": "This can take over a minute for backups with many accounts. Keep Pera open until it’s done.",
             "error_not_found": "No backup found for these credentials.",
             "error_invalid_credentials": "Incorrect backup phrase or encryption key.",
+            "error_invalid_encryption_key": "This encryption key is incomplete or invalid. Check it against the key you saved.",
             "error_unknown": "Something went wrong. Please try again.",
             "success": "Backup restored",
             "partial_success": "{{count}} accounts couldn’t be fully restored.",

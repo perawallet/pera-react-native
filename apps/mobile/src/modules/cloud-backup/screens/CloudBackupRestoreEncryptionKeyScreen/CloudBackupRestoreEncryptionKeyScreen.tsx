@@ -12,7 +12,14 @@
 
 import React from 'react'
 
-import { PWButton, PWInput, PWLoadingOverlay, PWScreen } from '@components/core'
+import {
+    PWButton,
+    PWInput,
+    PWLoadingOverlay,
+    PWScreen,
+    PWText,
+    PWView,
+} from '@components/core'
 import { ScreenHeader } from '@components/ScreenHeader'
 import { usePreventScreenCapture } from '@hooks/usePreventScreenCapture'
 
@@ -30,6 +37,7 @@ export const CloudBackupRestoreEncryptionKeyScreen = () => {
         isRestoring,
         restoreProgress,
         canRestore,
+        keyError,
         handleKeyChange,
         handleRestore,
     } = useCloudBackupRestoreEncryptionKeyScreen()
@@ -50,17 +58,28 @@ export const CloudBackupRestoreEncryptionKeyScreen = () => {
                 <ScreenHeader
                     title={t('cloud_backup.restore.encryption_key_title')}
                 />
-                <PWInput
-                    testID='cloud_backup_restore_key_input'
-                    inputContainerStyle={styles.inputContainer}
-                    renderErrorMessage={false}
-                    value={encryptionKey}
-                    onChangeText={handleKeyChange}
-                    placeholder={t(
-                        'cloud_backup.restore.encryption_key_placeholder',
+                <PWView style={styles.keySection}>
+                    <PWInput
+                        testID='cloud_backup_restore_key_input'
+                        inputContainerStyle={styles.inputContainer}
+                        renderErrorMessage={false}
+                        value={encryptionKey}
+                        onChangeText={handleKeyChange}
+                        placeholder={t(
+                            'cloud_backup.restore.encryption_key_placeholder',
+                        )}
+                        isSensitive
+                    />
+                    {keyError && (
+                        <PWText
+                            variant='caption'
+                            style={styles.errorText}
+                            testID='cloud_backup_restore_key_error'
+                        >
+                            {keyError}
+                        </PWText>
                     )}
-                    isSensitive
-                />
+                </PWView>
             </PWScreen>
 
             <PWLoadingOverlay

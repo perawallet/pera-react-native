@@ -12,9 +12,8 @@
 
 import { assertMaxLength, type Nullable } from '@perawallet/wallet-core-shared'
 import {
-    decodeBase64Salt,
     isCanonicalArgon2idConfig,
-    isDerivableSaltLength,
+    isDerivableSalt,
     isPositiveInteger,
     isRecord,
     readArgon2idConfig,
@@ -82,11 +81,6 @@ export type BackupEncryptionKey = {
     argon2id: Argon2idConfig
 }
 
-const hasDerivableSalt = (salt: string): boolean => {
-    const decoded = decodeBase64Salt(salt)
-    return decoded !== null && isDerivableSaltLength(decoded.length)
-}
-
 export const parseBackupCredentialsFile = (
     contents: string,
 ): BackupEncryptionKey => {
@@ -113,7 +107,7 @@ export const parseBackupCredentialsFile = (
         typeof parsed.salt !== 'string' ||
         !argon2id ||
         !isCanonicalArgon2idConfig(argon2id) ||
-        !hasDerivableSalt(parsed.salt)
+        !isDerivableSalt(parsed.salt)
     ) {
         throw new InvalidCredentialsFileError()
     }

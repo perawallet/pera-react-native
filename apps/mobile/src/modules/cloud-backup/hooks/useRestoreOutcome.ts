@@ -28,6 +28,9 @@ const ERROR_KEYS: Record<RestoreErrorCategory, I18nKey> = {
     INVALID_CREDENTIALS: i18nKey(
         'cloud_backup.restore.error_invalid_credentials',
     ),
+    INVALID_ENCRYPTION_KEY: i18nKey(
+        'cloud_backup.restore.error_invalid_encryption_key',
+    ),
     UNKNOWN: i18nKey('cloud_backup.restore.error_unknown'),
 }
 

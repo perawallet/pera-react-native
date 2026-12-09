@@ -19,6 +19,7 @@ import {
     toError,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
+import { MalformedBackupEncryptionKeyError } from '../../errors'
 import {
     deleteBackupKeys,
     persistBackupKeys,
@@ -69,10 +70,12 @@ import type {
 } from './pullBackupItems'
 
 /** What a failure means to the restore flow. Deliberately not the shared
- *  `errors.api.*` mapping: "no backup for this phrase" is not "not found". */
+ *  `errors.api.*` mapping: "no backup for this phrase" is not "not found".
+ *  `INVALID_ENCRYPTION_KEY` is a key too malformed to derive from. */
 export type RestoreErrorCategory =
     | 'NOT_FOUND'
     | 'INVALID_CREDENTIALS'
+    | 'INVALID_ENCRYPTION_KEY'
     | 'UNKNOWN'
 
 export class CloudBackupRestoreError extends AppError {
@@ -81,7 +84,11 @@ export class CloudBackupRestoreError extends AppError {
     constructor(category: RestoreErrorCategory, cause?: unknown) {
         super(
             `Cloud backup restore failed: ${category}`,
-            { category: ErrorCategory.STORAGE },
+            {
+                category: ErrorCategory.STORAGE,
+                // The app's mutation cache logs this wrapper, not its cause.
+                expected: category === 'INVALID_ENCRYPTION_KEY',
+            },
             cause instanceof Error ? cause : undefined,
         )
         // AppError can't forward { cause } to Error, and serializeError follows only cause.
@@ -345,9 +352,12 @@ const deriveKeys = async (
     try {
         return await deriveBackupKeys({ mnemonic, salt, argon2id })
     } catch (error) {
-        // The phrase and the salt are the only inputs, and a truncated paste of
-        // the salt throws out of `decodeFromBase64` — so a derive failure here
-        // is always a bad credential, never a transport problem.
+        // Logging the cause would report it; callers log the expected wrapper.
+        if (error instanceof MalformedBackupEncryptionKeyError) {
+            throw new CloudBackupRestoreError('INVALID_ENCRYPTION_KEY', error)
+        }
+        // The phrase and the salt are the only inputs, so any other derive
+        // failure is a bad credential, never a transport problem.
         logFailure(error, 'INVALID_CREDENTIALS')
         throw new CloudBackupRestoreError('INVALID_CREDENTIALS', error)
     }

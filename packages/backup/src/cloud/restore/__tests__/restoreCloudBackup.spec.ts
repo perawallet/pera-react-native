@@ -14,7 +14,12 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { webcrypto } from 'node:crypto'
-import { PeraNetworkError } from '@perawallet/wallet-core-shared'
+import {
+    PeraNetworkError,
+    isExpectedError,
+    logger,
+} from '@perawallet/wallet-core-shared'
+import { MalformedBackupEncryptionKeyError } from '../../../errors'
 
 const {
     deriveBackupKeysMock,
@@ -118,6 +123,7 @@ import {
     discardPreparedCloudBackupRestore,
     prepareCloudBackupRestore,
     restoreCloudBackup,
+    restoreErrorCategoryOf,
 } from '../restoreCloudBackup'
 import {
     derivePasskeyCredential,
@@ -644,10 +650,7 @@ describe('restoreCloudBackup', () => {
     })
 
     test('categorizes a failed derivation as INVALID_CREDENTIALS without touching storage', async () => {
-        // What a truncated paste of the base64 encryption key actually does.
-        deriveBackupKeysMock.mockRejectedValue(
-            new Error('Invalid string. Length must be a multiple of 4'),
-        )
+        deriveBackupKeysMock.mockRejectedValue(new Error('derive failed'))
 
         await expectCategory(
             restoreCloudBackup(params()),
@@ -657,6 +660,30 @@ describe('restoreCloudBackup', () => {
         expect(persistBackupKeysMock).not.toHaveBeenCalled()
         expect(pullBackupItemsMock).not.toHaveBeenCalled()
         expect(deleteBackupKeysMock).not.toHaveBeenCalled()
+    })
+
+    test('categorizes a malformed encryption key as INVALID_ENCRYPTION_KEY, kept out of crash reports', async () => {
+        deriveBackupKeysMock.mockRejectedValue(
+            new MalformedBackupEncryptionKeyError(),
+        )
+        // The cause isn't `expected`, so logging it here would report it.
+        const logError = vi.spyOn(logger, 'error')
+
+        try {
+            const failure = await restoreCloudBackup(params()).catch(
+                (error: unknown) => error,
+            )
+
+            expect(restoreErrorCategoryOf(failure)).toBe(
+                'INVALID_ENCRYPTION_KEY',
+            )
+            expect(isExpectedError(failure)).toBe(true)
+            expect(logError).not.toHaveBeenCalled()
+            expect(persistBackupKeysMock).not.toHaveBeenCalled()
+            expect(pullBackupItemsMock).not.toHaveBeenCalled()
+        } finally {
+            logError.mockRestore()
+        }
     })
 
     test('reports the restore failure even if the rollback itself fails', async () => {

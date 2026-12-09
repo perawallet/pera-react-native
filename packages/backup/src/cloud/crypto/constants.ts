@@ -28,6 +28,13 @@ export const ARGON2ID_CONFIG: Argon2idConfig = {
     outputLength: 32,
 }
 
+/**
+ * Bytes, of a backup salt (the "encryption key"). A typed key must be exactly
+ * this long, so raising it locks every existing backup out of typed restore
+ * unless the check also accepts the old length.
+ */
+export const BACKUP_SALT_LENGTH = 16
+
 /** HKDF `info` label for the symmetric payload-encryption key (`K_enc`). */
 export const HKDF_INFO_ENCRYPTION = 'backup-encryption-key'
 

@@ -70,6 +70,18 @@ export class BackupDeviceIdUnavailableError extends AppError {
     }
 }
 
+// Deliberately not `expected`: registration derives from a salt Pera generated,
+// so a malformed one there is our bug. Restore wraps its typed-key case in an
+// expected `CloudBackupRestoreError` instead.
+export class MalformedBackupEncryptionKeyError extends AppError {
+    constructor(message = 'Backup encryption key is not a usable salt') {
+        super(message, {
+            category: ErrorCategory.VALIDATION,
+            severity: ErrorSeverity.LOW,
+        })
+    }
+}
+
 export class InvalidCredentialsFileError extends AppError {
     constructor(message = 'Not a backup credentials file') {
         super(message, {

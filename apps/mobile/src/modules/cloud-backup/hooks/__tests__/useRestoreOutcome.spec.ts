@@ -14,7 +14,10 @@ import { renderHook } from '@testing-library/react'
 import type { RestoreCloudBackupResult } from '@perawallet/wallet-core-backup'
 import { useRestoreOutcome } from '../useRestoreOutcome'
 
-const { showToastMock } = vi.hoisted(() => ({ showToastMock: vi.fn() }))
+const { showToastMock, restoreErrorCategoryOfMock } = vi.hoisted(() => ({
+    showToastMock: vi.fn(),
+    restoreErrorCategoryOfMock: vi.fn(() => 'UNKNOWN'),
+}))
 
 const mockHaptics = vi.hoisted(() => ({ success: vi.fn() }))
 
@@ -23,7 +26,7 @@ vi.mock('@hooks/useHaptics', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-backup', () => ({
-    restoreErrorCategoryOf: () => 'UNKNOWN',
+    restoreErrorCategoryOf: restoreErrorCategoryOfMock,
 }))
 
 vi.mock('@hooks/useLanguage', () => ({
@@ -74,6 +77,30 @@ describe('useRestoreOutcome', () => {
             expect(mockHaptics.success).not.toHaveBeenCalled()
         },
     )
+
+    test.each([
+        [
+            'INVALID_CREDENTIALS',
+            'cloud_backup.restore.error_invalid_credentials',
+        ],
+        [
+            'INVALID_ENCRYPTION_KEY',
+            'cloud_backup.restore.error_invalid_encryption_key',
+        ],
+    ])('toasts its own message for a %s failure', (category, title) => {
+        restoreErrorCategoryOfMock.mockReturnValueOnce(category)
+        const { result: hook } = renderHook(() =>
+            useRestoreOutcome({ clearDraft: vi.fn(), onDone: vi.fn() }),
+        )
+
+        hook.current.onError(new Error('nope'))
+
+        expect(showToastMock).toHaveBeenCalledWith({
+            title,
+            body: '',
+            type: 'error',
+        })
+    })
 
     test('plays no haptic when a restore fails', () => {
         const { result: hook } = renderHook(() =>

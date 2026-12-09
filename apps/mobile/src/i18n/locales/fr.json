@@ -1249,6 +1249,7 @@
             "progress_hint": "Cela peut prendre plus d’une minute pour les sauvegardes contenant de nombreux comptes. Ne fermez pas Pera avant la fin.",
             "error_not_found": "Aucune sauvegarde trouvée pour ces identifiants.",
             "error_invalid_credentials": "Phrase de sauvegarde ou clé de chiffrement incorrecte.",
+            "error_invalid_encryption_key": "Cette clé de chiffrement est incomplète ou invalide. Comparez-la avec la clé que vous avez enregistrée.",
             "error_unknown": "Une erreur est survenue. Veuillez réessayer.",
             "success": "Sauvegarde restaurée",
             "partial_success": "{{count}} comptes n’ont pas pu être entièrement restaurés.",

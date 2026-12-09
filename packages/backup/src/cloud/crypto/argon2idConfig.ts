@@ -83,3 +83,8 @@ export const decodeBase64Salt = (value: string): Nullable<Uint8Array> =>
 /** `length` is in bytes. */
 export const isDerivableSaltLength = (length: number): boolean =>
     length >= MIN_SALT_LENGTH && length <= MAX_SALT_LENGTH
+
+export const isDerivableSalt = (value: string): boolean => {
+    const decoded = decodeBase64Salt(value)
+    return decoded !== null && isDerivableSaltLength(decoded.length)
+}
