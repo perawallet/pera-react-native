@@ -173,16 +173,13 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 | `failed`   | `threw`, `write-failed`                                                                               |
 | `refused`  | `source-unread`, `replacement-unread`, `no-replacement`, `mismatch`, `proof-threw`, `refused-earlier` |
 
-Functions:
-
 - `reportMigrationOutcome(event): void` never throws. With no sink bound it buffers the first 200
   events (`MIGRATION_EVENT_BUFFER_LIMIT`), because keystore revisions run before `provider.initialize()`.
 - `setMigrationOutcomeSink(sink: Nullable<MigrationOutcomeSink>): void` binds and flushes in order.
 - `migrationGroupingKey(event)` gives `migration:<mechanism>:<migrationId>:<operation>:<outcome>:<reason|none>`.
 - `migrationId(value: string): MigrationId` throws unless `value` matches `/^[a-z0-9][a-z0-9_./-]{0,79}$/i`,
   and its argument is built only from code constants. `MigrationId` is a branded string and casting to
-  it is banned by `pera/no-migration-id-cast`, as for `I18nKey` (`i18nKey` in
-  `@perawallet/wallet-core-chain-contract`).
+  it is banned by `pera/no-migration-id-cast`, as for `I18nKey`.
 
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;
@@ -374,14 +371,11 @@ bound at startup, as with `logger.setErrorReporter`.
 Every migration takes its id from code constants through `migrationId`, reads through `ReadResult`
 (a `failed` read defers), deletes secret material only through `deleteVerified`, has a colocated spec
 and a fixture of the previous format, and never edits a shipped migration. Its runner emits the `run`
-event and advances the marker.
-
-Then, per mechanism:
+event and advances the marker. Then, per mechanism:
 
 - **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`.
 - **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it.
-- **Keystore:** append the next id to the module's array; a transient cause calls
-  `deferRevisionToNextLaunch`.
+- **Keystore:** append the next id to the module's array; a transient cause defers to next launch.
 - **Legacy import step:** bump its version in `packages/migrate/src/migrate/stepVersions.ts`.
 
 ## Decided questions
