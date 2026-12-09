@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
     runMaterialRepair: vi.fn(),
     readPersistedKeys: vi.fn(),
     runPasskeyCredentialSplit: vi.fn(),
+    maintainKeystoreSnapshot: vi.fn(),
 }))
 
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
@@ -38,6 +39,13 @@ vi.mock('../keystore/maintenance', () => ({
     runMaterialRepair: mocks.runMaterialRepair,
     readPersistedKeys: mocks.readPersistedKeys,
     runPasskeyCredentialSplit: mocks.runPasskeyCredentialSplit,
+}))
+
+vi.mock('../keystore/migrations/keystoreSnapshot', async importOriginal => ({
+    ...(await importOriginal<
+        typeof import('../keystore/migrations/keystoreSnapshot')
+    >()),
+    maintainKeystoreSnapshot: mocks.maintainKeystoreSnapshot,
 }))
 
 vi.mock('@tanstack/store', () => ({
@@ -73,6 +81,7 @@ describe('runKeystoreMaintenance', () => {
         mocks.runMaterialRepair.mockReset()
         mocks.readPersistedKeys.mockReset()
         mocks.runPasskeyCredentialSplit.mockReset()
+        mocks.maintainKeystoreSnapshot.mockReset()
 
         mocks.runMaterialRepair.mockImplementation(async () => {
             calls.push('repair')
@@ -97,6 +106,27 @@ describe('runKeystoreMaintenance', () => {
             repair: NO_REPAIR,
             passkeySplit: { split: [], normalized: [], failed: [] },
             failedDecodeIds: [],
+        })
+    })
+
+    test('reports a healthy launch to the snapshot retention when nothing failed to decode', async () => {
+        await runKeystoreMaintenance(deps)
+
+        expect(mocks.maintainKeystoreSnapshot).toHaveBeenCalledExactlyOnceWith({
+            isHealthy: true,
+        })
+    })
+
+    test('reports an unhealthy launch to the snapshot retention when the first reconcile finds undecodable records', async () => {
+        mocks.readPersistedKeys.mockImplementationOnce(() => {
+            calls.push('reconcile')
+            return { keys: [{ id: 'k1' }], failedIds: ['k/bad'] }
+        })
+
+        await runKeystoreMaintenance(deps)
+
+        expect(mocks.maintainKeystoreSnapshot).toHaveBeenCalledExactlyOnceWith({
+            isHealthy: false,
         })
     })
 

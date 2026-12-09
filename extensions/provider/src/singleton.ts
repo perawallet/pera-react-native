@@ -50,6 +50,10 @@ import {
 } from './keystore/pqDerivation'
 import { createPeraMigrationLedger } from './keystore/migrationsLedger'
 import { withDeferredRevisions } from './keystore/migrations/deferredRevisions'
+import {
+    clearKeystoreSnapshots,
+    maintainKeystoreSnapshot,
+} from './keystore/migrations/keystoreSnapshot'
 import { safeErrorMessage, safeWarn } from './keystore/migrations/safeLog'
 import { PeraProvider } from './pera-provider'
 
@@ -156,6 +160,7 @@ export const clearKeystore = async (): Promise<void> => {
         })
     }
     await wipeKeystoreStorage()
+    clearKeystoreSnapshots()
 }
 
 /**
@@ -425,6 +430,7 @@ export const runKeystoreMaintenance = async (
     }
 
     const failedDecodeIds = new Set((await reconcileKeystore()).failedIds)
+    maintainKeystoreSnapshot({ isHealthy: failedDecodeIds.size === 0 })
 
     let passkeySplit: PasskeySplitResult = {
         split: [],

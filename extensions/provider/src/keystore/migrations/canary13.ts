@@ -131,7 +131,7 @@ const carriesMaterial = (value: unknown): boolean => {
  * it nor keeps it), so a `{ key: { … } }` is invisible to a single-secret gate
  * yet would still be serialised into plaintext `k/`.
  */
-const carriesSecretName = (value: unknown): boolean => {
+export const carriesSecretName = (value: unknown): boolean => {
     if (value instanceof Uint8Array || value === null) return false
     if (Array.isArray(value)) return value.some(carriesSecretName)
     if (typeof value !== 'object') return false
