@@ -57,7 +57,7 @@ export const SwapConfigurationContent = ({
         setSlippageText,
         selectedSlippagePreset,
         selectSlippageOption,
-        isSlippageError,
+        slippageError,
         useLocalCurrency,
         setUseLocalCurrency,
         isApplyEnabled,
@@ -113,7 +113,7 @@ export const SwapConfigurationContent = ({
                     onTextChange={setSlippageText}
                     selectedPreset={selectedSlippagePreset}
                     onOptionSelect={selectSlippageOption}
-                    isError={isSlippageError}
+                    error={slippageError}
                 />
                 <PrimaryCurrencyToggle
                     value={useLocalCurrency}

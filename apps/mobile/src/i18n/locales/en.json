@@ -4579,6 +4579,7 @@
             "slippage_tolerance": "Slippage tolerance",
             "slippage_custom_hint": "Set custom slippage",
             "slippage_error": "Slippage must be between {{min}} and {{max}}",
+            "slippage_decimals_error": "Slippage can have at most {{max}} decimal places",
             "primary_currency": "Primary currency",
             "use_local_currency": "Use local currency",
             "custom": "Custom",

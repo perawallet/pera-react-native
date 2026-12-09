@@ -4601,6 +4601,7 @@
             "slippage_tolerance": "Tolerância de slippage",
             "slippage_custom_hint": "Definir slippage personalizado",
             "slippage_error": "O slippage deve estar entre {{min}} e {{max}}",
+            "slippage_decimals_error": "O slippage pode ter no máximo {{max}} casas decimais",
             "primary_currency": "Moeda principal",
             "use_local_currency": "Usar moeda local",
             "custom": "Personalizado",
