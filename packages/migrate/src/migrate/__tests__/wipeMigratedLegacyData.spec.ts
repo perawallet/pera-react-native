@@ -14,33 +14,38 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 import type { MigrationStepVersions } from '@perawallet/wallet-extension-platform'
 
-const { accountsStoreMock, hydrationMock, keystoreMock, gateMock } = vi.hoisted(
-    () => ({
-        accountsStoreMock: { accounts: [] as WalletAccount[] },
-        hydrationMock: {
-            hasHydrated: vi.fn(() => true),
-            finishListeners: [] as (() => void)[],
-            onFinishHydration: vi.fn((listener: () => void) => {
-                hydrationMock.finishListeners.push(listener)
-                return vi.fn()
-            }),
-        },
-        keystoreMock: {
-            ids: new Set<string>(),
-            parents: new Map<string, string>(),
-            entropySeeds: new Set<string>(),
-        },
-        gateMock: {
-            legacyWipeBlock: null as {
-                versions: MigrationStepVersions
-                addresses: string[]
-            } | null,
-            setLegacyWipeBlock: vi.fn(),
-            removedAccountAddresses: [] as string[],
-            removedKeyAddresses: [] as string[],
-        },
-    }),
-)
+const {
+    accountsStoreMock,
+    hydrationMock,
+    keystoreMock,
+    gateMock,
+    wipeAllowedMock,
+} = vi.hoisted(() => ({
+    wipeAllowedMock: vi.fn(() => true),
+    accountsStoreMock: { accounts: [] as WalletAccount[] },
+    hydrationMock: {
+        hasHydrated: vi.fn(() => true),
+        finishListeners: [] as (() => void)[],
+        onFinishHydration: vi.fn((listener: () => void) => {
+            hydrationMock.finishListeners.push(listener)
+            return vi.fn()
+        }),
+    },
+    keystoreMock: {
+        ids: new Set<string>(),
+        parents: new Map<string, string>(),
+        entropySeeds: new Set<string>(),
+    },
+    gateMock: {
+        legacyWipeBlock: null as {
+            versions: MigrationStepVersions
+            addresses: string[]
+        } | null,
+        setLegacyWipeBlock: vi.fn(),
+        removedAccountAddresses: [] as string[],
+        removedKeyAddresses: [] as string[],
+    },
+}))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAccountsStore: {
@@ -74,6 +79,10 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
         },
     }),
     getProvider: () => ({ deviceInfo: { getDevicePlatform: () => 'ios' } }),
+}))
+
+vi.mock('../isLegacyWipeAllowed', () => ({
+    isLegacyWipeAllowed: wipeAllowedMock,
 }))
 
 vi.mock('../../store', () => ({
@@ -151,6 +160,7 @@ const buildService = (
 
 describe('wipeMigratedLegacyData', () => {
     beforeEach(() => {
+        wipeAllowedMock.mockReturnValue(true)
         accountsStoreMock.accounts = [localAccount('ADDR')]
         hydrationMock.hasHydrated.mockReturnValue(true)
         keystoreMock.ids = new Set(['kp-ADDR'])
@@ -160,6 +170,25 @@ describe('wipeMigratedLegacyData', () => {
         gateMock.setLegacyWipeBlock.mockClear()
         gateMock.removedAccountAddresses = []
         gateMock.removedKeyAddresses = []
+    })
+
+    it('deletes nothing while the flag is off, with or without a legacy store', async () => {
+        wipeAllowedMock.mockReturnValue(false)
+        const withData = buildService()
+        const orphans = buildService({
+            hasLegacyData: false,
+            hasOrphanedSecrets: true,
+        })
+
+        expect(await wipeMigratedLegacyData(withData.service, 'algorand')).toBe(
+            'disabled',
+        )
+        expect(await wipeMigratedLegacyData(orphans.service, 'algorand')).toBe(
+            'disabled',
+        )
+        expect(withData.service.wipeLegacyData).not.toHaveBeenCalled()
+        expect(orphans.service.wipeOrphanedLegacySecrets).not.toHaveBeenCalled()
+        expect(withData.service.getLegacyData).not.toHaveBeenCalled()
     })
 
     it('wipes when the user removed the key-bearing account themselves', async () => {

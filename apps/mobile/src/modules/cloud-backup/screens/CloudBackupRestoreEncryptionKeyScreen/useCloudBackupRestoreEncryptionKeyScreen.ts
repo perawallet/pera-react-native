@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
     normalizeBackupEncryptionKey,
+    parseBackupEncryptionKey,
     readCloudBackupImportedKey,
     useCloudBackupRestoreDraftStore,
     type BackupEncryptionKey,
@@ -20,6 +21,7 @@ import {
 } from '@perawallet/wallet-core-backup'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import { trackEvent, CloudBackupEvent } from '@analytics'
+import { useHaptics } from '@hooks/useHaptics'
 import { useLanguage } from '@hooks/useLanguage'
 import { useRequirePinVerification } from '@modules/security'
 import {
@@ -51,11 +53,25 @@ const useRestoreDraft = (): boolean => {
     return hasMnemonic
 }
 
+// The file's Argon2id settings belong to its salt; an edited key is restored
+// like a typed one, on this build's defaults. `null` for a key that can't be one.
+const restoreVariablesFor = (
+    key: string,
+    importedKey: Nullable<BackupEncryptionKey>,
+): Nullable<RestoreCloudBackupVariables> => {
+    if (key === importedKey?.salt) {
+        return { ...importedKey, credentialsConfirmed: true }
+    }
+    const salt = parseBackupEncryptionKey(key)
+    return salt === null ? null : { salt, credentialsConfirmed: true }
+}
+
 const useRestoreRunner = (
     prepare: (variables: RestoreCloudBackupVariables) => void,
     hasMnemonic: boolean,
-    salt: string,
+    key: string,
     importedKey: Nullable<BackupEncryptionKey>,
+    onInvalidKey: () => void,
 ): (() => void) => {
     const { requirePinVerification } = useRequirePinVerification()
     // The PIN sheet takes a moment to mount, and a second tap in that window
@@ -63,22 +79,28 @@ const useRestoreRunner = (
     const isStartingRef = useRef(false)
 
     const start = useCallback(async () => {
-        if (!hasMnemonic || salt.length === 0 || isStartingRef.current) return
+        if (!hasMnemonic || key.length === 0 || isStartingRef.current) return
+        const variables = restoreVariablesFor(key, importedKey)
+        if (variables === null) {
+            onInvalidKey()
+            return
+        }
         isStartingRef.current = true
         try {
             trackEvent(CloudBackupEvent.RestoreEncryptionKeyProceed)
             if (!(await requirePinVerification())) return
-            // The file's Argon2id settings belong to its salt; an edited key
-            // is restored like a typed one, on this build's defaults.
-            prepare(
-                salt === importedKey?.salt
-                    ? { ...importedKey, credentialsConfirmed: true }
-                    : { salt, credentialsConfirmed: true },
-            )
+            prepare(variables)
         } finally {
             isStartingRef.current = false
         }
-    }, [hasMnemonic, salt, importedKey, prepare, requirePinVerification])
+    }, [
+        hasMnemonic,
+        key,
+        importedKey,
+        onInvalidKey,
+        prepare,
+        requirePinVerification,
+    ])
 
     return useCallback(() => void start(), [start])
 }
@@ -89,6 +111,7 @@ type UseCloudBackupRestoreEncryptionKeyScreenResult = {
     isRestoring: boolean
     restoreProgress: UseCloudBackupRestoreProgressResult
     canRestore: boolean
+    keyError: Nullable<string>
     handleKeyChange: (value: string) => void
     handleRestore: () => void
 }
@@ -102,21 +125,27 @@ export const useCloudBackupRestoreEncryptionKeyScreen =
         const [encryptionKey, setEncryptionKey] = useState(
             importedKey?.salt ?? '',
         )
+        const [isKeyInvalid, setIsKeyInvalid] = useState(false)
+        const haptics = useHaptics()
         const hasMnemonic = useRestoreDraft()
         const { prepare, isRestoring } = usePrepareCloudBackupRestore()
         const restoreProgress = useCloudBackupRestoreProgress()
+        const handleInvalidKey = useCallback(() => {
+            haptics.error()
+            setIsKeyInvalid(true)
+        }, [haptics])
         const handleRestore = useRestoreRunner(
             prepare,
             hasMnemonic,
             encryptionKey,
             importedKey,
+            handleInvalidKey,
         )
 
-        const handleKeyChange = useCallback(
-            (value: string) =>
-                setEncryptionKey(normalizeBackupEncryptionKey(value)),
-            [],
-        )
+        const handleKeyChange = useCallback((value: string) => {
+            setEncryptionKey(normalizeBackupEncryptionKey(value))
+            setIsKeyInvalid(false)
+        }, [])
 
         return {
             t,
@@ -124,6 +153,9 @@ export const useCloudBackupRestoreEncryptionKeyScreen =
             isRestoring,
             restoreProgress,
             canRestore: encryptionKey.length > 0 && !isRestoring,
+            keyError: isKeyInvalid
+                ? t('cloud_backup.restore.error_invalid_encryption_key')
+                : null,
             handleKeyChange,
             handleRestore,
         }

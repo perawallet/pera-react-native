@@ -683,8 +683,6 @@
         "rekey_option_standard_description": "Transaktionen werden von einem anderen Konto in deinem Wallet autorisiert.",
         "rekey_option_quantum_title": "Zu einem Quantum-Konto",
         "rekey_option_quantum_description": "Schütze deine Algorand-Transaktionen mit einem quantensicheren Konto in deinem Wallet. Basiert auf den nativen Post-Quanten-Signaturen von Algorand.",
-        "rekey_option_shared_title": "Zu einem Gemeinschaftskonto",
-        "rekey_option_shared_description": "Transaktionen werden von den Signierern eines Gemeinschaftskontos in deinem Wallet autorisiert.",
         "quantum_secure_algorand": "Quantensicher · Algorand",
         "export_share_account": "Konto exportieren/teilen",
         "scan_rekeyed": "Nach rekeyed Konten suchen",
@@ -1243,6 +1241,7 @@
             "progress_hint": "Bei Backups mit vielen Konten kann das über eine Minute dauern. Lass Pera geöffnet, bis der Vorgang abgeschlossen ist.",
             "error_not_found": "Kein Backup für diese Zugangsdaten gefunden.",
             "error_invalid_credentials": "Falsche Passphrase oder falscher Backup-Schlüssel.",
+            "error_invalid_encryption_key": "Dieser Backup-Schlüssel ist unvollständig oder ungültig. Vergleiche ihn mit dem gespeicherten Schlüssel.",
             "error_unknown": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
             "success": "Backup wiederhergestellt",
             "partial_success": "{{count}} Konten konnten nicht vollständig wiederhergestellt werden.",
@@ -2199,7 +2198,7 @@
             "employment_status_label": "Beschäftigungsstatus",
             "employment_sector_label": "Branche",
             "option_placeholder": "Auswählen",
-            "portugal_investment_scheme": "Ich nehme an einem portugiesischen Investitionsprogramm teil"
+            "portugal_investment_scheme": "Ich habe eine portugiesische Aufenthaltserlaubnis über ein Investitionsprogramm (Golden Visa)"
         },
         "option_picker": {
             "search_placeholder": "Suchen",

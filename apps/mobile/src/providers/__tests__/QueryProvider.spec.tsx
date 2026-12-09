@@ -101,6 +101,31 @@ describe('queryClient mutation error policy', () => {
         )
     })
 
+    it('does not log a failure its mutation check marks as expected', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+        const { result } = renderHook(
+            () =>
+                useMutation({
+                    mutationKey: ['checked-mutation'],
+                    mutationFn: () => Promise.reject(new Error('refused')),
+                    meta: {
+                        isExpectedFailure: (error: unknown) =>
+                            error instanceof Error &&
+                            error.message === 'refused',
+                    },
+                }),
+            { wrapper },
+        )
+
+        act(() => {
+            result.current.mutate(undefined)
+        })
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(errorSpy).not.toHaveBeenCalled()
+    })
+
     it('names the error, status and url of an HTTP mutation failure in the log context', async () => {
         const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
 
@@ -238,6 +263,69 @@ describe('queryClient query error policy', () => {
 
         await waitFor(() => expect(result.current.isError).toBe(true))
         expect(errorSpy).not.toHaveBeenCalled()
+    })
+
+    it('does not log a failure its query check marks as expected', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+        const { result } = renderHook(
+            () =>
+                useQuery({
+                    queryKey: ['checked-expected-failure'],
+                    queryFn: () => Promise.reject(new Error('refused')),
+                    meta: {
+                        isExpectedFailure: (error: unknown) =>
+                            error instanceof Error &&
+                            error.message === 'refused',
+                    },
+                }),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(errorSpy).not.toHaveBeenCalled()
+    })
+
+    it('logs a failure its query check does not recognise', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+        const { result } = renderHook(
+            () =>
+                useQuery({
+                    queryKey: ['checked-unexpected-failure'],
+                    queryFn: () => Promise.reject(new Error('boom')),
+                    meta: {
+                        isExpectedFailure: (error: unknown) =>
+                            error instanceof Error &&
+                            error.message === 'refused',
+                    },
+                }),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(errorSpy).toHaveBeenCalledWith('Query failed', expect.anything())
+    })
+
+    it('logs the failure when its query check throws', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+        const { result } = renderHook(
+            () =>
+                useQuery({
+                    queryKey: ['throwing-check'],
+                    queryFn: () => Promise.reject(new Error('boom')),
+                    meta: {
+                        isExpectedFailure: () => {
+                            throw new Error('broken check')
+                        },
+                    },
+                }),
+            { wrapper },
+        )
+
+        await waitFor(() => expect(result.current.isError).toBe(true))
+        expect(errorSpy).toHaveBeenCalledWith('Query failed', expect.anything())
     })
 
     it('still logs an unrelated query failure centrally', async () => {

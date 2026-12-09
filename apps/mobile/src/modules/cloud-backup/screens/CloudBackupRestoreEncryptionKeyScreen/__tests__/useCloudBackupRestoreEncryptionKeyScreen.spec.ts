@@ -22,11 +22,13 @@ const navigate = vi.fn()
 const requirePinVerification = vi.fn()
 const showToast = vi.fn()
 const clearDraft = vi.fn()
+const haptics = { error: vi.fn() }
 let hasMnemonic = true
 let isRestoring = false
 let importedKey: unknown = null
 
 vi.mock('@hooks/useToast', () => ({ useToast: () => ({ showToast }) }))
+vi.mock('@hooks/useHaptics', () => ({ useHaptics: () => haptics }))
 vi.mock('@react-navigation/native', () => ({
     useNavigation: () => ({ navigate }),
 }))
@@ -80,6 +82,9 @@ const IMPORTED_KEY = {
     },
 }
 
+// Bytes 0x00..0x0f: a whole key, as setup generates them.
+const TYPED_KEY = 'AAECAwQFBgcICQoLDA0ODw=='
+
 const renderScreen = () =>
     renderHook(() => useCloudBackupRestoreEncryptionKeyScreen())
 
@@ -100,7 +105,7 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
 
     it('verifies the PIN, then prepares the restore with the entered key', async () => {
         const { result } = renderScreen()
-        act(() => result.current.handleKeyChange('c2FsdA=='))
+        act(() => result.current.handleKeyChange(TYPED_KEY))
         await pressRestore(result)
 
         expect(trackEvent).toHaveBeenCalledWith(
@@ -108,18 +113,22 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
         )
         expect(requirePinVerification).toHaveBeenCalledTimes(1)
         expect(prepare).toHaveBeenCalledWith({
-            salt: 'c2FsdA==',
+            salt: TYPED_KEY,
             credentialsConfirmed: true,
         })
     })
 
     it('restores with a key typed across a line break and an invisible character', async () => {
         const { result } = renderScreen()
-        act(() => result.current.handleKeyChange('c2Fs\n\u200BdA=='))
+        act(() =>
+            result.current.handleKeyChange(
+                `${TYPED_KEY.slice(0, 7)}\n\u200B${TYPED_KEY.slice(7)}`,
+            ),
+        )
         await pressRestore(result)
 
         expect(prepare).toHaveBeenCalledWith({
-            salt: 'c2FsdA==',
+            salt: TYPED_KEY,
             credentialsConfirmed: true,
         })
     })
@@ -136,10 +145,52 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
         expect(result.current.encryptionKey).toBe(IMPORTED_KEY.salt)
     })
 
+    it('restores a key typed without its padding, padded as stored', async () => {
+        const { result } = renderScreen()
+        act(() => result.current.handleKeyChange(TYPED_KEY.slice(0, -2)))
+        await pressRestore(result)
+
+        expect(prepare).toHaveBeenCalledWith({
+            salt: TYPED_KEY,
+            credentialsConfirmed: true,
+        })
+    })
+
+    it.each([
+        ['is not base64', `${TYPED_KEY.slice(0, 10)}.${TYPED_KEY.slice(11)}`],
+        ['decodes to 3 bytes', 'abcd'],
+        ['is cut short', TYPED_KEY.slice(0, 16)],
+    ])(
+        'refuses a key that %s inline, before asking for the PIN',
+        async (_label, key) => {
+            const { result } = renderScreen()
+            act(() => result.current.handleKeyChange(key))
+            await pressRestore(result)
+
+            expect(result.current.keyError).toBe(
+                'cloud_backup.restore.error_invalid_encryption_key',
+            )
+            expect(haptics.error).toHaveBeenCalledTimes(1)
+            expect(trackEvent).not.toHaveBeenCalled()
+            expect(requirePinVerification).not.toHaveBeenCalled()
+            expect(prepare).not.toHaveBeenCalled()
+        },
+    )
+
+    it('clears the key error once the key is edited', async () => {
+        const { result } = renderScreen()
+        act(() => result.current.handleKeyChange('abcd'))
+        await pressRestore(result)
+
+        act(() => result.current.handleKeyChange(TYPED_KEY))
+
+        expect(result.current.keyError).toBeNull()
+    })
+
     it('does not restore when the PIN is not verified', async () => {
         requirePinVerification.mockResolvedValue(false)
         const { result } = renderScreen()
-        act(() => result.current.handleKeyChange('c2FsdA=='))
+        act(() => result.current.handleKeyChange(TYPED_KEY))
         await pressRestore(result)
 
         expect(prepare).not.toHaveBeenCalled()
@@ -153,7 +204,7 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
             }),
         )
         const { result } = renderScreen()
-        act(() => result.current.handleKeyChange('c2FsdA=='))
+        act(() => result.current.handleKeyChange(TYPED_KEY))
 
         act(() => result.current.handleRestore())
         act(() => result.current.handleRestore())
@@ -189,11 +240,11 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
         importedKey = IMPORTED_KEY
         const { result } = renderScreen()
 
-        act(() => result.current.handleKeyChange('c2FsdA=='))
+        act(() => result.current.handleKeyChange(TYPED_KEY))
         await pressRestore(result)
 
         expect(prepare).toHaveBeenCalledWith({
-            salt: 'c2FsdA==',
+            salt: TYPED_KEY,
             credentialsConfirmed: true,
         })
     })
@@ -201,7 +252,7 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
     it('does not run restore without a retained phrase', async () => {
         hasMnemonic = false
         const { result } = renderScreen()
-        act(() => result.current.handleKeyChange('c2FsdA=='))
+        act(() => result.current.handleKeyChange(TYPED_KEY))
         await pressRestore(result)
 
         expect(trackEvent).not.toHaveBeenCalled()
@@ -212,7 +263,7 @@ describe('useCloudBackupRestoreEncryptionKeyScreen', () => {
     it('blocks a second press while the restore is in flight', () => {
         isRestoring = true
         const { result } = renderScreen()
-        act(() => result.current.handleKeyChange('c2FsdA=='))
+        act(() => result.current.handleKeyChange(TYPED_KEY))
 
         expect(result.current.canRestore).toBe(false)
     })

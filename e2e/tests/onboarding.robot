@@ -226,7 +226,7 @@ Watch Account Is Added From An Address
     Wait Until Settled    ${WATCH_INFO_CREATE_BUTTON}
     Tap    ${WATCH_INFO_CREATE_BUTTON}
     Wait Until Page Contains Element    ${WATCH_ADDRESS_INPUT}    timeout=15s
-    Input Text    ${WATCH_ADDRESS_INPUT}    ${WATCH_ADDRESS}
+    Type Exactly    ${WATCH_ADDRESS_INPUT}    ${WATCH_ADDRESS}
     Dismiss Keyboard
     Expect Element    ${WATCH_SUBMIT_BUTTON}    enabled    timeout=5s    retry_interval=0.5s
     Tap    ${WATCH_SUBMIT_BUTTON}

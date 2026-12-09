@@ -313,7 +313,7 @@ Out Of Range Slippage Blocks Apply
     Open Swap
     Open Configuration
     Tap    ${CONFIG_SLIPPAGE_CUSTOM}
-    Input Text    ${CONFIG_SLIPPAGE_INPUT}    99
+    Type Exactly    ${CONFIG_SLIPPAGE_INPUT}    99
     Wait Until Page Contains Element    ${CONFIG_SLIPPAGE_ERROR}    timeout=5s
     Expect Element    ${CONFIG_APPLY}    disabled
 

@@ -11,3 +11,4 @@
  */
 
 export { RekeyOptionsContent } from './RekeyOptionsContent'
+export type { RekeyTargetType } from './RekeyOptionsContent'

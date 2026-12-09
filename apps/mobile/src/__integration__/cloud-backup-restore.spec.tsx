@@ -44,6 +44,7 @@ import {
     useResolveMnemonicForBackup,
     createBackupSyncStoreSources,
     initializeBackupSyncManager,
+    withBackupEncryptionKey,
 } from '@perawallet/wallet-core-backup'
 import {
     accountRecordItemKey,
@@ -506,5 +507,33 @@ describe('Flow: Cloud backup → Restore', () => {
             { timeout: 10_000 },
         )
         await expectRestoreLandedOnOverview()
+    })
+
+    it('Given an encryption key pasted cut short, when the user presses Restore, then the key screen says the key is incomplete and nothing is restored', async () => {
+        renderCloudBackupFlow()
+        fireEvent.click(screen.getByTestId('cloud_backup_restore_option'))
+        fireEvent.click(
+            await screen.findByTestId('cloud_backup_restore_sheet_manual'),
+        )
+        await waitFor(() =>
+            screen.getByTestId('cloud_backup_restore_word_input_0'),
+        )
+        typeBackupWords(BACKUP_MNEMONIC)
+        fireEvent.click(
+            screen.getByTestId('cloud_backup_restore_passphrase_continue'),
+        )
+
+        fireEvent.change(
+            await screen.findByTestId('cloud_backup_restore_key_input'),
+            { target: { value: BACKUP_SALT.slice(0, 16) } },
+        )
+        fireEvent.click(screen.getByTestId('cloud_backup_restore_key_button'))
+
+        expect(
+            (await screen.findByTestId('cloud_backup_restore_key_error'))
+                .textContent,
+        ).toBe('cloud_backup.restore.error_invalid_encryption_key')
+        expect(await withBackupEncryptionKey(() => true)).toBeNull()
+        expect(useAccountsStore.getState().accounts).toEqual([])
     })
 })

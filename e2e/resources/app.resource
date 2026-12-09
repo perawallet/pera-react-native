@@ -34,7 +34,7 @@ ${DELETE_ALL_SUCCESS_SHEET}     tid=settings_delete_all_success_bottom_sheet
 # half-drawn one counts too. The view-passphrase sheet draws its own words rather than through
 # PassphraseGrid. Android blacks these screens out itself; iOS does not, since prevent-screen-capture
 # there stops recording rather than a driver's screenshot.
-${SECRET_SCREEN}                xpath=//*[starts-with(@name,'import_account_word_input_') or starts-with(@content-desc,'import_account_word_input_') or starts-with(@resource-id,'import_account_word_input_') or starts-with(@name,'passphrase_word_') or starts-with(@content-desc,'passphrase_word_') or starts-with(@resource-id,'passphrase_word_') or starts-with(@name,'backup_verification_item_') or starts-with(@content-desc,'backup_verification_item_') or starts-with(@resource-id,'backup_verification_item_') or starts-with(@name,'view_passphrase_bottom_sheet') or starts-with(@content-desc,'view_passphrase_bottom_sheet') or starts-with(@resource-id,'view_passphrase_bottom_sheet') or starts-with(@name,'reveal_private_key_bottom_sheet') or starts-with(@content-desc,'reveal_private_key_bottom_sheet') or starts-with(@resource-id,'reveal_private_key_bottom_sheet') or starts-with(@name,'cloud_backup_verify_item_') or starts-with(@content-desc,'cloud_backup_verify_item_') or starts-with(@resource-id,'cloud_backup_verify_item_') or @name='paste-link-input' or @resource-id='paste-link-input']
+${SECRET_SCREEN}                xpath=//*[starts-with(@name,'import_account_word_input_') or starts-with(@content-desc,'import_account_word_input_') or starts-with(@resource-id,'import_account_word_input_') or starts-with(@name,'passphrase_word_') or starts-with(@content-desc,'passphrase_word_') or starts-with(@resource-id,'passphrase_word_') or starts-with(@name,'backup_verification_item_') or starts-with(@content-desc,'backup_verification_item_') or starts-with(@resource-id,'backup_verification_item_') or starts-with(@name,'view_passphrase_bottom_sheet') or starts-with(@content-desc,'view_passphrase_bottom_sheet') or starts-with(@resource-id,'view_passphrase_bottom_sheet') or starts-with(@name,'reveal_private_key_bottom_sheet') or starts-with(@content-desc,'reveal_private_key_bottom_sheet') or starts-with(@resource-id,'reveal_private_key_bottom_sheet') or starts-with(@name,'cloud_backup_verify_item_') or starts-with(@content-desc,'cloud_backup_verify_item_') or starts-with(@resource-id,'cloud_backup_verify_item_') or starts-with(@name,'cloud_backup_restore_word_input_') or starts-with(@content-desc,'cloud_backup_restore_word_input_') or starts-with(@resource-id,'cloud_backup_restore_word_input_') or starts-with(@name,'cloud_backup_restore_key_input') or starts-with(@content-desc,'cloud_backup_restore_key_input') or starts-with(@resource-id,'cloud_backup_restore_key_input') or starts-with(@name,'cloud_backup_store_encryption_key_screen') or starts-with(@content-desc,'cloud_backup_store_encryption_key_screen') or starts-with(@resource-id,'cloud_backup_store_encryption_key_screen') or starts-with(@name,'cloud_backup_encryption_key_field') or starts-with(@content-desc,'cloud_backup_encryption_key_field') or starts-with(@resource-id,'cloud_backup_encryption_key_field') or @name='paste-link-input' or @resource-id='paste-link-input']
 # Onboarding (no wallet) or Home (wallet); either means the app has rendered.
 ${FIRST_SCREEN}                 xpath=//*[@name='onboarding_create_wallet_button' or @content-desc='onboarding_create_wallet_button' or @resource-id='onboarding_create_wallet_button' or @name='tab_menu_button' or @content-desc='Menu' or @resource-id='tab_menu_button' or @name='numpad_key_1' or @content-desc='numpad_key_1' or @resource-id='numpad_key_1']
 ${PIN_PAD_KEY}                  tid=numpad_key_1
@@ -130,7 +130,7 @@ Create Wallet
     Wait Until Page Contains Element    ${ACCOUNT_NAME_INPUT}    timeout=30s
     # The field is prefilled with the truncated address; without clearing, the name becomes both.
     Clear Text    ${ACCOUNT_NAME_INPUT}
-    Input Text    ${ACCOUNT_NAME_INPUT}    E2E
+    Type Exactly    ${ACCOUNT_NAME_INPUT}    E2E
     # The field takes focus and the keyboard lifts Finish while it settles.
     Wait Until Settled    ${ACCOUNT_FINISH_BUTTON}
     Tap    ${ACCOUNT_FINISH_BUTTON}
@@ -165,7 +165,7 @@ Dismiss Startup Prompts
     ${any}=    Run Keyword And Return Status    Page Should Contain Element    ${STARTUP_PROMPT_ANY}
     IF    not ${any}    RETURN    ${False}
     # A focused field's keyboard can cover a sheet prompt's buttons, and a tap there types instead.
-    Dismiss Keyboard
+    Hide Keyboard Over Sheet
     FOR    ${id}    IN    @{STARTUP_PROMPT_IDS}
         Tap If Present    tid=${id}
     END
@@ -246,13 +246,52 @@ Type Exactly
     ...                Logs what landed, so never type a recovery phrase through this.
     [Arguments]    ${locator}    ${text}
     FOR    ${attempt}    IN RANGE    3
-        Clear Text    ${locator}
-        Input Text    ${locator}    ${text}
+        Type Into Field    ${locator}    ${text}    pace=${{ ['whole', 'split', 'letters'][$attempt] }}
         ${landed}=    Get Text    ${locator}
         IF    $landed == $text    RETURN
         Log    ${locator} took "${landed}" rather than "${text}"; typing it again.    level=WARN
     END
     Fail    ${locator} kept mistyping "${text}": the field holds "${landed}".
+
+Type Secret Exactly
+    [Documentation]    Type Exactly for a secret such as a backup key: the same retries, with logging
+    ...                off throughout and a failure that names only the field.
+    [Arguments]    ${locator}    ${text}    ${what}
+    ${level}=    Set Log Level    NONE
+    TRY
+        FOR    ${attempt}    IN RANGE    3
+            Type Into Field    ${locator}    ${text}    pace=${{ ['whole', 'split', 'letters'][$attempt] }}
+            ${landed}=    Get Text    ${locator}
+            IF    $landed == $text    RETURN
+        END
+    FINALLY
+        Set Log Level    ${level}
+    END
+    Fail    ${what} kept mistyping.
+
+Type Into Field
+    [Documentation]    Clears and types at a pace: whole, split or letters. On a device a field that
+    ...                re-renders as it changes loses the letters typed right after the first one,
+    ...                so split types the first letter, waits, then the rest; letters sends one at a
+    ...                time, which always lands but costs about a second each.
+    [Arguments]    ${locator}    ${text}    ${pace}=whole
+    Clear Text    ${locator}
+    IF    $pace == 'whole' or len($text) < 2
+        Input Text    ${locator}    ${text}
+    ELSE IF    $pace == 'split'
+        Input Text    ${locator}    ${text}[0]
+        Sleep    0.5s
+        Input Text    ${locator}    ${text}[1:]
+    ELSE
+        # One lookup per word: finding the field again for every letter costs ~1s on a device.
+        ${field}=    Get Webelement    ${locator}
+        # By index: this types recovery words, and a FOR loop over the letters would write each
+        # one into output.xml even at log level NONE.
+        FOR    ${n}    IN RANGE    ${{ len($text) }}
+            Input Text    ${field}    ${text}[${n}]
+            Sleep    0.15s
+        END
+    END
 
 Capture Failure Screenshot
     [Documentation]    Test Teardown for every suite. Skips the screenshot while a recovery phrase can
@@ -455,6 +494,7 @@ Scroll Until Tappable
     [Arguments]    ${locator}    ${toward}=end
     ${height}=    Get Window Height
     ${width}=    Get Window Width
+    ${bottom}=    Tappable Bottom Edge
     FOR    ${i}    IN RANGE    6
         ${present}=    Run Keyword And Return Status    Page Should Contain Element    ${locator}
         IF    ${present}
@@ -462,7 +502,7 @@ Scroll Until Tappable
             ${size}=    Get Element Size    ${locator}
             ${x}=    Evaluate    $location['x'] + $size['width'] / 2
             ${y}=    Evaluate    $location['y'] + $size['height'] / 2
-            IF    0 < $x < $width and $height * 0.1 < $y < $height * 0.95 and $size['width'] > 0 and $size['height'] > 0
+            IF    0 < $x < $width and $height * 0.1 < $y < $bottom and $size['width'] > 0 and $size['height'] > 0
                 ${element}=    Get Webelement    ${locator}
                 ${visible}=    Call Method    ${element}    is_displayed
                 IF    ${visible}    RETURN

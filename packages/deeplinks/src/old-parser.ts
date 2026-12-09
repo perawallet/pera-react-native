@@ -228,6 +228,7 @@ export const parsePerawalletUri = (
             amount,
             note: params.note,
             chainData: toPeraPaymentData(params.xnote),
+            senderAddress: params.senderAddress || undefined,
         } as TransferDeeplink
     }
 

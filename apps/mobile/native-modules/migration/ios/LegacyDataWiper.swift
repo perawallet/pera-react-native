@@ -154,6 +154,9 @@ final class LegacyDataWiper {
         // half of an account's secrets behind is worse than leaving all of them for the next launch. Delete all data never
         // retries, so a cancelled Face ID prompt there must not keep the other services' keys.
         guard allowsInteraction || outcome.failures.isEmpty else { return outcome }
+        // Resolving writes and deletes a probe item, so only when a gated delete will run.
+        let needsGatedDelete = !unlistedServices.isEmpty || listings.contains { $0.hasGatedItems }
+        let legacyAccessGroup = needsGatedDelete ? LegacyKeychainAccessGroup.resolve() : nil
         for listing in listings {
             let listed = deleteListed(
                 listing.items,
@@ -164,7 +167,7 @@ final class LegacyDataWiper {
             outcome.deleted += listed.deleted
             outcome.failures += listed.failures
             if listing.hasGatedItems {
-                let gated = deleteGated(service: listing.service, variantSuffix: variantSuffix)
+                let gated = deleteGated(service: listing.service, accessGroup: legacyAccessGroup)
                 outcome.deleted += gated.deleted
                 outcome.failures += gated.failures
             }
@@ -172,7 +175,7 @@ final class LegacyDataWiper {
         // Reached only when prompts are allowed (Delete all data, the simulator reset), after a cancelled or failed
         // prompt: the unlisted service's items still go, through the delete that never prompts.
         for service in unlistedServices {
-            let gated = deleteGated(service: service, variantSuffix: variantSuffix)
+            let gated = deleteGated(service: service, accessGroup: legacyAccessGroup)
             outcome.deleted += gated.deleted
             outcome.failures += gated.failures
         }
@@ -290,10 +293,10 @@ final class LegacyDataWiper {
     }
 
     /// The items the UI-skipping list left out. Deleting doesn't evaluate an item's access control, so they go
-    /// without being listed, scoped to this build's own access group so other variants' items stay. One delete
+    /// without being listed, scoped to Pera 6's access group of this build so other variants' items stay. One delete
     /// removes them all, so a success counts as one: callers only need to know whether anything went.
-    private func deleteGated(service: String, variantSuffix: String) -> KeychainWipeResult {
-        guard let accessGroup = ownAccessGroup(), accessGroup.hasSuffix(variantSuffix) else {
+    private func deleteGated(service: String, accessGroup: String?) -> KeychainWipeResult {
+        guard let accessGroup else {
             NSLog(
                 "[%@] no access group of this build to scope %@ deletes to; leaving its gated items",
                 LegacyMigrationConstants.logTag,
@@ -326,26 +329,6 @@ final class LegacyDataWiper {
             logFailure("SecItemDelete (gated)", service: service, status: status)
             return KeychainWipeResult(failures: ["delete \(service) status=\(status)"])
         }
-    }
-
-    /// The app's default Keychain access group, read back from a throwaway item: iOS exposes no direct API.
-    private func ownAccessGroup() -> String? {
-        let probe: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "pera.migration.access-group-probe",
-            kSecAttrAccount as String: "probe",
-        ]
-        SecItemDelete(probe as CFDictionary)
-        defer { SecItemDelete(probe as CFDictionary) }
-        var added = probe
-        added[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        added[kSecReturnAttributes as String] = true
-        var result: AnyObject?
-        guard
-            SecItemAdd(added as CFDictionary, &result) == errSecSuccess,
-            let attributes = result as? [String: Any]
-        else { return nil }
-        return attributes[kSecAttrAccessGroup as String] as? String
     }
 
     private func silentContext() -> LAContext {

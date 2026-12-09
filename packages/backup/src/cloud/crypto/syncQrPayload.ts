@@ -28,6 +28,7 @@ import {
     decodeBase64Salt,
     isCanonicalArgon2idConfig,
     isDerivableArgon2idConfig,
+    isDerivableSalt,
     isDerivableSaltLength,
     isPositiveInteger,
     isRecord,
@@ -235,7 +236,8 @@ export const decryptBackupSyncQr = async (
         if (
             !isRecord(opened) ||
             typeof opened.mnemonic !== 'string' ||
-            typeof opened.salt !== 'string'
+            typeof opened.salt !== 'string' ||
+            !isDerivableSalt(opened.salt)
         ) {
             throw new BackupSyncQrError()
         }

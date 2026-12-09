@@ -683,8 +683,6 @@
         "rekey_option_standard_description": "As transações serão autorizadas por outra conta da sua wallet.",
         "rekey_option_quantum_title": "Para uma conta Quantum",
         "rekey_option_quantum_description": "Proteja suas transações da Algorand com uma conta quântica segura da sua wallet. Baseada nas assinaturas pós-quânticas nativas da Algorand.",
-        "rekey_option_shared_title": "Para uma conta compartilhada",
-        "rekey_option_shared_description": "As transações serão autorizadas pelos signatários de uma conta compartilhada da sua wallet.",
         "quantum_secure_algorand": "Segurança quântica · Algorand",
         "export_share_account": "Exportar/compartilhar conta",
         "scan_rekeyed": "Buscar contas com rekey",
@@ -1251,6 +1249,7 @@
             "progress_hint": "Isso pode levar mais de um minuto em backups com muitas contas. Não feche a Pera até terminar.",
             "error_not_found": "Nenhum backup encontrado para essas credenciais.",
             "error_invalid_credentials": "Frase de backup ou chave de criptografia incorreta.",
+            "error_invalid_encryption_key": "Esta chave de criptografia está incompleta ou é inválida. Confira com a chave que você salvou.",
             "error_unknown": "Algo deu errado. Tente novamente.",
             "success": "Backup restaurado",
             "partial_success": "Não foi possível restaurar completamente {{count}} contas.",
@@ -2209,7 +2208,7 @@
             "employment_status_label": "Situação profissional",
             "employment_sector_label": "Setor de atuação",
             "option_placeholder": "Selecionar",
-            "portugal_investment_scheme": "Participo de um programa de investimento em Portugal"
+            "portugal_investment_scheme": "Tenho autorização de residência em Portugal por meio de um programa de investimento (Golden Visa)"
         },
         "option_picker": {
             "search_placeholder": "Buscar",

@@ -33,7 +33,10 @@ export const EncryptionKeyField = ({
             >
                 {t('cloud_backup.encryption_key_label')}
             </PWText>
-            <PWView style={styles.keyField}>
+            <PWView
+                style={styles.keyField}
+                testID='cloud_backup_encryption_key_field'
+            >
                 <PWText
                     variant='bodyLarge'
                     style={styles.keyText}

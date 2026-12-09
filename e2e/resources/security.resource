@@ -106,7 +106,11 @@ Reveal On Security Screen
     ...                what is on screen.
     [Arguments]    ${test_id}
     ${shown}=    Run Keyword And Return Status    Page Should Contain Element    tid=${test_id}
-    IF    ${shown}    RETURN    ${True}
+    # On screen can still mean under a three-button navigation bar, which takes the tap.
+    IF    ${shown}
+        Scroll Until Tappable    tid=${test_id}
+        RETURN    ${True}
+    END
     # The advanced panel starts collapsed when no advanced flag or setting is on; the switch is
     # then not rendered at all, so there is nothing to scroll to.
     ${expanded}=    Run Keyword And Return Status    Page Should Contain Element    ${REKEY_TOGGLE}
@@ -175,6 +179,8 @@ Tap Pin Sheet Close
 
 Change Regular Pin
     [Arguments]    ${current}    ${new}
+    # Revealing the duress switch can scroll this row off the top, and Android lists only what is on screen.
+    Scroll Until Tappable    ${CHANGE_PIN_BUTTON}    toward=start
     Tap    ${CHANGE_PIN_BUTTON}
     Wait Until Page Contains Element    ${PIN_CHANGE_OLD_TITLE}    timeout=15s
     Enter Pin    ${current}

@@ -23,6 +23,7 @@ export type {
     MigrationRunOptions,
 } from './types'
 export { addKeylessAccountToStore } from './accountStoreOps'
+export { isLegacyWipeAllowed } from './isLegacyWipeAllowed'
 export {
     wipeMigratedLegacyData,
     type LegacyWipeOutcome,

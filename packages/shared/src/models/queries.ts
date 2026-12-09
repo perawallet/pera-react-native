@@ -63,6 +63,12 @@ export type RequestConfiguration<TData = unknown> = RequestTarget & {
      */
     retry?: RequestRetryOverrides
     /**
+     * Picks out the refusals the caller handles itself, which are logged at
+     * info instead of reported. Called with the raw HTTP error, before it is
+     * normalized; a check that throws counts as no.
+     */
+    isExpectedFailure?: (error: unknown) => boolean
+    /**
      * Backend `code`s on a 4xx that the caller turns into a user outcome.
      * Such a refusal is logged at info and thrown as an `expected`
      * `PeraNetworkError`, so it leaves a breadcrumb instead of a non-fatal.

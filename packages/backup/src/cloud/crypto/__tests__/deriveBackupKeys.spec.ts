@@ -56,6 +56,7 @@ vi.mock('../wireFormat', async importOriginal => {
 })
 
 import { encodeToBase64 } from '@perawallet/wallet-core-shared'
+import { MalformedBackupEncryptionKeyError } from '../../../errors'
 import { deriveBackupKeys } from '../deriveBackupKeys'
 import {
     deriveBackupAuthKeypair,
@@ -101,6 +102,21 @@ describe('deriveBackupKeys', () => {
         const saltArg = deriveBackupMasterKeyMock.mock.calls.at(-1)?.[1]
         expect(saltArg).toEqual(new Uint8Array(16).fill(9))
     })
+
+    test.each([
+        ['is not base64', 'not base64!'],
+        ['decodes to fewer bytes than Argon2 accepts', 'abcd'],
+    ])(
+        'rejects a salt that %s as a malformed key, before deriving',
+        async (_label, salt) => {
+            deriveBackupMasterKeyMock.mockClear()
+
+            await expect(
+                deriveBackupKeys({ mnemonic: ['abandon'], salt }),
+            ).rejects.toBeInstanceOf(MalformedBackupEncryptionKeyError)
+            expect(deriveBackupMasterKeyMock).not.toHaveBeenCalled()
+        },
+    )
 
     test('passes a supplied argon2id config through to the derivation', async () => {
         const argon2id = {

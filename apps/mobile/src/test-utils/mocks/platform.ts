@@ -370,6 +370,7 @@ vi.mock('@perawallet/wallet-extension-platform', async importOriginal => ({
     })),
     RemoteConfigDefaults: {
         pera_7_migration: false,
+        pera_7_legacy_wipe: false,
     },
     AnalyticsServiceContainerKey: 'AnalyticsService',
     useNotificationsListQuery: vi.fn(() => ({

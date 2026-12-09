@@ -11,7 +11,8 @@
  */
 
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { encodeToBase64 } from '@perawallet/wallet-core-shared'
+import { encodeToBase64, isExpectedError } from '@perawallet/wallet-core-shared'
+import { MalformedBackupEncryptionKeyError } from '../../../errors'
 
 const AUTH_PUBLIC_KEY = new Uint8Array(32).fill(3)
 
@@ -94,6 +95,21 @@ describe('registerCloudBackup', () => {
         expect(Array.from(result.itemKey)).toEqual(
             Array.from(new Uint8Array(32).fill(6)),
         )
+    })
+
+    // The salt is one Pera generated, so a malformed one is our bug.
+    test('surfaces a malformed salt as an error that still reports', async () => {
+        deriveBackupKeysMock.mockRejectedValue(
+            new MalformedBackupEncryptionKeyError(),
+        )
+
+        const failure = await registerCloudBackup(PARAMS).catch(
+            (error: unknown) => error,
+        )
+
+        expect(failure).toBeInstanceOf(MalformedBackupEncryptionKeyError)
+        expect(isExpectedError(failure)).toBe(false)
+        expect(registerBackupMock).not.toHaveBeenCalled()
     })
 
     test('zeroes the derived secrets and rethrows when register fails', async () => {

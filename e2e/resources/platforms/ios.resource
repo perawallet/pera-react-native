@@ -93,12 +93,51 @@ Dismiss Keyboard
     # Header taps work with the keyboard up on iOS, and Hide Keyboard costs ~3s failing there.
     No Operation
 
+Hide Keyboard Over Sheet
+    [Documentation]    A sheet that opens while a field is focused sits under the keyboard, and taps
+    ...                meant for its buttons type instead. WebDriverAgent cannot hide an iPhone
+    ...                keyboard by itself, so this presses Return.
+    ${shown}=    Run Keyword And Return Status
+    ...    Page Should Contain Element    class=XCUIElementTypeKeyboard    loglevel=NONE
+    IF    ${shown}
+        Run Keyword And Ignore Error    Execute Script    mobile: hideKeyboard    keys=${{ ['Return'] }}
+    END
+
 Enter Recovery Phrase
-    # Typing the whole phrase into one field breaks words apart on iOS, so fill each field.
     [Arguments]    ${phrase}
     @{words}=    Split String    ${phrase}
-    FOR    ${i}    ${word}    IN ENUMERATE    @{words}
-        Input Text    tid=import_account_word_input_${i}    ${word}
+    Enter Words Exactly    import_account_word_input_    ${words}    Recovery word
+
+Enter Restore Passphrase
+    [Arguments]    ${words}
+    Enter Words Exactly    cloud_backup_restore_word_input_    ${words}    Backup passphrase word
+
+Enter Words Exactly
+    [Documentation]    Typing the whole phrase into one field breaks words apart on iOS, so each
+    ...                field is typed a letter at a time and read back: typed whole, a word on a
+    ...                device loses letters or runs on into the next field. The caller holds logging
+    ...                off, and the failure names only the field.
+    ...
+    ...                Walks the words by index: a FOR loop over the words themselves writes each
+    ...                one into output.xml as its iteration's value, even at log level NONE.
+    [Arguments]    ${prefix}    ${words}    ${what}
+    ${count}=    Get Length    ${words}
+    FOR    ${pass}    IN RANGE    3
+        VAR    ${clean}    ${True}
+        FOR    ${i}    IN RANGE    ${count}
+            ${field}=    Set Variable    tid=${prefix}${i}
+            # A snapshot taken while the screen re-renders can briefly miss a field.
+            Wait Until Page Contains Element    ${field}    timeout=10s
+            ${landed}=    Get Text    ${field}
+            IF    $landed == $words[$i]    CONTINUE
+            VAR    ${clean}    ${False}
+            Type Into Field    ${field}    ${words}[${i}]    pace=letters
+        END
+        IF    ${clean}    RETURN
+    END
+    FOR    ${i}    IN RANGE    ${count}
+        ${landed}=    Get Text    tid=${prefix}${i}
+        IF    $landed != $words[$i]    Fail    ${what} ${{ $i + 1 }} kept mistyping.
     END
 
 Get Text In Container
@@ -124,6 +163,10 @@ Scroll Into View
         Swipe By Percent    50    75    50    35
     END
     Fail    ${test_id} never scrolled into view.
+
+Tappable Bottom Edge
+    ${height}=    Get Window Height
+    RETURN    ${{ ${height} * 0.95 }}
 
 Close Sheet
     # Modal sheets hide the drag handle and their scroll view swallows swipes; tap the backdrop above.

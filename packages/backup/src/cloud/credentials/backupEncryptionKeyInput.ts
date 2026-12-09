@@ -12,6 +12,7 @@
 
 import { bytesEqual, type Nullable } from '@perawallet/wallet-core-shared'
 import { decodeBase64Salt } from '../crypto/argon2idConfig'
+import { BACKUP_SALT_LENGTH } from '../crypto/constants'
 import { parseBackupCredentialsFile } from './backupCredentialsFile'
 
 // Base64 contains none of these, so dropping them can't turn a wrong key into a right one.
@@ -36,6 +37,29 @@ export const normalizeBackupEncryptionKey = (input: string): string => {
     return input.replace(NON_BASE64_CHARACTERS, '')
 }
 
+// Padding carries no bits, so putting back what a typist dropped can't turn a
+// wrong key into a right one. A loop, not /=+$/: that regex is quadratic on a
+// long run of '=' that isn't trailing.
+const withBase64Padding = (key: string): string => {
+    let end = key.length
+    while (end > 0 && key[end - 1] === '=') end--
+    const unpadded = key.slice(0, end)
+    const remainder = unpadded.length % 4
+    return remainder === 0
+        ? unpadded
+        : unpadded.padEnd(unpadded.length + 4 - remainder, '=')
+}
+
+/**
+ * The entered encryption key as its stored base64, or `null` when it is not
+ * base64 or not a whole key's length, so a typo is caught before restore
+ * spends an Argon2 derivation and a server round trip on it.
+ */
+export const parseBackupEncryptionKey = (input: string): Nullable<string> => {
+    const key = withBase64Padding(normalizeBackupEncryptionKey(input))
+    return decodeBase64Salt(key)?.length === BACKUP_SALT_LENGTH ? key : null
+}
+
 /** True when the normalised input decodes to the same salt bytes as `backupSalt`. */
 export const matchesBackupEncryptionKey = (
     input: string,
@@ -43,7 +67,7 @@ export const matchesBackupEncryptionKey = (
 ): boolean => {
     const normalized = normalizeBackupEncryptionKey(input)
     if (backupSalt === null || normalized.length === 0) return false
-    const entered = decodeBase64Salt(normalized)
+    const entered = decodeBase64Salt(withBase64Padding(normalized))
     const stored = decodeBase64Salt(backupSalt)
     if (entered === null || stored === null) return false
     return bytesEqual(entered, stored)

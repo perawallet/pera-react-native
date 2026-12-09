@@ -683,8 +683,6 @@
         "rekey_option_standard_description": "Transactions will be authorized by another account in your wallet.",
         "rekey_option_quantum_title": "To a quantum account",
         "rekey_option_quantum_description": "Protect your Algorand transactions with a quantum-secure account in your wallet. Built on Algorand's native post-quantum signatures.",
-        "rekey_option_shared_title": "To a shared account",
-        "rekey_option_shared_description": "Transactions will be authorized by the signers of a shared account in your wallet.",
         "quantum_secure_algorand": "Quantum-secure · Algorand",
         "export_share_account": "Export/Share Account",
         "scan_rekeyed": "Scan for Rekeyed Accounts",
@@ -1251,6 +1249,7 @@
             "progress_hint": "This can take over a minute for backups with many accounts. Keep Pera open until it’s done.",
             "error_not_found": "No backup found for these credentials.",
             "error_invalid_credentials": "Incorrect backup phrase or encryption key.",
+            "error_invalid_encryption_key": "This encryption key is incomplete or invalid. Check it against the key you saved.",
             "error_unknown": "Something went wrong. Please try again.",
             "success": "Backup restored",
             "partial_success": "{{count}} accounts couldn’t be fully restored.",
@@ -2207,7 +2206,7 @@
             "employment_status_label": "Employment Status",
             "employment_sector_label": "Employment Sector",
             "option_placeholder": "Select",
-            "portugal_investment_scheme": "I take part in a Portugal investment scheme"
+            "portugal_investment_scheme": "I hold a Portuguese residence permit through an investment program (Golden Visa)"
         },
         "option_picker": {
             "search_placeholder": "Search",

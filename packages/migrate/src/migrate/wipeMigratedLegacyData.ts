@@ -31,6 +31,7 @@ import type {
 } from '@perawallet/wallet-extension-platform'
 import { getKeystore } from '@perawallet/wallet-extension-provider'
 import { useMigrationGateStore, type LegacyWipeBlock } from '../store'
+import { isLegacyWipeAllowed } from './isLegacyWipeAllowed'
 import { holdsLegacyAccountKey } from './legacyAccountKey'
 import { scrubLegacyPayloadSecrets } from './scrubLegacyPayload'
 import {
@@ -43,6 +44,7 @@ export type LegacyWipeOutcome =
     | 'wiped'
     | 'orphaned-secrets-wiped'
     | 'no-legacy-data'
+    | 'disabled'
     | 'accounts-not-hydrated'
     | 'steps-pending'
     | 'still-blocked'
@@ -144,7 +146,8 @@ const isStillBlocked = (
  * Deletes the Pera 6 store (keys, HD entropy, PIN) once every migration step
  * is at its target version and nothing in it is still needed to recover an
  * account. With no store, deletes any Pera 6 secrets it left behind. Never
- * throws: any failure leaves the data for the next launch.
+ * throws: any failure leaves the data for the next launch. While the remote
+ * wipe flag is off it does nothing and returns `'disabled'`.
  */
 export const wipeMigratedLegacyData = async (
     migration: MigrationService,
@@ -153,7 +156,7 @@ export const wipeMigratedLegacyData = async (
     const outcome = await resolveAndWipe(migration, chainId)
     if (outcome === 'accounts-not-hydrated') {
         logger.warn('[Migration] legacy data wipe', { outcome })
-    } else if (outcome !== 'no-legacy-data') {
+    } else if (outcome !== 'no-legacy-data' && outcome !== 'disabled') {
         logger.info('[Migration] legacy data wipe', { outcome })
     }
     return outcome
@@ -187,6 +190,7 @@ const resolveAndWipe = async (
     chainId: ChainId,
 ): Promise<LegacyWipeOutcome> => {
     try {
+        if (!isLegacyWipeAllowed()) return 'disabled'
         if (!(await migration.hasLegacyData())) {
             return (await migration.wipeOrphanedLegacySecrets())
                 ? 'orphaned-secrets-wiped'

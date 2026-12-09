@@ -11,10 +11,12 @@
  */
 
 import { describe, expect, test } from 'vitest'
+import { encodeToBase64 } from '@perawallet/wallet-core-shared'
 import { buildBackupCredentialsFile } from '../backupCredentialsFile'
 import {
     matchesBackupEncryptionKey,
     normalizeBackupEncryptionKey,
+    parseBackupEncryptionKey,
 } from '../backupEncryptionKeyInput'
 import { generateCloudBackupCredentials } from '../generateCloudBackupCredentials'
 
@@ -60,6 +62,38 @@ describe('normalizeBackupEncryptionKey', () => {
     })
 })
 
+describe('parseBackupEncryptionKey', () => {
+    test.each(Object.entries(acceptedForms))(
+        'accepts the key %s',
+        (_, input) => {
+            expect(parseBackupEncryptionKey(input)).toBe(exported)
+        },
+    )
+
+    test.each([
+        ['all of its padding', exported.slice(0, -2)],
+        ['half of its padding', exported.slice(0, -1)],
+    ])('puts back %s', (_, input) => {
+        expect(parseBackupEncryptionKey(input)).toBe(exported)
+    })
+
+    test.each([
+        ['empty', ''],
+        ['not base64', 'not base64!'],
+        ['carrying a character outside the alphabet', `-${exported.slice(1)}`],
+        ['4 characters, which decode to 3 bytes', 'abcd'],
+        ['cut short', exported.slice(0, 16)],
+        ['cut short mid-group', exported.slice(0, 21)],
+        ['longer than a key', encodeToBase64(new Uint8Array(32))],
+    ])('rejects a key that is %s', (_, input) => {
+        expect(parseBackupEncryptionKey(input)).toBeNull()
+    })
+
+    test('rejects a long run of padding without scanning it quadratically', () => {
+        expect(parseBackupEncryptionKey(`${'='.repeat(50_000)}a`)).toBeNull()
+    })
+})
+
 describe('matchesBackupEncryptionKey', () => {
     test.each(Object.entries(acceptedForms))(
         'matches the stored salt when the key is %s',
@@ -80,10 +114,11 @@ describe('matchesBackupEncryptionKey', () => {
         ).toBe(false)
     })
 
-    test('rejects a key missing its padding', () => {
-        expect(
-            matchesBackupEncryptionKey(exported.replace(/=+$/, ''), salt),
-        ).toBe(false)
+    test.each([
+        ['all of its padding', exported.slice(0, -2)],
+        ['half of its padding', exported.slice(0, -1)],
+    ])('matches a key missing %s', (_, input) => {
+        expect(matchesBackupEncryptionKey(input, salt)).toBe(true)
     })
 
     test('rejects empty input', () => {

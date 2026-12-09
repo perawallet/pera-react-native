@@ -189,6 +189,7 @@ class Logger {
                     groupingKey:
                         reportCodeOf(messageOrError) ??
                         reportCodeOf(this.findContextError(context)),
+                    withoutContext: redactErrorForReport(messageOrError),
                 })
                 return
             }
@@ -215,10 +216,19 @@ class Logger {
                 ) as typeof reportableError.stack
             }
 
+            let withoutContext: Optional<Error>
+            if (contextError) {
+                withoutContext = redactErrorForReport(contextError)
+            } else if (contextText) {
+                withoutContext = new Error(message)
+                withoutContext.stack = reportableError.stack
+            }
+
             this.errorReporter({
                 severity,
                 error: reportableError,
                 groupingKey: reportCodeOf(contextError) ?? message,
+                withoutContext,
             })
         } catch {
             // Never allow error reporting to crash the app.

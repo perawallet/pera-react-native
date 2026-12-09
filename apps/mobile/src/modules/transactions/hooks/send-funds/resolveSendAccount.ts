@@ -14,13 +14,14 @@ import {
     canSignWith,
     chainAccountOf,
     eligibleChainsInFamily,
+    findAccountByAddressOn,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import type { Maybe } from '@perawallet/wallet-core-shared'
 
 export type SendAccountResolution =
-    | { kind: 'selected' | 'single'; account: WalletAccount }
+    | { kind: 'requested' | 'selected' | 'single'; account: WalletAccount }
     | { kind: 'picker'; accounts: WalletAccount[] }
     | { kind: 'none' }
 
@@ -28,6 +29,11 @@ type ResolveSendAccountParams = {
     accounts: WalletAccount[]
     selectedAccountId: Maybe<string>
     chainId: ChainId
+    /**
+     * A sender the caller asks for, such as a link's. Matched only against an
+     * address already on `chainId`; one that matches no sender there is ignored.
+     */
+    requestedSenderAddress?: string
 }
 
 /** A local key the chain can be enabled on, in a family it is already on, signs there once it is. */
@@ -38,20 +44,25 @@ const canEnableToSend = (account: WalletAccount, chainId: ChainId): boolean =>
 
 /**
  * Which account a send on `chainId` goes out from: one enabled there that
- * signs, or one holding a key that chain can be enabled on. The selected
- * account wins only when it is one of those, so a link for another chain
- * never sends from whatever happens to be selected.
+ * signs, or one holding a key that chain can be enabled on. A requested
+ * sender, then the selected account, wins only when it is one of those, so a
+ * link for another chain never sends from whatever happens to be selected.
  */
 export const resolveSendAccount = ({
     accounts,
     selectedAccountId,
     chainId,
+    requestedSenderAddress,
 }: ResolveSendAccountParams): SendAccountResolution => {
     const senders = accounts.filter(account =>
         chainAccountOf(account, chainId)
             ? canSignWith(account, accounts, chainId)
             : canEnableToSend(account, chainId),
     )
+    const requested = requestedSenderAddress
+        ? findAccountByAddressOn(senders, chainId, requestedSenderAddress)
+        : undefined
+    if (requested) return { kind: 'requested', account: requested }
     const selected = senders.find(account => account.id === selectedAccountId)
     if (selected) return { kind: 'selected', account: selected }
     const [only, ...others] = senders

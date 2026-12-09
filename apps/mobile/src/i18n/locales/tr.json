@@ -683,8 +683,6 @@
         "rekey_option_standard_description": "İşlemler cüzdanındaki başka bir hesap tarafından yetkilendirilecek.",
         "rekey_option_quantum_title": "Bir Quantum hesabına",
         "rekey_option_quantum_description": "Algorand işlemlerini cüzdanındaki kuantuma dayanıklı bir hesapla koru. Algorand’ın yerel kuantum sonrası imzaları üzerine kuruludur.",
-        "rekey_option_shared_title": "Bir paylaşılan hesaba",
-        "rekey_option_shared_description": "İşlemler cüzdanındaki bir paylaşılan hesabın imzalayanları tarafından yetkilendirilecek.",
         "quantum_secure_algorand": "Kuantum güvenli · Algorand",
         "export_share_account": "Hesabı dışa aktar/paylaş",
         "scan_rekeyed": "Rekey yapılmış hesapları tara",
@@ -1251,6 +1249,7 @@
             "progress_hint": "Çok sayıda hesap içeren yedeklemelerde bu işlem bir dakikadan uzun sürebilir. İşlem bitene kadar Pera’yı açık tut.",
             "error_not_found": "Bu kimlik bilgileri için yedekleme bulunamadı.",
             "error_invalid_credentials": "Yedekleme ifadesi veya şifreleme anahtarı yanlış.",
+            "error_invalid_encryption_key": "Bu şifreleme anahtarı eksik veya geçersiz. Kaydettiğin anahtarla karşılaştır.",
             "error_unknown": "Bir şeyler ters gitti. Lütfen tekrar dene.",
             "success": "Yedekleme geri yüklendi",
             "partial_success": "{{count}} hesap tamamen geri yüklenemedi.",
@@ -2207,7 +2206,7 @@
             "employment_status_label": "Çalışma durumu",
             "employment_sector_label": "Çalıştığın sektör",
             "option_placeholder": "Seç",
-            "portugal_investment_scheme": "Portekiz yatırım programına katılıyorum"
+            "portugal_investment_scheme": "Portekiz oturum iznimi bir yatırım programıyla (Golden Visa) aldım"
         },
         "option_picker": {
             "search_placeholder": "Ara",

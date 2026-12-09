@@ -173,6 +173,7 @@ export function parsePerawalletAppUri(
             note: params.note,
             label: params.label,
             chainData: toPeraPaymentData(params.xnote),
+            senderAddress: params.senderAddress || undefined,
         } as TransferDeeplink
     }
 

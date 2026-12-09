@@ -66,7 +66,19 @@ import {
 type DiagnosticContext = {
     startTime?: number
     abortReason?: string
+    isExpectedFailure?: (error: unknown) => boolean
     expectedErrorCodes?: readonly string[]
+}
+
+const matchesExpectedFailure = (
+    context: DiagnosticContext,
+    error: Error,
+): boolean => {
+    try {
+        return context.isExpectedFailure?.(error) === true
+    } catch {
+        return false
+    }
 }
 
 const stringifyAbortReason = (reason: unknown): string => {
@@ -213,13 +225,25 @@ const logError = ({ request, options, error }: BeforeErrorState): Error => {
         return error
     }
 
+    const status =
+        error instanceof HTTPError ? error.response?.status : undefined
+
+    if (matchesExpectedFailure(context, error)) {
+        logger.info('Request refused as expected', {
+            url: request?.url,
+            status,
+            durationMs,
+        })
+        return error
+    }
+
     if (
         isHTTPError(error) &&
         isExpectedRefusalBody(error, context.expectedErrorCodes)
     ) {
         logger.info('Request refused', {
             url: request?.url,
-            status: error.response?.status,
+            status,
             durationMs,
             responseBody: error.data,
         })
@@ -229,8 +253,7 @@ const logError = ({ request, options, error }: BeforeErrorState): Error => {
     logger.error('Request error encountered', {
         message: error.message,
         name: error.name,
-        // safely attempt to get response info if available
-        status: error instanceof HTTPError ? error.response?.status : undefined,
+        status,
         url: request?.url,
         method: request?.method,
         durationMs,
@@ -308,11 +331,22 @@ const createFetchClient = () => {
                 ...(requestConfig.retry !== undefined
                     ? { retry: requestConfig.retry }
                     : {}),
-                ...(requestConfig.expectedErrorCodes !== undefined
+                ...(requestConfig.isExpectedFailure !== undefined ||
+                requestConfig.expectedErrorCodes !== undefined
                     ? {
                           context: {
-                              expectedErrorCodes:
-                                  requestConfig.expectedErrorCodes,
+                              ...(requestConfig.isExpectedFailure !== undefined
+                                  ? {
+                                        isExpectedFailure:
+                                            requestConfig.isExpectedFailure,
+                                    }
+                                  : {}),
+                              ...(requestConfig.expectedErrorCodes !== undefined
+                                  ? {
+                                        expectedErrorCodes:
+                                            requestConfig.expectedErrorCodes,
+                                    }
+                                  : {}),
                           } satisfies DiagnosticContext,
                       }
                     : {}),

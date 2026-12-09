@@ -12,10 +12,9 @@
 
 import { entropyToIndices, zeroBytes } from '@perawallet/wallet-core-kms'
 import { encodeToBase64 } from '@perawallet/wallet-core-shared'
+import { BACKUP_SALT_LENGTH } from '../crypto/constants'
 
 const MNEMONIC_ENTROPY_BYTES = 16
-
-const SALT_BYTES = 16
 
 const generateSecureRandomBytes = (length: number): Uint8Array => {
     const bytes = new Uint8Array(length)
@@ -32,7 +31,7 @@ export type CloudBackupCredentials = {
 
 export const generateCloudBackupCredentials = (): CloudBackupCredentials => {
     const entropy = generateSecureRandomBytes(MNEMONIC_ENTROPY_BYTES)
-    const saltBytes = generateSecureRandomBytes(SALT_BYTES)
+    const saltBytes = generateSecureRandomBytes(BACKUP_SALT_LENGTH)
 
     try {
         return {

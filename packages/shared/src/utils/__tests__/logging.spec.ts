@@ -10,7 +10,15 @@
  limitations under the License
  */
 
-import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
+import {
+    describe,
+    test,
+    expect,
+    vi,
+    beforeEach,
+    afterEach,
+    type Mock,
+} from 'vitest'
 import {
     logger,
     LogLevel,
@@ -203,6 +211,56 @@ describe('logging', () => {
                 groupingKey?: string
             }
             expect(payload.groupingKey).toBeUndefined()
+        })
+
+        describe('the report without its context', () => {
+            const reportedWithoutContext = (errorReporter: Mock) =>
+                (errorReporter.mock.calls[0]?.[0] as { withoutContext?: Error })
+                    .withoutContext
+
+            test('is the error the log was about, for a string log with an error in context', () => {
+                const errorReporter = vi.fn()
+                logger.setErrorReporter(errorReporter)
+
+                logger.error('Query failed', {
+                    queryKey: ['a'],
+                    error: new Error('Database not initialized'),
+                })
+
+                const report = reportedWithoutContext(errorReporter)
+                expect(report?.message).toBe('Database not initialized')
+            })
+
+            test('is the logged error itself when it came with context', () => {
+                const errorReporter = vi.fn()
+                logger.setErrorReporter(errorReporter)
+
+                logger.error(new TypeError('boom'), { step: 'attest' })
+
+                const report = reportedWithoutContext(errorReporter)
+                expect(report?.message).toBe('boom')
+                expect(report?.name).toBe('TypeError')
+            })
+
+            test('carries only the message for a string log with no error in context', () => {
+                const errorReporter = vi.fn()
+                logger.setErrorReporter(errorReporter)
+
+                logger.error('Sync step failed', { subject: 'ADDR1' })
+
+                expect(reportedWithoutContext(errorReporter)?.message).toBe(
+                    'Sync step failed',
+                )
+            })
+
+            test('is absent when the report has no context to leave out', () => {
+                const errorReporter = vi.fn()
+                logger.setErrorReporter(errorReporter)
+
+                logger.error('Sync step failed')
+
+                expect(reportedWithoutContext(errorReporter)).toBeUndefined()
+            })
         })
 
         describe('report-code grouping', () => {
@@ -557,6 +615,39 @@ describe('logging', () => {
             expect(reported.error.message).not.toContain('tok-leaked')
             expect(reported.error.message).toContain('invalid_grant')
             expect(reported.error.message).toContain('code expired')
+        })
+
+        // The request layer passes ky's HTTPError as the context error; it
+        // carries the stringified request body on `options`.
+        test('keeps a context error request body out of the report and the console', () => {
+            const errorReporter = vi.fn()
+            logger.setErrorReporter(errorReporter)
+            const httpError = Object.assign(
+                new Error('Request failed with status code 400'),
+                {
+                    name: 'HTTPError',
+                    options: { body: '{"password":"hunter2"}' },
+                },
+            )
+
+            logger.error('Request error encountered', {
+                status: 400,
+                error: httpError,
+            })
+
+            const reported = errorReporter.mock.calls[0]?.[0] as {
+                error: Error
+                withoutContext?: Error
+            }
+            expect(reported.error.message).not.toContain('hunter2')
+            expect(reported.withoutContext?.message).toBe(
+                'Request failed with status code 400',
+            )
+            expect(
+                JSON.stringify(
+                    (console.error as ReturnType<typeof vi.fn>).mock.calls,
+                ),
+            ).not.toContain('hunter2')
         })
 
         describe('error serialization', () => {

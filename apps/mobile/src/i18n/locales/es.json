@@ -683,8 +683,6 @@
         "rekey_option_standard_description": "Las transacciones se autorizarán por otra cuenta de tu wallet.",
         "rekey_option_quantum_title": "A una cuenta cuántica",
         "rekey_option_quantum_description": "Protege tus transacciones de Algorand con una cuenta cuántica segura de tu wallet. Se basa en las firmas post-cuánticas nativas de Algorand.",
-        "rekey_option_shared_title": "A una cuenta compartida",
-        "rekey_option_shared_description": "Las transacciones se autorizarán por los firmantes de una cuenta compartida de tu wallet.",
         "quantum_secure_algorand": "Seguridad cuántica · Algorand",
         "export_share_account": "Exportar/compartir cuenta",
         "scan_rekeyed": "Buscar cuentas con rekey",
@@ -1251,6 +1249,7 @@
             "progress_hint": "Puede tardar más de un minuto si tu copia de seguridad tiene muchas cuentas. No cierres Pera hasta que termine.",
             "error_not_found": "No se encontró ninguna copia de seguridad para estas credenciales.",
             "error_invalid_credentials": "La frase de copia de seguridad o la clave de cifrado son incorrectas.",
+            "error_invalid_encryption_key": "Esta clave de cifrado está incompleta o no es válida. Compárala con la clave que guardaste.",
             "error_unknown": "Algo ha ido mal. Vuelve a intentarlo.",
             "success": "Copia de seguridad restaurada",
             "partial_success": "No se pudieron restaurar por completo {{count}} cuentas.",
@@ -2207,7 +2206,7 @@
             "employment_status_label": "Situación laboral",
             "employment_sector_label": "Sector laboral",
             "option_placeholder": "Selecciona",
-            "portugal_investment_scheme": "Participo en un programa de inversión de Portugal"
+            "portugal_investment_scheme": "Tengo un permiso de residencia en Portugal a través de un programa de inversión (Golden Visa)"
         },
         "option_picker": {
             "search_placeholder": "Buscar",

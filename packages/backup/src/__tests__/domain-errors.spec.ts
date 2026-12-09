@@ -30,6 +30,7 @@ import {
     UnsupportedBackupAccountTypeError,
 } from '../cloud/sync/types'
 import { CloudBackupRestoreError } from '../cloud/restore/restoreCloudBackup'
+import { MalformedBackupEncryptionKeyError } from '../errors'
 import { SecureBackupImportError } from '../secure-backup/errors'
 import { BackupMnemonicParseError } from '../cloud/credentials/keyStorage'
 import { PeraWebImportError } from '../peraweb/errors'
@@ -107,6 +108,11 @@ const rows: Row[] = [
         'PeraWebImportError',
         () => new PeraWebImportError('malformed_qr'),
         ErrorCategory.STORAGE,
+    ],
+    [
+        'MalformedBackupEncryptionKeyError',
+        () => new MalformedBackupEncryptionKeyError(),
+        ErrorCategory.VALIDATION,
     ],
 ]
 
@@ -213,5 +219,19 @@ describe('backup domain errors', () => {
         )
 
         expect(isExpectedError(error)).toBe(false)
+    })
+
+    it('keeps only the malformed-key restore failure out of crash reports', () => {
+        expect(
+            isExpectedError(
+                new CloudBackupRestoreError(
+                    'INVALID_ENCRYPTION_KEY',
+                    new MalformedBackupEncryptionKeyError(),
+                ),
+            ),
+        ).toBe(true)
+        expect(
+            isExpectedError(new CloudBackupRestoreError('INVALID_CREDENTIALS')),
+        ).toBe(false)
     })
 })

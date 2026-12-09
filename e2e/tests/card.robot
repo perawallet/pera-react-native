@@ -49,7 +49,7 @@ Sign Up Confirm Stays Disabled Without A Valid Email
     ${waitlisted}=    Run Keyword And Return Status    Page Should Contain Element    ${CARD_ONBOARDING_WAITLIST_JOIN}
     Skip If    ${waitlisted}    This device's region is on the card waitlist, where the form offers Join in place of Confirm.
     Expect Element    ${CARD_ONBOARDING_EMAIL_CONFIRM}    disabled    timeout=5s
-    Input Text    ${CARD_ONBOARDING_EMAIL_INPUT}    invalid-email
+    Type Exactly    ${CARD_ONBOARDING_EMAIL_INPUT}    invalid-email
     Expect Element    ${CARD_ONBOARDING_EMAIL_CONFIRM}    disabled    timeout=5s
 
 Country Field Opens The Country Picker
@@ -63,11 +63,11 @@ Sign In Requires A Valid Email And A Password
     [Tags]    id:card.sign-in.validation    p1
     Open Card Sign In
     Expect Element    ${CARD_SIGN_IN_SUBMIT}    disabled    timeout=5s
-    Input Text    ${CARD_SIGN_IN_EMAIL_INPUT}    invalid-email
+    Type Exactly    ${CARD_SIGN_IN_EMAIL_INPUT}    invalid-email
     Input Text    ${CARD_SIGN_IN_PASSWORD_INPUT}    e2e-validation-only
     Expect Element    ${CARD_SIGN_IN_SUBMIT}    disabled    timeout=5s
     Clear Text    ${CARD_SIGN_IN_EMAIL_INPUT}
-    Input Text    ${CARD_SIGN_IN_EMAIL_INPUT}    e2e@example.invalid
+    Type Exactly    ${CARD_SIGN_IN_EMAIL_INPUT}    e2e@example.invalid
     Expect Element    ${CARD_SIGN_IN_SUBMIT}    enabled    timeout=5s
     Clear Text    ${CARD_SIGN_IN_PASSWORD_INPUT}
     Expect Element    ${CARD_SIGN_IN_SUBMIT}    disabled    timeout=5s
@@ -78,10 +78,10 @@ Password Reset Requires A Valid Email
     Tap    ${CARD_SIGN_IN_FORGOT_PASSWORD}
     Wait Until Settled    ${CARD_FORGOT_PASSWORD_EMAIL}
     Expect Element    ${CARD_FORGOT_PASSWORD_SUBMIT}    disabled    timeout=5s
-    Input Text    ${CARD_FORGOT_PASSWORD_EMAIL}    invalid-email
+    Type Exactly    ${CARD_FORGOT_PASSWORD_EMAIL}    invalid-email
     Expect Element    ${CARD_FORGOT_PASSWORD_SUBMIT}    disabled    timeout=5s
     Clear Text    ${CARD_FORGOT_PASSWORD_EMAIL}
-    Input Text    ${CARD_FORGOT_PASSWORD_EMAIL}    e2e@example.invalid
+    Type Exactly    ${CARD_FORGOT_PASSWORD_EMAIL}    e2e@example.invalid
     Expect Element    ${CARD_FORGOT_PASSWORD_SUBMIT}    enabled    timeout=5s
     Clear Text    ${CARD_FORGOT_PASSWORD_EMAIL}
     Expect Element    ${CARD_FORGOT_PASSWORD_SUBMIT}    disabled    timeout=5s

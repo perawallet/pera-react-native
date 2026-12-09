@@ -112,6 +112,28 @@ describe('Deeplink Parser - New Format', () => {
                 ),
             ).toBeNull()
         })
+
+        it('carries the sender the link names', () => {
+            const result = parseDeeplink(
+                `perawallet://app/asset-transfer/?receiverAddress=${TEST_RECEIVER_ADDRESS}&amount=0&senderAddress=${TEST_ADDRESS}`,
+            )
+
+            expect(result?.type).toBe(DeeplinkType.TRANSFER)
+            if (result?.type === DeeplinkType.TRANSFER) {
+                expect(result.senderAddress).toBe(TEST_ADDRESS)
+            }
+        })
+
+        it('leaves the sender absent when the link names an empty one', () => {
+            const result = parseDeeplink(
+                `perawallet://app/asset-transfer/?receiverAddress=${TEST_RECEIVER_ADDRESS}&amount=0&senderAddress=`,
+            )
+
+            expect(result?.type).toBe(DeeplinkType.TRANSFER)
+            if (result?.type === DeeplinkType.TRANSFER) {
+                expect(result.senderAddress).toBeUndefined()
+            }
+        })
     })
 
     describe('WalletConnect', () => {

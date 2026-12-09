@@ -128,6 +128,7 @@ export const MenuScreen = () => {
                         leftIcon='gift'
                         rightIcon='chevron-right'
                         onPress={openBidali}
+                        testID='menu_gift_card_button'
                     />
                 )}
                 <PanelButton
@@ -136,6 +137,7 @@ export const MenuScreen = () => {
                     leftIcon='inflow'
                     rightIcon='chevron-right'
                     onPress={openReceiveFunds}
+                    testID='menu_receive_button'
                 />
                 <PanelButton
                     title={t('menu.contacts')}
@@ -151,6 +153,7 @@ export const MenuScreen = () => {
                     leftIcon='feedback'
                     rightIcon='chevron-right'
                     onPress={openHelpCenter}
+                    testID='menu_help_button'
                 />
             </PWView>
             {routeCapabilities.qrScanner && (

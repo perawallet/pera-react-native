@@ -13,6 +13,12 @@
 import { makeStyles } from '@rneui/themed'
 
 export const useStyles = makeStyles(theme => ({
+    keySection: {
+        gap: theme.spacing.sm,
+    },
+    errorText: {
+        color: theme.colors.negative,
+    },
     inputContainer: {
         borderBottomWidth: theme.borders.sm,
         borderRadius: theme.borderRadius.none,
