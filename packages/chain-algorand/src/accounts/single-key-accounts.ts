@@ -148,6 +148,16 @@ const resolveQuantumCandidatesToImport = async (
     }
 }
 
+// The phrase reaching these decodes is the one the user typed, so a bad one is
+// their mistake; any later failure stays reportable.
+const asUserEntered = async <T>(decode: () => T | Promise<T>): Promise<T> => {
+    try {
+        return await decode()
+    } catch (error) {
+        throw asUserEnteredMnemonicError(error)
+    }
+}
+
 // A quantum mnemonic is 25 words, indistinguishable from algo25 by count, so
 // the caller must pick quantum explicitly. Re-importing on a fresh device could
 // land on either derivation's address depending on which tool minted the
@@ -158,7 +168,9 @@ const importQuantum = async (
     scope: ChainScope,
     save: Save,
 ): Promise<WalletAccount[]> => {
-    const entropy = indicesToAlgo25Seed(mnemonicIndices)
+    const entropy = await asUserEntered(() =>
+        indicesToAlgo25Seed(mnemonicIndices),
+    )
     let candidates: QuantumAddressCandidate[]
     try {
         candidates = quantumAddressCandidates(
@@ -225,9 +237,9 @@ const importAlgo25 = async (
     scope: ChainScope,
     save: Save,
 ): Promise<WalletAccount> => {
-    const { seedKey, publicKey } = await kmsCore.createAlgo25Key({
-        mnemonicIndices,
-    })
+    const { seedKey, publicKey } = await asUserEntered(() =>
+        kmsCore.createAlgo25Key({ mnemonicIndices }),
+    )
     const minted: MintedAccount = {
         account: buildAccount({
             custody: { kind: 'local', seed: null },
@@ -314,14 +326,9 @@ export const algorandSingleKeyAccounts: SingleKeyAccountOps = {
     },
     importMnemonic: async ({ seed, mnemonicIndices, isHeld }, scope, save) => {
         assertSingleKey(seed)
-        try {
-            return await (seed === SeedScheme.Quantum
-                ? importQuantum(mnemonicIndices, isHeld, scope, save)
-                : importAlgo25(mnemonicIndices, scope, save))
-        } catch (error) {
-            // The phrase came from the user here, so a bad one is not our defect.
-            throw asUserEnteredMnemonicError(error)
-        }
+        return seed === SeedScheme.Quantum
+            ? importQuantum(mnemonicIndices, isHeld, scope, save)
+            : importAlgo25(mnemonicIndices, scope, save)
     },
     // Standalone and quantum phrases share the algo25 encoding.
     isValidMnemonic: (_seed, mnemonicIndices) => {

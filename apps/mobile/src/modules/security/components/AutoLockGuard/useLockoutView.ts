@@ -11,6 +11,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
+import { logger } from '@perawallet/wallet-core-shared'
 
 type UseLockoutViewParams = {
     onResetData?: () => void | Promise<void>
@@ -49,10 +50,11 @@ export const useLockoutView = ({
         setIsResetting(true)
         try {
             await onResetData?.()
-        } catch {
+        } catch (error) {
             // onResetData is expected to settle on its own (the app's unlocks
             // even when the wipe fails); this only keeps a rejection from
             // leaving the slide stuck.
+            logger.warn('Lockout reset rejected', { error })
         } finally {
             isResettingRef.current = false
             setIsResetting(false)

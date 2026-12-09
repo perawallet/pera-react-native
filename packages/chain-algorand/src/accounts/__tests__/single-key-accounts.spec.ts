@@ -259,6 +259,46 @@ describe('algorandSingleKeyAccounts', () => {
             expect(isExpectedError(bad)).toBe(true)
         })
 
+        it('reports an algo25 phrase the key store refuses as an expected error', async () => {
+            keystore.createAlgo25Key.mockRejectedValue(
+                new InvalidMnemonicError('algo25', 'checksum'),
+            )
+
+            const bad = await algorandSingleKeyAccounts
+                .importMnemonic(
+                    {
+                        seed: SeedScheme.Algo25,
+                        mnemonicIndices: new Uint16Array(25),
+                        isHeld: () => false,
+                    },
+                    scope,
+                    async () => {},
+                )
+                .catch((e: unknown) => e)
+
+            expect(bad).toBeInstanceOf(InvalidMnemonicError)
+            expect(isExpectedError(bad)).toBe(true)
+        })
+
+        it('keeps a mnemonic failure after the phrase decoded reportable', async () => {
+            const bad = await algorandSingleKeyAccounts
+                .importMnemonic(
+                    {
+                        seed: SeedScheme.Algo25,
+                        mnemonicIndices: new Uint16Array(25),
+                        isHeld: () => false,
+                    },
+                    scope,
+                    async () => {
+                        throw new InvalidMnemonicError('algo25', 'checksum')
+                    },
+                )
+                .catch((e: unknown) => e)
+
+            expect(bad).toBeInstanceOf(InvalidMnemonicError)
+            expect(isExpectedError(bad)).toBe(false)
+        })
+
         it('imports algo25 from the minted public key without looking a key up', async () => {
             const indices = new Uint16Array(25)
             const save = vi.fn(async () => {})

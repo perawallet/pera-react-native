@@ -137,10 +137,12 @@ export const resetDatabase = (): void => {
 export const deleteDatabase = async (
     databaseService: DatabaseService,
 ): Promise<void> => {
+    // Cleared before the await, so a call made while the file is deleted
+    // starts its own run instead of joining the one this orphans.
     generation += 1
-    await databaseService.delete(DATABASE_NAME)
     instance = null
     activeInitialization = null
+    await databaseService.delete(DATABASE_NAME)
 }
 
 /**
