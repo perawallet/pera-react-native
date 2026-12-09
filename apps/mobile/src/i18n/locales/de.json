@@ -3365,7 +3365,11 @@
             "title": "Pera Wallet App ist gesperrt",
             "subtitle": "Zu viele falsche PIN-Versuche",
             "tryagain_in": "Erneut versuchen in",
-            "reset_button": "Alle Daten zurücksetzen"
+            "reset_button": "Alle Daten zurücksetzen",
+            "confirm_title": "Alle Daten auf diesem Gerät löschen?",
+            "confirm_message": "Alle Wallets auf diesem Gerät werden entfernt. Jede Wallet, deren Wiederherstellungsphrase nicht gesichert ist, kann nicht wiederhergestellt werden. Dies kann nicht rückgängig gemacht werden.",
+            "confirm_slide": "Zum Löschen aller Daten wischen",
+            "confirm_cancel": "Abbrechen"
         },
         "biometric": {
             "enable_prompt_title": "Biometrische Anmeldung aktivieren",

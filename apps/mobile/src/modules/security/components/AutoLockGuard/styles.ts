@@ -103,6 +103,9 @@ export const useLockoutViewStyles = makeStyles(theme => ({
     lockoutActions: {
         paddingTop: theme.spacing.lg,
     },
+    cancelButton: {
+        marginTop: theme.spacing.md,
+    },
     divider: {
         paddingBottom: theme.spacing.xxl,
         marginBottom: theme.spacing.xxl,

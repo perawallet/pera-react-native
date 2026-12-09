@@ -10,10 +10,17 @@
  limitations under the License
  */
 
-import { PWView, PWText, PWIcon, PWButton } from '@components/core'
+import {
+    PWView,
+    PWText,
+    PWIcon,
+    PWButton,
+    PWSlideToConfirm,
+} from '@components/core'
 import { useLanguage } from '@hooks/useLanguage'
 import { formatTime } from '@perawallet/wallet-core-shared'
 import { useLockoutViewStyles } from './styles'
+import { useLockoutView } from './useLockoutView'
 
 type LockoutViewProps = {
     remainingSeconds: number
@@ -26,6 +33,53 @@ export const LockoutView = ({
 }: LockoutViewProps) => {
     const styles = useLockoutViewStyles()
     const { t } = useLanguage()
+    const { isConfirmingReset, requestReset, cancelReset, confirmReset } =
+        useLockoutView({ onResetData })
+
+    if (isConfirmingReset) {
+        return (
+            <PWView
+                style={styles.lockoutContainer}
+                testID='security_lockout_confirm_view'
+            >
+                <PWView style={styles.lockoutContent}>
+                    <PWView style={styles.lockoutIconContainer}>
+                        <PWIcon
+                            name='trash'
+                            size='xl'
+                            variant='white'
+                        />
+                    </PWView>
+                    <PWText
+                        variant='h3'
+                        style={styles.lockoutTitle}
+                    >
+                        {t('security.lockout.confirm_title')}
+                    </PWText>
+                    <PWText
+                        variant='body'
+                        style={styles.lockoutSubtitle}
+                    >
+                        {t('security.lockout.confirm_message')}
+                    </PWText>
+                </PWView>
+                <PWView style={styles.lockoutActions}>
+                    <PWSlideToConfirm
+                        title={t('security.lockout.confirm_slide')}
+                        onConfirm={confirmReset}
+                        testID='security_lockout_confirm_slide'
+                    />
+                    <PWButton
+                        variant='secondary'
+                        title={t('security.lockout.confirm_cancel')}
+                        onPress={cancelReset}
+                        style={styles.cancelButton}
+                        testID='security_lockout_cancel_button'
+                    />
+                </PWView>
+            </PWView>
+        )
+    }
 
     return (
         <PWView
@@ -71,7 +125,7 @@ export const LockoutView = ({
                     <PWButton
                         variant='secondary'
                         title={t('security.lockout.reset_button')}
-                        onPress={onResetData}
+                        onPress={requestReset}
                         testID='security_lockout_reset_button'
                     />
                 </PWView>
