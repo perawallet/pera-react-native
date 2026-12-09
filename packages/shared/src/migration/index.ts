@@ -12,3 +12,4 @@
 
 export * from './outcome-reporter'
 export * from './read-result'
+export * from './snapshot'

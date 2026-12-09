@@ -45,6 +45,11 @@ export {
     resetKeystoreMigrationModule,
 } from './keystore/migrationsLedger'
 export {
+    clearKeystoreSnapshots,
+    restoreKeystoreSnapshot,
+    takeKeystoreSnapshot,
+} from './keystore/migrations/keystoreSnapshot'
+export {
     KEYSTORE_MIGRATION_MODULES,
     UPSTREAM_KEYSTORE_MODULE_ID,
     type KeystoreMigrationModuleDescriptor,

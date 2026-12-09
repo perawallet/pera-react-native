@@ -26,13 +26,26 @@ export const AUTHENTICATED_KV_KEYS: readonly string[] = [
     'custom-network-store',
 ]
 
+// The snapshot kit copies the opened payload, so its copy and displaced-copy
+// keys are sealed under their own names; an unsealed copy that a restore wrote
+// back through `setItem` would launder a forged value into a sealed record.
+// Spelled out, not derived from `snapshotKeyFor`, because the mobile test mock
+// of the shared package lacks it; the singleton spec pins them to the real ones.
+const AUTHENTICATED_STORAGE_KEYS: readonly string[] = [
+    ...AUTHENTICATED_KV_KEYS,
+    ...AUTHENTICATED_KV_KEYS.flatMap(key => [
+        `${key}::snapshot`,
+        `${key}::snapshot::displaced`,
+    ]),
+]
+
 // Separate from resources.ts so the pre-hydration ./bootstrap subpath can import
 // hydratePlatform without dragging in ChromeDatabaseService; resources.ts
 // imports this same singleton.
 const chromeKeyValueStorage = new ChromeKeyValueStorageService()
 export const keyValueStorage = new AuthenticatedKeyValueStorage(
     chromeKeyValueStorage,
-    AUTHENTICATED_KV_KEYS,
+    AUTHENTICATED_STORAGE_KEYS,
 )
 
 export const setKvAuthKey = (key: Nullable<Uint8Array>): void => {

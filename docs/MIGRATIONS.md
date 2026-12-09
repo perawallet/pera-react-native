@@ -296,22 +296,21 @@ parameter: `MigrationService.wipeLegacyData(authorization: DeleteAuthorization):
 
 A snapshot copies store blobs and keystore records only: a way back, not a backup.
 
-- **SQLite, legacy import:** none. The transaction rolls back; the Pera 6 store is the copy until the
-  gated wipe.
-- **Persisted store:** `guardedPersist` calls `takeSnapshot` before `migrate` when the stored version
-  is below the code version, under `snapshotKeyFor(name)` in the same storage. Its `removeItem` also
-  removes the snapshot and its displaced key (`pera/store-in-wipe-registry`). If the write fails,
-  `migrate` does not run and the store boots on defaults with writes blocked.
-- **Keystore:** at the start of the preflight pass in `withPeraKeystorePreflight.ts`, when any of the
-  three modules has a pending revision, `takeKeystoreSnapshot()` copies the keystore instance into
-  `peraMigrationNoteStore()` under `com.perawallet.wallet/snapshots/keystore`, never into the
-  keystore's own instance, which mints its master key only while empty and which upstream adoption
-  scans. The copy holds `m/` values, flat records and the `k/` records
-  holding none of `SECRET_FIELDS` (`extensions/provider/src/keystore/migrations/canary13.ts`), as
-  stored. A `k/` record holding one is a plaintext secret, so it is left out, as is the master key.
-  If the write fails, preflight defers and `KeystorePreflightIncompleteError` holds back core and
-  repairs (`deferred`, `write-failed`). `clearKeystore()` (`extensions/provider/src/singleton.ts`)
-  calls `clearKeystoreSnapshots()`.
+- **SQLite, legacy import:** none. The transaction rolls back and the Pera 6 store is the copy.
+- **Persisted store:** `guardedPersist` injects `persistedStoreSnapshots` into the core, which calls
+  `takeSnapshot` before `migrate` when the stored version is below the code version, under
+  `snapshotKeyFor(name)` in the same storage. If the copy is not on disk, `migrate` does not run and
+  the store boots on defaults with writes blocked. Its `removeItem` also calls `discardSnapshot`.
+- **Keystore:** `holdUntilSnapshotted` in `withPeraKeystorePreflight.ts` wraps every revision of the
+  preflight, upstream and repairs modules. The first to run in a launch calls
+  `ensureKeystoreSnapshot()`, which copies the keystore instance into `peraMigrationNoteStore()` under
+  `com.perawallet.wallet/snapshots/keystore`, never into the keystore's own instance, which mints its
+  master key only while empty and which upstream adoption scans. If the copy fails, all three modules
+  defer and nothing is rewritten. The copy holds `m/` values, flat records shaped as a sealed payload
+  and the `k/` records that decode with no `SECRET_FIELDS` name, as stored (`keystoreSnapshotKeys`).
+  Plaintext flat records, a `k/` record holding a secret name, the ledger, the layout stamp and the
+  master key are left out. `clearKeystore()` calls `clearKeystoreSnapshots()`, which discards the copy
+  and compacts the note store.
 
 ```text
 MigrationSubject  = { mechanism: MigrationMechanism; migrationId: MigrationId }
@@ -322,36 +321,44 @@ SNAPSHOT_MIN_LAUNCHES = 5
 
 snapshotKeyFor(storeName): string      // `<name>::snapshot`
 displacedKeyFor(snapshotKey): string   // `<snapshotKey>::displaced`
-takeSnapshot({ subject, notes, snapshotKey, source, keys: readonly string[], now }): 'taken' | 'exists'
-    // throws if the write fails or does not read back; the caller defers
+snapshotLaunchesKeyFor(snapshotKey): string // `<snapshotKey>::launches`; `snapshotMigratedAtKeyFor` is `::migratedAt`
+takeSnapshot({ subject, notes, snapshotKey, source, keys: readonly string[], now }): 'taken' | 'exists' | 'empty'
+    // throws SnapshotWriteError if the copy is not on disk; 'empty': no key had a value
 readSnapshot(notes, snapshotKey): ReadResult<MigrationSnapshot>
-restoreSnapshot({ subject, notes, snapshotKey, target, now }): ReadResult<number>  // entries restored
+restoreSnapshot({ subject, notes, snapshotKey, target, now, canDisplace? }): ReadResult<number>  // entries restored
 noteSnapshotLaunch(notes, snapshotKey): void
 releaseSnapshotIfDue({ subject, notes, snapshotKey, now, isMigrationDone, isHealthy }): boolean
+discardSnapshot(notes, snapshotKey): void
 ```
 
-`notes`, `source` and `target` are `QuarantinableStorage`, the type from
-`packages/shared/src/utils/guarded-persist-core.ts`. Each function emits its own `snapshot`,
-`restore` or `release` event. The keystore binding, in
-`@perawallet/wallet-extension-provider`, is `takeKeystoreSnapshot(): 'taken' | 'exists'`,
-`restoreKeystoreSnapshot(): ReadResult<number>` and `clearKeystoreSnapshots(): void`.
+`notes`, `source` and `target` are `QuarantinableStorage` (`guarded-persist-core.ts`, which stays free
+of the logger: the kit reaches it through the injected `PersistedStoreSnapshots`). Each function emits
+its own `snapshot`, `restore` or `release` event; the release checks are thunks, called once age and
+launches pass. The keystore binding, in `@perawallet/wallet-extension-provider`, is
+`takeKeystoreSnapshot()`, `restoreKeystoreSnapshot()` and `clearKeystoreSnapshots()`. On the extension,
+`AuthenticatedKeyValueStorage` seals the copy of an authenticated key under its own name.
 
-**First snapshot wins until released**: the oldest pre-migration bytes are the most useful, and a
-second migration inside the release window loses what changed in between on restore.
-
+**First snapshot wins until released**: the oldest bytes are the most useful. A later migration inside
+the window restarts retention (`::migratedAt`, launch count reset) but is not copied, so a restore
+loses what it changed, and a keystore record created after the first copy has no copy at all.
 **Release.** `noteSnapshotLaunch` counts one launch per process per snapshot, at a store's first
-hydration (later rehydrations do not count) and in `runKeystoreMaintenance`
-(`extensions/provider/src/singleton.ts`). A snapshot is released when all of these hold:
+hydration and in `runKeystoreMaintenance` (`extensions/provider/src/singleton.ts`). A snapshot is
+released when all of these hold:
 
-- Migrations are done: the store is at the code version; the keystore has no pending revision.
-- `SNAPSHOT_MIN_AGE_MS` and `SNAPSHOT_MIN_LAUNCHES` have passed.
-- This launch is healthy: a store hydrated without quarantine; for the keystore, `keystore.ready`
-  resolved and `readPersistedKeys().failedIds` is empty. Unsealing
-  every key is not required: the master key can prompt.
+- Migrations are done: the store's blob on disk is at the code version, tracked by `guardedPersist`
+  (re-reading the store's key makes `gateWritesOnHydration` drop its writes), checked at the first
+  hydration that read a blob (web storage can start locked); no keystore module has a deferred
+  revision (`isModuleDeferred`).
+- `SNAPSHOT_MIN_AGE_MS` and `SNAPSHOT_MIN_LAUNCHES` have passed, from the later of `takenAt` and
+  `::migratedAt`; a clock behind that is never due. A copy that no longer parses is released on launches.
+- This launch is healthy: no quarantine or blocked writes; for the keystore, `keystore.ready` resolved
+  and `readPersistedKeys().failedIds` is empty (no unsealing needed).
 
 **Restore** is never automatic: a recovery flow or a fixing migration runs it. It first saves what it
-displaces under `displacedKeyFor(snapshotKey)`, never removes a key, and restores nothing if that
-save fails, so it is undoable and destroys no secret.
+displaces under `displacedKeyFor(snapshotKey)`, where an earlier entry wins, never removes a key and
+restores nothing if that save fails or `canDisplace` refuses a value (the keystore refuses a record
+holding a plaintext key, which the note store must never hold), so it destroys no secret. A keystore
+restore does not rewind the migrations ledger: pair it with `resetKeystoreMigrationModule` and a relaunch.
 
 ## Where the kit lives
 
@@ -360,11 +367,10 @@ save fails, so it is undoable and destroys no secret.
 | Read result, reporter, gate, snapshot (pure parts)    | `@perawallet/wallet-core-shared`, `src/migration/`, exported from the package index                                                                                             |
 | `createMigrationOutcomeSink`, `MigrationOutcomeError` | `@perawallet/wallet-extension-platform`, `src/reporting/`, beside `createCrashReportingErrorReporter`                                                                           |
 | Binding of the sink with `setMigrationOutcomeSink`    | Right after `provider.initialize()` resolves, which awaits crash reporting and analytics, in `apps/mobile/src/useAppBootstrap.ts` and `apps/mobile/src/useWebAppShell.web.ts`   |
-| Keystore snapshot binding                             | `@perawallet/wallet-extension-provider`                                                                                                                                         |
+| Keystore snapshot binding                             | `@perawallet/wallet-extension-provider`, `src/keystore/migrations/keystoreSnapshot.ts`                                                                                          |
 | Bridge helpers                                        | `apps/mobile/native-modules/migration/ios/BridgeUtil.swift` and `apps/mobile/native-modules/migration/android/src/main/java/com/algorand/perarn/migration/bridge/BridgeUtil.kt` |
 
-`packages/shared` cannot reach `getProvider()`, so pure logic lives there and the platform parts are
-bound at startup, as with `logger.setErrorReporter`.
+Pure logic lives in `packages/shared`, which cannot reach `getProvider()`; platform parts bind at startup.
 
 ## Adding a migration
 
@@ -381,13 +387,12 @@ event and advances the marker. Then, per mechanism:
 ## Decided questions
 
 **Is `pera_7_migration` on in production?** It defaults to `false` in
-`extensions/platform/src/remote-config/models/index.ts`. Its production value lives in Firebase Remote
-Config and changes without a release, so no rule depends on it and the import counts as reachable for
-every user with Pera 6 data. The live value is not in the repo.
+`extensions/platform/src/remote-config/models/index.ts`, but its production value lives in Firebase
+Remote Config and changes without a release. No rule depends on it: the import counts as reachable for
+every user with Pera 6 data.
 
-**Is an accounts-store snapshot sensitive?** It holds addresses, names and key ids but no key
-material. It gets the live store's care: the same storage instance, cleared with it, never in events
-or logs, and not sealed, which would protect the copy more than the original.
+**Is an accounts-store snapshot sensitive?** It holds addresses, names and key ids, no key material.
+It gets the live store's care (same storage, cleared with it, never in events) and is not sealed.
 
 **How many releases back does the harness cover?** Every stable release tag (`vX.Y.Z`, no
 pre-release suffix) from `v7.0.0` on, plus every Pera 6 schema from each plan's `oldestSupported`

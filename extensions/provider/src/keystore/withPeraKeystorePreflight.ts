@@ -33,6 +33,7 @@ import {
     preflightMigrations,
 } from './migrations/preflight'
 import { createDeclinedRegister } from './migrations/declined'
+import { ensureKeystoreSnapshot } from './migrations/keystoreSnapshot'
 import {
     deferRevisionToNextLaunch,
     isModuleDeferred,
@@ -90,6 +91,28 @@ export const WithPeraKeystorePreflight: Extension<object> = (
     // different MMKV instances.
     const storage = options.keystore?.storage ?? defaultStorage
 
+    // The runner resolves a module and runs its revisions only when one is
+    // pending, so the first revision of any of the three modules to run takes
+    // the copy, once per launch and before any keystore write. Without a copy
+    // every revision defers: migrating with no way back is never the fallback.
+    let snapshotHeld: Optional<boolean>
+    const holdUntilSnapshotted = <Ctx>(
+        migration: Migration<Ctx>,
+    ): Migration<Ctx> => ({
+        ...migration,
+        up: async (context, utils) => {
+            snapshotHeld ??= ensureKeystoreSnapshot({ keystore: storage })
+            if (!snapshotHeld) {
+                deferRevisionToNextLaunch(
+                    utils.revision.module,
+                    utils.revision.id,
+                )
+                return
+            }
+            return migration.up(context, utils)
+        },
+    })
+
     migrations.register({
         module: PREFLIGHT_MODULE_ID,
         // Resolved lazily, only when a revision is pending. `react-native-quick
@@ -110,11 +133,10 @@ export const WithPeraKeystorePreflight: Extension<object> = (
                 declined: createDeclinedRegister(peraMigrationNoteStore()),
             }
         },
-        migrations: preflightMigrations,
+        migrations: preflightMigrations.map(holdUntilSnapshotted),
     })
 
     const ledger = options.migrations?.ledger
-    if (!ledger) return {}
 
     // The runner starts upstream even when preflight failed this launch, and a
     // second master-key read that succeeds would let adoption copy a nested
@@ -127,7 +149,10 @@ export const WithPeraKeystorePreflight: Extension<object> = (
     // invisible for good. It only reads the key when flat records exist, so
     // that read failing is never a fresh install: defer the revision instead.
     const requiredRevision = preflightMigrations.at(-1)!.id
-    const guardAdoption = <Ctx>(migration: Migration<Ctx>): Migration<Ctx> => ({
+    const guardAdoption = <Ctx>(
+        ledger: MigrationLedger,
+        migration: Migration<Ctx>,
+    ): Migration<Ctx> => ({
         ...migration,
         up: async (context, utils) => {
             const defer = () =>
@@ -175,6 +200,7 @@ export const WithPeraKeystorePreflight: Extension<object> = (
     // failing boot.
     let adoptRevision: Optional<number>
     const holdUntilAdopted = <Ctx>(
+        ledger: MigrationLedger,
         context: () => Ctx | Promise<Ctx>,
     ): (() => Promise<Ctx>) => {
         return async () => {
@@ -214,17 +240,25 @@ export const WithPeraKeystorePreflight: Extension<object> = (
             register.call(migrations, {
                 ...entry,
                 migrations: entry.migrations.map(migration =>
-                    migration.name === ADOPT_FLAT_RECORDS
-                        ? guardAdoption(migration)
-                        : migration,
+                    holdUntilSnapshotted(
+                        ledger && migration.name === ADOPT_FLAT_RECORDS
+                            ? guardAdoption(ledger, migration)
+                            : migration,
+                    ),
                 ),
             })
         } else if (entry.module === REPAIRS_MODULE_ID) {
             migrations.register = register
             register.call(migrations, {
                 ...entry,
-                context: holdUntilAdopted(entry.context),
-                migrations: entry.migrations.map(deferWithAdoption),
+                context: ledger
+                    ? holdUntilAdopted(ledger, entry.context)
+                    : entry.context,
+                migrations: entry.migrations.map(migration =>
+                    holdUntilSnapshotted(
+                        ledger ? deferWithAdoption(migration) : migration,
+                    ),
+                ),
             })
         } else {
             register.call(migrations, entry)

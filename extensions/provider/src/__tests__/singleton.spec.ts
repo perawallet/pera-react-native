@@ -94,7 +94,13 @@ import {
     resealLegacyMaterial,
     discardLegacyKey,
 } from '../singleton'
-import { logger } from '@perawallet/wallet-core-shared'
+import {
+    displacedKeyFor,
+    logger,
+    snapshotLaunchesKeyFor,
+} from '@perawallet/wallet-core-shared'
+import { KEYSTORE_SNAPSHOT_KEY } from '../keystore/migrations/keystoreSnapshot'
+import { peraMigrationNoteStore } from '../keystore/migrationsLedger'
 import { PeraProvider } from '../pera-provider'
 
 const resetKeystoreStateForTest = (): void => {
@@ -160,6 +166,25 @@ describe('provider singleton', () => {
         expect(keystoreMocks.clear.mock.invocationCallOrder[0]).toBeLessThan(
             wipeKeystoreStorage.mock.invocationCallOrder[0],
         )
+    })
+
+    test('clearKeystore removes the keystore snapshot, its displaced copy and its launch count', async () => {
+        const notes = peraMigrationNoteStore()
+        const keys = [
+            KEYSTORE_SNAPSHOT_KEY,
+            displacedKeyFor(KEYSTORE_SNAPSHOT_KEY),
+            snapshotLaunchesKeyFor(KEYSTORE_SNAPSHOT_KEY),
+        ]
+        for (const key of keys) notes.set(key, '{}')
+        keystoreMocks.clear.mockResolvedValue(undefined)
+
+        await clearKeystore()
+
+        expect(keys.map(key => notes.getString(key))).toEqual([
+            undefined,
+            undefined,
+            undefined,
+        ])
     })
 
     test('clearKeystore still drops the master key when the engine clear fails', async () => {

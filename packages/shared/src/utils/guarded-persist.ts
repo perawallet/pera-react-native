@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { persistedStoreSnapshots } from '../migration/snapshot'
 import { createGuardedPersist } from './guarded-persist-core'
 import { logger } from './logging'
 
@@ -18,10 +19,17 @@ export {
     quarantineKeyFor,
     readQuarantinedStates,
     type GuardedPersistOptions,
+    type PersistedStoreSnapshots,
     type QuarantinableStorage,
     type QuarantinedState,
     type QuarantineReason,
 } from './guarded-persist-core'
 
-/** See {@link createGuardedPersist}; reports quarantines through the app logger. */
-export const guardedPersist = createGuardedPersist(logger)
+/**
+ * See {@link createGuardedPersist}; reports quarantines through the app logger
+ * and snapshots the blob before a migration rewrites it.
+ */
+export const guardedPersist = createGuardedPersist(
+    logger,
+    persistedStoreSnapshots,
+)

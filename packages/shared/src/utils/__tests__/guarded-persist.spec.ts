@@ -19,10 +19,21 @@ import {
     type GuardedPersistOptions,
     type QuarantinableStorage,
 } from '../guarded-persist'
+import { createGuardedPersist } from '../guarded-persist-core'
 import { logger } from '../logging'
+import { migrationId } from '../../migration/outcome-reporter'
+import {
+    displacedKeyFor,
+    resetSnapshotLaunchNotes,
+    restoreSnapshot,
+    snapshotKeyFor,
+    snapshotLaunchesKeyFor,
+} from '../../migration/snapshot'
+import type { Nullable } from '../types'
 
+// The snapshot kit's reporter logs each outcome at info.
 vi.mock('../logging', () => ({
-    logger: { critical: vi.fn(), warn: vi.fn() },
+    logger: { critical: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }))
 
 const NAME = 'items-store'
@@ -313,5 +324,282 @@ describe('guardedPersist', () => {
 
         expect(storage.getItem(NAME)?.startsWith('x')).toBe(true)
         expect(reloaded.getState().items).toEqual(['a'])
+    })
+})
+
+describe('guardedPersist snapshots', () => {
+    let storage: ReturnType<typeof createMemoryStorage>
+    const SNAPSHOT_KEY = snapshotKeyFor(NAME)
+    const DISPLACED_KEY = displacedKeyFor(SNAPSHOT_KEY)
+    const LAUNCHES_KEY = snapshotLaunchesKeyFor(SNAPSHOT_KEY)
+    const DAY_MS = 86_400_000
+    const subject = {
+        mechanism: 'persisted-store',
+        migrationId: migrationId(`${NAME}/v2`),
+    } as const
+    const v1Raw = stored({ list: ['a', 'b'] }, 1)
+    const migrateList = (state: unknown) => ({
+        items: (state as { list: string[] }).list,
+    })
+
+    const snapshotEntries = () =>
+        JSON.parse(storage.getItem(SNAPSHOT_KEY)!).entries as Record<
+            string,
+            string
+        >
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        resetSnapshotLaunchNotes()
+        storage = createMemoryStorage()
+    })
+
+    it('holds the original blob under <name>::snapshot before migrate runs', () => {
+        storage.setItem(NAME, v1Raw)
+        let heldInsideMigrate: Nullable<string> = null
+
+        createItemsStore(storage, {
+            migrate: state => {
+                heldInsideMigrate = storage.getItem(SNAPSHOT_KEY)
+                return migrateList(state)
+            },
+        })
+
+        expect(JSON.parse(heldInsideMigrate!).entries).toEqual({
+            [NAME]: v1Raw,
+        })
+    })
+
+    it('can restore a migration killed at its first write', () => {
+        storage.setItem(NAME, v1Raw)
+        let snapshotAtFirstWrite: Nullable<string> = null
+        const dying: QuarantinableStorage = {
+            ...storage,
+            setItem: (key, value) => {
+                if (key === NAME) {
+                    snapshotAtFirstWrite = storage.getItem(SNAPSHOT_KEY)
+                    storage.setItem(NAME, 'half-written')
+                    throw new Error('killed')
+                }
+                storage.setItem(key, value)
+            },
+        }
+
+        createItemsStore(dying, { migrate: migrateList })
+
+        expect(JSON.parse(snapshotAtFirstWrite!).entries[NAME]).toBe(v1Raw)
+        const result = restoreSnapshot({
+            subject,
+            notes: storage,
+            snapshotKey: SNAPSHOT_KEY,
+            target: storage,
+            now: Date.now(),
+        })
+        expect(result).toEqual({ status: 'read', value: 1 })
+        expect(storage.getItem(NAME)).toBe(v1Raw)
+    })
+
+    it('restores the earliest bytes after a migration that succeeded into a worse shape', () => {
+        storage.setItem(NAME, v1Raw)
+        const lossy = { migrate: () => ({ items: [] }) }
+        createItemsStore(storage, lossy)
+        const migratedRaw = storage.getItem(NAME)!
+        expect(JSON.parse(migratedRaw).state.items).toEqual([])
+
+        const result = restoreSnapshot({
+            subject,
+            notes: storage,
+            snapshotKey: SNAPSHOT_KEY,
+            target: storage,
+            now: Date.now(),
+        })
+
+        expect(result).toEqual({ status: 'read', value: 1 })
+        expect(storage.getItem(NAME)).toBe(v1Raw)
+        expect(JSON.parse(storage.getItem(DISPLACED_KEY)!).entries).toEqual({
+            [NAME]: migratedRaw,
+        })
+
+        createItemsStore(storage, lossy)
+        expect(snapshotEntries()).toEqual({ [NAME]: v1Raw })
+    })
+
+    it('does not migrate and boots on defaults when the copy cannot be written', () => {
+        storage.setItem(NAME, v1Raw)
+        const migrate = vi.fn(migrateList)
+        const full: QuarantinableStorage = {
+            ...storage,
+            setItem: (key, value) => {
+                if (key === SNAPSHOT_KEY) throw new Error('disk full')
+                storage.setItem(key, value)
+            },
+        }
+
+        const store = createItemsStore(full, { migrate })
+        store.getState().add('fresh')
+
+        expect(migrate).not.toHaveBeenCalled()
+        expect(store.getState().items).toEqual(['fresh'])
+        expect(storage.getItem(NAME)).toBe(v1Raw)
+        expect(readQuarantinedStates(storage, NAME)).toEqual([])
+    })
+
+    it.each([
+        ['the blob is already at the code version', stored({ items: [] }, 2)],
+        ['the blob is from a newer build', stored({ items: [] }, 3)],
+    ])('takes no snapshot when %s', (_name, raw) => {
+        storage.setItem(NAME, raw)
+
+        createItemsStore(storage, { migrate: state => state as ItemsState })
+
+        expect(storage.getItem(SNAPSHOT_KEY)).toBeNull()
+    })
+
+    it('takes no snapshot when the store has no migrate, since the blob is quarantined', () => {
+        storage.setItem(NAME, v1Raw)
+
+        createItemsStore(storage, {})
+
+        expect(storage.getItem(SNAPSHOT_KEY)).toBeNull()
+    })
+
+    it('takes no snapshot on a fresh install', () => {
+        const store = createItemsStore(storage, { migrate: migrateList })
+        store.getState().add('a')
+
+        expect(storage.getItem(SNAPSHOT_KEY)).toBeNull()
+    })
+
+    it('clearStorage removes the snapshot, its displaced copy and its launch count', () => {
+        storage.setItem(NAME, v1Raw)
+        const store = createItemsStore(storage, { migrate: migrateList })
+        storage.setItem(DISPLACED_KEY, '{}')
+        storage.setItem(LAUNCHES_KEY, '2')
+        storage.setItem(snapshotKeyFor('other-store'), '{}')
+
+        store.persist.clearStorage()
+
+        expect([...storage.data.keys()]).toEqual([
+            snapshotKeyFor('other-store'),
+        ])
+    })
+
+    describe('release', () => {
+        const seedDueSnapshot = () => {
+            storage.setItem(
+                SNAPSHOT_KEY,
+                JSON.stringify({
+                    takenAt: Date.now() - 31 * DAY_MS,
+                    entries: { [NAME]: v1Raw },
+                }),
+            )
+            storage.setItem(LAUNCHES_KEY, '4')
+        }
+
+        it('releases at the first hydration once old enough and launched enough', () => {
+            storage.setItem(NAME, stored({ items: ['a'] }, 2))
+            seedDueSnapshot()
+
+            createItemsStore(storage, {})
+
+            expect(storage.getItem(SNAPSHOT_KEY)).toBeNull()
+            expect(storage.getItem(LAUNCHES_KEY)).toBeNull()
+        })
+
+        it('keeps the snapshot while the store has no blob at the code version on disk', () => {
+            seedDueSnapshot()
+
+            createItemsStore(storage, {})
+
+            expect(storage.getItem(SNAPSHOT_KEY)).not.toBeNull()
+            expect(storage.getItem(LAUNCHES_KEY)).toBe('5')
+        })
+
+        it('waits for a rehydrate that reads the blob when the first read found none', async () => {
+            seedDueSnapshot()
+            const store = createItemsStore(storage, {})
+            expect(storage.getItem(SNAPSHOT_KEY)).not.toBeNull()
+
+            storage.setItem(NAME, stored({ items: ['a'] }, 2))
+            await store.persist.rehydrate()
+
+            expect(storage.getItem(SNAPSHOT_KEY)).toBeNull()
+            expect(storage.getItem(LAUNCHES_KEY)).toBeNull()
+        })
+
+        it('counts the launch once across the hydration that read nothing and the rehydrate', async () => {
+            storage.setItem(
+                SNAPSHOT_KEY,
+                JSON.stringify({
+                    takenAt: Date.now(),
+                    entries: { [NAME]: v1Raw },
+                }),
+            )
+            const store = createItemsStore(storage, {})
+
+            storage.setItem(NAME, stored({ items: ['a'] }, 2))
+            await store.persist.rehydrate()
+
+            expect(storage.getItem(LAUNCHES_KEY)).toBe('1')
+        })
+
+        it('does not release in the launch a migration runs under a snapshot that is already due', () => {
+            storage.setItem(NAME, v1Raw)
+            seedDueSnapshot()
+            const held = storage.getItem(SNAPSHOT_KEY)
+
+            createItemsStore(storage, { migrate: migrateList })
+
+            expect(JSON.parse(storage.getItem(NAME)!).version).toBe(2)
+            expect(storage.getItem(SNAPSHOT_KEY)).toBe(held)
+            expect(storage.getItem(LAUNCHES_KEY)).toBe('1')
+        })
+
+        it('keeps the snapshot when that hydration quarantined', () => {
+            storage.setItem(NAME, stored({ items: ['a'] }, 2))
+            seedDueSnapshot()
+
+            createItemsStore(storage, {
+                merge: () => {
+                    throw new Error('bad merge')
+                },
+            })
+
+            expect(readQuarantinedStates(storage, NAME)).toHaveLength(1)
+            expect(storage.getItem(SNAPSHOT_KEY)).not.toBeNull()
+        })
+
+        it("still runs the store's own onRehydrateStorage callback", () => {
+            storage.setItem(NAME, stored({ items: ['a'] }, 2))
+            const onDone = vi.fn()
+
+            createItemsStore(storage, { onRehydrateStorage: () => onDone })
+
+            expect(onDone).toHaveBeenCalledOnce()
+        })
+    })
+
+    it('copies nothing when created without the snapshot kit', () => {
+        storage.setItem(NAME, v1Raw)
+        const plain = createGuardedPersist({ critical: vi.fn(), warn: vi.fn() })
+
+        create<ItemsState>()(
+            plain(
+                set => ({
+                    items: [],
+                    add: item =>
+                        set(state => ({ items: [...state.items, item] })),
+                }),
+                {
+                    name: NAME,
+                    storage: () => storage,
+                    version: 2,
+                    partialize: state => ({ items: state.items }),
+                    migrate: migrateList,
+                },
+            ),
+        )
+
+        expect(storage.getItem(SNAPSHOT_KEY)).toBeNull()
     })
 })
