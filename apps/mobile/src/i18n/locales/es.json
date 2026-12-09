@@ -3376,8 +3376,7 @@
             "reset_button": "Restablecer todos los datos",
             "confirm_title": "¿Eliminar todos los datos de este dispositivo?",
             "confirm_message": "Se eliminarán todas las wallets de este dispositivo. Cualquier wallet cuya passphrase de recuperación no tenga copia de seguridad no se podrá recuperar. Esta acción no se puede deshacer.",
-            "confirm_slide": "Desliza para eliminar todos los datos",
-            "confirm_cancel": "Cancelar"
+            "confirm_slide": "Desliza para eliminar todos los datos"
         },
         "biometric": {
             "enable_prompt_title": "Activar el inicio de sesión biométrico",

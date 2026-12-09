@@ -24,7 +24,7 @@ import { useLockoutView } from './useLockoutView'
 
 type LockoutViewProps = {
     remainingSeconds: number
-    onResetData?: () => void
+    onResetData?: () => void | Promise<void>
 }
 
 export const LockoutView = ({
@@ -33,8 +33,13 @@ export const LockoutView = ({
 }: LockoutViewProps) => {
     const styles = useLockoutViewStyles()
     const { t } = useLanguage()
-    const { isConfirmingReset, requestReset, cancelReset, confirmReset } =
-        useLockoutView({ onResetData })
+    const {
+        isConfirmingReset,
+        isResetting,
+        requestReset,
+        cancelReset,
+        confirmReset,
+    } = useLockoutView({ onResetData })
 
     if (isConfirmingReset) {
         return (
@@ -62,16 +67,25 @@ export const LockoutView = ({
                     >
                         {t('security.lockout.confirm_message')}
                     </PWText>
+                    <PWText
+                        variant='body'
+                        style={styles.lockoutSubtitle}
+                        testID='security_lockout_confirm_countdown'
+                    >
+                        {`${t('security.lockout.tryagain_in')} ${formatTime(remainingSeconds)}`}
+                    </PWText>
                 </PWView>
                 <PWView style={styles.lockoutActions}>
                     <PWSlideToConfirm
                         title={t('security.lockout.confirm_slide')}
-                        onConfirm={confirmReset}
+                        onConfirm={() => void confirmReset()}
+                        isLoading={isResetting}
                         testID='security_lockout_confirm_slide'
                     />
                     <PWButton
                         variant='secondary'
-                        title={t('security.lockout.confirm_cancel')}
+                        title={t('common.cancel.label')}
+                        isDisabled={isResetting}
                         onPress={cancelReset}
                         style={styles.cancelButton}
                         testID='security_lockout_cancel_button'

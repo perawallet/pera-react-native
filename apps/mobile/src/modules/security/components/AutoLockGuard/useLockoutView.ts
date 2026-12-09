@@ -10,30 +10,53 @@
  limitations under the License
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 type UseLockoutViewParams = {
-    onResetData?: () => void
+    onResetData?: () => void | Promise<void>
 }
 
 type UseLockoutViewResult = {
     isConfirmingReset: boolean
+    isResetting: boolean
     requestReset: () => void
     cancelReset: () => void
-    confirmReset: () => void
+    confirmReset: () => Promise<void>
 }
 
 export const useLockoutView = ({
     onResetData,
 }: UseLockoutViewParams): UseLockoutViewResult => {
     const [isConfirmingReset, setIsConfirmingReset] = useState(false)
+    const [isResetting, setIsResetting] = useState(false)
+    // The wipe has no re-entry guard, and a state flag is stale until the next
+    // render, so a second slide in the same frame needs a ref.
+    const isResettingRef = useRef(false)
 
     const requestReset = useCallback(() => setIsConfirmingReset(true), [])
-    const cancelReset = useCallback(() => setIsConfirmingReset(false), [])
-    const confirmReset = useCallback(() => {
-        if (!isConfirmingReset) return
-        onResetData?.()
+    const cancelReset = useCallback(() => {
+        if (isResettingRef.current) return
+        setIsConfirmingReset(false)
+    }, [])
+    const confirmReset = useCallback(async () => {
+        if (!isConfirmingReset || isResettingRef.current) return
+        isResettingRef.current = true
+        setIsResetting(true)
+        try {
+            await onResetData?.()
+        } catch {
+            // The wipe failed and the view is still up: let the user retry or cancel.
+        } finally {
+            isResettingRef.current = false
+            setIsResetting(false)
+        }
     }, [isConfirmingReset, onResetData])
 
-    return { isConfirmingReset, requestReset, cancelReset, confirmReset }
+    return {
+        isConfirmingReset,
+        isResetting,
+        requestReset,
+        cancelReset,
+        confirmReset,
+    }
 }

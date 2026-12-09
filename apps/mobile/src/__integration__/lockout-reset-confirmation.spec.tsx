@@ -13,7 +13,15 @@
 // Runs the real lockout view against the real wipe: one tap on "Reset All
 // Data" must leave the accounts alone until the confirmation is completed.
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+    afterAll,
+    beforeAll,
+    afterEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 
 vi.unmock('@perawallet/wallet-extension-platform-driver')
@@ -23,11 +31,13 @@ import {
     rehydrateAccountsStore,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
+import { getProvider } from '@perawallet/wallet-extension-provider'
 import { render } from '@test-utils/render'
 import {
     setupTestDatabase,
     teardownTestDatabase,
 } from '@test-utils/database-setup'
+import { readPendingWipe } from '@hooks/useDeleteAllData'
 import { LockoutView } from '@modules/security/components/AutoLockGuard/LockoutView'
 import { useAutoLockListener } from '@modules/security/components/AutoLockGuard/useAutoLockListener'
 
@@ -57,6 +67,10 @@ describe('Flow: Reset All Data from the lockout screen', () => {
         await rehydrateAccountsStore()
     })
 
+    afterEach(() => {
+        getProvider().keyValueStorage.removeItem('wipe-in-progress')
+    })
+
     afterAll(async () => {
         await teardownTestDatabase()
     })
@@ -68,6 +82,7 @@ describe('Flow: Reset All Data from the lockout screen', () => {
         fireEvent.click(screen.getByTestId('security_lockout_reset_button'))
 
         expect(screen.getByTestId('security_lockout_confirm_view')).toBeTruthy()
+        expect(readPendingWipe()).toBeNull()
         expect(useAccountsStore.getState().accounts).toHaveLength(1)
     })
 
@@ -80,6 +95,7 @@ describe('Flow: Reset All Data from the lockout screen', () => {
 
         expect(screen.getByTestId('security_lockout_countdown')).toBeTruthy()
         expect(screen.queryByTestId('security_lockout_confirm_view')).toBeNull()
+        expect(readPendingWipe()).toBeNull()
         expect(useAccountsStore.getState().accounts).toHaveLength(1)
     })
 
@@ -90,6 +106,7 @@ describe('Flow: Reset All Data from the lockout screen', () => {
 
         fireEvent.click(screen.getByTestId('security_lockout_confirm_slide'))
 
+        expect(readPendingWipe()).toBe('delete-all')
         await waitFor(() =>
             expect(useAccountsStore.getState().accounts).toEqual([]),
         )

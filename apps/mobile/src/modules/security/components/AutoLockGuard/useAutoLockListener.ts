@@ -35,7 +35,7 @@ type UseAutoLockListenerResult = {
     isWipeRecoveryRequired: boolean
     isChecking: boolean
     unlock: () => void
-    handleResetData: () => void
+    handleResetData: () => Promise<void>
     retryWipeRecovery: () => void
 }
 
@@ -316,7 +316,7 @@ export const useAutoLockListener = (): UseAutoLockListenerResult => {
         isWipeRecoveryRequired,
         isChecking: isChecking || !isInitialized,
         unlock,
-        handleResetData: () => void handleResetData(),
+        handleResetData,
         retryWipeRecovery,
     }
 }

@@ -3392,8 +3392,7 @@
             "reset_button": "Redefinir todos os dados",
             "confirm_title": "Excluir todos os dados deste dispositivo?",
             "confirm_message": "Todas as wallets deste dispositivo serão removidas. Qualquer wallet cuja passphrase de recuperação não tenha backup não poderá ser recuperada. Esta ação não pode ser desfeita.",
-            "confirm_slide": "Deslize para excluir todos os dados",
-            "confirm_cancel": "Cancelar"
+            "confirm_slide": "Deslize para excluir todos os dados"
         },
         "biometric": {
             "enable_prompt_title": "Ativar login com biometria",
