@@ -43,6 +43,7 @@ import { usePasskeySetupStore, useVaultLockState } from '@modules/vault'
 import { useDatabaseReadinessStore } from '@hooks/useDatabaseReadinessStore.web'
 import { useShowOnboarding } from '@hooks/useShowOnboarding'
 import { queryClient } from '@providers/QueryProvider'
+import { bindMigrationOutcomeSink } from './bootstrap/migration-outcome-sink'
 import { waitForStoreHydration } from './bootstrap/waitForStoreHydration'
 
 // Past it this launch backfills nothing and the next one retries; see
@@ -120,9 +121,12 @@ export const useWebAppShell = (): UseWebAppShellResult => {
         // the token lands whenever it lands and then reaches the device store.
         void getProvider()
             .initialize()
-            .then(({ notifications }) =>
-                notifications.then(({ token }) => setFcmToken(token ?? null)),
-            )
+            .then(({ notifications }) => {
+                bindMigrationOutcomeSink()
+                return notifications.then(({ token }) =>
+                    setFcmToken(token ?? null),
+                )
+            })
             .catch(error => {
                 logger.error('Web platform services init failed', { error })
             })

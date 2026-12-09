@@ -41,9 +41,9 @@ This is the contract the kit is built to, not a description of code that exists:
 4. **Every outcome reaches telemetry.** The runner of each mechanism, never the migration body, emits
    exactly one `run` event through `reportMigrationOutcome` on every exit path, because SQL files and
    the upstream keystore module cannot emit. Only `legacy-import` and `legacy-wipe` bodies hand counts
-   back; the other runners emit without `counts`. A migration whose marker is set, a `legacy-wipe` with
-   no legacy data and a maintenance pass with nothing to do emit nothing. Checked by: lint (no `reportMigrationOutcome`
-   call outside the runner files and the kit); each runner's spec, one event per exit path.
+   back; the other runners emit without `counts`. Nothing is emitted for a set marker, a legacy
+   mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint (no
+   `reportMigrationOutcome` call outside the runner files and the kit); each runner's spec.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at
    the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which CI rejects
    if a line changes or disappears. The hash covers the SQL file, the keystore preflight or repairs
@@ -154,16 +154,17 @@ makes each a `ReadResult<Uint8Array>` and each store-level collection a bridged 
 MigrationMechanism   = 'sqlite' | 'persisted-store' | 'keystore' | 'legacy-import' | 'legacy-wipe'
 MigrationOperation   = 'run' | 'delete' | 'snapshot' | 'restore' | 'release'
 MigrationOutcome     = 'applied' | 'skipped' | 'deferred' | 'failed' | 'refused'
-MigrationAccountKind = 'hd' | 'standalone' | 'post-quantum' | 'hardware' | 'multisig' | 'watch'
+MigrationAccountKind = 'hd' | 'single-key' | 'post-quantum' | 'hardware' | 'multisig' | 'watch'
 MigrationCounts      = { seen, changed, downgraded, failed, refused: number }
 MigrationOutcomeEvent = {
   mechanism: MigrationMechanism; migrationId: MigrationId; operation: MigrationOperation
   counts?: Partial<MigrationCounts>; accounts?: Partial<Record<MigrationAccountKind, number>>
-} & ({ outcome: 'applied' } | { outcome: Exclude<MigrationOutcome, 'applied'>; reason: MigrationReason })
+} & MigrationOutcomeResult
 MigrationOutcomeSink = (event: MigrationOutcomeEvent) => void
 ```
 
-`MigrationReason` is `ReadFailureReason` plus the reasons below, by outcome:
+`MigrationOutcomeResult` pairs each outcome with the reasons its row allows, so a `skipped` cannot
+say `threw`. `accounts` counts by custody (a `local` account with no seed is `single-key`):
 
 | Outcome    | Reasons                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------- |
@@ -180,7 +181,8 @@ Functions:
 - `migrationGroupingKey(event)` gives `migration:<mechanism>:<migrationId>:<operation>:<outcome>:<reason|none>`.
 - `migrationId(value: string): MigrationId` throws unless `value` matches `/^[a-z0-9][a-z0-9_./-]{0,79}$/i`,
   and its argument is built only from code constants. `MigrationId` is a branded string and casting to
-  it is banned, as for `I18nKey` (`i18nKey` in `@perawallet/wallet-core-chain-contract`).
+  it is banned by `pera/no-migration-id-cast`, as for `I18nKey` (`i18nKey` in
+  `@perawallet/wallet-core-chain-contract`).
 
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;

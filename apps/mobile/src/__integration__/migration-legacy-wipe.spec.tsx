@@ -23,14 +23,23 @@ import {
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
-import { wipeMigratedLegacyData } from '@perawallet/wallet-core-migrate'
+import {
+    getStepTargetVersions,
+    wipeMigratedLegacyData,
+} from '@perawallet/wallet-core-migrate'
+import { setMigrationOutcomeSink } from '@perawallet/wallet-core-shared'
 import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { createEmptyLegacyMigrationData } from '@perawallet/wallet-extension-platform/test-utils'
+import {
+    recordAnalyticsEvents,
+    type AnalyticsRecorder,
+} from '@test-utils/analytics-recorder'
 import { resetTestKeystore } from '@test-utils/algorand-keystore-test'
 import { renderWithNavigation } from '@test-utils/renderWithNavigation'
 import { MigrationSplashScreen } from '@modules/migration'
 import { useLegacyDataWipe } from '@modules/migration/shell'
+import { bindMigrationOutcomeSink } from '../bootstrap/migration-outcome-sink'
 
 import {
     installStubMigrationService,
@@ -39,12 +48,14 @@ import {
 import { ALGO25_TEST_ADDRESS } from './__fixtures__/onboarding'
 import { SLOW_WAIT_TIMEOUT_MS } from './__fixtures__/timeouts'
 
-const migrateOneAlgo25Account = async () => {
+const migrateOneAlgo25Account = async (
+    account = legacyAlgo25Account(ALGO25_TEST_ADDRESS),
+) => {
     installStubMigrationService({
         hasData: true,
         data: {
             ...createEmptyLegacyMigrationData('ios'),
-            accounts: [legacyAlgo25Account(ALGO25_TEST_ADDRESS)],
+            accounts: [account],
         },
     })
     renderWithNavigation(MigrationSplashScreen, 'MigrationSplash')
@@ -58,13 +69,33 @@ const migrateOneAlgo25Account = async () => {
     cleanup()
 }
 
+const ACCOUNTS_STEP_ID = () =>
+    `legacy-import/accounts/v${getStepTargetVersions().accounts}`
+
 describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys are held', () => {
+    let analytics: AnalyticsRecorder
+    let recordNonFatalError: ReturnType<typeof vi.spyOn>
+
+    const outcomePayloads = () =>
+        analytics.events(['migration_outcome']).map(event => event.payload)
+
     afterEach(() => {
         cleanup()
         useRemoteConfigStore.getState().resetState()
+        setMigrationOutcomeSink(null)
+        analytics.restore()
+        recordNonFatalError.mockRestore()
     })
 
     beforeEach(() => {
+        // Drains events an earlier test reported while unbound.
+        setMigrationOutcomeSink(vi.fn())
+        analytics = recordAnalyticsEvents()
+        recordNonFatalError = vi.spyOn(
+            getProvider().crashReporting,
+            'recordNonFatalError',
+        )
+        bindMigrationOutcomeSink()
         resetTestKeystore()
         useRemoteConfigStore.getState().resetState()
         useRemoteConfigStore
@@ -99,6 +130,23 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
         await expect(
             getProvider().migration.isMigrationComplete(),
         ).resolves.toBe(true)
+        expect(outcomePayloads()).toContainEqual(
+            expect.objectContaining({
+                mechanism: 'legacy-import',
+                migration_id: ACCOUNTS_STEP_ID(),
+                outcome: 'applied',
+                changed: 1,
+                accounts_single_key: 1,
+            }),
+        )
+        expect(outcomePayloads()).toContainEqual(
+            expect.objectContaining({
+                mechanism: 'legacy-wipe',
+                migration_id: 'legacy-wipe/store',
+                outcome: 'applied',
+            }),
+        )
+        expect(recordNonFatalError).not.toHaveBeenCalled()
     })
 
     it('keeps the legacy store while the migrated key is held only as watch', async () => {
@@ -115,6 +163,47 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
         await new Promise(resolve => setTimeout(resolve, 50))
         await expect(getProvider().migration.hasLegacyData()).resolves.toBe(
             true,
+        )
+        const groupingKey =
+            'migration:legacy-wipe:legacy-wipe/store:run:refused:no-replacement'
+        expect(outcomePayloads()).toContainEqual(
+            expect.objectContaining({
+                mechanism: 'legacy-wipe',
+                migration_id: 'legacy-wipe/store',
+                outcome: 'refused',
+                reason: 'no-replacement',
+                refused: 1,
+            }),
+        )
+        expect(recordNonFatalError).toHaveBeenCalledWith(
+            expect.objectContaining({
+                name: 'MigrationOutcomeError',
+                message: groupingKey,
+            }),
+            groupingKey,
+        )
+    })
+
+    it('reports a downgrade when a legacy account holds no signing material', async () => {
+        await migrateOneAlgo25Account(
+            legacyAlgo25Account(ALGO25_TEST_ADDRESS, { secretKey: null }),
+        )
+
+        expect(outcomePayloads()).toContainEqual(
+            expect.objectContaining({
+                mechanism: 'legacy-import',
+                migration_id: ACCOUNTS_STEP_ID(),
+                outcome: 'applied',
+                downgraded: 1,
+                accounts_watch: 1,
+            }),
+        )
+        expect(recordNonFatalError).toHaveBeenCalledWith(
+            expect.objectContaining({
+                name: 'MigrationOutcomeError',
+                message: `migration:legacy-import:${ACCOUNTS_STEP_ID()}:run:applied:none`,
+            }),
+            `migration:legacy-import:${ACCOUNTS_STEP_ID()}:run:applied:none`,
         )
     })
 
