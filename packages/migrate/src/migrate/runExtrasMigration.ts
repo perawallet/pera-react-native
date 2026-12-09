@@ -137,7 +137,7 @@ export const runExtrasMigration = async (
 
     if (
         enabled.has('contacts') &&
-        !isSourceUnread(result, 'contacts', data.reads?.contacts)
+        !failStepIfSourceUnread(result, 'contacts', data.reads?.contacts)
     )
         runStep(result, 'contacts', () => {
             result.contacts = migrateContacts(data.contacts)
@@ -160,7 +160,11 @@ export const runExtrasMigration = async (
     // client. See LegacyWalletConnectV2Session.
     if (
         enabled.has('walletConnect') &&
-        !isSourceUnread(result, 'walletConnect', data.reads?.walletConnectV1)
+        !failStepIfSourceUnread(
+            result,
+            'walletConnect',
+            data.reads?.walletConnectV1,
+        )
     )
         await runAsyncStep(result, 'walletConnect', async () => {
             result.walletConnect = await migrateWalletConnect(
@@ -172,7 +176,7 @@ export const runExtrasMigration = async (
 
     if (
         enabled.has('passkeys') &&
-        !isSourceUnread(result, 'passkeys', data.reads?.passkeys)
+        !failStepIfSourceUnread(result, 'passkeys', data.reads?.passkeys)
     )
         await runAsyncStep(result, 'passkeys', async () => {
             result.passkeys = await migratePasskeys(
@@ -188,7 +192,11 @@ export const runExtrasMigration = async (
 
     if (
         enabled.has('stashed') &&
-        !isSourceUnread(result, 'stashed', data.reads?.walletConnectHistory)
+        !failStepIfSourceUnread(
+            result,
+            'stashed',
+            data.reads?.walletConnectHistory,
+        )
     )
         runStep(result, 'stashed', () => {
             result.stashed = migrateStashed({
@@ -203,7 +211,7 @@ export const runExtrasMigration = async (
  * A collection whose read failed arrives empty, which a step would record as
  * done. Fails the step instead, so it runs again next launch.
  */
-const isSourceUnread = (
+const failStepIfSourceUnread = (
     result: ExtrasMigrationResult,
     step: ExtrasMigrationStepName,
     read: Optional<ReadResult<number>>,

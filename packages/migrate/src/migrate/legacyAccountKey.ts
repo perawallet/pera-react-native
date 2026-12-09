@@ -11,7 +11,7 @@
  */
 
 import {
-    chainAccountOf,
+    signingKeyOn,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
@@ -52,6 +52,6 @@ export const walletAccountHoldsLegacyKey = (
 ): boolean =>
     account.custody.kind === 'local' &&
     holdsLegacyAccountKey(
-        chainAccountOf(account, chainId)?.keyPairId,
+        signingKeyOn(account, chainId),
         account.custody.seed === 'bip39',
     )

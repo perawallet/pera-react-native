@@ -751,6 +751,7 @@ describe('runMigrationLoop', () => {
             })
 
             expect(result.results).toEqual({ DUP: 'failed' })
+            expect(result.failed).toHaveLength(1)
         })
 
         it('reports a key-unread failure with its reason', async () => {
@@ -872,7 +873,8 @@ describe('runMigrationLoop', () => {
             const stored = algo25Account('NOKEY')
             accountsStoreMock.accounts = [stored]
             keyMissingIds.add(stored.id)
-            const created = algo25Account('NOKEY')
+            const created = { ...algo25Account('NOKEY'), id: 'created-nokey' }
+            keyMissingIds.add(created.id)
             migrateLegacyAccount.mockResolvedValue(migrated(created))
 
             const result = await runMigrationLoop({
@@ -881,11 +883,103 @@ describe('runMigrationLoop', () => {
                 hdSeeds: [],
             })
 
+            expect(removeAccountFromStore).toHaveBeenCalledWith(stored.id)
             expect(removeAccountFromStore).toHaveBeenCalledWith(created.id)
             expect(addKeylessAccountToStore).toHaveBeenCalledWith(stored)
             expect(result.imported).toBe(0)
             expect(result.failed[0].cause).toEqual({ kind: 'threw' })
             expect(result.results).toEqual({ NOKEY: 'failed' })
+        })
+
+        it('removes a created record whose key is not in the keystore on a fresh install', async () => {
+            const created = { ...algo25Account('FRESH'), id: 'created-fresh' }
+            keyMissingIds.add(created.id)
+            migrateLegacyAccount.mockResolvedValue(migrated(created))
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [buildAccount({ address: 'FRESH' })],
+                hdSeeds: [],
+            })
+
+            expect(removeAccountFromStore).toHaveBeenCalledExactlyOnceWith(
+                created.id,
+            )
+            expect(addKeylessAccountToStore).not.toHaveBeenCalled()
+            expect(result.imported).toBe(0)
+            expect(result.results).toEqual({ FRESH: 'failed' })
+        })
+    })
+
+    describe('existing HD accounts', () => {
+        const hdAccount = buildAccount({
+            address: 'HDADDR',
+            secretKey: readAbsent(),
+            hdSeedId: 'seed-1',
+        })
+        const hdWallet = (entropy: LegacyHDWallet['entropy']) =>
+            ({
+                walletId: 'seed-1',
+                name: null,
+                entropy,
+                keys: [{ address: 'HDADDR' }],
+            }) as unknown as LegacyHDWallet
+
+        it('leaves a keyless record alone when the seed entropy is unreadable and Pera 7 has no seed', async () => {
+            const stored = algo25Account('HDADDR')
+            accountsStoreMock.accounts = [stored]
+            keyMissingIds.add(stored.id)
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [hdAccount],
+                hdSeeds: [hdWallet(readFailed('locked'))],
+            })
+
+            expect(removeAccountFromStore).not.toHaveBeenCalled()
+            expect(addKeylessAccountToStore).not.toHaveBeenCalled()
+            expect(result.failed[0].cause).toEqual({
+                kind: 'unread',
+                reason: 'locked',
+            })
+            expect(accountsStoreMock.accounts).toEqual([stored])
+        })
+
+        it('reimports a keyless record when the seed entropy reads', async () => {
+            const stored = algo25Account('HDADDR')
+            accountsStoreMock.accounts = [stored]
+            keyMissingIds.add(stored.id)
+            migrateLegacyAccount.mockResolvedValue(
+                migrated({ ...algo25Account('HDADDR'), id: 'reimported' }),
+            )
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [hdAccount],
+                hdSeeds: [hdWallet(readValue(new Uint8Array(16).fill(1)))],
+            })
+
+            expect(removeAccountFromStore).toHaveBeenCalledWith(stored.id)
+            expect(result.results).toEqual({ HDADDR: 'carried-over-with-key' })
+        })
+
+        it('reimports a keyless record when Pera 7 already holds the seed', async () => {
+            const stored = algo25Account('HDADDR')
+            accountsStoreMock.accounts = [stored]
+            keyMissingIds.add(stored.id)
+            migrateLegacyAccount.mockResolvedValue(
+                migrated({ ...algo25Account('HDADDR'), id: 'reimported' }),
+            )
+            const deps = buildDeps()
+            vi.mocked(deps.hasSeedWithEntropy).mockReturnValue(true)
+
+            const result = await runMigrationLoop({
+                ...deps,
+                accounts: [hdAccount],
+                hdSeeds: [hdWallet(readFailed('locked'))],
+            })
+
+            expect(result.results).toEqual({ HDADDR: 'carried-over-with-key' })
         })
     })
 

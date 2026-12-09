@@ -29,7 +29,6 @@ export type {
 } from './types'
 export { LegacyKeyUnreadError, unreadLegacyKeyReason } from './legacyKeyUnread'
 export { addKeylessAccountToStore } from './accountStoreOps'
-export { walletAccountHoldsLegacyKey } from './legacyAccountKey'
 export { isLegacyWipeAllowed } from './isLegacyWipeAllowed'
 export {
     wipeMigratedLegacyData,

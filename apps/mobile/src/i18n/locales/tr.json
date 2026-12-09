@@ -5455,7 +5455,7 @@
             "running_message": "Hesapların yeni Pera Wallet’a taşınıyor. Bu bir dakika sürebilir, lütfen uygulamayı açık tut.",
             "failure_wallets_message_one": "{{count}} cüzdan içe aktarılamadı",
             "failure_wallets_message_other": "{{count}} cüzdan içe aktarılamadı",
-            "failure_generic_message": "Hesapların içe aktarılamadı.",
+            "failure_generic_message": "İçe aktarma tamamlanamadı.",
             "failure_kept_message": "Önceki verilerin hâlâ bu cihazda duruyor. İçe aktarma, uygulamayı bir sonraki açışında yeniden çalışacak.",
             "continue": "Devam et",
             "do_not_show_again": "Bir daha gösterme"

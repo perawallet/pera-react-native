@@ -94,12 +94,15 @@ export const runMigrationLoop = async (
         reason: string,
         cause: MigrationFailureCause,
     ) => {
-        summary.failed.push({
-            address: account.address,
-            name: account.name,
-            reason,
-            cause,
-        })
+        // A duplicate legacy row for the same address is one failed wallet.
+        if (!summary.failed.some(f => f.address === account.address)) {
+            summary.failed.push({
+                address: account.address,
+                name: account.name,
+                reason,
+                cause,
+            })
+        }
         summary.results[account.address] = 'failed'
     }
     const existingAddresses = new Set(
@@ -109,6 +112,7 @@ export const runMigrationLoop = async (
         useMigrationGateStore.getState().removedAccountAddresses,
     )
     const hdSeedsById = new Map(args.hdSeeds.map(w => [w.walletId, w]))
+    const hasSeed = args.hasSeedWithEntropy
     const importedHdRoots = new Map<string, ImportedHdRoot>()
     const pendingMetadata: MigratedAccountPair[] = []
 
@@ -146,9 +150,9 @@ export const runMigrationLoop = async (
                 skip(account.address, 'skipped-existing-verified')
                 continue
             }
-            if (!hasReadableLegacyKey(account)) {
+            if (!hasReadableLegacyKey(account, hdSeedsById, hasSeed)) {
                 // Leave the record as it is: it may be the only copy the user can see.
-                const reason = unreadKeyReason(account)
+                const reason = unreadKeyReason(account, hdSeedsById)
                 logger.error(
                     'Existing account has no key and its Pera 6 key is unread',
                     { address: account.address, reason },
@@ -267,12 +271,33 @@ export const runMigrationLoop = async (
     return summary
 }
 
-const unreadKeyReason = (account: LegacyAccount): ReadFailureReason =>
-    unreadLegacyKeyReason(account.secretKey)
+const unreadKeyReason = (
+    account: LegacyAccount,
+    hdSeedsById: Map<string, LegacyHDWallet>,
+): ReadFailureReason =>
+    unreadLegacyKeyReason(
+        account.hdSeedId === null
+            ? account.secretKey
+            : (hdSeedsById.get(account.hdSeedId)?.entropy ?? account.secretKey),
+    )
 
-const hasReadableLegacyKey = (account: LegacyAccount): boolean =>
-    (isRead(account.secretKey) && account.secretKey.value.length > 0) ||
-    account.hdSeedId !== null
+// An HD account is readable only when the reimport could rebuild it: its seed
+// is already in the keystore or its entropy reads, and the key entry exists.
+const hasReadableLegacyKey = (
+    account: LegacyAccount,
+    hdSeedsById: Map<string, LegacyHDWallet>,
+    hasSeedWithEntropy: (seedId: string) => boolean,
+): boolean => {
+    if (account.hdSeedId === null) {
+        return isRead(account.secretKey) && account.secretKey.value.length > 0
+    }
+    const wallet = hdSeedsById.get(account.hdSeedId)
+    if (!wallet?.keys.some(k => k.address === account.address)) return false
+    return (
+        hasSeedWithEntropy(wallet.walletId) ||
+        (isRead(wallet.entropy) && wallet.entropy.value.length > 0)
+    )
+}
 
 const orderForImport = (
     accounts: LegacyAccount[],

@@ -119,16 +119,18 @@ const reportAccountsLoopResult = (
         failed: result.failed.length,
         skipped: result.skipped,
     }
-    const unread = result.failed.find(f => f.cause.kind === 'unread')
+    const unreadReason = result.failed.flatMap(f =>
+        f.cause.kind === 'unread' ? [f.cause.reason] : [],
+    )[0]
     if (result.failed.some(f => f.cause.kind === 'threw')) {
         reportAccountsStep(
             { outcome: 'failed', reason: 'threw' },
             counts,
             result.importedByKind,
         )
-    } else if (unread?.cause.kind === 'unread') {
+    } else if (unreadReason !== undefined) {
         reportAccountsStep(
-            { outcome: 'deferred', reason: unread.cause.reason },
+            { outcome: 'deferred', reason: unreadReason },
             counts,
             result.importedByKind,
         )

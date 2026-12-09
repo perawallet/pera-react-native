@@ -5455,7 +5455,7 @@
             "running_message": "Trasladando tus cuentas a la nueva Pera Wallet. Puede tardar un minuto, mantén la app abierta.",
             "failure_wallets_message_one": "No se pudo importar {{count}} wallet",
             "failure_wallets_message_other": "No se pudieron importar {{count}} wallets",
-            "failure_generic_message": "No se pudieron importar tus cuentas.",
+            "failure_generic_message": "La importación no se completó.",
             "failure_kept_message": "Tus datos anteriores siguen en este dispositivo. La importación se ejecutará de nuevo la próxima vez que abras la app.",
             "continue": "Continuar",
             "do_not_show_again": "No volver a mostrar"
