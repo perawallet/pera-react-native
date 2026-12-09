@@ -11,6 +11,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+    readAbsent,
+    readFailed,
+    readValue,
+} from '@perawallet/wallet-core-shared'
 
 vi.mock('@perawallet/wallet-core-kms', () => ({
     algo25SecretKeyToIndices: vi.fn(),
@@ -21,7 +26,7 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
 
 import { entropyToIndices } from '@perawallet/wallet-core-kms'
 import type { LegacyHDWallet } from '@perawallet/wallet-extension-platform'
-import { hdWalletEntropyToIndices, describeBytes } from '../legacyKeyConversion'
+import { hdWalletEntropyToIndices } from '../legacyKeyConversion'
 
 beforeEach(() => {
     vi.mocked(entropyToIndices).mockClear()
@@ -33,7 +38,7 @@ describe('hdWalletEntropyToIndices', () => {
     ): LegacyHDWallet => ({
         walletId: 'wallet-1',
         name: null,
-        entropy: new Uint8Array(32).fill(1),
+        entropy: readValue(new Uint8Array(32).fill(1)),
         keys: [],
         ...overrides,
     })
@@ -41,7 +46,9 @@ describe('hdWalletEntropyToIndices', () => {
     it('delegates to kms entropyToIndices with the entropy bytes', () => {
         const entropy = new Uint8Array(32).fill(0xab)
 
-        const indices = hdWalletEntropyToIndices(buildWallet({ entropy }))
+        const indices = hdWalletEntropyToIndices(
+            buildWallet({ entropy: readValue(entropy) }),
+        )
 
         expect(indices).toBeInstanceOf(Uint16Array)
         const arg = vi.mocked(entropyToIndices).mock.calls[0][0]
@@ -51,7 +58,7 @@ describe('hdWalletEntropyToIndices', () => {
 
     it('wipes the transient entropy copy after deriving the indices', () => {
         hdWalletEntropyToIndices(
-            buildWallet({ entropy: new Uint8Array(32).fill(0xab) }),
+            buildWallet({ entropy: readValue(new Uint8Array(32).fill(0xab)) }),
         )
 
         const passedCopy = vi.mocked(entropyToIndices).mock.calls[0][0]
@@ -61,7 +68,7 @@ describe('hdWalletEntropyToIndices', () => {
     it('leaves the source entropy on the wallet intact for the caller to wipe', () => {
         const entropy = new Uint8Array(32).fill(0xab)
 
-        hdWalletEntropyToIndices(buildWallet({ entropy }))
+        hdWalletEntropyToIndices(buildWallet({ entropy: readValue(entropy) }))
 
         expect(entropy.every(b => b === 0xab)).toBe(true)
     })
@@ -69,34 +76,30 @@ describe('hdWalletEntropyToIndices', () => {
     it('throws when entropy is null', () => {
         expect(() =>
             hdWalletEntropyToIndices(
-                buildWallet({ walletId: 'w-null', entropy: null }),
+                buildWallet({ walletId: 'w-null', entropy: readAbsent() }),
             ),
         ).toThrow('HD wallet w-null has no entropy')
     })
+
+    it.each([readFailed('locked'), readFailed('corrupt')])(
+        'throws when the entropy could not be read (%j)',
+        entropy => {
+            expect(() =>
+                hdWalletEntropyToIndices(
+                    buildWallet({ walletId: 'w-failed', entropy }),
+                ),
+            ).toThrow('HD wallet w-failed has no entropy')
+        },
+    )
 
     it('throws when entropy is empty', () => {
         expect(() =>
             hdWalletEntropyToIndices(
                 buildWallet({
                     walletId: 'w-empty',
-                    entropy: new Uint8Array(0),
+                    entropy: readValue(new Uint8Array(0)),
                 }),
             ),
         ).toThrow('HD wallet w-empty has no entropy')
-    })
-})
-
-describe('describeBytes', () => {
-    it('returns "null" for null input', () => {
-        expect(describeBytes(null)).toBe('null')
-    })
-
-    it('returns "empty" for a zero-length buffer', () => {
-        expect(describeBytes(new Uint8Array(0))).toBe('empty')
-    })
-
-    it('returns the byte length suffixed with B for non-empty buffers', () => {
-        expect(describeBytes(new Uint8Array(5))).toBe('5B')
-        expect(describeBytes(new Uint8Array(32))).toBe('32B')
     })
 })

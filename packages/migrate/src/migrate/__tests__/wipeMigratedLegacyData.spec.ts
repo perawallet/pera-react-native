@@ -95,16 +95,24 @@ import type {
     MigrationService,
 } from '@perawallet/wallet-extension-platform'
 import {
+    isRead,
+    readAbsent,
+    readFailed,
+    readValue,
     setMigrationOutcomeSink,
+    type ReadResult,
     type MigrationOutcomeEvent,
 } from '@perawallet/wallet-core-shared'
 import { MIGRATION_STEP_TARGET_VERSIONS } from '../stepVersions'
 import { wipeMigratedLegacyData } from '../wipeMigratedLegacyData'
 
+const isZeroed = (read: ReadResult<Uint8Array>): boolean =>
+    isRead(read) && read.value.every(b => b === 0)
+
 const legacyAccount = (overrides: Partial<LegacyAccount> = {}): LegacyAccount =>
     ({
         address: 'ADDR',
-        secretKey: new Uint8Array(32).fill(1),
+        secretKey: readValue(new Uint8Array(32).fill(1)),
         hdSeedId: null,
         ...overrides,
     }) as LegacyAccount
@@ -113,7 +121,7 @@ const legacyData = (
     overrides: Partial<LegacyMigrationData> = {},
 ): LegacyMigrationData =>
     ({
-        auth: { pin: new Uint8Array(6).fill(9) },
+        auth: { pin: readValue(new Uint8Array(6).fill(9)) },
         accounts: [legacyAccount()],
         undecodableAccounts: [],
         hdSeeds: [],
@@ -274,8 +282,8 @@ describe('wipeMigratedLegacyData', () => {
         expect(outcome).toBe('wiped')
         expect(service.wipeLegacyData).toHaveBeenCalledOnce()
         expect(gateMock.setLegacyWipeBlock).toHaveBeenCalledWith(null)
-        expect(data.accounts[0].secretKey?.every(b => b === 0)).toBe(true)
-        expect(data.auth.pin?.every(b => b === 0)).toBe(true)
+        expect(isZeroed(data.accounts[0].secretKey)).toBe(true)
+        expect(isZeroed(data.auth.pin)).toBe(true)
         expect(reported()).toEqual([
             wipeEvent({ outcome: 'applied' }, { seen: 1 }),
         ])
@@ -305,7 +313,7 @@ describe('wipeMigratedLegacyData', () => {
         accountsStoreMock.accounts = []
         const { service } = buildService({
             data: legacyData({
-                accounts: [legacyAccount({ secretKey: null })],
+                accounts: [legacyAccount({ secretKey: readAbsent() })],
             }),
         })
 
@@ -436,7 +444,7 @@ describe('wipeMigratedLegacyData', () => {
             versions: MIGRATION_STEP_TARGET_VERSIONS,
             addresses: [],
         })
-        expect(data.accounts[0].secretKey?.every(b => b === 0)).toBe(true)
+        expect(isZeroed(data.accounts[0].secretKey)).toBe(true)
         expect(reported()).toEqual([
             wipeEvent(
                 { outcome: 'refused', reason: 'source-unread' },
@@ -448,8 +456,12 @@ describe('wipeMigratedLegacyData', () => {
     it.each([
         ['an algo25 key', legacyAccount()],
         [
+            'a key that could not be read',
+            legacyAccount({ secretKey: readFailed('locked') }),
+        ],
+        [
             'an HD wallet',
-            legacyAccount({ secretKey: null, hdSeedId: 'wallet-1' }),
+            legacyAccount({ secretKey: readAbsent(), hdSeedId: 'wallet-1' }),
         ],
     ])(
         'keeps and remembers the refusal while %s is held only as watch',
@@ -480,7 +492,7 @@ describe('wipeMigratedLegacyData', () => {
         accountsStoreMock.accounts = [watchAccount('ADDR')]
         const { service } = buildService({
             data: legacyData({
-                accounts: [legacyAccount({ secretKey: null })],
+                accounts: [legacyAccount({ secretKey: readAbsent() })],
             }),
         })
 
@@ -577,7 +589,10 @@ describe('wipeMigratedLegacyData', () => {
         const { service } = buildService({
             data: legacyData({
                 accounts: [
-                    legacyAccount({ secretKey: null, hdSeedId: 'wallet-1' }),
+                    legacyAccount({
+                        secretKey: readAbsent(),
+                        hdSeedId: 'wallet-1',
+                    }),
                 ],
             }),
         })
@@ -602,7 +617,10 @@ describe('wipeMigratedLegacyData', () => {
         const { service } = buildService({
             data: legacyData({
                 accounts: [
-                    legacyAccount({ secretKey: null, hdSeedId: 'wallet-1' }),
+                    legacyAccount({
+                        secretKey: readAbsent(),
+                        hdSeedId: 'wallet-1',
+                    }),
                 ],
             }),
         })

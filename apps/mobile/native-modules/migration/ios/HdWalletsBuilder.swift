@@ -49,7 +49,9 @@ enum HdWalletsBuilder {
         var m = BridgeMap()
         m.putString("walletId", walletId)
         m.putString("name", walletNames[walletId])
-        m.putBytes("entropy", readWalletEntropy(walletId: walletId, keychain: keychain))
+        m.putRead("entropy", readWalletEntropy(walletId: walletId, keychain: keychain)) {
+            $0.base64EncodedString()
+        }
         m.putRaw("keys", accounts.map {
             composeKey(account: $0, walletId: walletId, keychain: keychain)
         })
@@ -67,27 +69,37 @@ enum HdWalletsBuilder {
         k.putInt("change", account.hdWalletAddressDetail?.change ?? 0)
         k.putInt("keyIndex", account.hdWalletAddressDetail?.keyIndex ?? 0)
         k.putInt("derivationType", account.hdWalletAddressDetail?.derivationTypeOrdinal)
-        k.putBytes("privateKey", readHDPrivateKey(
+        k.putRead("privateKey", readHDPrivateKey(
             walletId: walletId,
             address: account.address,
             keychain: keychain
-        ))
+        )) { $0.base64EncodedString() }
         return k.dict
     }
 
-    private static func readWalletEntropy(walletId: String, keychain: KeychainReader) -> Data? {
-        let seed = try? keychain.readHDWalletSeed(walletId: walletId)
-        guard let entropy = seed?.entropy else { return nil }
-        return Data(base64Encoded: entropy)
+    private static func readWalletEntropy(walletId: String, keychain: KeychainReader) -> LegacyRead<Data> {
+        keychain.readHDWalletSeed(walletId: walletId).flatMap { seed -> LegacyRead<Data> in
+            decodeBase64(seed.entropy)
+        }
     }
 
+    /// An entry with no `privateKey` field holds no key: absent, not corrupt.
     private static func readHDPrivateKey(
         walletId: String,
         address: String,
         keychain: KeychainReader
-    ) -> Data? {
-        let entry = try? keychain.readHDAddress(walletId: walletId, address: address)
-        guard let pkB64 = entry?.privateKey else { return nil }
-        return Data(base64Encoded: pkB64)
+    ) -> LegacyRead<Data> {
+        keychain.readHDAddress(walletId: walletId, address: address).flatMap { entry -> LegacyRead<Data> in
+            guard let privateKey = entry.privateKey else { return .absent }
+            return decodeBase64(privateKey)
+        }
+    }
+
+    private static func decodeBase64(_ encoded: String) -> LegacyRead<Data> {
+        guard let data = Data(base64Encoded: encoded), !data.isEmpty else {
+            LegacyReadLog.failed("keychain base64 decode", code: 0)
+            return .failed(.corrupt)
+        }
+        return .read(data)
     }
 }

@@ -10,6 +10,7 @@
  limitations under the License
  */
 
+import { readAbsent } from '@perawallet/wallet-core-shared'
 import {
     LEGACY_MIGRATION_SCHEMA_VERSION,
     type LegacyMigrationData,
@@ -51,7 +52,8 @@ export const createEmptyLegacyMigrationData = (
         swapTermsAccepted: null,
         rawFlags: {},
     },
-    auth: { pin: null },
+    auth: { pin: readAbsent() },
+    reads: null,
     accounts: [],
     undecodableAccounts: [],
     hdSeeds: [],

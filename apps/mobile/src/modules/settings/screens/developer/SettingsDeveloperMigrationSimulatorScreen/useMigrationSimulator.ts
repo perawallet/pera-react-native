@@ -11,7 +11,10 @@
  */
 
 import { useEffect } from 'react'
-import type { MigrationPlanSummary } from '@perawallet/wallet-extension-platform'
+import type {
+    LegacyKeyFault,
+    MigrationPlanSummary,
+} from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { Nullable } from '@perawallet/wallet-core-shared'
 import {
@@ -31,6 +34,10 @@ type UseMigrationSimulatorResult = {
     setIncludeAuthState: (value: boolean) => void
     storeInAppSandbox: boolean
     setStoreInAppSandbox: (value: boolean) => void
+    keyFault: LegacyKeyFault
+    setKeyFault: (value: LegacyKeyFault) => void
+    includeEmptyStoreBeside: boolean
+    setIncludeEmptyStoreBeside: (value: boolean) => void
     lastGenerated: Record<string, { version: number; at: number }>
     results: ResultRow[]
     isWorking: boolean
@@ -69,6 +76,14 @@ export const useMigrationSimulator = (): UseMigrationSimulatorResult => {
     const setStoreInAppSandbox = useMigrationSimulatorStore(
         state => state.setStoreInAppSandbox,
     )
+    const keyFault = useMigrationSimulatorStore(state => state.keyFault)
+    const setKeyFault = useMigrationSimulatorStore(state => state.setKeyFault)
+    const includeEmptyStoreBeside = useMigrationSimulatorStore(
+        state => state.includeEmptyStoreBeside,
+    )
+    const setIncludeEmptyStoreBeside = useMigrationSimulatorStore(
+        state => state.setIncludeEmptyStoreBeside,
+    )
     const lastGenerated = useMigrationSimulatorStore(
         state => state.lastGenerated,
     )
@@ -105,6 +120,10 @@ export const useMigrationSimulator = (): UseMigrationSimulatorResult => {
         setIncludeAuthState,
         storeInAppSandbox,
         setStoreInAppSandbox,
+        keyFault,
+        setKeyFault,
+        includeEmptyStoreBeside,
+        setIncludeEmptyStoreBeside,
         lastGenerated,
         results,
         isWorking,

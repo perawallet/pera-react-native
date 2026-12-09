@@ -11,25 +11,38 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import {
+    isRead,
+    readAbsent,
+    readFailed,
+    readValue,
+    type ReadResult,
+} from '@perawallet/wallet-core-shared'
 import type { LegacyMigrationData } from '@perawallet/wallet-extension-platform'
 import { scrubLegacyPayloadSecrets } from '../scrubLegacyPayload'
+
+const isZeroed = (read: ReadResult<Uint8Array>): boolean =>
+    isRead(read) && read.value.every(b => b === 0)
 
 const buildData = (
     overrides: Partial<LegacyMigrationData> = {},
 ): LegacyMigrationData =>
     ({
-        auth: { pin: new Uint8Array(6).fill(7) },
+        auth: { pin: readValue(new Uint8Array(6).fill(7)) },
         accounts: [
-            { address: 'A', secretKey: new Uint8Array(32).fill(1) },
-            { address: 'B', secretKey: null },
+            { address: 'A', secretKey: readValue(new Uint8Array(32).fill(1)) },
+            { address: 'B', secretKey: readAbsent() },
         ],
         hdSeeds: [
             {
                 walletId: 'w1',
-                entropy: new Uint8Array(32).fill(2),
+                entropy: readValue(new Uint8Array(32).fill(2)),
                 keys: [
-                    { address: 'K1', privateKey: new Uint8Array(32).fill(3) },
-                    { address: 'K2', privateKey: null },
+                    {
+                        address: 'K1',
+                        privateKey: readValue(new Uint8Array(32).fill(3)),
+                    },
+                    { address: 'K2', privateKey: readAbsent() },
                 ],
             },
         ],
@@ -42,19 +55,37 @@ describe('scrubLegacyPayloadSecrets', () => {
 
         scrubLegacyPayloadSecrets(data)
 
-        expect(data.auth.pin?.every(b => b === 0)).toBe(true)
-        expect(data.accounts[0].secretKey?.every(b => b === 0)).toBe(true)
-        expect(data.hdSeeds[0].entropy?.every(b => b === 0)).toBe(true)
-        expect(data.hdSeeds[0].keys[0].privateKey?.every(b => b === 0)).toBe(
-            true,
-        )
+        expect(isZeroed(data.auth.pin)).toBe(true)
+        expect(isZeroed(data.accounts[0].secretKey)).toBe(true)
+        expect(isZeroed(data.hdSeeds[0].entropy)).toBe(true)
+        expect(isZeroed(data.hdSeeds[0].keys[0].privateKey)).toBe(true)
     })
 
-    it('tolerates null secret fields without throwing', () => {
+    it('leaves absent and failed reads alone without throwing', () => {
         const data = buildData({
-            auth: { pin: null },
-            accounts: [{ address: 'B', secretKey: null } as never],
-            hdSeeds: [{ walletId: 'w', entropy: null, keys: [] } as never],
+            auth: { pin: readAbsent() },
+            accounts: [{ address: 'B', secretKey: readAbsent() } as never],
+            hdSeeds: [
+                { walletId: 'w', entropy: readAbsent(), keys: [] } as never,
+            ],
+        })
+
+        expect(() => scrubLegacyPayloadSecrets(data)).not.toThrow()
+    })
+
+    it('ignores failed reads, which hold no bytes', () => {
+        const data = buildData({
+            auth: { pin: readFailed('locked') },
+            accounts: [
+                { address: 'B', secretKey: readFailed('corrupt') } as never,
+            ],
+            hdSeeds: [
+                {
+                    walletId: 'w',
+                    entropy: readFailed('unavailable'),
+                    keys: [{ address: 'K', privateKey: readFailed('unknown') }],
+                } as never,
+            ],
         })
 
         expect(() => scrubLegacyPayloadSecrets(data)).not.toThrow()

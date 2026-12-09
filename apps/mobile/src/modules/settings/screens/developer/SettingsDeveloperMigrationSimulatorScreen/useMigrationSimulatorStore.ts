@@ -11,6 +11,7 @@
  */
 
 import type {
+    LegacyKeyFault,
     MigrationDevTools,
     MigrationPlanSummary,
 } from '@perawallet/wallet-extension-platform'
@@ -42,6 +43,8 @@ type MigrationSimulatorState = {
     includeUnroutable: boolean
     includeAuthState: boolean
     storeInAppSandbox: boolean
+    keyFault: LegacyKeyFault
+    includeEmptyStoreBeside: boolean
     lastGenerated: Record<string, { version: number; at: number }>
     results: ResultRow[]
     isWorking: boolean
@@ -53,6 +56,8 @@ type MigrationSimulatorActions = {
     setIncludeUnroutable: (value: boolean) => void
     setIncludeAuthState: (value: boolean) => void
     setStoreInAppSandbox: (value: boolean) => void
+    setKeyFault: (value: LegacyKeyFault) => void
+    setIncludeEmptyStoreBeside: (value: boolean) => void
     generate: () => Promise<void>
     generatePreSixxAccounts: () => Promise<void>
     generateOrphanedSecrets: () => Promise<void>
@@ -72,6 +77,8 @@ const initialState: MigrationSimulatorState = {
     includeUnroutable: false,
     includeAuthState: false,
     storeInAppSandbox: false,
+    keyFault: 'none',
+    includeEmptyStoreBeside: false,
     lastGenerated: {},
     results: [],
     isWorking: false,
@@ -151,6 +158,9 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
         setIncludeUnroutable: value => set({ includeUnroutable: value }),
         setIncludeAuthState: value => set({ includeAuthState: value }),
         setStoreInAppSandbox: value => set({ storeInAppSandbox: value }),
+        setKeyFault: value => set({ keyFault: value }),
+        setIncludeEmptyStoreBeside: value =>
+            set({ includeEmptyStoreBeside: value }),
         generate: async () => {
             const {
                 plans,
@@ -158,6 +168,8 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                 includeUnroutable,
                 includeAuthState,
                 storeInAppSandbox,
+                keyFault,
+                includeEmptyStoreBeside,
             } = get()
             const devTools = getProvider().migration.devTools
             if (!devTools || plans.length === 0) return
@@ -181,6 +193,8 @@ export const useMigrationSimulatorStore = create<MigrationSimulatorStore>()(
                         includeUnroutableAccounts: includeUnroutable,
                         includeAuthState,
                         storeInAppSandbox,
+                        keyFault,
+                        includeEmptyStoreBeside,
                     })
                     const at = Date.now()
                     next.push({

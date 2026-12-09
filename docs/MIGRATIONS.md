@@ -122,28 +122,9 @@ The native modules return one of these maps, and `parseBridgedRead` decodes it:
 { "status": "read", "value": … }  |  { "status": "absent" }  |  { "status": "failed", "reason": "<ReadFailureReason>" }
 ```
 
-Bytes cross as base64, as `putBytes` (Swift) and `putBytesOrNull` (Kotlin) do.
-
-- **Swift:** `enum BridgeReadFailure: String`; `BridgeRead.read(_ value: Any)`, `BridgeRead.absent()`
-  and `BridgeRead.failed(_ reason: BridgeReadFailure)`, each returning `[String: Any]`.
-- **Kotlin:** `enum class BridgeReadFailure(val wire: String)`; `bridgeRead(value: Any?)`,
-  `bridgeAbsent()` and `bridgeFailed(reason)`, each returning `WritableMap`.
-
-### Native mapping
-
-| Result          | Source                                                                                                                                               |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `absent`        | `errSecItemNotFound`, or a missing file, preference or row                                                                                           |
-| `locked`        | `errSecInteractionNotAllowed`, `errSecUserCanceled`, `errSecAuthFailed`, `UserNotAuthenticatedException`                                             |
-| `undecryptable` | `AEADBadTagException`, `KeyPermanentlyInvalidatedException`, any other `GeneralSecurityException` on decrypt, ciphertext present but its key missing |
-| `corrupt`       | Wrong length, a JSON or plist decode failure, `SQLiteDatabaseCorruptException`                                                                       |
-| `unavailable`   | `SQLiteCantOpenDatabaseException`, `IOException`, a store that is present but cannot be opened                                                       |
-| `unknown`       | Anything else                                                                                                                                        |
-
-`LegacyMigrationData` (`extensions/platform/src/migration/models/index.ts`) types `secretKey`,
-`entropy` and `privateKey` as `Nullable<Uint8Array>`, and nothing decodes a bridged read. The contract
-makes each a `ReadResult<Uint8Array>` and each store-level collection a bridged read, decoded in
-`extensions/platform-react-native/src/services/migration.ts`.
+Bytes cross as base64 inside a `read` value. How each platform maps its errors onto these results,
+what JS receives and how iOS picks the Pera 6 store are in the
+[migration native module's README](../apps/mobile/native-modules/migration/README.md).
 
 ## Outcome reporter
 

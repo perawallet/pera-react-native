@@ -57,10 +57,12 @@ enum AccountsBuilder {
         var m = BridgeMap()
         m.putString("address", info.address)
         m.putString("name", info.name ?? info.address)
-        m.putString("type", info.type ?? "standard")
+        m.putString("type", info.type)
         m.putInt("preferredOrder", info.preferredOrder ?? 0)
         m.putBool("isBackedUp", info.isBackedUp ?? false)
-        m.putBytes("secretKey", resolveSecretKey(forAddress: info.address, keychain: keychain))
+        m.putRead("secretKey", keychain.readAccountSecretKey(for: info.address)) {
+            $0.base64EncodedString()
+        }
         m.putString("hdWalletId", info.hdWalletAddressDetail?.walletId)
         m.putRaw("ledger", composeLedger(info.ledgerDetail))
         m.putRaw("joint", composeJoint(info.jointAccountDetail))
@@ -84,7 +86,8 @@ enum AccountsBuilder {
         m.putString("type", "ledger")
         m.putInt("preferredOrder", preferredOrder ?? 0)
         m.putBool("isBackedUp", false)
-        m.putBytes("secretKey", nil)
+        // An address outside the store never had a Keychain item of its own.
+        m.putRaw("secretKey", BridgeRead.absent())
         m.putString("hdWalletId", nil)
         m.putRaw("ledger", ledger)
         m.putRaw("joint", NSNull())
@@ -102,22 +105,13 @@ enum AccountsBuilder {
         m.putString("type", "watch")
         m.putInt("preferredOrder", preferredOrder ?? 0)
         m.putBool("isBackedUp", false)
-        m.putBytes("secretKey", nil)
+        // An address outside the store never had a Keychain item of its own.
+        m.putRaw("secretKey", BridgeRead.absent())
         m.putString("hdWalletId", nil)
         m.putRaw("ledger", NSNull())
         m.putRaw("joint", NSNull())
         m.putString("authAddress", nil)
         return m.dict
-    }
-
-    private static func resolveSecretKey(
-        forAddress address: String,
-        keychain: KeychainReader
-    ) -> Data? {
-        guard let data = try? keychain.readAccountSecretKey(for: address),
-              data.count == 64
-        else { return nil }
-        return data
     }
 
     private static func composeLedger(_ ledger: LegacyUserBlob.LedgerDetail?) -> Any {

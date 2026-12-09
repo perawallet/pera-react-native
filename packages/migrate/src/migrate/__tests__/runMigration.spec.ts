@@ -13,19 +13,21 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import {
     logger,
+    readAbsent,
     setMigrationOutcomeSink,
     type MigrationOutcomeEvent,
 } from '@perawallet/wallet-core-shared'
-import type {
-    LegacyMigrationData,
-    MigrationService,
-    MigrationStepVersions,
+import {
+    LegacyStoreReadError,
+    type LegacyMigrationData,
+    type MigrationService,
+    type MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 
 const emptyLegacyData = (): LegacyMigrationData =>
     ({
-        auth: { pin: null },
+        auth: { pin: readAbsent() },
         accounts: [],
         hdSeeds: [],
         undecodableAccounts: [],
@@ -624,10 +626,34 @@ describe('step-version health logging', () => {
             ])
         })
 
+        it('defers with the read failure reason when the Pera 6 store could not be read', async () => {
+            const migration = buildMigrationService({
+                getLegacyData: vi
+                    .fn()
+                    .mockRejectedValue(new LegacyStoreReadError('locked')),
+            })
+
+            const result = await runMigration(migration, buildDeps())
+
+            expect(result.incompleteReason).toBe('get-legacy-data-threw')
+            expect(reportedImports()).toEqual([
+                {
+                    mechanism: 'legacy-import',
+                    migrationId: accountsId,
+                    operation: 'run',
+                    outcome: 'deferred',
+                    reason: 'locked',
+                },
+            ])
+        })
+
         it('fails with the seen count when the loop throws', async () => {
             mockedRunMigrationLoop.mockRejectedValue(new Error('kms exploded'))
             const data = emptyLegacyData()
-            data.accounts = [{}, {}] as LegacyMigrationData['accounts']
+            data.accounts = [
+                { secretKey: readAbsent() },
+                { secretKey: readAbsent() },
+            ] as LegacyMigrationData['accounts']
             data.undecodableAccounts = [
                 {},
             ] as LegacyMigrationData['undecodableAccounts']

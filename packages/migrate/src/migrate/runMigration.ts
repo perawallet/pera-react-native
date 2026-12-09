@@ -20,11 +20,12 @@ import {
     type MigrationOutcomeResult,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
-import type {
-    LegacyMigrationData,
-    MigrationService,
-    MigrationStepName,
-    MigrationStepVersions,
+import {
+    LegacyStoreReadError,
+    type LegacyMigrationData,
+    type MigrationService,
+    type MigrationStepName,
+    type MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
@@ -197,7 +198,13 @@ export const runMigration = async (
             { error },
         )
         if (pending.includes('accounts')) {
-            reportAccountsStep({ outcome: 'deferred', reason: 'unknown' })
+            reportAccountsStep({
+                outcome: 'deferred',
+                reason:
+                    err instanceof LegacyStoreReadError
+                        ? err.reason
+                        : 'unknown',
+            })
         }
         await logStepVersions(migration)
         return {

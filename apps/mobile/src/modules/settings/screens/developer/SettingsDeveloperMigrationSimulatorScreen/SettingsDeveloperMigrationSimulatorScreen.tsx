@@ -19,6 +19,7 @@ import {
     PWView,
 } from '@components/core'
 import { isAndroid, isIOS } from '@utils/platform'
+import { IosFixtureOptions } from './components/IosFixtureOptions'
 import { LegacyDatabaseCard } from './components/LegacyDatabaseCard'
 import { ResultLine } from './components/ResultLine'
 import { useStyles } from './styles'
@@ -38,6 +39,10 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
         setIncludeAuthState,
         storeInAppSandbox,
         setStoreInAppSandbox,
+        keyFault,
+        setKeyFault,
+        includeEmptyStoreBeside,
+        setIncludeEmptyStoreBeside,
         generatePreSixxAccounts,
         generateOrphanedSecrets,
         lastGenerated,
@@ -227,32 +232,17 @@ export const SettingsDeveloperMigrationSimulatorScreen = () => {
                 </PWText>
 
                 {isIOS() && (
-                    <>
-                        <PWCheckbox
-                            label={
-                                <PWText
-                                    variant='body'
-                                    style={styles.qaToggleLabel}
-                                >
-                                    Old store location — pre-6.8 (QA)
-                                </PWText>
-                            }
-                            isChecked={storeInAppSandbox}
-                            onPress={() =>
-                                setStoreInAppSandbox(!storeInAppSandbox)
-                            }
-                            isDisabled={isWorking}
-                            style={styles.qaToggleRow}
-                            boxStyle={styles.qaCheckboxContainer}
-                        />
-                        <PWText
-                            variant='caption'
-                            style={styles.qaToggleHint}
-                        >
-                            Writes the store in the app sandbox, where Pera 6
-                            kept it before 6.8.0, instead of the App Group.
-                        </PWText>
-                    </>
+                    <IosFixtureOptions
+                        isDisabled={isWorking}
+                        storeInAppSandbox={storeInAppSandbox}
+                        onStoreInAppSandboxChange={setStoreInAppSandbox}
+                        includeEmptyStoreBeside={includeEmptyStoreBeside}
+                        onIncludeEmptyStoreBesideChange={
+                            setIncludeEmptyStoreBeside
+                        }
+                        keyFault={keyFault}
+                        onKeyFaultChange={setKeyFault}
+                    />
                 )}
             </PWView>
 

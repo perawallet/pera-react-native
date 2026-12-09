@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { isRead, readAbsent, readValue } from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../../../chain-id'
 
 vi.mock('../legacyKeyConversion', () => ({
@@ -35,16 +36,21 @@ const buildKey = (overrides: Partial<LegacyHDKey> = {}): LegacyHDKey => ({
     change: 0,
     keyIndex: 0,
     derivationType: 32,
-    privateKey: null,
+    privateKey: readAbsent(),
     ...overrides,
 })
+
+const entropyBytes = (wallet: LegacyHDWallet | undefined): Uint8Array =>
+    wallet !== undefined && isRead(wallet.entropy)
+        ? wallet.entropy.value
+        : new Uint8Array(0)
 
 const buildWallet = (
     overrides: Partial<LegacyHDWallet> = {},
 ): LegacyHDWallet => ({
     walletId: 'wallet-1',
     name: null,
-    entropy: new Uint8Array(32).fill(1),
+    entropy: readValue(new Uint8Array(32).fill(1)),
     keys: [buildKey()],
     ...overrides,
 })
@@ -56,7 +62,7 @@ const buildAccount = (overrides: Partial<LegacyAccount> = {}): LegacyAccount =>
         type: 'standard',
         preferredOrder: 0,
         isBackedUp: true,
-        secretKey: null,
+        secretKey: readAbsent(),
         hdSeedId: 'wallet-1',
         ledger: null,
         joint: null,
@@ -161,11 +167,11 @@ describe('migrateHdAccount', () => {
     it('wipes the decrypted seed entropy after importing the HD root', async () => {
         const args = buildArgs()
         const parent = args.hdSeedsById.get('wallet-1')
-        expect(parent?.entropy?.every(b => b === 1)).toBe(true)
+        expect(entropyBytes(parent).every(b => b === 1)).toBe(true)
 
         await migrateHdAccount(args)
 
-        expect(parent?.entropy?.every(b => b === 0)).toBe(true)
+        expect(entropyBytes(parent).every(b => b === 0)).toBe(true)
     })
 
     it('leaves the shared seed entropy intact when the HD root import fails', async () => {
@@ -182,7 +188,7 @@ describe('migrateHdAccount', () => {
             'transient keystore error',
         )
 
-        expect(parent?.entropy?.every(b => b === 1)).toBe(true)
+        expect(entropyBytes(parent).every(b => b === 1)).toBe(true)
     })
 
     it('imports the HD root on first encounter and caches it for reuse', async () => {

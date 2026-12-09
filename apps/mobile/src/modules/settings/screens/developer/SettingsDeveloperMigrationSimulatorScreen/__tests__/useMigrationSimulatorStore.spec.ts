@@ -71,6 +71,8 @@ describe('useMigrationSimulatorStore', () => {
             includeUnroutableAccounts: false,
             includeAuthState: false,
             storeInAppSandbox: false,
+            keyFault: 'none',
+            includeEmptyStoreBeside: false,
         })
         const state = useMigrationSimulatorStore.getState()
         expect(state.results[0].outcome).toMatchObject({
@@ -91,6 +93,23 @@ describe('useMigrationSimulatorStore', () => {
 
         expect(devTools.simulateLegacyDatabase).toHaveBeenCalledWith(
             expect.objectContaining({ storeInAppSandbox: true }),
+        )
+    })
+
+    it('passes the key fault and the empty store beside through to the simulator', async () => {
+        const devTools = createDevTools()
+        mocks.devTools = devTools
+        await useMigrationSimulatorStore.getState().loadPlansIfNeeded()
+        useMigrationSimulatorStore.getState().setKeyFault('locked')
+        useMigrationSimulatorStore.getState().setIncludeEmptyStoreBeside(true)
+
+        await useMigrationSimulatorStore.getState().generate()
+
+        expect(devTools.simulateLegacyDatabase).toHaveBeenCalledWith(
+            expect.objectContaining({
+                keyFault: 'locked',
+                includeEmptyStoreBeside: true,
+            }),
         )
     })
 

@@ -11,6 +11,12 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+    logger,
+    readAbsent,
+    readFailed,
+    readValue,
+} from '@perawallet/wallet-core-shared'
 import '../../../__tests__/registerAlgorandAccounts'
 
 // Same stub as buildKeylessAccount.spec.ts. Without it, the importActual of
@@ -33,10 +39,6 @@ vi.mock('../buildKeylessAccount', () => ({
     buildLedgerAccount: vi.fn(() => ({ kind: 'ledger-built' })),
     buildMultiSigAccount: vi.fn(() => ({ kind: 'msig-built' })),
     recordLegacyAuthority: vi.fn(),
-}))
-
-vi.mock('../legacyKeyConversion', () => ({
-    describeBytes: vi.fn(() => 'null'),
 }))
 
 vi.mock('../migrateAlgo25Account', () => ({
@@ -72,7 +74,7 @@ const buildAccount = (overrides: Partial<LegacyAccount> = {}): LegacyAccount =>
         type: 'standard',
         preferredOrder: 0,
         isBackedUp: true,
-        secretKey: null,
+        secretKey: readAbsent(),
         hdSeedId: null,
         ledger: null,
         joint: null,
@@ -129,7 +131,7 @@ describe('migrateLegacyAccount dispatch', () => {
             },
             ledger: null,
             hdSeedId: 'should-be-ignored',
-            secretKey: new Uint8Array(32).fill(1),
+            secretKey: readValue(new Uint8Array(32).fill(1)),
         })
 
         await migrateLegacyAccount(buildArgs(account))
@@ -176,7 +178,7 @@ describe('migrateLegacyAccount dispatch', () => {
 
     it('routes algo25 when only a non-empty secretKey is present', async () => {
         const account = buildAccount({
-            secretKey: new Uint8Array(32).fill(1),
+            secretKey: readValue(new Uint8Array(32).fill(1)),
         })
 
         const result = await migrateLegacyAccount(buildArgs(account))
@@ -189,7 +191,9 @@ describe('migrateLegacyAccount dispatch', () => {
     })
 
     it('migrates an empty-secretKey account as a watch account instead of dropping it', async () => {
-        const account = buildAccount({ secretKey: new Uint8Array(0) })
+        const account = buildAccount({
+            secretKey: readValue(new Uint8Array(0)),
+        })
 
         await migrateLegacyAccount(buildArgs(account))
 
@@ -213,6 +217,26 @@ describe('migrateLegacyAccount dispatch', () => {
         expect(recordLegacyAuthority).toHaveBeenCalledWith(account)
     })
 
+    it('routes a key that could not be read as it routes a missing one, and names the reason without bytes', async () => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        const account = buildAccount({
+            address: 'ADDR_LOCKED',
+            secretKey: readFailed('locked'),
+        })
+
+        const result = await migrateLegacyAccount(buildArgs(account))
+
+        expect(result.isDowngradedToWatch).toBe(true)
+        expect(migrateAlgo25Account).not.toHaveBeenCalled()
+        expect(warn).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({
+                detail: expect.stringContaining('secretKey=failed: locked'),
+            }),
+        )
+        warn.mockRestore()
+    })
+
     it('flags a downgrade only for the no-signing-material route', async () => {
         const ledger = {
             bluetoothAddress: 'BT',
@@ -225,8 +249,8 @@ describe('migrateLegacyAccount dispatch', () => {
             buildAccount({ joint }),
             buildAccount({ ledger }),
             buildAccount({ hdSeedId: 'wallet-x' }),
-            buildAccount({ secretKey: new Uint8Array(32).fill(1) }),
-            buildAccount({ secretKey: new Uint8Array(0) }),
+            buildAccount({ secretKey: readValue(new Uint8Array(32).fill(1)) }),
+            buildAccount({ secretKey: readValue(new Uint8Array(0)) }),
             buildAccount(),
         ]
 
@@ -283,7 +307,7 @@ describe('isKeylessLegacyAccount', () => {
         )
         expect(
             isKeylessLegacyAccount(
-                buildAccount({ secretKey: new Uint8Array(32) }),
+                buildAccount({ secretKey: readValue(new Uint8Array(32)) }),
             ),
         ).toBe(false)
     })
@@ -348,7 +372,9 @@ describe('classifyLegacyAccountRoute', () => {
     it('returns "algo25" when only a non-empty secretKey is present', () => {
         expect(
             classifyLegacyAccountRoute(
-                buildAccount({ secretKey: new Uint8Array(32).fill(1) }),
+                buildAccount({
+                    secretKey: readValue(new Uint8Array(32).fill(1)),
+                }),
             ),
         ).toBe('algo25')
     })
@@ -356,7 +382,7 @@ describe('classifyLegacyAccountRoute', () => {
     it('returns "unroutable" for empty secretKey', () => {
         expect(
             classifyLegacyAccountRoute(
-                buildAccount({ secretKey: new Uint8Array(0) }),
+                buildAccount({ secretKey: readValue(new Uint8Array(0)) }),
             ),
         ).toBe('unroutable')
     })
@@ -380,7 +406,7 @@ describe('migrateLegacyAccount with authAddress', () => {
 
         const account = buildAccount({
             type: 'standard',
-            secretKey: null,
+            secretKey: readAbsent(),
             hdSeedId: null,
             ledger: null,
             joint: null,

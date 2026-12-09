@@ -11,6 +11,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+    readAbsent,
+    readFailed,
+    readValue,
+} from '@perawallet/wallet-core-shared'
 import { ALGORAND_CHAIN_ID } from '../../../chain-id'
 
 vi.mock('../legacyKeyConversion', () => ({
@@ -31,7 +36,7 @@ const buildLegacyAccount = (
         type: 'standard',
         preferredOrder: 0,
         isBackedUp: true,
-        secretKey: new Uint8Array(32).fill(9),
+        secretKey: readValue(new Uint8Array(32).fill(9)),
         hdSeedId: null,
         ledger: null,
         joint: null,
@@ -75,13 +80,26 @@ beforeEach(() => {
 describe('migrateAlgo25Account', () => {
     it('throws when the legacy account has no secretKey', async () => {
         const args = buildArgs({
-            account: buildLegacyAccount({ secretKey: null }),
+            account: buildLegacyAccount({ secretKey: readAbsent() }),
         })
 
         await expect(migrateAlgo25Account(args)).rejects.toThrow(
             'Algo25 account is missing secretKey',
         )
     })
+
+    it.each([readFailed('locked'), readFailed('corrupt')])(
+        'throws when the key could not be read (%j)',
+        async secretKey => {
+            const args = buildArgs({
+                account: buildLegacyAccount({ secretKey }),
+            })
+
+            await expect(migrateAlgo25Account(args)).rejects.toThrow(
+                'Algo25 account is missing secretKey',
+            )
+        },
+    )
 
     it('imports with the derived indices and algo25 type', async () => {
         const importAccount = vi.fn().mockResolvedValue({
@@ -94,13 +112,15 @@ describe('migrateAlgo25Account', () => {
                 },
             },
         })
-        const args = buildArgs({ importAccount })
+        const secretKey = new Uint8Array(32).fill(9)
+        const args = buildArgs({
+            importAccount,
+            account: buildLegacyAccount({ secretKey: readValue(secretKey) }),
+        })
 
         await migrateAlgo25Account(args)
 
-        expect(algo25SecretKeyToIndices).toHaveBeenCalledWith(
-            args.account.secretKey,
-        )
+        expect(algo25SecretKeyToIndices).toHaveBeenCalledWith(secretKey)
         expect(importAccount).toHaveBeenCalledWith({
             mnemonicIndices: expect.objectContaining({ length: 25 }),
             seed: null,
@@ -150,7 +170,7 @@ describe('migrateAlgo25Account', () => {
     it('wipes the decrypted secretKey after a successful import', async () => {
         const secretKey = new Uint8Array(32).fill(9)
         const args = buildArgs({
-            account: buildLegacyAccount({ secretKey }),
+            account: buildLegacyAccount({ secretKey: readValue(secretKey) }),
         })
 
         await migrateAlgo25Account(args)
@@ -161,7 +181,7 @@ describe('migrateAlgo25Account', () => {
     it('wipes the decrypted secretKey even when the import fails', async () => {
         const secretKey = new Uint8Array(32).fill(9)
         const args = buildArgs({
-            account: buildLegacyAccount({ secretKey }),
+            account: buildLegacyAccount({ secretKey: readValue(secretKey) }),
             importAccount: vi.fn().mockResolvedValue({
                 id: 'mismatch',
                 custody: { kind: 'local', seed: null },

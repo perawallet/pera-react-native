@@ -11,13 +11,18 @@
  */
 
 import { zeroBytes } from '@perawallet/wallet-core-kms'
+import { isRead, type ReadResult } from '@perawallet/wallet-core-shared'
 import type { LegacyMigrationData } from '@perawallet/wallet-extension-platform'
 
+const zeroRead = (read: ReadResult<Uint8Array>): void => {
+    if (isRead(read)) zeroBytes(read.value)
+}
+
 export const scrubLegacyPayloadSecrets = (data: LegacyMigrationData): void => {
-    zeroBytes(data.auth.pin)
-    for (const account of data.accounts) zeroBytes(account.secretKey)
+    zeroRead(data.auth.pin)
+    for (const account of data.accounts) zeroRead(account.secretKey)
     for (const wallet of data.hdSeeds) {
-        zeroBytes(wallet.entropy)
-        for (const key of wallet.keys) zeroBytes(key.privateKey)
+        zeroRead(wallet.entropy)
+        for (const key of wallet.keys) zeroRead(key.privateKey)
     }
 }

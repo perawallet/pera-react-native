@@ -11,7 +11,10 @@
  */
 
 import { truncateAlgorandAddress } from '@perawallet/wallet-core-shared'
-import type { LegacyAccount } from '@perawallet/wallet-extension-platform'
+import {
+    describeLegacySecretRead,
+    type LegacyAccount,
+} from '@perawallet/wallet-extension-platform'
 import { accountKindIdOf } from '@perawallet/wallet-core-accounts'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { PWIcon, PWText, PWTouchableOpacity, PWView } from '@components/core'
@@ -141,7 +144,7 @@ export const AccountCard = ({ account, rn }: AccountCardProps) => {
                     })()}
                     <MigrationDataRow
                         label='secretKey'
-                        value={account.secretKey}
+                        value={describeLegacySecretRead(account.secretKey)}
                     />
                     <MigrationDataRow
                         label='hdSeedId'
