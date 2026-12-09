@@ -136,7 +136,7 @@ MODULES = {
     "transactions": ["transactions", "send_receive", "ethereum"],
     "view-passphrase": ["accounts", "device", "quantum"],
     "walletconnect": ["walletconnect", "settings"],
-    "webview": ["discover", "stake", "settings", "swap"],
+    "webview": ["discover", "stake", "settings", "swap", "accounts"],
 }
 
 # packages/<name>/ and extensions/<name>/ -> suites, for the logic under those modules.

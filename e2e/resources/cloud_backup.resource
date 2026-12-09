@@ -67,6 +67,7 @@ ${CB_RESTORE_KEY_INPUT}             tid=cloud_backup_restore_key_input
 ${CB_RESTORE_KEY_BUTTON}            tid=cloud_backup_restore_key_button
 ${CB_RESTORE_PASSPHRASE_CONTINUE}   tid=cloud_backup_restore_passphrase_continue
 ${CB_RESTORE_ACCOUNTS_SCREEN}       tid=cloud_backup_restore_accounts_screen
+${CB_RESTORE_ACCOUNTS_OR_PIN}       xpath=//*[@resource-id='cloud_backup_restore_accounts_screen' or @name='cloud_backup_restore_accounts_screen' or @resource-id='numpad_key_1' or @name='numpad_key_1']
 ${CB_RESTORE_ACCOUNTS_SELECTED}     tid=cloud_backup_restore_accounts_selected
 ${CB_RESTORE_ACCOUNT_ROW_ANY}       xpath=//*[starts-with(@resource-id,'cloud_backup_restore_accounts_item_') or starts-with(@name,'cloud_backup_restore_accounts_item_')]
 ${CB_ACCOUNT_BACK_UP}               tid=cloud_backup_account_back_up
@@ -128,6 +129,10 @@ Start At Verify Quiz
     [Documentation]    Returns the passphrase the setup screen showed, for answering the quiz.
     Start At Setup Passphrase
     @{words}=    Read Passphrase
+    Proceed To Verify Quiz
+    RETURN    @{words}
+
+Proceed To Verify Quiz
     Acknowledge Passphrase
     Tap    ${CB_SETUP_PROCEED}
     Wait Until Page Contains Element    ${CB_VERIFY_SCREEN}    timeout=20s
@@ -135,7 +140,6 @@ Start At Verify Quiz
     # case does is read the options off an item. Returning on the container alone handed back an
     # item carrying nothing, which the reader can only report as "the quiz offers no alternative".
     Wait Until Page Contains Element    ${QUIZ_OPTION_ANY}    timeout=20s
-    RETURN    @{words}
 
 Start At Store Key
     @{words}=    Start At Verify Quiz
@@ -155,45 +159,62 @@ Start At Overview
 
 Start With Fresh Backup Credentials
     [Documentation]    Activates a backup whose words and key this case has just read, whatever the
-    ...                device held before (Start At Choice turns an existing one off). Returns the
-    ...                words and the key, once the overview shows.
-    @{words}=    Start At Verify Quiz
-    Answer Verify Quiz    ${words}
+    ...                device held before (Start At Choice turns an existing one off), and keeps them
+    ...                in the test variables ${CB_RESTORE_WORDS} and ${CB_RESTORE_KEY} for Restore
+    ...                Manually. Together they restore the backup, so they are not returned (a
+    ...                caller's assignment logs what it receives), and every step holding them runs
+    ...                at log level NONE.
+    Start At Setup Passphrase
+    ${level}=    Set Log Level    NONE
+    TRY
+        @{words}=    Read Passphrase
+        Set Test Variable    \${CB_RESTORE_WORDS}    ${words}
+    FINALLY
+        Set Log Level    ${level}
+    END
+    Proceed To Verify Quiz
+    ${level}=    Set Log Level    NONE
+    TRY
+        Answer Verify Quiz    ${CB_RESTORE_WORDS}
+    FINALLY
+        Set Log Level    ${level}
+    END
     Tap    ${CB_VERIFY_PROCEED}
     Wait Until Page Contains Element    ${CB_STORE_KEY_SCREEN}    timeout=25s
-    ${key}=    Read Encryption Key
+    ${level}=    Set Log Level    NONE
+    TRY
+        ${key}=    Read Encryption Key
+        Set Test Variable    \${CB_RESTORE_KEY}    ${key}
+    FINALLY
+        Set Log Level    ${level}
+    END
     Acknowledge Store Key
     Tap    ${CB_STORE_KEY_ENABLE}
     Wait Until Page Contains Element    ${CB_OVERVIEW_SCREEN}    timeout=30s
-    RETURN    ${words}    ${key}
 
 Restore Manually
-    [Documentation]    From the choice screen to the account selection, with the words and key the
-    ...                backup was made with. Stops there: leaving the selection discards the
-    ...                restore, so nothing is imported.
-    [Arguments]    ${words}    ${key}
+    [Documentation]    From the choice screen to the account selection, with the words and key Start
+    ...                With Fresh Backup Credentials kept. Stops there: leaving the selection
+    ...                discards the restore, so nothing is imported.
     Tap    ${CB_RESTORE_OPTION}
     Wait Until Settled    ${CB_RESTORE_SHEET_MANUAL}
     Tap    ${CB_RESTORE_SHEET_MANUAL}
     Wait Until Page Contains Element    tid=cloud_backup_restore_word_input_0    timeout=20s
     ${level}=    Set Log Level    NONE
     TRY
-        Enter Restore Passphrase    ${words}
+        Enter Restore Passphrase    ${CB_RESTORE_WORDS}
     FINALLY
         Set Log Level    ${level}
     END
     Dismiss Keyboard
     Tap    ${CB_RESTORE_PASSPHRASE_CONTINUE}
     Wait Until Page Contains Element    ${CB_RESTORE_KEY_INPUT}    timeout=20s
-    ${level}=    Set Log Level    NONE
-    TRY
-        Input Text    ${CB_RESTORE_KEY_INPUT}    ${key}
-    FINALLY
-        Set Log Level    ${level}
-    END
+    Type Secret Exactly    ${CB_RESTORE_KEY_INPUT}    ${CB_RESTORE_KEY}    The backup encryption key
     Dismiss Keyboard
     Tap    ${CB_RESTORE_KEY_BUTTON}
-    # Restore asks for the PIN when the wallet has one.
+    # Restore asks for the PIN when the wallet has one, after fetching the backup; checked straight
+    # after the tap, the prompt is missed and the wait below runs out in front of it.
+    Wait Until Page Contains Element    ${CB_RESTORE_ACCOUNTS_OR_PIN}    timeout=90s
     Unlock With Known Pins
     Wait Until Page Contains Element    ${CB_RESTORE_ACCOUNTS_SCREEN}    timeout=90s
 
@@ -211,15 +232,19 @@ Read Encryption Key
     ...                Read Passphrase reads its words. The screen truncates the key on screen, so
     ...                this relies on the accessibility tree holding all of it. The first long
     ...                whitespace-free text is the key: labels have spaces, and an element's own id
-    ...                (iOS may echo it as a label) starts with cloud_backup_.
+    ...                (iOS may echo it as a label) starts with cloud_backup_. The caller holds
+    ...                logging off.
     ${src}=    Get Source
     @{found}=    Get Regexp Matches    ${src}    (?s)${CB_ENCRYPTION_KEY_FIELD_ID}"(.*)    1
     Should Not Be Empty    ${found}    The encryption key field is not on the screen.
     @{texts}=    Get Regexp Matches    ${found}[0]    \\s(?:text|label|value)="([^"\\s]{16,})"    1
-    FOR    ${text}    IN    @{texts}
-        IF    not $text.startswith('cloud_backup_')    RETURN    ${text}
+    # Not a FOR loop: its iteration values reach output.xml even at log level NONE. Through a lambda,
+    # as before Python 3.12 a generator has its own scope and cannot see $texts.
+    ${key}=    Evaluate    (lambda texts: next((t for t in texts if not t.startswith('cloud_backup_')), ''))($texts)
+    IF    not $key
+        Fail    The encryption key field exposes no key text, so a restore cannot be driven from it.
     END
-    Fail    The encryption key field exposes no key text, so a restore cannot be driven from it.
+    RETURN    ${key}
 
 Should Be Enabled
     [Arguments]    ${locator}    ${expected}    ${msg}

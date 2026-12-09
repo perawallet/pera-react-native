@@ -85,9 +85,16 @@ Enter Recovery Phrase
     Input Text    tid=import_account_word_input_0    ${phrase}
 
 Enter Restore Passphrase
-    # The restore screen spreads a pasted phrase across its word fields.
+    # The restore screen spreads a pasted phrase across its word fields. Read back by index: a FOR
+    # loop over the words writes each into output.xml even at log level NONE.
     [Arguments]    ${words}
     Input Text    tid=cloud_backup_restore_word_input_0    ${{ ' '.join($words) }}
+    FOR    ${i}    IN RANGE    ${{ len($words) }}
+        ${landed}=    Get Text    tid=cloud_backup_restore_word_input_${i}
+        IF    $landed != $words[$i]
+            Fail    The pasted phrase did not fill backup passphrase word ${{ $i + 1 }}.
+        END
+    END
 
 Get Text In Container
     # A testID-only container is a resource-id on Android, with its text in following siblings.

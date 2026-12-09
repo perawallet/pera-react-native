@@ -177,9 +177,9 @@ Restore With Passphrase And Key Lists The Backed Up Account
     ...                backup off.
     [Tags]    id:cloud-backup.restore.passphrase-and-key    p1    needs-backend
     Skip Unless Backend Keyed
-    ${words}    ${key}=    Start With Fresh Backup Credentials
+    Start With Fresh Backup Credentials
     Turn Off Cloud Backup
-    Restore Manually    ${words}    ${key}
+    Restore Manually
     Tap    ${CB_RESTORE_ACCOUNTS_SELECTED}
     Wait Until Page Contains Element    ${CB_RESTORE_ACCOUNT_ROW_ANY}    timeout=20s
     ...    error=The restore's account selection lists no account from the backup.

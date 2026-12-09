@@ -104,35 +104,40 @@ Hide Keyboard Over Sheet
     END
 
 Enter Recovery Phrase
+    [Arguments]    ${phrase}
+    @{words}=    Split String    ${phrase}
+    Enter Words Exactly    import_account_word_input_    ${words}    Recovery word
+
+Enter Restore Passphrase
+    [Arguments]    ${words}
+    Enter Words Exactly    cloud_backup_restore_word_input_    ${words}    Backup passphrase word
+
+Enter Words Exactly
     [Documentation]    Typing the whole phrase into one field breaks words apart on iOS, so each
     ...                field is typed a letter at a time and read back: typed whole, a word on a
     ...                device loses letters or runs on into the next field. The caller holds logging
     ...                off, and the failure names only the field.
-    [Arguments]    ${phrase}
-    @{words}=    Split String    ${phrase}
+    ...
+    ...                Walks the words by index: a FOR loop over the words themselves writes each
+    ...                one into output.xml as its iteration's value, even at log level NONE.
+    [Arguments]    ${prefix}    ${words}    ${what}
+    ${count}=    Get Length    ${words}
     FOR    ${pass}    IN RANGE    3
         VAR    ${clean}    ${True}
-        FOR    ${i}    ${word}    IN ENUMERATE    @{words}
-            ${field}=    Set Variable    tid=import_account_word_input_${i}
+        FOR    ${i}    IN RANGE    ${count}
+            ${field}=    Set Variable    tid=${prefix}${i}
             # A snapshot taken while the screen re-renders can briefly miss a field.
             Wait Until Page Contains Element    ${field}    timeout=10s
             ${landed}=    Get Text    ${field}
-            IF    $landed == $word    CONTINUE
+            IF    $landed == $words[$i]    CONTINUE
             VAR    ${clean}    ${False}
-            Type Into Field    ${field}    ${word}    pace=letters
+            Type Into Field    ${field}    ${words}[${i}]    pace=letters
         END
         IF    ${clean}    RETURN
     END
-    FOR    ${i}    ${word}    IN ENUMERATE    @{words}
-        ${landed}=    Get Text    tid=import_account_word_input_${i}
-        IF    $landed != $word    Fail    Recovery word ${{ $i + 1 }} kept mistyping.
-    END
-
-Enter Restore Passphrase
-    # Typing the whole phrase into one field breaks words apart on iOS, so fill each field.
-    [Arguments]    ${words}
-    FOR    ${i}    ${word}    IN ENUMERATE    @{words}
-        Input Text    tid=cloud_backup_restore_word_input_${i}    ${word}
+    FOR    ${i}    IN RANGE    ${count}
+        ${landed}=    Get Text    tid=${prefix}${i}
+        IF    $landed != $words[$i]    Fail    ${what} ${{ $i + 1 }} kept mistyping.
     END
 
 Get Text In Container

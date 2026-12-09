@@ -253,6 +253,22 @@ Type Exactly
     END
     Fail    ${locator} kept mistyping "${text}": the field holds "${landed}".
 
+Type Secret Exactly
+    [Documentation]    Type Exactly for a secret such as a backup key: the same retries, with logging
+    ...                off throughout and a failure that names only the field.
+    [Arguments]    ${locator}    ${text}    ${what}
+    ${level}=    Set Log Level    NONE
+    TRY
+        FOR    ${attempt}    IN RANGE    3
+            Type Into Field    ${locator}    ${text}    pace=${{ ['whole', 'split', 'letters'][$attempt] }}
+            ${landed}=    Get Text    ${locator}
+            IF    $landed == $text    RETURN
+        END
+    FINALLY
+        Set Log Level    ${level}
+    END
+    Fail    ${what} kept mistyping.
+
 Type Into Field
     [Documentation]    Clears and types at a pace: whole, split or letters. On a device a field that
     ...                re-renders as it changes loses the letters typed right after the first one,
@@ -269,9 +285,10 @@ Type Into Field
     ELSE
         # One lookup per word: finding the field again for every letter costs ~1s on a device.
         ${field}=    Get Webelement    ${locator}
-        ${letters}=    Evaluate    list($text)
-        FOR    ${letter}    IN    @{letters}
-            Input Text    ${field}    ${letter}
+        # By index: this types recovery words, and a FOR loop over the letters would write each
+        # one into output.xml even at log level NONE.
+        FOR    ${n}    IN RANGE    ${{ len($text) }}
+            Input Text    ${field}    ${text}[${n}]
             Sleep    0.15s
         END
     END

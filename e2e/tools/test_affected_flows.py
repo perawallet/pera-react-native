@@ -47,6 +47,15 @@ def test_the_gift_card_module_selects_the_menu_cases():
     assert selected == {"accounts"} and reasons["accounts"] == ["module gift-card"] and not everything
 
 
+def test_the_webview_module_selects_the_menu_help_case():
+    selected, _, everything = classify(
+        ["apps/mobile/src/modules/webview/components/PWWebView/WebViewTitleBar.tsx"],
+        SUITES,
+        repo_dir="/nonexistent",
+    )
+    assert "accounts" in selected and not everything
+
+
 def test_shared_paths_select_everything():
     selected, _, everything = classify(["apps/mobile/src/routes/index.tsx"], SUITES)
     assert selected == set(SUITES) and everything == ["apps/mobile/src/routes/index.tsx"]
