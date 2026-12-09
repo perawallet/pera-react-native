@@ -81,7 +81,10 @@ import {
     clearKeystoreSnapshots,
     restoreKeystoreSnapshot,
 } from '../migrations/keystoreSnapshot'
-import { PREFLIGHT_MODULE_ID, preflightMigrations } from '../migrations/preflight'
+import {
+    PREFLIGHT_MODULE_ID,
+    preflightMigrations,
+} from '../migrations/preflight'
 import { REPAIRS_MODULE_ID } from '../migrations/repairs'
 import { UPSTREAM_KEYSTORE_MODULE_ID } from '../keystoreMigrationModules'
 import { peraMigrationNoteStore } from '../migrationsLedger'

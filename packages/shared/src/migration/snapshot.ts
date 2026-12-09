@@ -373,10 +373,7 @@ export const noteSnapshotLaunch = (
     try {
         if (notes.getItem(snapshotKey) === null) return
         const launches = readLaunches(notes, snapshotKey)
-        notes.setItem(
-            snapshotLaunchesKeyFor(snapshotKey),
-            String(launches + 1),
-        )
+        notes.setItem(snapshotLaunchesKeyFor(snapshotKey), String(launches + 1))
     } catch {
         // A missed count only delays the release.
     }

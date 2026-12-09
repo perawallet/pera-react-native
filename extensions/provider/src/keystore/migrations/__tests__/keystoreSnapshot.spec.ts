@@ -50,10 +50,7 @@ import {
     snapshotLaunchesKeyFor,
 } from '@perawallet/wallet-core-shared'
 import { fakeStorage } from '../__fixtures__/fakeStorage'
-import {
-    sealCanary13Record,
-    sealData,
-} from '../__fixtures__/keystoreFormats'
+import { sealCanary13Record, sealData } from '../__fixtures__/keystoreFormats'
 import { PREFLIGHT_MODULE_ID } from '../preflight'
 import {
     deferRevisionToNextLaunch,
@@ -186,7 +183,9 @@ describe('keystore snapshot', () => {
             const result = takeKeystoreSnapshot({ keystore, notes })
 
             expect(result).toBe('taken')
-            const { entries } = JSON.parse(notes.entries()[KEYSTORE_SNAPSHOT_KEY])
+            const { entries } = JSON.parse(
+                notes.entries()[KEYSTORE_SNAPSHOT_KEY],
+            )
             expect(Object.keys(entries).sort()).toEqual(
                 [
                     `${MATERIAL_PREFIX}a`,
@@ -243,9 +242,9 @@ describe('keystore snapshot', () => {
         it('is true when the copy is held', async () => {
             const keystore = await seedKeystore()
 
-            expect(ensureKeystoreSnapshot({ keystore, notes: withNotes() })).toBe(
-                true,
-            )
+            expect(
+                ensureKeystoreSnapshot({ keystore, notes: withNotes() }),
+            ).toBe(true)
         })
 
         it('is false when the note store cannot be written', async () => {
