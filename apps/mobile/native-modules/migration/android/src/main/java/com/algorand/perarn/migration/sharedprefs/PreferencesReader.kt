@@ -12,8 +12,7 @@
 package com.algorand.perarn.migration.sharedprefs
 
 import android.content.SharedPreferences
-import android.util.Log
-import com.algorand.perarn.migration.bridge.LegacyMigrationConstants
+import com.algorand.perarn.migration.bridge.failedRead
 import com.algorand.perarn.migration.bridge.putBoolOrNull
 import com.algorand.perarn.migration.bridge.putDoubleOrNull
 import com.algorand.perarn.migration.bridge.putIntOrNull
@@ -206,8 +205,8 @@ internal class PreferencesReader(private val prefs: SharedPreferences) {
         val out = Arguments.createMap()
         val all = try {
             prefs.all
-        } catch (t: Throwable) {
-            Log.w(LegacyMigrationConstants.LOG_TAG, "Failed to enumerate SharedPreferences", t)
+        } catch (e: Exception) {
+            failedRead("shared preferences", e)
             return out
         }
 

@@ -13,9 +13,13 @@ package com.algorand.perarn.migration.database
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import android.util.Log
+import com.algorand.perarn.migration.bridge.BridgeReadFailure
 import com.algorand.perarn.migration.bridge.LegacyMigrationConstants
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.bridge.failedRead
+import com.algorand.perarn.migration.bridge.valueOrNull
 import java.io.File
+import org.json.JSONException
 import org.json.JSONObject
 
 internal data class WalletConnectV1SessionRow(
@@ -54,9 +58,11 @@ internal data class WcSessionStoreState(
 private fun JSONObject.optNonEmptyString(key: String): String? =
     if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() && it != "null" }
 
-private fun readSessionStore(context: Context): Map<String, WcSessionStoreState> {
+// Without the session store a v1 session cannot reconnect, so a store that is present but unreadable fails the read.
+private fun readSessionStore(context: Context): LegacyRead<Map<String, WcSessionStoreState>> {
     val file = File(context.cacheDir, LegacyMigrationConstants.WC_SESSION_STORE_FILE_NAME)
-    if (!file.exists()) return emptyMap()
+    if (!file.exists()) return LegacyRead.Absent
+    val place = LegacyMigrationConstants.WC_SESSION_STORE_FILE_NAME
     return try {
         val root = JSONObject(file.readText())
         val out = HashMap<String, WcSessionStoreState>()
@@ -78,16 +84,17 @@ private fun readSessionStore(context: Context): Map<String, WcSessionStoreState>
                 chainId = if (state.isNull("chainId")) null else state.optInt("chainId"),
             )
         }
-        out
-    } catch (t: Throwable) {
-        Log.w(LegacyMigrationConstants.LOG_TAG, "Failed to read ${LegacyMigrationConstants.WC_SESSION_STORE_FILE_NAME}", t)
-        emptyMap()
+        LegacyRead.Read(out)
+    } catch (_: JSONException) {
+        failedRead(place, BridgeReadFailure.CORRUPT)
+    } catch (e: Exception) {
+        failedRead(place, e)
     }
 }
 
 private fun parseHandshakeTopic(sessionMetaJson: String): String? = try {
     JSONObject(sessionMetaJson).optString("topic").takeIf { it.isNotEmpty() }
-} catch (_: Throwable) {
+} catch (_: JSONException) {
     null
 }
 
@@ -96,63 +103,66 @@ internal class WalletConnectReader(
     private val coordinator: SchemaMigrationCoordinator,
 ) {
 
-    fun readV1Sessions(): List<WalletConnectV1SessionRow> =
+    fun readV1Sessions(): LegacyRead<ReadRows<WalletConnectV1SessionRow>> =
         openLegacyDatabaseReadOnly(coordinator, AlgorandDbMigrations.PLAN) { db ->
-            val sessions = ArrayList<WalletConnectV1SessionRow>()
-            db.rawQuery(
+            val sessionsRead = db.readRows<WalletConnectV1SessionRow>(
+                "WalletConnectSessionEntity",
                 "SELECT id, peer_meta, wc_session, date_time_stamp, is_connected, " +
                     "is_subscribed, fallback_browser_group_response FROM WalletConnectSessionEntity",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val id = c.optLong("id")?.toString() ?: continue
-                    sessions += WalletConnectV1SessionRow(
-                        id = id,
-                        peerMetaJson = c.optString("peer_meta").orEmpty(),
-                        sessionMetaJson = c.optString("wc_session").orEmpty(),
-                        dateTimestampMs = c.optLong("date_time_stamp") ?: 0L,
-                        isConnected = c.optInt("is_connected") != 0,
-                        isSubscribed = c.optInt("is_subscribed") != 0,
-                        fallbackBrowserGroupResponse = c.optString("fallback_browser_group_response"),
-                        connectedAccounts = emptyList(),
-                    )
-                }
-            }
-            val states = readSessionStore(context)
-            sessions.map { session ->
-                val state = parseHandshakeTopic(session.sessionMetaJson)?.let { states[it] }
-                session.copy(
-                    connectedAccounts = readConnectedAccounts(db, session.id),
-                    clientId = state?.clientId,
-                    peerId = state?.peerId,
-                    handshakeId = state?.handshakeId,
-                    currentKey = state?.currentKey,
-                    approvedAccounts = state?.approvedAccounts,
-                    chainId = state?.chainId,
+            ) { c ->
+                WalletConnectV1SessionRow(
+                    id = c.optLong("id")?.toString() ?: return@readRows null,
+                    peerMetaJson = c.optString("peer_meta").orEmpty(),
+                    sessionMetaJson = c.optString("wc_session").orEmpty(),
+                    dateTimestampMs = c.optLong("date_time_stamp") ?: 0L,
+                    isConnected = c.optInt("is_connected") != 0,
+                    isSubscribed = c.optInt("is_subscribed") != 0,
+                    fallbackBrowserGroupResponse = c.optString("fallback_browser_group_response"),
+                    connectedAccounts = emptyList(),
                 )
             }
-        }.orEmpty()
-
-    fun readV2Sessions(): List<WalletConnectV2SessionRow> =
-        context.openLegacyDatabaseReadOnly(LegacyMigrationConstants.WALLET_CONNECT_V2_DB_NAME) { db ->
-            val rows = ArrayList<WalletConnectV2SessionRow>()
-            db.rawQuery(
-                "SELECT topic, date_time_stamp, is_subscribed, fallback_browser_group_response " +
-                    "FROM WalletConnectV2SessionEntity",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val topic = c.optString("topic") ?: continue
-                    rows += WalletConnectV2SessionRow(
-                        topic = topic,
-                        dateTimestampMs = c.optLong("date_time_stamp") ?: 0L,
-                        isSubscribed = c.optInt("is_subscribed") != 0,
-                        fallbackBrowserGroupResponse = c.optString("fallback_browser_group_response"),
-                    )
+            when (sessionsRead) {
+                is LegacyRead.Absent -> LegacyRead.Absent
+                is LegacyRead.Failed -> sessionsRead
+                is LegacyRead.Read -> {
+                    val storeRead = readSessionStore(context)
+                    if (storeRead is LegacyRead.Failed) {
+                        storeRead
+                    } else {
+                        val states = storeRead.valueOrNull().orEmpty()
+                        val sessions = sessionsRead.value.rows.map { session ->
+                            val state = parseHandshakeTopic(session.sessionMetaJson)?.let { states[it] }
+                            session.copy(
+                                connectedAccounts = readConnectedAccounts(db, session.id),
+                                clientId = state?.clientId,
+                                peerId = state?.peerId,
+                                handshakeId = state?.handshakeId,
+                                currentKey = state?.currentKey,
+                                approvedAccounts = state?.approvedAccounts,
+                                chainId = state?.chainId,
+                            )
+                        }
+                        LegacyRead.Read(ReadRows(sessions, sessionsRead.value.skipped))
+                    }
                 }
             }
-            rows
-        }.orEmpty()
+        }
+
+    fun readV2Sessions(): LegacyRead<ReadRows<WalletConnectV2SessionRow>> =
+        context.openLegacyDatabaseReadOnly(LegacyMigrationConstants.WALLET_CONNECT_V2_DB_NAME) { db ->
+            db.readRows<WalletConnectV2SessionRow>(
+                "WalletConnectV2SessionEntity",
+                "SELECT topic, date_time_stamp, is_subscribed, fallback_browser_group_response " +
+                    "FROM WalletConnectV2SessionEntity",
+            ) { c ->
+                WalletConnectV2SessionRow(
+                    topic = c.optString("topic") ?: return@readRows null,
+                    dateTimestampMs = c.optLong("date_time_stamp") ?: 0L,
+                    isSubscribed = c.optInt("is_subscribed") != 0,
+                    fallbackBrowserGroupResponse = c.optString("fallback_browser_group_response"),
+                )
+            }
+        }
 
     // session_id is bound as String; SQLite INTEGER affinity coerces the TEXT param to INTEGER for comparison.
     private fun readConnectedAccounts(db: SQLiteDatabase, sessionId: String): List<String> {

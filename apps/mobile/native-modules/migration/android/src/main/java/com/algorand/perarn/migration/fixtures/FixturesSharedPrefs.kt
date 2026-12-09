@@ -50,7 +50,7 @@ internal object FixturesSharedPrefs {
     }
 
     private fun encryptPin(context: Context, pin: String): String {
-        val ciphertext = TinkAeadProvider.open(context)
+        val ciphertext = TinkAeadProvider.openForFixtures(context)
             .encrypt(pin.toByteArray(Charsets.UTF_8), null)
         return Base64.encodeToString(ciphertext, Base64.DEFAULT)
     }

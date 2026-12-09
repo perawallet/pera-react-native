@@ -11,11 +11,13 @@
  */
 package com.algorand.perarn.migration.database
 
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.bridge.valueOrNull
 import com.algorand.perarn.migration.encryption.AesKeystoreDecryptor
 
 internal data class HdSeedRow(
     val seedId: String,
-    val entropy: ByteArray?,
+    val entropy: LegacyRead<ByteArray>,
 )
 
 internal data class HdKeyRow(
@@ -25,12 +27,12 @@ internal data class HdKeyRow(
     val change: Int,
     val keyIndex: Int,
     val derivationType: Int,
-    val decryptedPrivateKey: ByteArray?,
+    val privateKey: LegacyRead<ByteArray>,
 )
 
 internal data class Algo25Row(
     val address: String,
-    val decryptedSecretKey: ByteArray?,
+    val secretKey: LegacyRead<ByteArray>,
 )
 
 internal data class LedgerBleRow(
@@ -47,141 +49,139 @@ internal data class JointAccountRow(
     val participants: List<String>,
 )
 
+private data class JointParticipantRow(
+    val jointAddress: String,
+    val index: Int,
+    val address: String,
+)
+
 internal class AccountsReader(
     private val coordinator: SchemaMigrationCoordinator,
     private val decryptor: AesKeystoreDecryptor,
 ) {
 
-    fun readHdSeeds(): List<HdSeedRow> =
+    fun readHdSeeds(): LegacyRead<ReadRows<HdSeedRow>> =
         openLegacyDatabaseReadOnly(coordinator, AddressDbMigrations.PLAN) { db ->
-            val rows = ArrayList<HdSeedRow>()
-            db.rawQuery(
+            db.readRows<HdSeedRow>(
+                "hd_seeds",
                 "SELECT $COLUMN_SEED_ID, $COLUMN_ENCRYPTED_ENTROPY FROM hd_seeds",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) {
-                    rows += HdSeedRow(
-                        seedId = c.optInt(COLUMN_SEED_ID)?.toString() ?: continue,
-                        entropy = decryptor.decryptOrNull(c.optBlob(COLUMN_ENCRYPTED_ENTROPY)),
-                    )
-                }
+            ) { c ->
+                val seedId = c.optInt(COLUMN_SEED_ID)?.toString() ?: return@readRows null
+                HdSeedRow(
+                    seedId = seedId,
+                    entropy = decryptor.decrypt(
+                        c.optBlob(COLUMN_ENCRYPTED_ENTROPY),
+                        "hd_seeds.$COLUMN_ENCRYPTED_ENTROPY",
+                    ),
+                )
             }
-            rows
-        }.orEmpty()
+        }
 
-    fun readHdKeys(): List<HdKeyRow> =
+    fun readHdKeys(): LegacyRead<ReadRows<HdKeyRow>> =
         openLegacyDatabaseReadOnly(coordinator, AddressDbMigrations.PLAN) { db ->
-            val rows = ArrayList<HdKeyRow>()
-            db.rawQuery(
+            db.readRows<HdKeyRow>(
+                "hd_keys",
                 "SELECT $COLUMN_ALGO_ADDRESS, $COLUMN_ENCRYPTED_PRIVATE_KEY, $COLUMN_SEED_ID, $COLUMN_ACCOUNT, $COLUMN_CHANGE, " +
                     "$COLUMN_KEY_INDEX, $COLUMN_DERIVATION_TYPE FROM hd_keys",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val address = c.optString(COLUMN_ALGO_ADDRESS) ?: continue
-                    rows += HdKeyRow(
-                        address = address,
-                        seedId = c.optInt(COLUMN_SEED_ID)?.toString() ?: continue,
-                        account = c.optInt(COLUMN_ACCOUNT) ?: 0,
-                        change = c.optInt(COLUMN_CHANGE) ?: 0,
-                        keyIndex = c.optInt(COLUMN_KEY_INDEX) ?: 0,
-                        derivationType = c.optInt(COLUMN_DERIVATION_TYPE) ?: 0,
-                        decryptedPrivateKey = decryptor.decryptOrNull(c.optBlob(COLUMN_ENCRYPTED_PRIVATE_KEY)),
-                    )
-                }
+            ) { c ->
+                val address = c.optString(COLUMN_ALGO_ADDRESS) ?: return@readRows null
+                val seedId = c.optInt(COLUMN_SEED_ID)?.toString() ?: return@readRows null
+                HdKeyRow(
+                    address = address,
+                    seedId = seedId,
+                    account = c.optInt(COLUMN_ACCOUNT) ?: 0,
+                    change = c.optInt(COLUMN_CHANGE) ?: 0,
+                    keyIndex = c.optInt(COLUMN_KEY_INDEX) ?: 0,
+                    derivationType = c.optInt(COLUMN_DERIVATION_TYPE) ?: 0,
+                    privateKey = decryptor.decrypt(
+                        c.optBlob(COLUMN_ENCRYPTED_PRIVATE_KEY),
+                        "hd_keys.$COLUMN_ENCRYPTED_PRIVATE_KEY",
+                    ),
+                )
             }
-            rows
-        }.orEmpty()
+        }
 
-    fun readAlgo25(): List<Algo25Row> =
+    fun readAlgo25(): LegacyRead<ReadRows<Algo25Row>> =
         openLegacyDatabaseReadOnly(coordinator, AddressDbMigrations.PLAN) { db ->
-            val rows = ArrayList<Algo25Row>()
-            db.rawQuery("SELECT $COLUMN_ALGO_ADDRESS, $COLUMN_ENCRYPTED_SECRET_KEY FROM algo_25", null).use { c ->
-                while (c.moveToNext()) {
-                    val address = c.optString(COLUMN_ALGO_ADDRESS) ?: continue
-                    rows += Algo25Row(
-                        address = address,
-                        decryptedSecretKey = decryptor.decryptOrNull(c.optBlob(COLUMN_ENCRYPTED_SECRET_KEY)),
-                    )
-                }
+            db.readRows<Algo25Row>(
+                "algo_25",
+                "SELECT $COLUMN_ALGO_ADDRESS, $COLUMN_ENCRYPTED_SECRET_KEY FROM algo_25",
+            ) { c ->
+                val address = c.optString(COLUMN_ALGO_ADDRESS) ?: return@readRows null
+                Algo25Row(
+                    address = address,
+                    secretKey = decryptor.decrypt(
+                        c.optBlob(COLUMN_ENCRYPTED_SECRET_KEY),
+                        "algo_25.$COLUMN_ENCRYPTED_SECRET_KEY",
+                    ),
+                )
             }
-            rows
-        }.orEmpty()
+        }
 
-    fun readNoAuthAddresses(): List<String> =
+    fun readNoAuthAddresses(): LegacyRead<ReadRows<String>> =
         openLegacyDatabaseReadOnly(coordinator, AddressDbMigrations.PLAN) { db ->
-            val rows = ArrayList<String>()
-            db.rawQuery("SELECT $COLUMN_ALGO_ADDRESS FROM no_auth", null).use { c ->
-                while (c.moveToNext()) {
-                    c.optString(COLUMN_ALGO_ADDRESS)?.let { rows += it }
-                }
+            db.readRows<String>("no_auth", "SELECT $COLUMN_ALGO_ADDRESS FROM no_auth") { c ->
+                c.optString(COLUMN_ALGO_ADDRESS)
             }
-            rows
-        }.orEmpty()
+        }
 
-    fun readLedgerBle(): List<LedgerBleRow> =
+    fun readLedgerBle(): LegacyRead<ReadRows<LedgerBleRow>> =
         openLegacyDatabaseReadOnly(coordinator, AddressDbMigrations.PLAN) { db ->
-            val rows = ArrayList<LedgerBleRow>()
-            db.rawQuery(
+            db.readRows<LedgerBleRow>(
+                "ledger_ble",
                 "SELECT $COLUMN_ALGO_ADDRESS, $COLUMN_DEVICE_MAC_ADDRESS, $COLUMN_ACCOUNT_INDEX_IN_LEDGER, $COLUMN_BLUETOOTH_NAME " +
                     "FROM ledger_ble",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val address = c.optString(COLUMN_ALGO_ADDRESS) ?: continue
-                    // F.5.c: Ledger row without a BLE address can't reconnect; drop so account routes as unroutable.
-                    val bluetoothAddress = c.optString(COLUMN_DEVICE_MAC_ADDRESS) ?: continue
-                    rows += LedgerBleRow(
-                        address = address,
-                        bluetoothAddress = bluetoothAddress,
-                        bluetoothName = c.optString(COLUMN_BLUETOOTH_NAME),
-                        positionInLedger = c.optInt(COLUMN_ACCOUNT_INDEX_IN_LEDGER) ?: 0,
-                    )
-                }
+            ) { c ->
+                val address = c.optString(COLUMN_ALGO_ADDRESS) ?: return@readRows null
+                // A Ledger row without a BLE address can't reconnect; it is skipped (and counted) so the account routes as unroutable.
+                val bluetoothAddress = c.optString(COLUMN_DEVICE_MAC_ADDRESS) ?: return@readRows null
+                LedgerBleRow(
+                    address = address,
+                    bluetoothAddress = bluetoothAddress,
+                    bluetoothName = c.optString(COLUMN_BLUETOOTH_NAME),
+                    positionInLedger = c.optInt(COLUMN_ACCOUNT_INDEX_IN_LEDGER) ?: 0,
+                )
             }
-            rows
-        }.orEmpty()
+        }
 
-    fun readJointAccounts(): List<JointAccountRow> =
+    // Skipped rows from both joint tables are counted together.
+    fun readJointAccounts(): LegacyRead<ReadRows<JointAccountRow>> =
         openLegacyDatabaseReadOnly(coordinator, AddressDbMigrations.PLAN) { db ->
-            val byAddress = LinkedHashMap<String, MutableList<Pair<Int, String>>>()
-            db.rawQuery(
+            val participantsRead = db.readRows<JointParticipantRow>(
+                "joint_participant",
                 "SELECT $COLUMN_JOINT_ADDRESS, $COLUMN_PARTICIPANT_INDEX, $COLUMN_PARTICIPANT_ADDRESS FROM joint_participant",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val joint = c.optString(COLUMN_JOINT_ADDRESS) ?: continue
-                    val idx = c.optInt(COLUMN_PARTICIPANT_INDEX) ?: continue
-                    val addr = c.optString(COLUMN_PARTICIPANT_ADDRESS) ?: continue
-                    byAddress.getOrPut(joint) { mutableListOf() }.add(idx to addr)
-                }
+            ) { c ->
+                JointParticipantRow(
+                    jointAddress = c.optString(COLUMN_JOINT_ADDRESS) ?: return@readRows null,
+                    index = c.optInt(COLUMN_PARTICIPANT_INDEX) ?: return@readRows null,
+                    address = c.optString(COLUMN_PARTICIPANT_ADDRESS) ?: return@readRows null,
+                )
             }
+            val participants = participantsRead.valueOrNull()
+            val byAddress = participants?.rows.orEmpty().groupBy { it.jointAddress }
 
-            val rows = ArrayList<JointAccountRow>()
-            db.rawQuery(
+            val jointsRead = db.readRows<JointAccountRow>(
+                "joint_account",
                 "SELECT $COLUMN_ALGO_ADDRESS, $COLUMN_THRESHOLD, $COLUMN_VERSION FROM joint_account",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val address = c.optString(COLUMN_ALGO_ADDRESS) ?: continue
-                    // F.5.b: reject rows with missing threshold (would surface as broken multisig).
-                    val threshold = c.optInt(COLUMN_THRESHOLD) ?: continue
-                    // F.5.a: reject non-positive threshold.
-                    if (threshold <= 0) continue
-                    val participants = byAddress[address]
-                        ?.sortedBy { it.first }
-                        ?.map { it.second }
-                        .orEmpty()
-                    rows += JointAccountRow(
-                        address = address,
-                        threshold = threshold,
-                        version = c.optInt(COLUMN_VERSION) ?: 0,
-                        participants = participants,
-                    )
-                }
+            ) { c ->
+                val address = c.optString(COLUMN_ALGO_ADDRESS) ?: return@readRows null
+                // A missing threshold would surface as a broken multisig, and a non-positive one is invalid.
+                val threshold = c.optInt(COLUMN_THRESHOLD)?.takeIf { it > 0 } ?: return@readRows null
+                JointAccountRow(
+                    address = address,
+                    threshold = threshold,
+                    version = c.optInt(COLUMN_VERSION) ?: 0,
+                    participants = byAddress[address].orEmpty().sortedBy { it.index }.map { it.address },
+                )
             }
-            rows
-        }.orEmpty()
+            when (jointsRead) {
+                is LegacyRead.Read -> LegacyRead.Read(
+                    ReadRows(jointsRead.value.rows, jointsRead.value.skipped + (participants?.skipped ?: 0)),
+                )
+                is LegacyRead.Absent -> LegacyRead.Absent
+                is LegacyRead.Failed -> jointsRead
+            }
+        }
 
     private companion object {
         const val COLUMN_ALGO_ADDRESS = "algo_address"

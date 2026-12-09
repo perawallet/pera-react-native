@@ -11,8 +11,9 @@
  */
 package com.algorand.perarn.migration.builder
 
-import com.algorand.perarn.migration.bridge.putBytesOrNull
+import com.algorand.perarn.migration.bridge.putBytesRead
 import com.algorand.perarn.migration.bridge.putStringOrNull
+import com.algorand.perarn.migration.bridge.zero
 import com.algorand.perarn.migration.database.CustomHdSeedInfoRow
 import com.algorand.perarn.migration.database.HdKeyRow
 import com.algorand.perarn.migration.database.HdSeedRow
@@ -42,7 +43,8 @@ private fun HdSeedRow.toBridgeMap(
     val map = Arguments.createMap()
     map.putString("walletId", seedId)
     map.putStringOrNull("name", seedInfo?.name)
-    map.putBytesOrNull("entropy", entropy)
+    map.putBytesRead("entropy", entropy)
+    entropy.zero()
     val keysArray = Arguments.createArray()
     val sortedKeys = keys.sortedWith(
         compareBy({ it.account }, { it.change }, { it.keyIndex }),
@@ -51,7 +53,6 @@ private fun HdSeedRow.toBridgeMap(
         keysArray.pushMap(key.toBridgeKeyMap())
     }
     map.putArray("keys", keysArray)
-    entropy?.fill(0)
     return map
 }
 
@@ -62,7 +63,7 @@ private fun HdKeyRow.toBridgeKeyMap(): WritableMap {
     map.putInt("change", change)
     map.putInt("keyIndex", keyIndex)
     map.putInt("derivationType", derivationType)
-    map.putBytesOrNull("privateKey", decryptedPrivateKey)
-    decryptedPrivateKey?.fill(0)
+    map.putBytesRead("privateKey", privateKey)
+    privateKey.zero()
     return map
 }

@@ -11,6 +11,8 @@
  */
 package com.algorand.perarn.migration.database
 
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.bridge.map
 
 internal data class CustomAccountInfoRow(
     val address: String,
@@ -30,45 +32,37 @@ internal class CustomInfoReader(
     private val coordinator: SchemaMigrationCoordinator,
 ) {
 
-    fun readAccountInfo(): Map<String, CustomAccountInfoRow> =
+    fun readAccountInfo(): LegacyRead<Map<String, CustomAccountInfoRow>> =
         openLegacyDatabaseReadOnly(coordinator, PeraDbMigrations.PLAN) { db ->
-            val rows = HashMap<String, CustomAccountInfoRow>()
-            db.rawQuery(
+            db.readRows<CustomAccountInfoRow>(
+                "custom_account_info",
                 "SELECT $COLUMN_ALGO_ADDRESS, $COLUMN_CUSTOM_NAME, $COLUMN_ORDER_INDEX, $COLUMN_IS_BACKED_UP FROM custom_account_info",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val address = c.optString(COLUMN_ALGO_ADDRESS) ?: continue
-                    rows[address] = CustomAccountInfoRow(
-                        address = address,
-                        name = c.optString(COLUMN_CUSTOM_NAME),
-                        orderIndex = c.optInt(COLUMN_ORDER_INDEX) ?: -1,
-                        isBackedUp = (c.optInt(COLUMN_IS_BACKED_UP) ?: 0) != 0,
-                    )
-                }
-            }
-            rows
-        }.orEmpty()
+            ) { c ->
+                val address = c.optString(COLUMN_ALGO_ADDRESS) ?: return@readRows null
+                CustomAccountInfoRow(
+                    address = address,
+                    name = c.optString(COLUMN_CUSTOM_NAME),
+                    orderIndex = c.optInt(COLUMN_ORDER_INDEX) ?: -1,
+                    isBackedUp = (c.optInt(COLUMN_IS_BACKED_UP) ?: 0) != 0,
+                )
+            }.map { read -> read.rows.associateBy { it.address } }
+        }
 
-    fun readHdSeedInfo(): Map<String, CustomHdSeedInfoRow> =
+    fun readHdSeedInfo(): LegacyRead<Map<String, CustomHdSeedInfoRow>> =
         openLegacyDatabaseReadOnly(coordinator, PeraDbMigrations.PLAN) { db ->
-            val rows = HashMap<String, CustomHdSeedInfoRow>()
-            db.rawQuery(
+            db.readRows<CustomHdSeedInfoRow>(
+                "custom_hd_seed_info",
                 "SELECT $COLUMN_SEED_ID, $COLUMN_ENTROPY_CUSTOM_NAME, $COLUMN_ORDER_INDEX, $COLUMN_IS_BACKED_UP FROM custom_hd_seed_info",
-                null,
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val seedId = c.optInt(COLUMN_SEED_ID)?.toString() ?: continue
-                    rows[seedId] = CustomHdSeedInfoRow(
-                        seedId = seedId,
-                        name = c.optString(COLUMN_ENTROPY_CUSTOM_NAME),
-                        orderIndex = c.optInt(COLUMN_ORDER_INDEX) ?: -1,
-                        isBackedUp = (c.optInt(COLUMN_IS_BACKED_UP) ?: 0) != 0,
-                    )
-                }
-            }
-            rows
-        }.orEmpty()
+            ) { c ->
+                val seedId = c.optInt(COLUMN_SEED_ID)?.toString() ?: return@readRows null
+                CustomHdSeedInfoRow(
+                    seedId = seedId,
+                    name = c.optString(COLUMN_ENTROPY_CUSTOM_NAME),
+                    orderIndex = c.optInt(COLUMN_ORDER_INDEX) ?: -1,
+                    isBackedUp = (c.optInt(COLUMN_IS_BACKED_UP) ?: 0) != 0,
+                )
+            }.map { read -> read.rows.associateBy { it.seedId } }
+        }
 
     private companion object {
         const val COLUMN_ALGO_ADDRESS = "algo_address"

@@ -11,11 +11,15 @@
  */
 package com.algorand.perarn.migration.sharedprefs
 
-import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
+import com.algorand.perarn.migration.bridge.BridgeReadFailure
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.bridge.failedRead
+import com.algorand.perarn.migration.database.ReadRows
 import com.algorand.perarn.migration.encryption.TinkAeadProvider
+import com.google.crypto.tink.Aead
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 internal sealed interface PreSixxAccountRow {
@@ -29,7 +33,7 @@ internal sealed interface PreSixxAccountRow {
         override val name: String,
         override val isBackedUp: Boolean,
         override val index: Int,
-        val secretKey: ByteArray?,
+        val secretKey: LegacyRead<ByteArray>,
     ) : PreSixxAccountRow
 
     data class Ledger(
@@ -52,46 +56,43 @@ internal sealed interface PreSixxAccountRow {
 
 internal class LegacyAccountsBlobReader(
     private val prefs: SharedPreferences,
-    private val context: Context,
+    private val aead: Lazy<LegacyRead<Aead>>,
 ) {
 
-    fun read(): List<PreSixxAccountRow> {
-        val ciphertextBase64 = prefs.optString(KEY_ALGORAND_ACCOUNTS) ?: return emptyList()
-        val plaintext = decryptBlob(ciphertextBase64) ?: return emptyList()
-        val arr = try {
-            JSONArray(plaintext)
-        } catch (t: Throwable) {
-            return emptyList()
-        }
-        val out = ArrayList<PreSixxAccountRow>(arr.length())
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val row = try {
-                parseAccount(obj)
-            } catch (t: Throwable) {
-                null
+    // An entry that does not parse is skipped and counted, so a partly readable blob reports what it lost.
+    fun read(): LegacyRead<ReadRows<PreSixxAccountRow>> {
+        val plaintext = TinkAeadProvider.decryptPref(prefs, KEY_ALGORAND_ACCOUNTS, aead)
+        return when (plaintext) {
+            is LegacyRead.Absent -> LegacyRead.Absent
+            is LegacyRead.Failed -> plaintext
+            is LegacyRead.Read -> try {
+                parseBlob(plaintext.value)
+            } finally {
+                plaintext.value.fill(0)
             }
-            if (row != null) out.add(row)
         }
-        return out
     }
 
-    private fun decryptBlob(ciphertextBase64: String): String? {
-        val ciphertext = try {
-            Base64.decode(ciphertextBase64, Base64.DEFAULT)
-        } catch (t: Throwable) {
-            return null
+    private fun parseBlob(plaintext: ByteArray): LegacyRead<ReadRows<PreSixxAccountRow>> {
+        val arr = try {
+            JSONArray(String(plaintext, Charsets.UTF_8))
+        } catch (_: JSONException) {
+            return failedRead(KEY_ALGORAND_ACCOUNTS, BridgeReadFailure.CORRUPT)
         }
-        val plaintext = try {
-            TinkAeadProvider.open(context).decrypt(ciphertext, null)
-        } catch (t: Throwable) {
-            return null
+        val rows = ArrayList<PreSixxAccountRow>(arr.length())
+        var skipped = 0
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i)
+            val row = if (obj == null) null else parseAccountOrNull(obj)
+            if (row == null) skipped += 1 else rows += row
         }
-        return try {
-            String(plaintext, Charsets.UTF_8)
-        } finally {
-            plaintext.fill(0)
-        }
+        return LegacyRead.Read(ReadRows(rows, skipped))
+    }
+
+    private fun parseAccountOrNull(obj: JSONObject): PreSixxAccountRow? = try {
+        parseAccount(obj)
+    } catch (_: Exception) {
+        null
     }
 
     private fun parseAccount(obj: JSONObject): PreSixxAccountRow? {
@@ -111,19 +112,23 @@ internal class LegacyAccountsBlobReader(
         return when (type) {
             "STANDARD" -> PreSixxAccountRow.Standard(
                 address, name, isBackedUp, index,
-                secretKey = detail?.let { readSecretKey(it, "secretKey") },
+                secretKey = detail?.let { readSecretKey(it, "secretKey") } ?: LegacyRead.Absent,
             )
             "LEDGER" -> parseLedger(address, name, isBackedUp, index, detail)
             // REKEYED collapses to Standard; rekey relationship is chain-derived.
             "REKEYED" -> PreSixxAccountRow.Standard(
                 address, name, isBackedUp, index,
-                secretKey = detail?.let { readSecretKey(it, "secretKey") },
+                secretKey = detail?.let { readSecretKey(it, "secretKey") } ?: LegacyRead.Absent,
             )
             "REKEYED_AUTH" -> parseRekeyedAuth(address, name, isBackedUp, index, detail)
             "WATCH" -> PreSixxAccountRow.Watch(address, name, isBackedUp, index)
             // Missing/unknown type → pre-3.0.2 fallback: root-level secretKey.
-            else -> readSecretKey(obj, "secretKey")?.let {
-                PreSixxAccountRow.Standard(address, name, isBackedUp, index, secretKey = it)
+            else -> readSecretKey(obj, "secretKey").let { secretKey ->
+                if (secretKey is LegacyRead.Absent) {
+                    null
+                } else {
+                    PreSixxAccountRow.Standard(address, name, isBackedUp, index, secretKey = secretKey)
+                }
             }
         }
     }
@@ -159,20 +164,21 @@ internal class LegacyAccountsBlobReader(
         return when (detail.optStringOrNull("authDetailType")) {
             "STANDARD" -> PreSixxAccountRow.Standard(
                 address, name, isBackedUp, index,
-                secretKey = authDetail?.let { readSecretKey(it, "secretKey") },
+                secretKey = authDetail?.let { readSecretKey(it, "secretKey") } ?: LegacyRead.Absent,
             )
             "LEDGER" -> parseLedger(address, name, isBackedUp, index, authDetail)
             else -> null
         }
     }
 
-    private fun readSecretKey(obj: JSONObject, key: String): ByteArray? {
-        if (!obj.has(key) || obj.isNull(key)) return null
-        val arr = obj.optJSONArray(key) ?: return null
+    // No key field is `Absent`; a key that is not an array of integers is `corrupt`.
+    private fun readSecretKey(obj: JSONObject, key: String): LegacyRead<ByteArray> {
+        if (!obj.has(key) || obj.isNull(key)) return LegacyRead.Absent
+        val arr = obj.optJSONArray(key) ?: return failedRead("$KEY_ALGORAND_ACCOUNTS.$key", BridgeReadFailure.CORRUPT)
         return try {
-            ByteArray(arr.length()) { (arr.getInt(it) and 0xFF).toByte() }
-        } catch (t: Throwable) {
-            null
+            LegacyRead.Read(ByteArray(arr.length()) { (arr.getInt(it) and 0xFF).toByte() })
+        } catch (_: JSONException) {
+            failedRead("$KEY_ALGORAND_ACCOUNTS.$key", BridgeReadFailure.CORRUPT)
         }
     }
 

@@ -13,33 +13,72 @@ package com.algorand.perarn.migration.database
 
 import android.content.Context
 import android.database.Cursor
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
-import android.util.Log
-import com.algorand.perarn.migration.bridge.LegacyMigrationConstants
+import com.algorand.perarn.migration.bridge.LegacyRead
+import com.algorand.perarn.migration.bridge.failedRead
+import com.algorand.perarn.migration.bridge.flatMap
 
-internal inline fun <T> Context.openLegacyDatabaseReadOnly(dbName: String,block: (SQLiteDatabase) -> T): T? {
+/**
+ * The default handler deletes a database file that SQLite reports as corrupt, even on a read-only open,
+ * and a deleted database reads as a fresh install. Every open of Pera 6 data passes this instead.
+ */
+internal val LegacyDatabaseErrorHandler: DatabaseErrorHandler = DatabaseErrorHandler { }
+
+/** Rows `mapRow` returned `null` for are counted in `skipped`, never silently dropped. */
+internal data class ReadRows<out Row>(val rows: List<Row>, val skipped: Int)
+
+internal inline fun <T> Context.openLegacyDatabaseReadOnly(
+    dbName: String,
+    block: (SQLiteDatabase) -> LegacyRead<T>,
+): LegacyRead<T> {
     val file = getDatabasePath(dbName)
-    if (!file.exists()) return null
+    if (!file.exists()) return LegacyRead.Absent
     return try {
-        SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db -> block(db) }
-    } catch (t: Throwable) {
-        Log.w(LegacyMigrationConstants.LOG_TAG, "Failed to read $dbName", t)
-        null
+        SQLiteDatabase
+            .openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY, LegacyDatabaseErrorHandler)
+            .use { db -> block(db) }
+    } catch (e: Exception) {
+        failedRead(dbName, e)
     }
 }
 
 internal inline fun <T> openLegacyDatabaseReadOnly(
     coordinator: SchemaMigrationCoordinator,
     plan: MigrationPlan,
-    block: (SQLiteDatabase) -> T,
-): T? {
-    val path = coordinator.resolve(plan).readPath ?: return null
+    block: (SQLiteDatabase) -> LegacyRead<T>,
+): LegacyRead<T> {
+    val replay = coordinator.resolve(plan)
+    val path = replay.readPath ?: return replay.toSchemaRead().flatMap<Int, T> { LegacyRead.Absent }
     return try {
-        SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READONLY).use { db -> block(db) }
-    } catch (t: Throwable) {
-        Log.w(LegacyMigrationConstants.LOG_TAG, "Failed to read ${plan.dbName} at $path", t)
-        null
+        SQLiteDatabase
+            .openDatabase(path, null, SQLiteDatabase.OPEN_READONLY, LegacyDatabaseErrorHandler)
+            .use { db -> block(db) }
+    } catch (e: Exception) {
+        failedRead(plan.dbName, e)
     }
+}
+
+internal fun SQLiteDatabase.hasTable(name: String): Boolean =
+    rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(name)).use { it.moveToFirst() }
+
+/** `Absent` when `table` does not exist; a query that throws (a missing column included) fails the caller's open. */
+internal inline fun <Row : Any> SQLiteDatabase.readRows(
+    table: String,
+    sql: String,
+    args: Array<String>? = null,
+    mapRow: (Cursor) -> Row?,
+): LegacyRead<ReadRows<Row>> {
+    if (!hasTable(table)) return LegacyRead.Absent
+    val rows = ArrayList<Row>()
+    var skipped = 0
+    rawQuery(sql, args).use { cursor ->
+        while (cursor.moveToNext()) {
+            val row = mapRow(cursor)
+            if (row == null) skipped += 1 else rows += row
+        }
+    }
+    return LegacyRead.Read(ReadRows(rows, skipped))
 }
 
 internal fun Cursor.optString(column: String): String? {
