@@ -38,6 +38,13 @@ import {
 
 const id = migrationId('legacy-wipe/store')
 
+const applied = {
+    mechanism: 'legacy-import',
+    migrationId: id,
+    operation: 'run',
+    outcome: 'applied',
+} as const
+
 describe('MigrationOutcomeEvent types', () => {
     it('does not accept a plain string as a migration id', () => {
         expectTypeOf<string>().not.toExtend<MigrationId>()
@@ -52,6 +59,14 @@ describe('MigrationOutcomeEvent types', () => {
     })
 
     it('does not accept free text as a reason', () => {
+        expectTypeOf(reportMigrationOutcome).toBeCallableWith({
+            mechanism: 'legacy-wipe',
+            migrationId: id,
+            operation: 'run',
+            outcome: 'failed',
+            reason: 'threw',
+        })
+
         reportMigrationOutcome({
             mechanism: 'legacy-wipe',
             migrationId: id,
@@ -63,6 +78,8 @@ describe('MigrationOutcomeEvent types', () => {
     })
 
     it('does not accept a message, error or address property', () => {
+        expectTypeOf(reportMigrationOutcome).toBeCallableWith(applied)
+
         reportMigrationOutcome({
             mechanism: 'legacy-wipe',
             migrationId: id,
@@ -90,6 +107,12 @@ describe('MigrationOutcomeEvent types', () => {
     })
 
     it('only takes numbers in counts and known kinds in accounts', () => {
+        expectTypeOf(reportMigrationOutcome).toBeCallableWith({
+            ...applied,
+            counts: { seen: 3 },
+            accounts: { watch: 1 },
+        })
+
         reportMigrationOutcome({
             mechanism: 'legacy-import',
             migrationId: id,
@@ -109,6 +132,12 @@ describe('MigrationOutcomeEvent types', () => {
     })
 
     it('pairs each outcome with its own reasons', () => {
+        expectTypeOf(reportMigrationOutcome).toBeCallableWith({
+            ...applied,
+            outcome: 'skipped',
+            reason: 'nothing-to-do',
+        })
+
         // @ts-expect-error failed needs a reason
         reportMigrationOutcome({
             mechanism: 'legacy-wipe',

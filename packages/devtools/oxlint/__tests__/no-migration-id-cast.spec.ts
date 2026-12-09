@@ -47,8 +47,16 @@ describe('pera/no-migration-id-cast', () => {
     }
 
     it.each([
-        ['x as MigrationId', 'TSAsExpression', asExpression(typeRef('MigrationId'))],
-        ['<MigrationId>x', 'TSTypeAssertion', typeAssertion(typeRef('MigrationId'))],
+        [
+            'x as MigrationId',
+            'TSAsExpression',
+            asExpression(typeRef('MigrationId')),
+        ],
+        [
+            '<MigrationId>x',
+            'TSTypeAssertion',
+            typeAssertion(typeRef('MigrationId')),
+        ],
         [
             'x as unknown as MigrationId',
             'TSAsExpression',
@@ -107,6 +115,8 @@ describe('pera/no-migration-id-cast', () => {
                 o.files,
                 o.rules['pera/no-migration-id-cast'],
             ]),
-        ).toEqual([[['packages/shared/src/migration/outcome-reporter.ts'], 'off']])
+        ).toEqual([
+            [['packages/shared/src/migration/outcome-reporter.ts'], 'off'],
+        ])
     })
 })
