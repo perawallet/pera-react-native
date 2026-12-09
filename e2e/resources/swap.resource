@@ -9,8 +9,7 @@ ${SWAP_TAB}                         tid=Swap
 ${SWAP_INTRO_START_BUTTON}          tid=swap-intro-start-button
 ${SWAP_INFO_BUTTON}                 tid=swap_info_button
 ${WEBVIEW_CLOSE_BUTTON}             tid=webview_close_button
-${ACCOUNT_DRAWER}                   tid=pw_drawer_gesture_surface
-${ACCOUNT_ROW_ANY}                  xpath=//*[starts-with(@content-desc,'account_switcher_row_') or starts-with(@resource-id,'account_switcher_row_') or starts-with(@name,'account_switcher_row_')]
+${SWAP_ACCOUNT_PILL}                tid=swap_account_pill
 
 ${SWAP_PAY_INPUT}                   tid=swap-pay-input
 ${SWAP_RECEIVE_AMOUNT}              tid=swap-receive-amount
@@ -39,6 +38,8 @@ ${SOURCE_ACCOUNT_HEADER}            tid=swap_source_account_header
 ${SOURCE_ACCOUNT_ROW_ANY}           xpath=//*[(starts-with(@content-desc,'swap_source_account_') or starts-with(@resource-id,'swap_source_account_') or starts-with(@name,'swap_source_account_')) and not(contains(concat(@content-desc,@resource-id,@name),'header'))]
 ${RECEIVE_ASSET_ROW_ANY}            xpath=//*[starts-with(@content-desc,'swap-asset-item-') or starts-with(@resource-id,'swap-asset-item-') or starts-with(@name,'swap-asset-item-')]
 ${NO_MATCHING_ASSETS}               xpath=//*[@text='No Matching Assets' or @label='No Matching Assets']
+${RECEIVE_LOAD_ERROR}               tid=swap_to_retry_button
+${RECEIVE_LIST_BLOCKED}             The receive (DEX) asset list failed to load (GET /api/v4/swap/pairs/ answers 401 on a build without BACKEND_API_KEY).
 ${NO_MATCH_SEARCH}                  ZZQXNOMATCH9999
 # Mainnet USDC: verified and pooled against ALGO, so a stable probe for the receive list.
 ${USDC_ASSET_ID}                    31566704
@@ -200,9 +201,25 @@ Search Assets
 Receive Rows Or Skip
     [Documentation]    The receive list comes from the DEX backend and can be empty on a network
     ...                without swap liquidity.
-    ${rows}=    Run Keyword And Return Status
-    ...    Wait Until Page Contains Element    ${RECEIVE_ASSET_ROW_ANY}    timeout=30s
+    ${rows}=    Wait For Receive List
     Skip If    not ${rows}    The receive (DEX) asset list is empty on this run.
+
+Wait For Receive List
+    [Documentation]    With the receive picker open, waits up to 30s for its rows and returns whether
+    ...                they came. Skips as soon as the list shows its load error instead.
+    FOR    ${i}    IN RANGE    30
+        ${rows}=    Run Keyword And Return Status    Page Should Contain Element    ${RECEIVE_ASSET_ROW_ANY}
+        IF    ${rows}    RETURN    ${True}
+        Skip If Receive List Failed
+        Sleep    1s
+    END
+    RETURN    ${False}
+
+Skip If Receive List Failed
+    [Documentation]    A failed pairs request is the build's backend key or the backend, not the
+    ...                picker, so it skips as a failed quote does.
+    ${failed}=    Run Keyword And Return Status    Page Should Contain Element    ${RECEIVE_LOAD_ERROR}
+    Skip If    ${failed}    ${RECEIVE_LIST_BLOCKED}
 
 Wait For USDC Receive Row
     [Documentation]    After a search by USDC's ID. The search is debounced, so the unfiltered list,

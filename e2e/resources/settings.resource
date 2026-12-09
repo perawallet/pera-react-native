@@ -216,6 +216,8 @@ Open Feature Flags
     Open From Settings    ${SETTINGS_ITEM_DEVELOPER}    ${DEVELOPER_DEBUG_TOOLS_ITEM}
     Tap    ${DEVELOPER_DEBUG_TOOLS_ITEM}
     Wait Until Page Contains Element    ${DEBUG_TOOLS_FEATURE_FLAGS_ITEM}    timeout=15s
+    # A late Debug tools enabled toast sits over this top row and takes the tap.
+    Wait Until Page Does Not Contain Element    ${DEBUG_TOOLS_ENABLED_TOAST}    timeout=10s
     Tap    ${DEBUG_TOOLS_FEATURE_FLAGS_ITEM}
     Scroll To    ${FLAG_EXPAND_CLOUD_BACKUP}
 

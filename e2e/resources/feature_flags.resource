@@ -26,8 +26,10 @@ Open Feature Flag
     Tap    ${SETTINGS_DEVELOPER_ROW}
     Swipe Until In View    ${DEBUG_TOOLS_ROW}
     Tap    ${DEBUG_TOOLS_ROW}
-    # Debug Tools is still sliding in when its rows appear; a tap then misses the row.
+    # Debug Tools is still sliding in when its rows appear; a tap then misses the row. A success
+    # toast that rendered late, after Unlock Debug Tools stopped looking, sits over this row.
     Wait Until Settled    ${FEATURE_FLAGS_ROW}
+    Wait Until Page Does Not Contain Element    ${DEBUG_TOOLS_ENABLED_TOAST}    timeout=10s
     Tap    ${FEATURE_FLAGS_ROW}
     Scroll Into View    feature_flag_expand_${flag}
 
@@ -64,9 +66,11 @@ Unlock Debug Tools
     ${size}=    Get Element Size    ${SETTINGS_APP_VERSION}
     VAR    @{point}    ${{int($loc['x'] + $size['width'] / 2)}}    ${{int($loc['y'] + $size['height'] / 2)}}
     AppiumLibrary.Tap    ${point}    count=10    duration=0.05s
-    # The success toast proves the unlock, and while up it swallows taps on the top row of the next
-    # screens (Feature Flags on Debug Tools).
-    Wait Until Page Contains Element    ${DEBUG_TOOLS_ENABLED_TOAST}    timeout=5s
+    # The success toast is up for about 3s, and on a loaded device one tree read can outlast it, so
+    # missing it proves nothing: the Debug Tools row Open Feature Flag needs is the proof. Only
+    # waiting it out matters, as it swallows taps on the top row of the next screens.
+    Run Keyword And Ignore Error
+    ...    Wait Until Page Contains Element    ${DEBUG_TOOLS_ENABLED_TOAST}    timeout=5s
     Wait Until Page Does Not Contain Element    ${DEBUG_TOOLS_ENABLED_TOAST}    timeout=10s
 
 Swipe Until In View
