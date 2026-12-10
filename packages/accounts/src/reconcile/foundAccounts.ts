@@ -30,8 +30,8 @@ import {
     findAddressHolder,
     findPathHolder,
     isEnabledByDefault,
-    isKeyReferenced,
 } from '../credentials'
+import { heldKeyIds } from '../credentials/keyAncestry'
 import type { KeystoreSnapshot } from '../credentials/credentialScheme'
 import type { AccountChains, LocalCustody, WalletAccount } from '../models'
 import {
@@ -209,12 +209,13 @@ export const restoreFoundAccounts = (): WalletAccount[] => {
         useAccountRecoveryStore.getState()
     const { accounts, setAccounts } = useAccountsStore.getState()
     const keys = getKeystoreStore().state.keys
+    const held = heldKeyIds(useAccountsStore.getState(), keys)
     const kept = foundAccounts.filter(account =>
         Object.values(account.chains).every(
             entry =>
                 entry?.keyPairId !== undefined &&
                 keys.some(key => key.id === entry.keyPairId) &&
-                !isKeyReferenced(accounts, entry.keyPairId),
+                !held.has(entry.keyPairId),
         ),
     )
     if (kept.length > 0) {

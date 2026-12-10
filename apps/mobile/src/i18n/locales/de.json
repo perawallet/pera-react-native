@@ -5456,6 +5456,26 @@
             "do_not_show_again": "Nicht erneut anzeigen"
         }
     },
+    "account_recovery": {
+        "found_wallets": {
+            "title": "Auf diesem Gerät gefundene Wallets",
+            "body_one": "Pera hat {{count}} Wallet auf diesem Gerät gefunden, das nicht in deiner Kontenliste steht. Stelle es wieder her, um es weiter zu nutzen.",
+            "body_other": "Pera hat {{count}} Wallets auf diesem Gerät gefunden, die nicht in deiner Kontenliste stehen. Stelle sie wieder her, um sie weiter zu nutzen.",
+            "restore": "Wiederherstellen",
+            "not_now": "Nicht jetzt",
+            "restored_toast": "Wallets wiederhergestellt",
+            "restore_failed": "Deine Wallets konnten nicht wiederhergestellt werden. Bitte versuche es erneut."
+        },
+        "key_missing": {
+            "title": "Wiederherstellung erforderlich",
+            "body": "Der Signaturschlüssel dieses Kontos befindet sich nicht mehr auf diesem Gerät, daher kann es keine Transaktionen signieren. Stelle es mit seiner Wiederherstellungsphrase wieder her, um es weiter zu nutzen.",
+            "action": "Entfernen und wiederherstellen",
+            "confirm_title": "Dieses Konto entfernen und wiederherstellen?",
+            "confirm_body": "Das Konto wird von diesem Gerät entfernt, damit du es mit seiner Wiederherstellungsphrase erneut importieren kannst. Ohne die Phrase kannst du es nicht zurückholen, halte sie also bereit, bevor du fortfährst.",
+            "confirm_action": "Konto entfernen",
+            "cancel": "Abbrechen"
+        }
+    },
     "paste_link": {
         "title": "Link einfügen",
         "description": "Füge eine WalletConnect-URI oder einen Pera-Link ein, um ihn zu öffnen.",

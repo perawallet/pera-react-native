@@ -34,6 +34,7 @@ import { TokenInboxRow } from '../TokenInboxRow'
 import { BackupReminderBanner } from '../BackupReminderBanner'
 import { CloudBackupStatus } from '../CloudBackupStatus'
 import { LegacyQuantumNotice } from '../LegacyQuantumNotice'
+import { AccountKeyMissingNotice } from '../AccountKeyMissingNotice'
 import { NetworkFundingState } from './NetworkFundingState'
 import {
     useAccountAssetList,
@@ -146,6 +147,7 @@ export const AccountAssetList = ({
             />
             <CloudBackupStatus account={account} />
             <LegacyQuantumNotice account={account} />
+            <AccountKeyMissingNotice account={account} />
             {headerState.isOpen && (
                 <>
                     {header}

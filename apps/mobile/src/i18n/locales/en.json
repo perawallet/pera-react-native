@@ -5464,6 +5464,26 @@
             "do_not_show_again": "Do not show again"
         }
     },
+    "account_recovery": {
+        "found_wallets": {
+            "title": "Wallets found on this device",
+            "body_one": "Pera found {{count}} wallet on this device that isn't in your accounts list. Restore it to use it again.",
+            "body_other": "Pera found {{count}} wallets on this device that aren't in your accounts list. Restore them to use them again.",
+            "restore": "Restore",
+            "not_now": "Not now",
+            "restored_toast": "Wallets restored",
+            "restore_failed": "Couldn't restore your wallets. Please try again."
+        },
+        "key_missing": {
+            "title": "Recovery needed",
+            "body": "This account's signing key is no longer on this device, so it can't sign transactions. Restore it with its recovery passphrase to use it again.",
+            "action": "Remove and restore",
+            "confirm_title": "Remove and restore this account?",
+            "confirm_body": "This removes the account from this device so you can import it again with its recovery passphrase. You'll need the passphrase to get it back, so make sure you have it before continuing.",
+            "confirm_action": "Remove account",
+            "cancel": "Cancel"
+        }
+    },
     "integrityCheck": {
         "frame_title": "Pera Wallet check",
         "frame_heading": "Quick check before using Pera services",

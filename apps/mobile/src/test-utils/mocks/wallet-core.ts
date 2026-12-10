@@ -1175,6 +1175,13 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         useMultisigDetailsBackfill: vi.fn(() => ({ isBackfilling: false })),
         useHasAccounts: vi.fn(() => false),
         useHasNoAccounts: vi.fn(() => true),
+        useFoundAccounts: vi.fn(() => ({
+            foundAccounts: [],
+            isOffered: false,
+            restore: vi.fn(() => []),
+            dismiss: vi.fn(),
+        })),
+        useIsAccountKeyMissing: vi.fn(() => false),
     }
 })
 

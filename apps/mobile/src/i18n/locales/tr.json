@@ -5464,6 +5464,26 @@
             "do_not_show_again": "Bir daha gösterme"
         }
     },
+    "account_recovery": {
+        "found_wallets": {
+            "title": "Bu cihazda bulunan cüzdanlar",
+            "body_one": "Pera bu cihazda hesap listende olmayan {{count}} cüzdan buldu. Yeniden kullanmak için geri yükle.",
+            "body_other": "Pera bu cihazda hesap listende olmayan {{count}} cüzdan buldu. Yeniden kullanmak için geri yükle.",
+            "restore": "Geri yükle",
+            "not_now": "Şimdi değil",
+            "restored_toast": "Cüzdanlar geri yüklendi",
+            "restore_failed": "Cüzdanların geri yüklenemedi. Lütfen tekrar dene."
+        },
+        "key_missing": {
+            "title": "Kurtarma gerekiyor",
+            "body": "Bu hesabın imzalama anahtarı artık bu cihazda değil, bu yüzden işlem imzalayamaz. Yeniden kullanmak için kurtarma passphrase’i ile geri yükle.",
+            "action": "Kaldır ve geri yükle",
+            "confirm_title": "Bu hesap kaldırılıp geri yüklensin mi?",
+            "confirm_body": "Hesap bu cihazdan kaldırılır; böylece kurtarma passphrase’i ile yeniden içe aktarabilirsin. Passphrase olmadan geri getiremezsin, bu yüzden devam etmeden önce elinde olduğundan emin ol.",
+            "confirm_action": "Hesabı kaldır",
+            "cancel": "Vazgeç"
+        }
+    },
     "integrityCheck": {
         "frame_title": "Pera Wallet doğrulaması",
         "frame_heading": "Pera hizmetlerini kullanmadan önce kısa bir doğrulama",

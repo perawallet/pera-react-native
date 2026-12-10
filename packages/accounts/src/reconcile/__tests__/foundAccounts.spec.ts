@@ -207,7 +207,7 @@ describe('buildFoundAccounts', () => {
 
 describe('restoreFoundAccounts', () => {
     beforeEach(() => {
-        useAccountsStore.setState({ accounts: [] })
+        useAccountsStore.setState({ accounts: [], preservedRecords: [] })
         useAccountRecoveryStore.getState().resetState()
         getKeystoreStore().state.keys = [
             rawKey('raw-1'),
@@ -268,5 +268,26 @@ describe('restoreFoundAccounts', () => {
         })
 
         expect(restoreFoundAccounts()).toEqual([])
+    })
+
+    test('leaves out an account whose key a preserved record names', () => {
+        useAccountsStore.setState({
+            accounts: [],
+            preservedRecords: [
+                {
+                    raw: JSON.stringify({ keyPairId: 'raw-1' }),
+                    storedVersion: 6,
+                    reason: 'undecodable',
+                },
+            ],
+        })
+        useAccountRecoveryStore.getState().setReconciliation({
+            foundAccounts: [offered('raw-1'), offered('raw-2')],
+            keylessAccountIds: [],
+        })
+
+        const restored = restoreFoundAccounts()
+
+        expect(restored.map(({ name }) => name)).toEqual(['raw-2'])
     })
 })
