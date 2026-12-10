@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { vi } from 'vitest'
 
+// oxlint-disable-next-line pera/typed-domain-errors -- stands in for the keystore package's own plain error class
 export class MasterKeyNotFoundError extends Error {}
 
 export type KeychainFake = ReturnType<typeof createKeychainFake>
