@@ -356,6 +356,20 @@
       "rules": { "pera/typed-domain-errors": "error" }
     },
     {
+      "files": ["apps/*/src/**", "packages/*/src/**", "extensions/*/src/**"],
+      "excludeFiles": [
+        "**/__tests__/**",
+        "**/__mocks__/**",
+        "**/test-utils/**",
+        "**/__integration__/**",
+        "**/__fixtures__/**",
+        "**/*.spec.{ts,tsx}",
+        "**/*.test.{ts,tsx}",
+        "packages/shared/src/migration/**"
+      ],
+      "rules": { "pera/no-direct-secret-delete": "error" }
+    },
+    {
       "files": ["packages/chain-algorand/**"],
       "rules": { "pera/no-algorand-sdk-imports": "off" }
     },

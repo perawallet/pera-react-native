@@ -20,16 +20,33 @@ This is the contract the kit is built to, not a description of code that exists:
 ## Invariants
 
 1. **A secret is deleted only after its replacement is proven to work, or its owner discarded it.**
-   In migration code, `remove`, `removeItem`, `delete`, `clearAll` and `clearKeystore` on a receiver
-   declared as a storage, keystore or IndexedDB handle (not a `Map` or `Set`) appear only in the
-   `remove` callback of `deleteVerified` or in a function whose first parameter is a
-   `DeleteAuthorization`. In native code, `SecItemDelete`, `KeyStore.deleteEntry`,
-   `SharedPreferences.Editor.clear`, `deleteDatabase` and `FileManager.removeItem` appear only in the
-   two `LegacyDataWiper` files, whose entry points reject a call without `proved`. Call sites that
-   exist today sit in the rule's baseline by file and function, which only shrinks: they remove no
-   secret (done markers, quarantine, the journal rollback in `sealing.ts`, the keychain probe) or wait
-   to move behind the gate. Checked by: lint (TypeScript in the `pera` oxlint plugin, native in a
-   lanekeep rule); the gate's specs.
+   In TypeScript migration code, `pera/no-direct-secret-delete` flags a delete of secret material
+   unless it runs in the `remove` callback of `deleteVerified`, in a function whose first parameter
+   is annotated `DeleteAuthorization`, or, for a keystore record, through the `storage` of a keystore
+   revision's `PeraMigrationContext` (the runner supervises that storage). The deletes it recognises
+   are the platform wipes, the keystore API deletes (`clearKeystore`, `deleteKey`, `removeSecret`,
+   `remove` or `clear` on a `keystore` or `secrets` handle) and `remove`, `removeItem` or `delete` of
+   a `k/` or `m/` key. A platform wipe must pass the first parameter of its enclosing callback as the
+   token, and that parameter must belong to the function the call sits in (or a synchronous array
+   callback inside it), so a token kept from an earlier gate call, or captured by a closure that
+   runs after the gate returns, cannot be replayed. In migration code a cast to `DeleteAuthorization`
+   is itself an error: only the gate mints one. `resetLegacyData` (Delete all data, where the owner
+   discards everything) stays token-less: the rule allows it in a function of that name and behind
+   the gate, and does not look at it outside the migration folders.
+
+   In native code, `pera/no-direct-native-secret-delete` (lanekeep, text-level) allows
+   `SecItemDelete`, `removeItem(at:)`, `KeyStore.deleteEntry`, a SharedPreferences editor's `clear`
+   or `remove` and `deleteDatabase` only in the two `LegacyDataWiper` files. Their non-private entry
+   points other than `forceClear` take `proved: Int` first, only `LegacyMigrationModule` names the
+   wiper, and it passes `proved` to every gated entry. The one other site is the throwaway probe
+   delete in `LegacyKeychainAccessGroup`, allowlisted by function.
+
+   Not checked: IndexedDB deletes, raw-storage deletes of flat records with no `k/` or `m/` prefix
+   (a flat id is not recognisable from syntax), wipe calls and `DeleteAuthorization` casts outside
+   the migration folders, and a SharedPreferences editor handed between functions. No exception is
+   a suppression comment: each is a named, spec-pinned constant in the rule. Checked by: lint; each
+   rule's spec.
+
 2. **A failed read is never "nothing there".** Every read of pre-existing data in migration code
    yields a `ReadResult`. `failed` becomes `absent` only through `treatFailedAsAbsent`, and never on a
    read that decides a deletion or a done marker. Checked by: lint (catch-and-return-empty, `try?`,
