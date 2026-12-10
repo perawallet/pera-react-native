@@ -1,0 +1,43 @@
+{
+    "state": {
+        "favorites": {
+            "https://app.example-dex.com": {
+                "url": "https://app.example-dex.com/",
+                "name": "Example DEX",
+                "logo": "https://cdn.example-dex.com/logo.png",
+                "categories": [
+                    "defi"
+                ],
+                "chains": [
+                    "algorand"
+                ],
+                "projectId": "proj-1",
+                "addedAt": 1760000000000
+            },
+            "https://nft.example-market.io": {
+                "url": "https://nft.example-market.io/",
+                "name": "Example Market",
+                "logo": "https://cdn.example-market.io/logo.png",
+                "categories": [
+                    "nft"
+                ],
+                "chains": [
+                    "algorand"
+                ],
+                "addedAt": 1760000100000
+            }
+        },
+        "favoriteOrder": [
+            "https://app.example-dex.com",
+            "https://nft.example-market.io"
+        ],
+        "visits": {
+            "https://app.example-dex.com": 3
+        },
+        "legacyImport": {
+            "status": "done",
+            "attempts": 1
+        }
+    },
+    "version": 4
+}

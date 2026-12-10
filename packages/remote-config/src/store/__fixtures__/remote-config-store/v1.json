@@ -1,0 +1,9 @@
+{
+    "state": {
+        "configOverrides": {
+            "feature-flag": true,
+            "rollout-percent": 25
+        }
+    },
+    "version": 1
+}

@@ -1,0 +1,23 @@
+{
+    "state": {
+        "onboardingStep": "COMPLETED",
+        "countryIso": "US",
+        "contactVerificationId": "cv-1",
+        "onboardingId": "ob-1",
+        "verifiedOnboardingId": "ob-1",
+        "consentSetId": "cs-1",
+        "connectedFundingSourceAddress": "7ZUECA7HFLZTXENRV24SHLU4AVPUTMTTDUFUBNBD64C73F3UHRTHAIOF6Q",
+        "selectedFundingType": "AUTO",
+        "cardUserId": "cu-1",
+        "escrowCardAddress": "GD64YIY3TWGDMCNPP553DZPPR6LDUSFQOIJVFDPPXWEG3FVOJCCDBBHU5A",
+        "escrowCardOwner": "7ZUECA7HFLZTXENRV24SHLU4AVPUTMTTDUFUBNBD64C73F3UHRTHAIOF6Q",
+        "escrowCardScopeKey": "algorand/mainnet",
+        "escrowCardTxId": "TXID1",
+        "escrowCardApproved": true,
+        "cardId": "card-1",
+        "lastKnownStatus": "ACTIVE",
+        "lastKnownPanLast4": "4242",
+        "transactionFilters": {}
+    },
+    "version": 1
+}

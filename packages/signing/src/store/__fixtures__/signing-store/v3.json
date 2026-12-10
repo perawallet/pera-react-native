@@ -1,0 +1,21 @@
+{
+    "state": {
+        "pendingSignRequests": [
+            {
+                "id": "req-1",
+                "type": "arbitrary-data",
+                "transport": "network",
+                "sourceType": "multisig-cosign",
+                "data": [
+                    {
+                        "signer": "7ZUECA7HFLZTXENRV24SHLU4AVPUTMTTDUFUBNBD64C73F3UHRTHAIOF6Q",
+                        "data": "aGVsbG8=",
+                        "message": "Sign in to Example"
+                    }
+                ],
+                "chainId": "algorand"
+            }
+        ]
+    },
+    "version": 3
+}

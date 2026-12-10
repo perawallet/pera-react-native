@@ -1,0 +1,10 @@
+{
+    "state": {
+        "collectibleSortMode": "titleDesc",
+        "galleryLayout": "list",
+        "showOptedIn": false,
+        "showSuspicious": true,
+        "showHidden": true
+    },
+    "version": 1
+}
