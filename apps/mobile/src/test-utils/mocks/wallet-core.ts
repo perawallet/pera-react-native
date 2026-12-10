@@ -1132,6 +1132,8 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
         useTokenInboxQuery: vi.fn(() => ({ holdings: [], isPending: false })),
         rehydrateAccountsStore: vi.fn(async () => {}),
         whenAccountsHydrationSettled: vi.fn(async () => {}),
+        ensureAccountsWritable: vi.fn(async () => {}),
+        isAccountsStoreWriteBlocked: vi.fn(() => false),
         // Subclassed at module load by chain packages' own account errors.
         AccountError: class AccountError extends Error {},
         AuthorityTargetCategories: {

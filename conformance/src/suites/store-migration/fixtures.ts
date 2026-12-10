@@ -42,6 +42,10 @@ export type StoreFixture = {
     payload: (accounts: FixtureAccounts) => PersistedPayload
     /** The watch account's id after the migration; absent keeps the persisted one. */
     migratedWatchId?: (accounts: FixtureAccounts) => string
+    /** The names the accounts hold, in order; absent means each is named after its HD position or truncated address. */
+    names?: string[]
+    /** How many records the migration keeps beside the accounts; absent means none. */
+    preservedRecordCount?: number
 }
 
 // The network the app named LocalNet under: rekeys were recorded per legacy
@@ -373,6 +377,13 @@ const v6Records = (a: FixtureAccounts) =>
         },
     }))
 
+/** v7 stores every account's name. */
+const v7Records = (a: FixtureAccounts) =>
+    v6Records(a).map((record, index) => ({
+        ...record,
+        name: ['Main', 'Account #1', 'Quantum', 'Rekeyed', 'Watch'][index],
+    }))
+
 export const STORE_FIXTURES: StoreFixture[] = [
     {
         name: 'v0',
@@ -480,6 +491,28 @@ export const STORE_FIXTURES: StoreFixture[] = [
         }),
     },
     {
+        // A record whose kind has no details to decode from: it is kept as it
+        // was persisted, and the five accounts around it are unaffected.
+        name: 'v4 with an undecodable record',
+        preservedRecordCount: 1,
+        payload: a => ({
+            state: {
+                accounts: [
+                    ...v4Records(a),
+                    { id: 'unreadable', type: 'hdWallet', name: 'Lost' },
+                ],
+                ...topLevel(a),
+                authorities: {
+                    [`algorand/${NETWORK}`]: {
+                        [a.rekeyed.address]: a.algo25.address,
+                    },
+                },
+                unscopedAuthorities: {},
+            },
+            version: 4,
+        }),
+    },
+    {
         // The last shape before chain entries recorded their enablement.
         name: 'v5',
         payload: a => ({
@@ -531,6 +564,34 @@ export const STORE_FIXTURES: StoreFixture[] = [
                 unscopedAuthorities: {},
             },
             version: 6,
+        }),
+    },
+    {
+        // The last shape that held no preserved records.
+        name: 'v7',
+        names: ['Main', 'Account #1', 'Quantum', 'Rekeyed', 'Watch'],
+        payload: a => ({
+            state: {
+                accounts: v7Records(a),
+                selectedAccountId: a.algo25.id,
+                sortMode: 'manual',
+                manualAccountOrder: [
+                    a.algo25.id,
+                    a.hd.id,
+                    a.quantum.id,
+                    a.rekeyed.id,
+                    a.watch.id,
+                ],
+                launchAccountMode: 'lastUsed',
+                launchAccountId: null,
+                authorities: {
+                    [`algorand/${NETWORK}`]: {
+                        [a.rekeyed.address]: a.algo25.address,
+                    },
+                },
+                unscopedAuthorities: {},
+            },
+            version: 7,
         }),
     },
 ]

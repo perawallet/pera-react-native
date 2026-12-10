@@ -496,7 +496,7 @@ export const releaseSnapshotIfDue = (
     return true
 }
 
-const storeSubject = (
+export const persistedStoreSubject = (
     storeName: string,
     codeVersion: number,
 ): MigrationSubject => ({
@@ -508,7 +508,7 @@ const storeSubject = (
 export const persistedStoreSnapshots: PersistedStoreSnapshots = {
     take: (storage, storeName, codeVersion) => {
         takeSnapshot({
-            subject: storeSubject(storeName, codeVersion),
+            subject: persistedStoreSubject(storeName, codeVersion),
             notes: storage,
             snapshotKey: snapshotKeyFor(storeName),
             source: storage,
@@ -521,7 +521,7 @@ export const persistedStoreSnapshots: PersistedStoreSnapshots = {
     },
     releaseIfDue: (storage, storeName, codeVersion, checks) => {
         releaseSnapshotIfDue({
-            subject: storeSubject(storeName, codeVersion),
+            subject: persistedStoreSubject(storeName, codeVersion),
             notes: storage,
             snapshotKey: snapshotKeyFor(storeName),
             now: Date.now(),
