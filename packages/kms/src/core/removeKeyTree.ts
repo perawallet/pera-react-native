@@ -45,7 +45,7 @@ import {
  */
 export const removeKeyTree = async (
     rootKeyId: string,
-    getPasskeyAnchorSeedIds: (keys: readonly Key[]) => ReadonlySet<string>,
+    getPasskeyAnchorSeedIds?: (keys: readonly Key[]) => ReadonlySet<string>,
 ): Promise<void> => {
     const keyStore = getProvider().key.store
     const liveKeys = getKeystoreStore().state.keys
@@ -69,20 +69,23 @@ export const removeKeyTree = async (
         }
     }
 
+    const survivors = liveKeys.filter(k => !doomed.has(k.id))
+    // Resolved before the first delete so a resolver that refuses (an accounts
+    // store that did not load) leaves everything in place.
+    const anchors = getPasskeyAnchorSeedIds?.(survivors) ?? new Set<string>()
+
     for (const id of doomed) {
         if (id === rootKeyId) continue
         await keyStore.remove(id)
     }
     await keyStore.remove(rootKeyId)
 
-    const survivors = liveKeys.filter(k => !doomed.has(k.id))
     const lostMainKey =
         liveKeys.some(k => doomed.has(k.id) && isPasskeyMainKey(k)) &&
         !survivors.some(isPasskeyMainKey)
     if (!lostMainKey) return
 
     // A surviving seed may belong to an old abandoned import.
-    const anchors = getPasskeyAnchorSeedIds(survivors)
     const heir = survivors
         .filter(k => isSeedKey(k) && anchors.has(k.id))
         .map(k => k.id)

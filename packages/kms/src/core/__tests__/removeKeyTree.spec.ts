@@ -336,4 +336,32 @@ describe('removeKeyTree', () => {
         )
         expect(mockKeyStoreRemove).toHaveBeenCalledWith('hd-1')
     })
+
+    it('resolves the anchors before the first delete, so a throw removes nothing', async () => {
+        seedBip39Root('hd-1')
+        childOf('child-a', 'hd-1', 'hd-derived-ed25519')
+        const resolver = vi.fn(() => {
+            throw new Error('accounts store unavailable')
+        })
+
+        await expect(removeKeyTree('hd-1', resolver)).rejects.toThrow(
+            'accounts store unavailable',
+        )
+
+        expect(mockKeyStoreRemove).not.toHaveBeenCalled()
+        expect(resolver).toHaveBeenCalledWith([])
+    })
+
+    it('passes the resolver only the keys that survive', async () => {
+        seedBip39Root('hd-1')
+        childOf('child-a', 'hd-1', 'hd-derived-ed25519')
+        seedBip39Root('hd-2')
+        const resolver = vi.fn(() => new Set<string>())
+
+        await removeKeyTree('hd-1', resolver)
+
+        expect(resolver.mock.calls[0][0].map((key: Key) => key.id)).toEqual([
+            'hd-2',
+        ])
+    })
 })

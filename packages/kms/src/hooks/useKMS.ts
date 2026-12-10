@@ -60,8 +60,6 @@ type UseKMSOptions = {
     getPasskeyAnchorSeedIds: (keys: readonly Key[]) => ReadonlySet<string>
 }
 
-const noAnchors = (): ReadonlySet<string> => new Set()
-
 const useKMSImpl = (options?: UseKMSOptions) => {
     const getPasskeyAnchorSeedIds = options?.getPasskeyAnchorSeedIds
     const keystoreKeys = useKeystoreKeys()
@@ -113,7 +111,7 @@ const useKMSImpl = (options?: UseKMSOptions) => {
 
     const removeKeyAndChildren = useCallback(
         (rootKeyId: string): Promise<void> =>
-            removeKeyTree(rootKeyId, getPasskeyAnchorSeedIds ?? noAnchors),
+            removeKeyTree(rootKeyId, getPasskeyAnchorSeedIds),
         [getPasskeyAnchorSeedIds],
     )
 
