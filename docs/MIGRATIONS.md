@@ -42,7 +42,8 @@ This is the contract the kit is built to, not a description of code that exists:
    exactly one `run` event through `reportMigrationOutcome` on every exit path, because SQL files and
    the upstream keystore module cannot emit. Only `legacy-import` and `legacy-wipe` bodies hand counts
    back, and a store through its `migrationCounts` option; the other runners emit without `counts`.
-   `guardedPersist` emits one `run` event whenever it migrates a stored blob. Nothing is emitted for a set marker, a legacy
+   `guardedPersist` emits one `run` event whenever it migrates a stored blob, `applied` only once
+   the migrated blob is written back. Nothing is emitted for a set marker, a legacy
    mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint (no
    `reportMigrationOutcome` call outside the runner files and the kit); each runner's spec.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at

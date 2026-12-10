@@ -849,6 +849,26 @@ describe('guardedPersist run reporting', () => {
         )
     })
 
+    it('reports failed, not applied, when the migrated state cannot be written back', () => {
+        storage.setItem(NAME, v1Raw)
+        const reportRun = vi.fn()
+        const write = storage.setItem
+        vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+            if (key === NAME) throw new Error('disk full')
+            return write(key, value)
+        })
+
+        createStore(reportRun, {
+            migrate: migrateList,
+            migrationCounts: () => ({ seen: 1 }),
+        })
+
+        expect(reportRun).toHaveBeenCalledExactlyOnceWith(NAME, 2, {
+            outcome: 'failed',
+            reason: 'write-failed',
+        })
+    })
+
     it('reports failed when the store has no migrate', () => {
         storage.setItem(NAME, v1Raw)
         const reportRun = vi.fn()

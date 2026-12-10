@@ -31,8 +31,12 @@ MMKV keeps `<id>` (the data) and `<id>.crc` (the meta) side by side there.
 
 ## The check
 
-Mirrors MMKVCore 2.4's own validity check (`checkDataValid`), little-endian
-throughout. Revisit it when `react-native-mmkv` moves to another MMKVCore.
+Based on MMKVCore 2.4's validity check (`checkDataValid`), little-endian
+throughout, but stricter on purpose: MMKV first falls back to its old-style and
+last-confirmed sizes and CRC before it declares a file damaged, while this
+check does not. A file MMKV would still load that way is copied aside too,
+since that fallback truncates the unsynced tail. Revisit it when
+`react-native-mmkv` moves to another MMKVCore.
 
 - A data file that is missing or empty is `absent`.
 - `crc` is the u32 at offset 0 of the meta file and `version` the u32 at 4.

@@ -232,6 +232,22 @@ const guardOptions = <S, U>(
         }
     }
 
+    // The migrated state only counts as applied once it is on disk: a failed
+    // write-back leaves the old version stamped, so the next launch migrates
+    // again and must not have been reported as done.
+    let pendingApplied: Optional<{ counts: Optional<Partial<MigrationCounts>> }>
+
+    const settleApplied = (isWritten: boolean): void => {
+        if (!pendingApplied) return
+        const { counts } = pendingApplied
+        pendingApplied = undefined
+        if (isWritten) {
+            reportMigration({ outcome: 'applied' }, counts)
+        } else {
+            reportMigration({ outcome: 'failed', reason: 'write-failed' })
+        }
+    }
+
     const countMigration = (
         persistedState: unknown,
         migrated: U,
@@ -294,6 +310,7 @@ const guardOptions = <S, U>(
             lastStoredVersion = undefined
             versionOnDisk = undefined
             writesBlocked = false
+            settleApplied(false)
             let raw: Nullable<string>
             try {
                 raw = kv.getItem(name)
@@ -319,9 +336,18 @@ const guardOptions = <S, U>(
             }
         },
         setItem: (name, value) => {
-            if (writesBlocked) return
-            kv.setItem(name, serialize(value))
+            if (writesBlocked) {
+                settleApplied(false)
+                return
+            }
+            try {
+                kv.setItem(name, serialize(value))
+            } catch (error) {
+                settleApplied(false)
+                throw error
+            }
             versionOnDisk = value.version
+            settleApplied(true)
         },
         removeItem: name => {
             kv.removeItem(name)
@@ -343,6 +369,7 @@ const guardOptions = <S, U>(
         if (!migrate) {
             if (isRun) {
                 preserve('missing-migrate')
+                // 'threw' is the closest reason: no migration path exists.
                 reportMigration({ outcome: 'failed', reason: 'threw' })
             }
             return undefined as U
@@ -365,10 +392,9 @@ const guardOptions = <S, U>(
         }
         const onMigrated = (migrated: U): U => {
             if (isRun) {
-                reportMigration(
-                    { outcome: 'applied' },
-                    countMigration(persistedState, migrated, version),
-                )
+                pendingApplied = {
+                    counts: countMigration(persistedState, migrated, version),
+                }
             }
             return migrated
         }

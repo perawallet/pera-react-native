@@ -433,8 +433,9 @@ const nameUnnamedAccounts = (
 
 /**
  * Each record keeps only its custody and chain entries, the authority it
- * carried before v4 moving into the authority maps, and a record no chain
- * decodes is dropped. Selection moves from addresses to account ids. Every
+ * carried before v4 moving into the authority maps. A record no chain decodes
+ * intact, or that decodes only as a downgrade, is kept as persisted in
+ * `preservedRecords` rather than dropped. Selection moves from addresses to account ids. Every
  * entry persisted before v6 is recorded as enabled at creation, and every
  * account persisted before v7 without a name gets the one it showed.
  */

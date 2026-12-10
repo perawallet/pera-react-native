@@ -100,7 +100,7 @@ class PeraKeyValueIntegrityModule : Module() {
     val preserved = File(directory(), "preserved")
     for (file in preserved.listFiles().orEmpty()) {
       if (file.name.startsWith("$id.") && !file.delete()) {
-        throw IllegalStateException(COPY_FAILED)
+        throw IllegalStateException(DISCARD_FAILED)
       }
     }
   }
@@ -113,5 +113,6 @@ class PeraKeyValueIntegrityModule : Module() {
     const val DIRECTORY_UNAVAILABLE = "The MMKV directory is not available"
     const val FILE_UNREADABLE = "The MMKV file could not be read"
     const val COPY_FAILED = "The damaged MMKV file could not be copied aside"
+    const val DISCARD_FAILED = "The preserved MMKV copy could not be deleted"
   }
 }
