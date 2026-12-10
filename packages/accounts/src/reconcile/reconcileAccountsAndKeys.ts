@@ -66,12 +66,14 @@ export type AccountsAndKeysReconciliation = {
     finishedRemovalCount: number
 }
 
-const RECONCILE_ID = migrationId('keystore-maintenance/reconcile')
-const FOUND_KEYS_ID = migrationId('keystore-maintenance/reconcile-found-keys')
-const KEYLESS_RECORDS_ID = migrationId(
-    'keystore-maintenance/reconcile-keyless-records',
-)
-const REMOVALS_ID = migrationId('keystore-maintenance/reconcile-removals')
+// Minted on use: specs that mock the shared package without `migrationId` still load this module.
+const ids = {
+    reconcile: () => migrationId('keystore-maintenance/reconcile'),
+    foundKeys: () => migrationId('keystore-maintenance/reconcile-found-keys'),
+    keylessRecords: () =>
+        migrationId('keystore-maintenance/reconcile-keyless-records'),
+    removals: () => migrationId('keystore-maintenance/reconcile-removals'),
+}
 
 const parentKeyIdOf = (key: KeystoreEntry): Optional<string> => {
     const parent: unknown = key.metadata?.parentKeyId
@@ -175,7 +177,7 @@ const finishRemovals = async (
 ): Promise<number> => {
     const result = await deleteVerified({
         mechanism: 'keystore',
-        migrationId: REMOVALS_ID,
+        migrationId: ids.removals(),
         // Keys of an account the user removed are discarded secrets, so there
         // is nothing to prove (docs/MIGRATIONS.md "What counts as proof").
         secrets: readValue([]),
@@ -193,7 +195,7 @@ const finishRemovals = async (
     // The gate reports its own `delete` event, a refusal or failure included.
     if (result.outcome === 'applied') {
         report(
-            REMOVALS_ID,
+            ids.removals(),
             { outcome: 'applied' },
             { counts: { seen: tombstones.length, changed: finished } },
         )
@@ -218,14 +220,14 @@ export const reconcileAccountsAndKeys = async (
         // A store or keystore that could not be read in full would make keys
         // and records look absent when they are only unread.
         if (!isAccountsStoreTrustedForDeletion()) {
-            report(RECONCILE_ID, {
+            report(ids.reconcile(), {
                 outcome: 'deferred',
                 reason: 'not-hydrated',
             })
             return undefined
         }
         if (options.undecodableKeyRecordCount > 0) {
-            report(RECONCILE_ID, { outcome: 'deferred', reason: 'corrupt' })
+            report(ids.reconcile(), { outcome: 'deferred', reason: 'corrupt' })
             return undefined
         }
 
@@ -256,15 +258,15 @@ export const reconcileAccountsAndKeys = async (
             .getState()
             .setReconciliation({ foundAccounts, keylessAccountIds })
 
-        reportAccounts(FOUND_KEYS_ID, foundAccounts)
+        reportAccounts(ids.foundKeys(), foundAccounts)
         reportAccounts(
-            KEYLESS_RECORDS_ID,
+            ids.keylessRecords(),
             accounts.filter(({ id }) => keylessAccountIds.includes(id)),
         )
         return { foundAccounts, keylessAccountIds, finishedRemovalCount }
     } catch (error) {
         logger.error('Accounts and keystore reconciliation failed', { error })
-        report(RECONCILE_ID, { outcome: 'failed', reason: 'threw' })
+        report(ids.reconcile(), { outcome: 'failed', reason: 'threw' })
         return undefined
     }
 }
