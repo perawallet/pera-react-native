@@ -36,7 +36,6 @@ import {
     wipeKeystoreStorage,
     type MasterKeyFault,
 } from './keystore/maintenance'
-import { createRebuildableKeystore } from './keystore/rebuildableKeystore'
 import type { PasskeySplitResult } from './keystore/passkeyCredentials/splitFlatPasskeyCredentials'
 import type { QuantumMaterialRepairResult } from './keystore/repairQuantumMaterial'
 import { resolveEngineKey } from './keystore/engineKeySource'
@@ -84,14 +83,11 @@ const migrationsReady = new Promise<MigrationReport>((resolve, reject) => {
     rejectMigrations = reject
 })
 
-const rebuildableKeystore = createRebuildableKeystore(() =>
-    createPeraKeystore({
-        store: keystoreStore,
-        hooks: keystoreHooks,
-        before: migrationsReady,
-    }),
-)
-const keystore = rebuildableKeystore.keystore
+const keystore = createPeraKeystore({
+    store: keystoreStore,
+    hooks: keystoreHooks,
+    before: migrationsReady,
+})
 
 const instance = new PeraProvider(
     {
@@ -141,8 +137,7 @@ export const getKeystoreStore = (): Store<KeyStoreState> => keystoreStore
 /**
  * The keystore the provider was built with. Await its `ready` during bootstrap:
  * it resolves once the shim stack is layered and persisted metadata has been
- * loaded into {@link getKeystoreStore}. A facade that follows the engine
- * {@link runKeystoreMaintenance} rebuilds after a failed initialisation.
+ * loaded into {@link getKeystoreStore}.
  */
 export const getKeystore = (): ReactNativeKeyStore => keystore
 
@@ -447,12 +442,10 @@ export type KeystoreMaintenanceResult = {
  *
  * The ordering that remains is not incidental:
  *
- * - A keystore whose initialisation rejected is rebuilt first, so Retry after
- *   a failed boot starts a fresh initialisation instead of awaiting the dead
- *   one. When the failure was the master-key check, nothing is rebuilt and the
- *   check simply runs again.
  * - The master key is checked right after `ready`, before anything reconciles
  *   or repairs, and a launch that fails it is never recorded as healthy.
+ *   `ready` reads only MMKV, so a locked Keychain fails here rather than in
+ *   `ready`, and Retry after unlocking re-runs the check in the same process.
  * - `reconcileKeystore` runs first to pick up anything the Android passkey
  *   credential provider wrote from its own process while this process was not
  *   yet reading — `ready`'s hydration runs once per launch and nothing else
@@ -480,9 +473,6 @@ export type KeystoreMaintenanceResult = {
 export const runKeystoreMaintenance = async (
     deps: QuantumMaterialRepairDependencies,
 ): Promise<KeystoreMaintenanceResult> => {
-    if (rebuildableKeystore.rebuildIfFailed()) {
-        logger.warn('Keystore rebuilt after a failed initialisation')
-    }
     try {
         await keystore.ready
     } catch (err) {
