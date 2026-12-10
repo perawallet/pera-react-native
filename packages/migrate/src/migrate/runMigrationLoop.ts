@@ -157,6 +157,12 @@ export const runMigrationLoop = async (
                 )
             ) {
                 // Leave the record as it is: it may be the only copy the user can see.
+                if (isKeyAbsent(account)) {
+                    // A missing key never reappears, so retrying every launch
+                    // would only fail; the wipe still sees it was not proven.
+                    record(account.address, 'carried-over-without-key')
+                    continue
+                }
                 const reason = unreadKeyReason(account, hdSeedsById)
                 logger.error(
                     'Existing account has no key and its Pera 6 key is unread',
@@ -187,7 +193,11 @@ export const runMigrationLoop = async (
                     createHDWalletKey: args.createHDWalletKey,
                     hasSeedWithEntropy: args.hasSeedWithEntropy,
                 })
-            if (!isKeyless && !walletAccountHoldsLegacyKey(created, chainId)) {
+            const isWithoutKey = isKeyless || isDowngradedToWatch
+            if (
+                !isWithoutKey &&
+                !walletAccountHoldsLegacyKey(created, chainId)
+            ) {
                 // Never report a key-bearing account as carried over on the
                 // strength of the import call alone.
                 removeAccountFromStore(created.id)
@@ -208,7 +218,7 @@ export const runMigrationLoop = async (
             summary.imported += 1
             record(
                 account.address,
-                isKeyless
+                isWithoutKey
                     ? 'carried-over-without-key'
                     : 'carried-over-with-key',
             )
@@ -287,6 +297,9 @@ const unreadKeyReason = (
     const wallet = hdSeedsById.get(account.hdSeedId)
     return wallet ? unreadLegacyKeyReason(wallet.entropy) : 'corrupt'
 }
+
+const isKeyAbsent = (account: LegacyAccount): boolean =>
+    account.hdSeedId === null && account.secretKey.status === 'absent'
 
 // An HD account is readable only when the reimport could rebuild it: its seed
 // is already in the keystore or its entropy reads, and the key entry exists.

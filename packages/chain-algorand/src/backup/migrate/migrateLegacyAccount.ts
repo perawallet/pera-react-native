@@ -55,7 +55,8 @@ export const migrateLegacyAccount = async (
         case 'algo25': {
             return imported(await migrateAlgo25Account(args))
         }
-        case 'keyless': {
+        case 'keyless':
+        case 'absent-key': {
             logger.warn('Legacy account held no key; migrating as watch', {
                 detail: buildKeylessAccountDetail(account),
             })
@@ -80,7 +81,7 @@ const addWatchAccount = (account: LegacyAccount): WalletAccount => {
 
 export const isKeylessLegacyAccount = (account: LegacyAccount): boolean => {
     const route = classifyLegacyAccountRoute(account)
-    return route !== 'hd' && route !== 'algo25'
+    return route !== 'hd' && route !== 'algo25' && route !== 'absent-key'
 }
 
 export type LegacyAccountRoute =
@@ -90,12 +91,14 @@ export type LegacyAccountRoute =
     | 'hd'
     | 'algo25'
     | 'keyless'
+    | 'absent-key'
 
 /**
  * `keyless` is an account Pera 6 held no key for: a rekey whose authority sits
- * elsewhere, or a ledger or joint record that lost its details. Any other
- * account without a readable key routes to `algo25`, which defers it instead
- * of importing it as watch-only.
+ * elsewhere, or a ledger or joint record that lost its details. `absent-key` is
+ * a standard account whose key is genuinely missing (never recovers, so it is
+ * carried over as watch-only). Any other unreadable key routes to `algo25`,
+ * which throws so the import stays pending and retries.
  */
 export const classifyLegacyAccountRoute = (
     account: LegacyAccount,
@@ -104,8 +107,9 @@ export const classifyLegacyAccountRoute = (
     if (account.joint !== null) return 'joint'
     if (account.ledger !== null) return 'ledger'
     if (account.hdSeedId !== null) return 'hd'
-    if (account.secretKey.status === 'absent' && heldNoKeyInPera6(account))
-        return 'keyless'
+    if (account.secretKey.status === 'absent') {
+        return heldNoKeyInPera6(account) ? 'keyless' : 'absent-key'
+    }
     return 'algo25'
 }
 

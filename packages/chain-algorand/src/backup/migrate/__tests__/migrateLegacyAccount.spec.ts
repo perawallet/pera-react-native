@@ -202,16 +202,6 @@ describe('migrateLegacyAccount dispatch', () => {
         expect(addKeylessAccountToStore).not.toHaveBeenCalled()
     })
 
-    it('routes an account with no key and no auth address to algo25, never to a watch account', async () => {
-        const account = buildAccount({ address: 'ADDR_BAD' })
-
-        await migrateLegacyAccount(buildArgs(account))
-
-        expect(migrateAlgo25Account).toHaveBeenCalled()
-        expect(buildWatchAccount).not.toHaveBeenCalled()
-        expect(addKeylessAccountToStore).not.toHaveBeenCalled()
-    })
-
     it('adds nothing to the store when a key that could not be read makes the import throw', async () => {
         vi.mocked(migrateAlgo25Account).mockRejectedValueOnce(
             new Error('unread'),
@@ -253,6 +243,16 @@ describe('migrateLegacyAccount dispatch', () => {
             }),
         )
         warn.mockRestore()
+    })
+
+    it('migrates a standard account whose key is absent as a watch account with the downgrade flagged', async () => {
+        const account = buildAccount({ secretKey: readAbsent() })
+
+        const result = await migrateLegacyAccount(buildArgs(account))
+
+        expect(buildWatchAccount).toHaveBeenCalledWith(account)
+        expect(result.isDowngradedToWatch).toBe(true)
+        expect(migrateAlgo25Account).not.toHaveBeenCalled()
     })
 
     it('migrates a ledger-typed account that lost its ledger details as a watch account', async () => {
@@ -315,7 +315,7 @@ describe('migrateLegacyAccount dispatch', () => {
             false,
             false,
             false,
-            false,
+            true,
             true,
             true,
         ])
@@ -474,8 +474,12 @@ describe('classifyLegacyAccountRoute', () => {
         ).toBe('algo25')
     })
 
-    it('returns "algo25" for an absent key with no auth address on a standard account', () => {
-        expect(classifyLegacyAccountRoute(buildAccount())).toBe('algo25')
+    it('returns "absent-key" for an absent key with no auth address on a standard account', () => {
+        expect(classifyLegacyAccountRoute(buildAccount())).toBe('absent-key')
+    })
+
+    it('does not treat an absent-key account as keyless for import ordering', () => {
+        expect(isKeylessLegacyAccount(buildAccount())).toBe(false)
     })
 
     it.each([

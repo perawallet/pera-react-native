@@ -218,15 +218,15 @@ The accounts step persists one result per Pera 6 address in `useMigrationGateSto
 | Result                      | Meaning                                                                                            |
 | --------------------------- | -------------------------------------------------------------------------------------------------- |
 | `carried-over-with-key`     | Imported, and its key is in the keystore                                                           |
-| `carried-over-without-key`  | Imported without a key because Pera 6 held none                                                    |
+| `carried-over-without-key`  | Carried over without a key: Pera 6 held none, or its key is `absent`; not proof for the wipe       |
 | `skipped-existing-verified` | Already in the store with its key, or Pera 6 held no key                                           |
 | `skipped-removed`           | The user removed it in Pera 7                                                                      |
 | `failed`                    | Not carried over; the step stays pending (the run is `deferred`, or `failed` when something threw) |
 
-A key Pera 6 held that reads `failed`, `absent` or empty is `failed`. Besides Pera 6 watch accounts, only the
-`keyless` route builds watch custody (counted as `downgraded` in the step's one `run` event): an `absent` key on an account
-with an auth address, or of type `ledger`, `joint` or `rekeyed`. A `failed` key never qualifies. An
-existing record is skipped only once its key is in the keystore (or when Pera 6 held none); otherwise, if Pera 6's key reads, it is
+A key that reads `failed` or empty is `failed`: it can recover, so the import retries. An `absent` key never recovers
+(a missing keychain item or Android row), so a standard account whose key is `absent` is carried over keyless
+as a watch account, counted as `downgraded` in the step's one `run` event, with result `carried-over-without-key`
+(not proof for the wipe). An existing record whose Pera 6 key is `absent` gets the same result. An existing record is skipped only once its key is in the keystore (or when Pera 6 held none); otherwise, if Pera 6's key reads, it is
 replaced, and restored if the reimport fails. A failed passkey fails the `passkeys` step, which also
 stays pending while accounts failed, since a passkey whose account did not migrate is skipped. A source
 collection whose read `failed` fails its step instead of recording an empty one.

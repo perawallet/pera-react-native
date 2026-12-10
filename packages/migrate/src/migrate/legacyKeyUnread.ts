@@ -18,9 +18,10 @@ import {
 } from '@perawallet/wallet-core-shared'
 
 /**
- * A key Pera 6 held could not be carried over because its read failed, came
- * back absent, or came back empty. The import leaves the account pending and
- * retries next launch.
+ * A key Pera 6 held could not be carried over because its read failed or came
+ * back empty (an absent HD seed lands here too). The import leaves the account
+ * pending and retries next launch. An absent standard-account key never gets
+ * here: it is carried over keyless.
  */
 export class LegacyKeyUnreadError extends AppError {
     readonly reason: ReadFailureReason

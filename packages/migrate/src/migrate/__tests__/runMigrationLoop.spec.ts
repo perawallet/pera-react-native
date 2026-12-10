@@ -845,6 +845,44 @@ describe('runMigrationLoop', () => {
             expect(accountsStoreMock.accounts).toEqual([watch])
         })
 
+        it('records an existing watch record as carried over without a key when its Pera 6 key is absent, without failing', async () => {
+            const watch = watchAccount('GONE')
+            accountsStoreMock.accounts = [watch]
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [
+                    buildAccount({ address: 'GONE', secretKey: readAbsent() }),
+                ],
+                hdSeeds: [],
+            })
+
+            expect(result.failed).toEqual([])
+            expect(result.results).toEqual({ GONE: 'carried-over-without-key' })
+            expect(migrateLegacyAccount).not.toHaveBeenCalled()
+            expect(removeAccountFromStore).not.toHaveBeenCalled()
+            expect(accountsStoreMock.accounts).toEqual([watch])
+        })
+
+        it('imports a standard account with an absent key as watch and counts the downgrade', async () => {
+            migrateLegacyAccount.mockResolvedValue(
+                migrated(watchAccount('GONE'), true),
+            )
+
+            const result = await runMigrationLoop({
+                ...buildDeps(),
+                accounts: [
+                    buildAccount({ address: 'GONE', secretKey: readAbsent() }),
+                ],
+                hdSeeds: [],
+            })
+
+            expect(result.failed).toEqual([])
+            expect(result.imported).toBe(1)
+            expect(result.downgraded).toBe(1)
+            expect(result.results).toEqual({ GONE: 'carried-over-without-key' })
+        })
+
         it('skips an existing record for an account Pera 6 held no key for', async () => {
             const watch = watchAccount('NOKEYS')
             accountsStoreMock.accounts = [watch]
