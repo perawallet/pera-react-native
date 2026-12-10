@@ -357,6 +357,7 @@ describe('useTrustedCounterpartiesQuery', () => {
 
             const { result } = render(['A'])
 
+            expect(fetchTrustedCounterparties).toHaveBeenCalledTimes(2)
             expect(result.current.isPending).toBe(false)
             expect(result.current.data).toEqual([paid('EARLIER-PAYEE')])
         })
