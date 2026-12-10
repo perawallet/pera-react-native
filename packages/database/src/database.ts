@@ -238,21 +238,31 @@ const runInitialization = async (
     } catch (error) {
         logger.warn('[Database] migration run failed', { error })
         reportDatabaseOutcome('run', failureResult(error))
+        const canRecover = recovery !== undefined && canRebuild(database)
+        // A host that can't rebuild keeps running on a newer schema, as it did
+        // before the check existed: refusing would leave a rolled-back build
+        // unable to start. Nothing is migrated, since the history isn't ours.
         if (
-            !recovery ||
-            !canRebuild(database) ||
+            !canRecover &&
+            db !== undefined &&
+            error instanceof DatabaseSchemaMismatchError &&
+            error.mismatch === 'newer'
+        ) {
+            handle = db
+        } else if (
+            !canRecover ||
             !isCurrent() ||
             !shouldRebuild(error, recovery, db !== undefined)
         ) {
             throw error
-        }
-
-        try {
-            handle = await rebuildDatabase(database, db, recovery)
-        } catch {
-            // rebuildDatabase has reported and logged why; the run failed for
-            // the original error.
-            throw error
+        } else {
+            try {
+                handle = await rebuildDatabase(database, db, recovery)
+            } catch {
+                // rebuildDatabase has reported and logged why; the run failed
+                // for the original error.
+                throw error
+            }
         }
     }
 

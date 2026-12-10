@@ -436,18 +436,16 @@ describe('initializeDatabase recovery', () => {
             })
         })
 
-        it('surfaces the specific error on a host that cannot move the file aside', async () => {
+        it('keeps a host that cannot move the file aside running on a newer schema', async () => {
             const db = await existingDatabase()
             await db.run(
                 sql`INSERT INTO __drizzle_migrations (tag, created_at) VALUES ('0009_future', 0)`,
             )
             const service = createService(db, { hasAside: false })
 
-            await expect(
-                initializeDatabase(service, { recovery }),
-            ).rejects.toBeInstanceOf(DatabaseSchemaMismatchError)
+            await initializeDatabase(service, { recovery })
 
-            expect(() => getDatabase()).toThrow('Database not initialized')
+            expect(getDatabase()).toBe(db)
             expect(events).toEqual([
                 expect.objectContaining({
                     operation: 'run',
@@ -476,6 +474,7 @@ describe('initializeDatabase recovery', () => {
                 initializeDatabase(service, { recovery }),
             ).rejects.toBeInstanceOf(DatabaseSchemaMismatchError)
 
+            expect(() => getDatabase()).toThrow('Database not initialized')
             expect(events[0]).toMatchObject({
                 outcome: 'refused',
                 reason: 'schema-diverged',

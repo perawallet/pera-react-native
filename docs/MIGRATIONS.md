@@ -382,7 +382,9 @@ launching and never destroys what the network can't rebuild: the cache is dispos
   first, because a rebuild whose fresh file fails and can't be undone leaves the original only in
   the kept slot, and a part-way move puts every file back. The kept copies cost two file sizes
   until a wipe: Delete All Data and the duress wipe call `discardKeptDatabase`. The browser's
-  service has no aside methods: it gets the tag check and the events, not the rebuild.
+  service has no aside methods: it gets the tag check and the events, not the rebuild. There a
+  `newer` schema is reported and the handle published without migrating, so a rolled-back build
+  keeps running; `diverged` still fails startup.
 - **Open failures.** A failure before the file opened is rebuilt only when `unreadable`, since no
   rows were read to salvage; any other kind surfaces and the next launch retries.
 - **Handle.** `getDatabase()` throws until the run and any rebuild finish; `instance` is assigned
