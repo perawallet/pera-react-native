@@ -32,10 +32,8 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { preflightMigrations } from './migrations/preflight'
-import {
-    isHdRootShadow,
-    migration as retireHdRootShadow,
-} from './migrations/preflight/0001-retire-hd-root-shadow'
+import { migration as retireHdRootShadow } from './migrations/preflight/0001-retire-hd-root-shadow'
+import { isHdRootShadow } from './hdRootShadow'
 import { createDeclinedRegister } from './migrations/declined'
 import { ensureKeystoreSnapshot } from './migrations/keystoreSnapshot'
 import {
