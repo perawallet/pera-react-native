@@ -173,7 +173,8 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;
 `legacy-import/<step>/v<step version>`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
-`keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair`, `passkey-split` or `master-key`.
+`keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair`, `passkey-split`, `master-key`,
+`reconcile`, `reconcile-found-keys`, `reconcile-keyless-records` or `reconcile-removals`.
 
 ### What never appears in an event
 
@@ -274,7 +275,8 @@ A PIN is not gated: losing it cannot cost funds. The precedent is `sealAndVerify
 Discarded secrets are the one authority besides a proof, and are left out of `secrets`: legacy
 secrets that outlived their store (product treats them as deleted, so `wipeOrphanedLegacySecrets`
 passes `readValue([])`), and keys of an account the user removed in the app (`removedKeyAddresses`
-in `packages/migrate/src/store/migrationGateStore.ts`). Any other secret with no replacement refuses
+in `packages/migrate/src/store/migrationGateStore.ts`, and `useAccountRemovalTombstoneStore` in
+`packages/accounts`, which names what `reconcileAccountsAndKeys` finishes deleting). Any other secret with no replacement refuses
 with `no-replacement`.
 
 The platform delete entry points take no argument; the contract adds the token as the first
@@ -359,6 +361,46 @@ A hydration whose read or snapshot failed blocks the store's writes, since the s
 the only copy. `ensureAccountsWritable()` retries a failed hydration once and otherwise throws
 `AccountsStorageUnavailableError`; `setAccounts` throws it for an added account meanwhile, so no
 account a restart would lose is created.
+
+A failed hydration still leaves `hasHydrated()` true on the defaults, which read as a wallet that
+uses no key or seed. So no deletion judged by the accounts store may rest on `hasHydrated()` or the
+write block alone: each asks `isAccountsStoreTrustedForDeletion()` and refuses otherwise. That covers
+the legacy wipe, the import-seed sweep and discard, seed removal (`requirePasskeyAnchorSeedIds`,
+resolved by `removeKeyTree` before its first delete), the removed-account connection sweep and
+`deleteAccountKeys`. A key a `preservedRecords` entry names, or an ancestor of one, counts as held
+(`heldKeyIds`); the record is searched as text, never parsed.
+
+## Accounts and keys reconciliation
+
+The accounts store and the keystore are separate blobs, so one can lose its records while the other
+keeps every key. `reconcileAccountsAndKeys` runs at boot, after `backfillAccountRecords()`, and
+compares them:
+
+- Keys no account or preserved record names are rebuilt into account records by each chain's
+  `recoverKeyRecord`, named and ordered from the quarantined accounts blob or the snapshot, and
+  offered on the `FoundWallets` screen. Declining offers them again next launch.
+- An account whose key is missing from the keystore is marked, and its screen says to restore it from
+  the recovery passphrase.
+- Removal writes a tombstone, then drops the record, then the keys. An interruption leaves a key the
+  tombstone lets the next boot delete through `deleteVerified`, so a removed account is never offered
+  back.
+
+The pass only reads `accounts-store::quarantine` and `accounts-store::snapshot`. It classifies nothing
+while the accounts store is untrusted or any keystore record failed to decode, and reports one
+`deferred` event. Events are `operation: 'run'`, `mechanism: 'keystore'`, and are not emitted at zero:
+
+| Id (`keystore-maintenance/…`) | When                          | Outcome                                                           |
+| ----------------------------- | ----------------------------- | ----------------------------------------------------------------- |
+| `reconcile`                   | Accounts store untrusted      | `deferred`/`not-hydrated`                                         |
+| `reconcile`                   | A keystore record undecodable | `deferred`/`corrupt`                                              |
+| `reconcile`                   | The pass throws               | `failed`/`threw`                                                  |
+| `reconcile-found-keys`        | Keys with no account          | `applied`, `counts.seen` and `counts.failed`, `accounts` by kind  |
+| `reconcile-keyless-records`   | Accounts with no key          | Same shape                                                        |
+| `reconcile-removals`          | Tombstones to finish          | `applied` with `seen` and `changed`, or the gate's `write-failed` |
+
+Found and keyless counts go out as `applied` with `counts.failed > 0` because that is what makes the
+sink record a non-fatal: they are what a lost wallet looks like. The web shell does not run the pass,
+since it keeps the keystore behind the vault unlock.
 
 ## Key-value file
 
