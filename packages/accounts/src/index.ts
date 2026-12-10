@@ -37,6 +37,9 @@ export * from './import-session'
 export {
     rehydrateAccountsStore,
     whenAccountsHydrationSettled,
+    ensureAccountsWritable,
+    isAccountsStoreWriteBlocked,
+    accountIdsNeedingAttention,
     backfillAccountRecords,
     useAccountsStore,
     useAccountChainStateStore,

@@ -56,6 +56,7 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
     )
     return {
         ...actual,
+        ensureAccountsWritable: async () => {},
         useCreateAccount: () => ({
             buildHdWalletAccount: mockBuildHdWalletAccount,
             buildSingleKeyAccount: mockBuildSingleKeyAccount,

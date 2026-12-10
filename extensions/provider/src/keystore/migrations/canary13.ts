@@ -237,6 +237,20 @@ const rawDerivationPathOf = (
     return undefined
 }
 
+/**
+ * The one encoding two copies of the same key are compared in. A canary.13
+ * Ed25519 key is the 64-byte libsodium secret key, and its re-encoded `m/` is
+ * PKCS#8 over the same seed, so the raw bytes of the two never match. Always a
+ * new buffer, for the caller to zero.
+ */
+export const canonicalMaterial = (
+    type: string,
+    bytes: Uint8Array,
+): Uint8Array =>
+    type === 'ed25519' && bytes.length === LIBSODIUM_SECRET_KEY_LENGTH
+        ? toPkcs8(bytes.subarray(0, 32))
+        : Uint8Array.from(bytes)
+
 export type NormalizeInput = {
     record: Canary13Record
     /**

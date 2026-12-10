@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["PeraKeyValueIntegrityModule"]
+  },
+  "android": {
+    "modules": ["com.algorand.perarn.perakeyvalueintegrity.PeraKeyValueIntegrityModule"]
+  }
+}

@@ -55,18 +55,28 @@ import {
     type MigrationLedger,
     type MigrationsApi,
 } from '@algorandfoundation/provider-migrations'
+import { base64 } from '@scure/base'
 import {
+    MATERIAL_PREFIX,
     METADATA_PREFIX,
     decode,
+    sealData,
+    serializeKey,
 } from '@algorandfoundation/react-native-keystore'
 import { migrations as upstreamMigrations } from '../../../node_modules/@algorandfoundation/react-native-keystore/dist/migrations/index.js'
 import {
     fakeStorage,
     type FakeKeychainStorage,
 } from '../migrations/__fixtures__/fakeStorage'
-import { sealCanary13Record } from '../migrations/__fixtures__/keystoreFormats'
+import {
+    canary13HdRoot,
+    sealCanary13Record,
+} from '../migrations/__fixtures__/keystoreFormats'
 import { SECRET_FIELDS } from '../migrations/canary13'
-import { PREFLIGHT_MODULE_ID } from '../migrations/preflight'
+import {
+    PREFLIGHT_MODULE_ID,
+    preflightMigrations,
+} from '../migrations/preflight'
 import { REPAIRS_MODULE_ID, repairsMigrations } from '../migrations/repairs'
 import { UPSTREAM_KEYSTORE_MODULE_ID } from '../keystoreMigrationModules'
 import {
@@ -304,6 +314,76 @@ describe('keystore preflight gate', () => {
     })
 
     describe('with the real upstream and repairs modules', () => {
+        const ROOT_ID = 'root-1'
+        const ROOT_KEY = new Uint8Array(64).fill(9)
+
+        /** An HD root migrated to `k/` + `m/` with its flat record kept as the shadow. */
+        const putShadowedRoot = async (type: string, sealedKey: Uint8Array) => {
+            const root = canary13HdRoot({
+                id: ROOT_ID,
+                privateKey: ROOT_KEY,
+                type,
+                metadata: { name: 'Imported Root Key', scheme: 'bip39' },
+            })
+            storage.set(ROOT_ID, await seal(root))
+            const { privateKey: _secret, ...metadata } = root
+            storage.set(
+                METADATA_PREFIX + ROOT_ID,
+                serializeKey(metadata as never),
+            )
+            storage.set(
+                MATERIAL_PREFIX + ROOT_ID,
+                await sealData(
+                    globalThis.crypto.subtle,
+                    MASTER_KEY,
+                    base64.encode(sealedKey),
+                ),
+            )
+        }
+
+        it.each(['hd-root-key', 'xhd-root-key', 'hd-seed', 'seed'])(
+            'retires a %s shadow that matches its m/ copy',
+            async type => {
+                storage.remove(nestedAndTopLevel.id)
+                await putShadowedRoot(type, ROOT_KEY)
+
+                await launchReal(storage, ledger)
+
+                expect(storage.getString(ROOT_ID)).toBeUndefined()
+                expect(
+                    decode(storage.getString(METADATA_PREFIX + ROOT_ID)!)
+                        .metadata,
+                ).toMatchObject({ scheme: 'bip39' })
+            },
+        )
+
+        it('keeps a shadow that does not match, leaves its pair alone and finishes every migration', async () => {
+            storage.remove(nestedAndTopLevel.id)
+            await putShadowedRoot('hd-root-key', new Uint8Array(64).fill(3))
+            const shadow = storage.getString(ROOT_ID)
+            const material = storage.getString(MATERIAL_PREFIX + ROOT_ID)
+
+            await launchReal(storage, ledger)
+            await launchReal(storage, ledger)
+
+            expect(storage.getString(ROOT_ID)).toBe(shadow)
+            expect(storage.getString(MATERIAL_PREFIX + ROOT_ID)).toBe(material)
+            expect(
+                decode(storage.getString(METADATA_PREFIX + ROOT_ID)!).metadata,
+            ).toMatchObject({ scheme: 'bip39' })
+            const done = await ledger.read()
+            expect(done[PREFLIGHT_MODULE_ID]?.id).toBe(
+                preflightMigrations.at(-1)!.id,
+            )
+            expect(done[UPSTREAM_KEYSTORE_MODULE_ID]?.id).toBe(
+                upstreamMigrations.at(-1)!.id,
+            )
+            expect(done[REPAIRS_MODULE_ID]?.id).toBe(
+                repairsMigrations.at(-1)!.id,
+            )
+            expect(downstream.later).toHaveBeenCalledOnce()
+        })
+
         it('adopts and repairs on the launch after a failed master-key read, with no root key in k/', async () => {
             readMasterKey.mockRejectedValueOnce(new Error('keychain busy'))
 

@@ -1476,7 +1476,8 @@
             "body": "Something appears to have gone wrong. Please try again and contact support if the issue persists.",
             "generic": "An error occurred processing this account.",
             "no_hd_wallet": "Could not find the Universal Wallet for this account.",
-            "token_unreadable": "Pera couldn't read this token's details. Check the address and try again."
+            "token_unreadable": "Pera couldn't read this token's details. Check the address and try again.",
+            "storage_unavailable": "Pera couldn't read your saved accounts, so it can't save a new one right now. Close and reopen Pera, then try again."
         },
         "blockchain": {
             "generic": "Something went wrong accessing the blockchain."
