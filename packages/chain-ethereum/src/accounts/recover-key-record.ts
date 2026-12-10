@@ -18,6 +18,7 @@ import type { ChainScope } from '@perawallet/wallet-core-chain-contract'
 import {
     SECP256K1_DERIVED_KEY_TYPE,
     SECP256K1_IMPORTED_KEY_TYPE,
+    SEED_BEARING_KEY_TYPES,
     SeedScheme,
 } from '@perawallet/wallet-core-kms/constants'
 import type { Optional } from '@perawallet/wallet-core-shared'
@@ -34,7 +35,8 @@ const addressOf = (publicKey: Uint8Array, scope: ChainScope): string =>
     })
 
 const isBip39Seed = (key: Optional<KeystoreEntry>): key is KeystoreEntry =>
-    key?.type === 'seed' &&
+    key !== undefined &&
+    SEED_BEARING_KEY_TYPES.has(key.type) &&
     (key.metadata as Optional<{ scheme?: unknown }>)?.scheme ===
         SeedScheme.Bip39
 
