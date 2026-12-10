@@ -214,6 +214,8 @@ describe('MigrationOutcomeEvent types', () => {
                 'failed',
                 'refused',
                 'recovered',
+                'deferred',
+                'declined',
             ]
         >()
         expectTypeOf<MigrationCounts>().toEqualTypeOf<
@@ -223,7 +225,9 @@ describe('MigrationOutcomeEvent types', () => {
                 | 'downgraded'
                 | 'failed'
                 | 'refused'
-                | 'recovered',
+                | 'recovered'
+                | 'deferred'
+                | 'declined',
                 number
             >
         >()

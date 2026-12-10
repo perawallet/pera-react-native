@@ -75,7 +75,7 @@ const context = (storage: FakeKeychainStorage): PeraMigrationContext => ({
     masterKeyForRead: () => {
         throw new Error('this revision must not read the master key')
     },
-    declined: { read: () => [], record: () => {} },
+    declined: { read: () => [], record: () => {}, forget: () => {} },
 })
 
 describe('0003-remove-layout-version-stamp', () => {

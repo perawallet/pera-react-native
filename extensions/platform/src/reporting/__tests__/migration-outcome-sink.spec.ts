@@ -137,6 +137,25 @@ describe('createMigrationOutcomeSink', () => {
         )
     })
 
+    it('carries the deferred and declined counts in the payload', () => {
+        const { crashReporting, analytics } = makeServices()
+
+        createMigrationOutcomeSink(
+            crashReporting,
+            analytics,
+        )({
+            ...applied,
+            mechanism: 'keystore',
+            migrationId: migrationId('keystore-repairs/9'),
+            counts: { changed: 2, deferred: 1, declined: 3 },
+        })
+
+        expect(analytics.logEvent).toHaveBeenCalledWith(
+            'migration_outcome',
+            expect.objectContaining({ changed: 2, deferred: 1, declined: 3 }),
+        )
+    })
+
     it('records a non-fatal for an applied event that could not decode a record', () => {
         const { crashReporting, analytics } = makeServices()
 
