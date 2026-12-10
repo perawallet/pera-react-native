@@ -42,8 +42,13 @@ This is the contract the kit is built to, not a description of code that exists:
    exactly one `run` event through `reportMigrationOutcome` on every exit path, because SQL files and
    the upstream keystore module cannot emit. Only `legacy-import` and `legacy-wipe` bodies hand counts
    back; the other runners emit without `counts`. Nothing is emitted for a set marker, a legacy
-   mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint (no
-   `reportMigrationOutcome` call outside the runner files and the kit); each runner's spec.
+   mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint.
+   `pera/no-outcome-logs-in-migrations` flags `logger.info` and `logger.warn` in migration code (a
+   diagnostic uses `logger.debug`). `pera/migration-runners-report` flags a `reportMigrationOutcome`
+   call outside the kit and the runners registered in `.oxlintrc.json`, and a registered runner's exit
+   that emits nothing; one that emits nothing by design takes
+   `// oxlint-disable-next-line pera/migration-runners-report -- <reason>` naming a no-event case. The
+   check is syntactic, so a runner's spec covers a throwing callee or a conditionally reporting helper.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at
    the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which
    `pera/shipped-migrations-unchanged` holds the files to and `tools/check-migration-lock.mjs`
@@ -100,6 +105,9 @@ The lint rules apply to these paths, and to nothing else:
 Excluded: `__tests__/`, `__fixtures__/`, Swift files named `*Fixture*`, the iOS and Android
 `MigrationSimulator` files, the Android `fixtures/` package, and the kit's own `src/migration/`
 folder, where the gate, reader and snapshot work.
+
+`.oxlintrc.json` mirrors the TypeScript rows; a persisted-store `migrate` is checked only when it is
+inline or declared in the file that calls `guardedPersist`.
 
 ## Read result
 
@@ -363,10 +371,12 @@ Pure logic lives in `packages/shared`, which cannot reach `getProvider()`; platf
 Every migration takes its id from code constants through `migrationId`, reads through `ReadResult`
 (a `failed` read defers), deletes secret material only through `deleteVerified`, has a colocated spec
 and a fixture of the previous format, and never edits a shipped migration. Its runner emits the `run`
-event and advances the marker. Then, per mechanism:
+event and advances the marker. `pera/migration-has-spec` fails a file in the TypeScript migration
+folders that no colocated spec imports. Then, per mechanism:
 
 - **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`, then
-  run `pnpm lock:migrations`.
+  run `pnpm lock:migrations`. A spec under `packages/database/src/**/__tests__/` must name its tag;
+  `SQL_MIGRATIONS_WITHOUT_SPEC` in `lanekeep/shared/migration-specs.ts` baselines the shipped ones.
 - **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it.
 - **Keystore:** append the next id to the module's array, format the new file (the formatter skips
   `0*.ts` step files, so nothing else will), then run `pnpm lock:migrations`; a transient cause
