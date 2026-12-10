@@ -68,6 +68,34 @@ describe('useVisibleBanners', () => {
         expect(result.current.totalCount).toBe(1)
     })
 
+    it("hides a dismissed geo-restricted country's banner, whose id is negative", async () => {
+        const { useBannersStore } = await import('../../store')
+        const { useBannersQuery } = await import('../useBannersQuery')
+        vi.mocked(useBannersQuery).mockReturnValue({
+            banners: [
+                {
+                    id: '-4821',
+                    type: 'generic',
+                    title: 'Country',
+                    subtitle: null,
+                    buttonLabel: null,
+                    buttonUrl: null,
+                    isButtonUrlExternal: false,
+                    autoOpenMode: null,
+                    backgroundImageUrl: null,
+                },
+            ],
+            isLoading: false,
+            isError: false,
+            refetch: vi.fn(),
+        })
+        const { result } = renderHook(() => useVisibleBanners())
+
+        act(() => useBannersStore.getState().dismissBanner('-4821'))
+
+        expect(result.current.banners).toEqual([])
+    })
+
     it('returns only the forced banner when one is present, ignoring dismissals', async () => {
         const { useBannersStore } = await import('../../store')
         const { useBannersQuery } = await import('../useBannersQuery')
