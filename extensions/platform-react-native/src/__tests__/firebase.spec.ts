@@ -263,33 +263,36 @@ describe('RNFirebaseService', () => {
 
                 it('calls a listener for a fetch that lands after initialization stopped waiting', async () => {
                     vi.useFakeTimers()
-                    vi.mocked(remoteConfig.getRemoteConfig).mockReturnValueOnce(
-                        {
+                    try {
+                        vi.mocked(
+                            remoteConfig.getRemoteConfig,
+                        ).mockReturnValueOnce({
                             setConfigSettings: mockSetConfigSettings,
                             setDefaults: mockSetDefaults,
                             fetchTimeMillis: 1_700_000_000_000,
-                        } as any,
-                    )
-                    let finishFetch = (_: boolean) => {}
-                    mockFetchAndActivate.mockImplementationOnce(
-                        () =>
-                            new Promise<boolean>(resolve => {
-                                finishFetch = resolve
-                            }),
-                    )
-                    const listener = vi.fn()
-                    service.addActivationListener(listener)
+                        } as any)
+                        let finishFetch = (_: boolean) => {}
+                        mockFetchAndActivate.mockImplementationOnce(
+                            () =>
+                                new Promise<boolean>(resolve => {
+                                    finishFetch = resolve
+                                }),
+                        )
+                        const listener = vi.fn()
+                        service.addActivationListener(listener)
 
-                    const ready = service.initializeRemoteConfig()
-                    await vi.advanceTimersByTimeAsync(1000)
-                    await ready
-                    expect(listener).not.toHaveBeenCalled()
+                        const ready = service.initializeRemoteConfig()
+                        await vi.advanceTimersByTimeAsync(1000)
+                        await ready
+                        expect(listener).not.toHaveBeenCalled()
 
-                    finishFetch(true)
-                    await vi.advanceTimersByTimeAsync(0)
+                        finishFetch(true)
+                        await vi.advanceTimersByTimeAsync(0)
 
-                    expect(listener).toHaveBeenCalledTimes(1)
-                    vi.useRealTimers()
+                        expect(listener).toHaveBeenCalledTimes(1)
+                    } finally {
+                        vi.useRealTimers()
+                    }
                 })
 
                 it('does not call a listener when the fetch fails', async () => {

@@ -211,16 +211,6 @@ export class RNFirebaseService
         }
     }
 
-    /**
-     * Single-flight: a second concurrent fetch makes Firebase cancel the one
-     * already in flight (the same NSURLErrorCancelled that broke this before),
-     * so overlapping callers share one initialization. Cleared once the fetch
-     * settles, so a later call still refetches.
-     *
-     * Once an earlier launch has activated values, resolves after at most
-     * `REMOTE_CONFIG_REFRESH_WAIT_MS` even if the fetch has not landed: reads
-     * then serve the previous launch's values, and the fetch activates late.
-     */
     addActivationListener(listener: () => void): () => void {
         this.activationListeners.add(listener)
         return () => {
@@ -241,6 +231,16 @@ export class RNFirebaseService
         }
     }
 
+    /**
+     * Single-flight: a second concurrent fetch makes Firebase cancel the one
+     * already in flight (the same NSURLErrorCancelled that broke this before),
+     * so overlapping callers share one initialization. Cleared once the fetch
+     * settles, so a later call still refetches.
+     *
+     * Once an earlier launch has activated values, resolves after at most
+     * `REMOTE_CONFIG_REFRESH_WAIT_MS` even if the fetch has not landed: reads
+     * then serve the previous launch's values, and the fetch activates late.
+     */
     async initializeRemoteConfig(): Promise<void> {
         this.remoteConfigInitInFlight ??= this.startRemoteConfigFetch().catch(
             (error: unknown) => {

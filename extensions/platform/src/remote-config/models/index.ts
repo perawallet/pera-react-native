@@ -147,7 +147,7 @@ export interface RemoteConfigService {
     getBooleanValue(key: string, fallback?: boolean): boolean
     getNumberValue(key: string, fallback?: number): number
     /**
-     * Calls `listener` after each fetch whose values activated, including one
+     * Calls `listener` after each fetch that completed, including one
      * that lands after `initializeRemoteConfig` stopped waiting. Returns the
      * unsubscribe.
      */

@@ -15,6 +15,7 @@ export {
     type MigrationRunResult,
     type MigrationRunIncompleteReason,
 } from './runMigration'
+export { runMigrationSingleFlight } from './runMigrationSingleFlight'
 export type {
     ImportedHdRoot,
     MigratedAccount,

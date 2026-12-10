@@ -85,10 +85,13 @@ describe('ChromeRemoteConfigService', () => {
             const listener = vi.fn()
             service.addActivationListener(listener)
 
-            await service.initializeRemoteConfig()
+            try {
+                await service.initializeRemoteConfig()
 
-            expect(listener).not.toHaveBeenCalled()
-            warn.mockRestore()
+                expect(listener).not.toHaveBeenCalled()
+            } finally {
+                warn.mockRestore()
+            }
         })
 
         it('does not call a listener when no Firebase app is configured', async () => {

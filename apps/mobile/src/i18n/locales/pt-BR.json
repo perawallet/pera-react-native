@@ -5485,6 +5485,7 @@
             "failure_wallets_message_other": "Não foi possível importar {{count}} carteiras",
             "failure_generic_message": "A importação não foi concluída.",
             "failure_kept_message": "Seus dados anteriores continuam neste dispositivo. Tente de novo agora ou toque em Continuar para tentar outra vez na próxima vez que você abrir o app. Se você tocar em Não mostrar novamente, ainda poderá iniciar a importação em Configurações.",
+            "failure_kept_message_no_accounts": "Seus dados anteriores continuam neste dispositivo. Tente de novo agora ou toque em Continuar para tentar outra vez na próxima vez que você abrir o app.",
             "retry": "Tentar novamente",
             "continue": "Continuar",
             "do_not_show_again": "Não mostrar novamente"

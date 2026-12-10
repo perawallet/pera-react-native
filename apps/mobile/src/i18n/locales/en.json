@@ -5458,6 +5458,7 @@
             "failure_wallets_message_other": "{{count}} wallets could not be imported",
             "failure_generic_message": "The import did not finish.",
             "failure_kept_message": "Your previous data is still on this device. Try again now, or tap Continue to retry the next time you open the app. If you tap Do not show again, you can still start the import from Settings.",
+            "failure_kept_message_no_accounts": "Your previous data is still on this device. Try again now, or tap Continue to retry the next time you open the app.",
             "retry": "Try again",
             "continue": "Continue",
             "do_not_show_again": "Do not show again"

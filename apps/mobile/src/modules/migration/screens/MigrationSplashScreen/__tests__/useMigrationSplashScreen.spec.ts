@@ -25,6 +25,7 @@ const {
     markStartedFn,
     reportDecisionFn,
     requestLockFn,
+    accountsState,
 } = vi.hoisted(() => ({
     importAccountFn: vi.fn(),
     createHdWalletAccountFn: vi.fn(),
@@ -37,10 +38,12 @@ const {
     markStartedFn: vi.fn(),
     reportDecisionFn: vi.fn(),
     requestLockFn: vi.fn(),
+    accountsState: { hasNoAccounts: false },
 }))
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useImportAccount: () => importAccountFn,
+    useHasNoAccounts: () => accountsState.hasNoAccounts,
     useCreateAccount: () => ({
         createHdWalletAccountForSeed: createHdWalletAccountFn,
     }),
@@ -71,7 +74,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
 }))
 
 vi.mock('@perawallet/wallet-core-migrate', () => ({
-    runMigration: vi.fn(),
+    runMigrationSingleFlight: vi.fn(),
     reportLegacyImportGateDecision: reportDecisionFn,
     useNeedsMigration: () => ({
         isChecking: false,
@@ -87,7 +90,7 @@ import {
     MIGRATION_SPLASH_TIMEOUT_MS,
     useMigrationSplashScreen,
 } from '../useMigrationSplashScreen'
-import { runMigration } from '@perawallet/wallet-core-migrate'
+import { runMigrationSingleFlight } from '@perawallet/wallet-core-migrate'
 
 const successfulResult = {
     completed: true,
@@ -126,12 +129,15 @@ beforeEach(() => {
     markStartedFn.mockReset()
     reportDecisionFn.mockReset()
     requestLockFn.mockReset()
-    vi.mocked(runMigration).mockReset()
+    accountsState.hasNoAccounts = false
+    vi.mocked(runMigrationSingleFlight).mockReset()
 })
 
 describe('useMigrationSplashScreen', () => {
     it('starts in the running status', () => {
-        vi.mocked(runMigration).mockReturnValue(new Promise(() => {}))
+        vi.mocked(runMigrationSingleFlight).mockReturnValue(
+            new Promise(() => {}),
+        )
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         expect(result.current.status).toBe('running')
@@ -141,7 +147,9 @@ describe('useMigrationSplashScreen', () => {
     it('transitions to success and dismisses after 3 seconds', async () => {
         vi.useFakeTimers()
         try {
-            vi.mocked(runMigration).mockResolvedValue(successfulResult as never)
+            vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+                successfulResult as never,
+            )
             const { result } = renderHook(() => useMigrationSplashScreen())
 
             await act(async () => {
@@ -161,7 +169,9 @@ describe('useMigrationSplashScreen', () => {
     })
 
     it('lists the wallets that failed, by name or by truncated address when the name is empty', async () => {
-        vi.mocked(runMigration).mockResolvedValue(accountsFailedResult as never)
+        vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+            accountsFailedResult as never,
+        )
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
@@ -178,7 +188,9 @@ describe('useMigrationSplashScreen', () => {
     })
 
     it('lists no wallets for a failure that is not an account failure', async () => {
-        vi.mocked(runMigration).mockResolvedValue(otherFailureResult as never)
+        vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+            otherFailureResult as never,
+        )
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
@@ -187,8 +199,8 @@ describe('useMigrationSplashScreen', () => {
         expect(result.current.failedWallets).toEqual([])
     })
 
-    it('moves to failure when runMigration itself throws', async () => {
-        vi.mocked(runMigration).mockRejectedValue(new Error('boom'))
+    it('moves to failure when runMigrationSingleFlight itself throws', async () => {
+        vi.mocked(runMigrationSingleFlight).mockRejectedValue(new Error('boom'))
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
@@ -198,7 +210,9 @@ describe('useMigrationSplashScreen', () => {
     })
 
     it('handleContinue calls dismiss', async () => {
-        vi.mocked(runMigration).mockResolvedValue(accountsFailedResult as never)
+        vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+            accountsFailedResult as never,
+        )
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
@@ -211,8 +225,28 @@ describe('useMigrationSplashScreen', () => {
         expect(dismissFn).toHaveBeenCalledTimes(1)
     })
 
+    it('offers Do not show again only while accounts exist to land on', async () => {
+        vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+            accountsFailedResult as never,
+        )
+        const { result, rerender } = renderHook(() =>
+            useMigrationSplashScreen(),
+        )
+        await waitFor(() => {
+            expect(result.current.status).toBe('failure')
+        })
+        expect(result.current.isSkipAvailable).toBe(true)
+
+        accountsState.hasNoAccounts = true
+        rerender()
+
+        expect(result.current.isSkipAvailable).toBe(false)
+    })
+
     it('handleSkip sets the skipped flag and dismisses', async () => {
-        vi.mocked(runMigration).mockResolvedValue(accountsFailedResult as never)
+        vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+            accountsFailedResult as never,
+        )
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
@@ -229,7 +263,9 @@ describe('useMigrationSplashScreen', () => {
     it('requests an app-lock re-check when auto-dismissing after a successful migration', async () => {
         vi.useFakeTimers()
         try {
-            vi.mocked(runMigration).mockResolvedValue(successfulResult as never)
+            vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+                successfulResult as never,
+            )
             renderHook(() => useMigrationSplashScreen())
 
             await act(async () => {
@@ -249,7 +285,9 @@ describe('useMigrationSplashScreen', () => {
     })
 
     it('requests an app-lock re-check on handleContinue', async () => {
-        vi.mocked(runMigration).mockResolvedValue(accountsFailedResult as never)
+        vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+            accountsFailedResult as never,
+        )
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
@@ -264,7 +302,9 @@ describe('useMigrationSplashScreen', () => {
     })
 
     it('requests an app-lock re-check on handleSkip', async () => {
-        vi.mocked(runMigration).mockResolvedValue(accountsFailedResult as never)
+        vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+            accountsFailedResult as never,
+        )
         const { result } = renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
@@ -282,7 +322,9 @@ describe('useMigrationSplashScreen', () => {
     it('does not dismiss after success if the screen unmounts within the 3s window', async () => {
         vi.useFakeTimers()
         try {
-            vi.mocked(runMigration).mockResolvedValue(successfulResult as never)
+            vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+                successfulResult as never,
+            )
             const { result, unmount } = renderHook(() =>
                 useMigrationSplashScreen(),
             )
@@ -303,34 +345,41 @@ describe('useMigrationSplashScreen', () => {
         }
     })
 
-    it('passes the migration service and hook deps into runMigration', async () => {
-        vi.mocked(runMigration).mockResolvedValue(successfulResult as never)
+    it('passes the migration service and hook deps into runMigrationSingleFlight', async () => {
+        vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+            successfulResult as never,
+        )
         renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
-            expect(runMigration).toHaveBeenCalledTimes(1)
+            expect(runMigrationSingleFlight).toHaveBeenCalledTimes(1)
         })
 
-        expect(runMigration).toHaveBeenCalledWith(migrationService, {
-            chainId: 'algorand',
-            importAccount: importAccountFn,
-            createHdWalletAccount: createHdWalletAccountFn,
-            createHDWalletKey: createHDWalletKeyFn,
-            hasSeedWithEntropy: hasSeedWithEntropyFn,
-            markAccountBackedUp: markAccountBackedUpFn,
-        })
+        expect(runMigrationSingleFlight).toHaveBeenCalledWith(
+            migrationService,
+            {
+                chainId: 'algorand',
+                importAccount: importAccountFn,
+                createHdWalletAccount: createHdWalletAccountFn,
+                createHDWalletKey: createHDWalletKeyFn,
+                hasSeedWithEntropy: hasSeedWithEntropyFn,
+                markAccountBackedUp: markAccountBackedUpFn,
+            },
+        )
     })
 
     it('marks the import started once, before the first run', async () => {
-        vi.mocked(runMigration).mockResolvedValue(successfulResult as never)
+        vi.mocked(runMigrationSingleFlight).mockResolvedValue(
+            successfulResult as never,
+        )
         renderHook(() => useMigrationSplashScreen())
 
         await waitFor(() => {
-            expect(runMigration).toHaveBeenCalledTimes(1)
+            expect(runMigrationSingleFlight).toHaveBeenCalledTimes(1)
         })
         expect(markStartedFn).toHaveBeenCalledTimes(1)
         expect(markStartedFn.mock.invocationCallOrder[0]).toBeLessThan(
-            vi.mocked(runMigration).mock.invocationCallOrder[0],
+            vi.mocked(runMigrationSingleFlight).mock.invocationCallOrder[0],
         )
     })
 
@@ -348,7 +397,9 @@ describe('useMigrationSplashScreen', () => {
             const run = new Promise(resolve => {
                 settle = resolve
             })
-            vi.mocked(runMigration).mockReturnValueOnce(run as never)
+            vi.mocked(runMigrationSingleFlight).mockReturnValueOnce(
+                run as never,
+            )
             return (result: unknown) => settle(result)
         }
 
@@ -374,7 +425,9 @@ describe('useMigrationSplashScreen', () => {
         })
 
         it('does not report a timeout for a run that throws', async () => {
-            vi.mocked(runMigration).mockRejectedValue(new Error('boom'))
+            vi.mocked(runMigrationSingleFlight).mockRejectedValue(
+                new Error('boom'),
+            )
             const { result } = renderHook(() => useMigrationSplashScreen())
 
             await act(async () => {
@@ -385,31 +438,34 @@ describe('useMigrationSplashScreen', () => {
             expect(reportDecisionFn).not.toHaveBeenCalled()
         })
 
-        it('retry awaits the run still in flight instead of starting a second one', async () => {
+        it('retry asks for the run again, which the migrate package joins while one is in flight', async () => {
             const finishRun = neverSettles()
             const { result } = renderHook(() => useMigrationSplashScreen())
             await act(async () => {
                 await vi.advanceTimersByTimeAsync(MIGRATION_SPLASH_TIMEOUT_MS)
             })
             expect(result.current.status).toBe('failure')
+            const inFlight = vi.mocked(runMigrationSingleFlight).mock.results[0]
+                ?.value as Promise<unknown>
+            vi.mocked(runMigrationSingleFlight).mockReturnValueOnce(
+                inFlight as never,
+            )
 
             act(() => {
                 result.current.handleRetry()
             })
             expect(result.current.status).toBe('running')
-            expect(runMigration).toHaveBeenCalledTimes(1)
 
             await act(async () => {
                 finishRun(successfulResult)
                 await vi.advanceTimersByTimeAsync(0)
             })
 
-            expect(runMigration).toHaveBeenCalledTimes(1)
             expect(result.current.status).toBe('success')
         })
 
         it('retry after a settled failure runs the import again', async () => {
-            vi.mocked(runMigration)
+            vi.mocked(runMigrationSingleFlight)
                 .mockResolvedValueOnce(accountsFailedResult as never)
                 .mockResolvedValueOnce(successfulResult as never)
             const { result } = renderHook(() => useMigrationSplashScreen())
@@ -423,7 +479,7 @@ describe('useMigrationSplashScreen', () => {
                 await vi.advanceTimersByTimeAsync(0)
             })
 
-            expect(runMigration).toHaveBeenCalledTimes(2)
+            expect(runMigrationSingleFlight).toHaveBeenCalledTimes(2)
             expect(result.current.status).toBe('success')
             expect(markStartedFn).toHaveBeenCalledTimes(1)
         })
