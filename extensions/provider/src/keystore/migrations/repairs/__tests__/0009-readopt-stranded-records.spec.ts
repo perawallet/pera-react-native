@@ -380,6 +380,20 @@ describe('0009-readopt-stranded-records', () => {
         expect(register().read(REPAIRS_MODULE_ID)).toEqual(['entropy-1'])
     })
 
+    it('leaves a record whose own material sits beside a secret-named container, and notes it', async () => {
+        const storage = fakeStorage({})
+        await putFlat(storage, {
+            ...algo25Seed(),
+            metadata: { scheme: 'algo25', key: { privateKey: PIN } },
+        })
+
+        await run(storage)
+
+        expect(storage.getString('algo25-seed')).toBeDefined()
+        expect(metadataAt(storage, 'algo25-seed')).toBeUndefined()
+        expect(register().read(REPAIRS_MODULE_ID)).toEqual(['algo25-seed'])
+    })
+
     it('leaves a record that already has a k/ without a note', async () => {
         const storage = fakeStorage({})
         await putFlat(storage, algo25Seed())

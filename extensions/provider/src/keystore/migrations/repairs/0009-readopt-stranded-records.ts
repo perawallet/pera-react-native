@@ -325,6 +325,17 @@ export const migration: Migration<PeraMigrationContext> = {
 
                     const own = soleOwnMaterial(record, storageKey)
                     if (own !== undefined) {
+                        // liftSecrets skips a secret-named container, so one
+                        // beside the own material would reach plaintext k/.
+                        const {
+                            privateKey: _key,
+                            seed: _seed,
+                            ...rest
+                        } = record
+                        if (carriesSecretName(rest)) {
+                            untouched.push(storageKey)
+                            continue
+                        }
                         const stranded = { storageKey, sealed, record, own }
                         ;(isEntropyRecord(record) ? entropies : owned).push(
                             stranded,

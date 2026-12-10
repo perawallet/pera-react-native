@@ -273,7 +273,8 @@ Both thunks return the same derivation, the replacement's coming from actually u
 
 For keystore records the `signing-key` comparison is on canonical material: a 64-byte libsodium
 secret key stored flat and the PKCS#8 re-encoding in `m/` count as the same key. A repair that
-cannot prove a copy keeps it and notes the record as declined, so a later revision can retry it.
+proves a copy different, or has no replacement for it, keeps the copy and notes the record as
+declined. One whose proof cannot be read keeps the copy and defers the revision to the next launch.
 
 A PIN is not gated: losing it cannot cost funds. The precedent is `sealAndVerify` and
 `holdsSameMaterial` in `extensions/provider/src/keystore/migrations/sealing.ts`.
