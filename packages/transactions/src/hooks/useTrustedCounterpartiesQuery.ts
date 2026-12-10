@@ -57,7 +57,8 @@ const unionCounterparties = (
     }))
 }
 
-// The race releases Confirm even while page valuation is still in flight.
+// The race releases Confirm even while page valuation is still in flight. A
+// read with no page by then means no sender history, not a failed query.
 const withDeadline = async (
     read: (
         signal: AbortSignal,
@@ -72,16 +73,12 @@ const withDeadline = async (
     querySignal.addEventListener('abort', abort)
     let partial: Optional<TrustedCounterparty[]>
     let timer: Optional<ReturnType<typeof setTimeout>>
-    const deadline = new Promise<TrustedCounterpartyRead>((resolve, reject) => {
+    const deadline = new Promise<TrustedCounterpartyRead>(resolve => {
         timer = setTimeout(() => {
-            if (partial === undefined) {
-                reject(new Error('Trusted counterparty lookup timed out'))
-            } else {
-                resolve({
-                    counterparties: unionCounterparties(previous, partial),
-                    isTimedOut: true,
-                })
-            }
+            resolve({
+                counterparties: unionCounterparties(previous, partial ?? []),
+                isTimedOut: true,
+            })
             controller.abort()
         }, TRUSTED_COUNTERPARTIES_DEADLINE_MS)
     })
