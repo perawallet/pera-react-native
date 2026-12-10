@@ -43,6 +43,7 @@ import {
 import {
     getProvider,
     KeystoreHydrationError,
+    KeystoreMasterKeyError,
     runKeystoreMaintenance,
     usePeraProvider,
 } from '@perawallet/wallet-extension-provider'
@@ -59,8 +60,10 @@ import { resolveLocale } from './i18n/locales'
 import { i18n } from './i18n'
 
 /**
- * 'keystore' means hydration refused undecodable wallet records — retrying
- * cannot succeed and the UI must say so instead of a generic "try again".
+ * 'keystore' means the wallet's keys cannot be opened: hydration refused
+ * undecodable records, or the master key is unreadable. Retrying usually
+ * cannot succeed (a locked device is the exception), so the UI must say so
+ * instead of a generic "try again".
  */
 export type AppInitError = 'keystore' | 'generic'
 
@@ -292,7 +295,8 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
             } catch (err) {
                 logger.error('App bootstrap failed', { error: err })
                 setInitError(
-                    err instanceof KeystoreHydrationError
+                    err instanceof KeystoreHydrationError ||
+                        err instanceof KeystoreMasterKeyError
                         ? 'keystore'
                         : 'generic',
                 )
