@@ -19,7 +19,7 @@ import {
     loadPatchedCrypto,
     type KeychainFake,
     type PatchedCrypto,
-} from '../__fixtures__/patchedKeystoreCrypto'
+} from './patchedKeystoreCrypto'
 
 const OLD_KEY = 'aa'.repeat(32)
 

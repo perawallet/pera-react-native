@@ -19,7 +19,7 @@ import {
     loadPatchedCrypto,
     type KeychainFake,
     type PatchedCrypto,
-} from '../__fixtures__/patchedKeystoreCrypto'
+} from './patchedKeystoreCrypto'
 
 const KEY = 'bb'.repeat(32)
 const TEE = 'app-secret-tee'
