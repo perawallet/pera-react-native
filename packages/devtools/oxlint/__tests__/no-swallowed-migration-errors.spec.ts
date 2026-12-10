@@ -279,6 +279,7 @@ describe('isMigrationSource', () => {
         ['C:\\repo\\packages\\migrate\\src\\migrate\\runMigration.ts', true],
         ['/repo/packages/migrate/src/__tests__/runMigration.spec.ts', false],
         ['/repo/packages/migrate/src/__fixtures__/blob.ts', false],
+        ['/repo/packages/migrate/src/legacyFixture.ts', false],
         ['/repo/packages/migrate/src/a.spec.ts', false],
         ['/repo/packages/migrate/src/a.test.tsx', false],
         ['/repo/packages/accounts/src/useAccounts.ts', false],

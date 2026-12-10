@@ -88,6 +88,26 @@ describe('findSwallowedErrors', () => {
     })
 })
 
+describe('findSwallowedErrors markers', () => {
+    it('reads a marked line the same with CRLF endings as with LF', () => {
+        const text =
+            'let a = try? readX() // allow-swallow: optional\nlet b = 1\n'
+
+        expect(findSwallowedErrors(text, 'swift')).toEqual([])
+        expect(
+            findSwallowedErrors(text.replace(/\n/g, '\r\n'), 'swift'),
+        ).toEqual([])
+    })
+
+    it('still reports a swallow whose marker text sits inside a string literal', () => {
+        const text = 'let s = "// allow-swallow: x"; let v = try? readX()\n'
+
+        expect(findSwallowedErrors(text, 'swift')).toEqual([
+            { line: 1, column: 40, kind: 'try-optional' },
+        ])
+    })
+})
+
 describe('maskCommentsAndStrings', () => {
     it('keeps length and newlines while blanking comments and string contents', () => {
         const text = [

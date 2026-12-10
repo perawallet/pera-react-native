@@ -77,7 +77,7 @@ const parseIds = (raw: Optional<string>): string[] => {
             ? parsed.filter((id): id is string => typeof id === 'string')
             : []
     } catch {
-        // allow-swallow: a corrupt note reads as no ids, and the next `record` overwrites it, losing the ids it held
+        // allow-swallow: a corrupt note reads as no ids, and the next `record` or `forget` rewrites it from that
         // Unlike the unreadable-note branch below this does not preserve the
         // note, so a truncated one (`["cred-a","cred-b`) loses the ids it held.
         return []
@@ -103,7 +103,7 @@ export const createDeclinedRegister = (store: NoteStore): DeclinedRegister => {
         try {
             return { ok: true, raw: store.getString(noteKey(module)) }
         } catch (error) {
-            // allow-swallow: returned as `{ ok: false }`, which every caller branches on
+            // allow-swallow: returned as `{ ok: false }`; `read` logs it and then reports no ids
             return { ok: false, error }
         }
     }

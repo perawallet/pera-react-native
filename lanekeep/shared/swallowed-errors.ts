@@ -81,6 +81,8 @@ export const SWALLOW_MESSAGES: Record<SwallowKind, string> = {
 const MASKED_SPAN =
     /\/\/[^\n]*|\/\*[\s\S]*?\*\/|(#+)"[\s\S]*?"\1|"""(?:\\[\s\S]|[^\\])*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\u[0-9a-fA-F]{4}|\\.|[^'\\\n])'/g
 
+const LINE_MARKER = new RegExp(`^//\\s*${ALLOW_SWALLOW_MARKER}([^\\r\\n]*)`)
+
 const blank = (text: string): string => text.replace(/[^\n]/g, ' ')
 
 /** Same length and newlines as `text`, with comments and string contents blanked and quotes kept. */
@@ -172,7 +174,6 @@ export const findSwallowedErrors = (
     for (let i = 0; i < masked.length; i++) {
         if (masked.charAt(i) === '\n') lineStarts.push(i + 1)
     }
-    const originalLines = text.split('\n')
     const locate = (index: number): { line: number; column: number } => {
         let low = 0
         let high = lineStarts.length - 1
@@ -182,6 +183,17 @@ export const findSwallowedErrors = (
             else high = mid - 1
         }
         return { line: low + 1, column: index - (lineStarts[low] ?? 0) + 1 }
+    }
+
+    // Matched against real line comments only, so a marker inside a string
+    // literal does not suppress a finding.
+    const reasons = new Map<number, string>()
+    for (const match of text.matchAll(MASKED_SPAN)) {
+        if (!match[0].startsWith('//')) continue
+        const marker = LINE_MARKER.exec(match[0])
+        if (marker !== null) {
+            reasons.set(locate(match.index).line, marker[1] ?? '')
+        }
     }
 
     const hits: { index: number; kind: SwallowKind }[] = []
@@ -215,12 +227,10 @@ export const findSwallowedErrors = (
     const findings: SwallowFinding[] = []
     for (const { index, kind } of hits) {
         const { line, column } = locate(index)
-        const marker = new RegExp(`//\\s*${ALLOW_SWALLOW_MARKER}(.*)$`).exec(
-            originalLines[line - 1] ?? '',
-        )
-        if (marker === null) {
+        const reason = reasons.get(line)
+        if (reason === undefined) {
             findings.push({ line, column, kind })
-        } else if (!/\p{L}/u.test(marker[1] ?? '')) {
+        } else if (!/\p{L}/u.test(reason)) {
             findings.push({ line, column, kind: 'missing-reason' })
         }
     }

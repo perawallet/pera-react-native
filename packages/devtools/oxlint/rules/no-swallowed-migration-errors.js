@@ -62,6 +62,7 @@ export const isMigrationSource = filename => {
     const file = normalize(filename)
     if (/\/(__tests__|__fixtures__)\//.test(file)) return false
     if (/\.(spec|test)\.[^/]+$/.test(file)) return false
+    if (/\/[^/]*Fixture[^/]*$/.test(file)) return false
     if (MIGRATION_LINT_LOCKED_FILES.some(entry => atEntry(file, entry))) {
         return false
     }
