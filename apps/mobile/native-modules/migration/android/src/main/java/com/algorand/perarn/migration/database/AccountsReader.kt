@@ -11,6 +11,7 @@
  */
 package com.algorand.perarn.migration.database
 
+import com.algorand.perarn.migration.accounts.LegacySecretRef
 import com.algorand.perarn.migration.bridge.LegacyRead
 import com.algorand.perarn.migration.bridge.valueOrNull
 import com.algorand.perarn.migration.encryption.AesKeystoreDecryptor
@@ -116,6 +117,43 @@ internal class AccountsReader(
                     ),
                 )
             }
+        }
+
+    /**
+     * The secret-bearing rows, named the way JS names its secrets and read without decrypting them. A row with no
+     * ciphertext holds no secret, matching a read that comes back absent. Rows that could not be named are in `skipped`.
+     */
+    fun readSecretRowRefs(): LegacyRead<ReadRows<LegacySecretRef>> =
+        openLegacyDatabaseReadOnly(coordinator, AddressDbMigrations.PLAN) { db ->
+            val reads = listOf(
+                db.readRows<LegacySecretRef>(
+                    "algo_25",
+                    "SELECT $COLUMN_ALGO_ADDRESS FROM algo_25 WHERE $COLUMN_ENCRYPTED_SECRET_KEY IS NOT NULL",
+                ) { c ->
+                    LegacySecretRef.AccountKey(c.optString(COLUMN_ALGO_ADDRESS) ?: return@readRows null)
+                },
+                db.readRows<LegacySecretRef>(
+                    "hd_seeds",
+                    "SELECT $COLUMN_SEED_ID FROM hd_seeds WHERE $COLUMN_ENCRYPTED_ENTROPY IS NOT NULL",
+                ) { c ->
+                    LegacySecretRef.HdWallet(c.optInt(COLUMN_SEED_ID)?.toString() ?: return@readRows null)
+                },
+                db.readRows<LegacySecretRef>(
+                    "hd_keys",
+                    "SELECT $COLUMN_SEED_ID, $COLUMN_ALGO_ADDRESS FROM hd_keys WHERE $COLUMN_ENCRYPTED_PRIVATE_KEY IS NOT NULL",
+                ) { c ->
+                    LegacySecretRef.HdAddressKey(
+                        walletId = c.optInt(COLUMN_SEED_ID)?.toString() ?: return@readRows null,
+                        address = c.optString(COLUMN_ALGO_ADDRESS) ?: return@readRows null,
+                    )
+                },
+            )
+            LegacyRead.Read(
+                ReadRows(
+                    reads.flatMap { it.valueOrNull()?.rows.orEmpty() },
+                    reads.sumOf { it.valueOrNull()?.skipped ?: 0 },
+                ),
+            )
         }
 
     fun readNoAuthAddresses(): LegacyRead<ReadRows<String>> =
