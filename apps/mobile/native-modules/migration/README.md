@@ -53,6 +53,10 @@ quote key material.
   and a pre-6 blob that does not parse as JSON is `failed`/`corrupt`; a blob with unparseable entries
   reports the entries that parsed in `reads.android.preSixxAccounts` and the lost ones in
   `skippedAccountRows.preSixxBlob`.
+- The pre-6 blob counts toward `reads.accounts` only while `address_database` holds no account rows.
+  Pera 6 copied the blob into that database when it upgraded, and Keystore keys do not survive a
+  backup restore while preferences do, so a stale blob that no longer decrypts must not hold back the
+  whole import. A failed blob still holds back the wipe, which keeps the blob for anything only it holds.
 - The Tink keyset is read by `TinkAeadProvider.openExisting`, which parses the preference itself.
   `AndroidKeysetManager.Builder.build()` (tink-android 1.18) generates a Keystore master key and writes a
   fresh keyset when the preference is absent, so it is only reachable from `fixtures/`.

@@ -629,6 +629,23 @@ describe('wipeMigratedLegacyData', () => {
                 },
             ],
             [
+                'an Android pre-6 blob that could not be read',
+                {
+                    reads: {
+                        ...createLegacyReadReport('android', readValue(1)),
+                        android: {
+                            databases: [],
+                            preSixxAccounts: readFailed('undecryptable'),
+                            skippedAccountRows: {
+                                addressDatabase: 0,
+                                hdSeeds: 0,
+                                preSixxBlob: 0,
+                            },
+                        },
+                    },
+                },
+            ],
+            [
                 'Android rows the reader skipped',
                 {
                     reads: {
