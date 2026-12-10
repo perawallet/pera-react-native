@@ -46,12 +46,15 @@ This is the contract the kit is built to, not a description of code that exists:
    mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint (no
    `reportMigrationOutcome` call outside the runner files and the kit); each runner's spec.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at
-   the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which CI rejects
-   if a line changes or disappears. The hash covers the SQL file, the keystore preflight or repairs
-   module file, or a store's `<store>.v<n>.migration.ts` file. Inline store migrations that shipped
-   before the file convention and upstream `keystore-core` revisions are not hashed; the lock starts
-   with the next migration of each. A legacy-import step is fixed in place and re-run by bumping its
-   version in `stepVersions.ts`, so instead of a hash CI rejects a step-file change without a bump.
+   the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which
+   `pera/shipped-migrations-unchanged` holds the files to and `tools/check-migration-lock.mjs`
+   rejects a changed or removed line of, relative to a base ref. A released-version fixture is a
+   `fixture <path> <sha256>` line. The hash reads CRLF as LF and drops a leading licence block
+   comment, so the yearly header bump is not an edit. The hash covers the SQL file and the keystore
+   preflight or repairs module file. Store migrations (inline or `<store>.v<n>.migration.ts`) and
+   upstream `keystore-core` revisions are not covered by the rule. A legacy-import step is fixed in
+   place and re-run by bumping its version in `stepVersions.ts`, so instead of a hash CI rejects a
+   step-file change without a bump.
 6. **Every released persisted format has a fixture, and every key that signed before an upgrade
    signs after it.** Checked by: the harness, replaying from every release under "Decided questions".
 7. **The oldest bytes before an unreleased snapshot's migrations are on disk before any migration's
@@ -62,9 +65,12 @@ This is the contract the kit is built to, not a description of code that exists:
 8. **No event carries a secret, address, name, key id or raw error message.** Checked by: the closed
    event type (a type test); `pera/no-secret-in-logs`.
 
-The boot-time passes `resealLegacyMaterial`, `repairQuantumMaterial` and the passkey split run outside
-the ledger (`runKeystoreMaintenance` in `extensions/provider/src/singleton.ts`). They belong to
-`keystore` as `keystore-maintenance/<pass>`, are not locked, and their caller is their runner.
+The boot-time passes `resealLegacyMaterial`, `repairQuantumMaterial`, the passkey split and the
+master-key check run outside the ledger (`runKeystoreMaintenance` in
+`extensions/provider/src/singleton.ts`). They belong to `keystore` as `keystore-maintenance/<pass>`,
+are not locked, and their caller is their runner. The master-key check emits only when sealed
+material exists and no copy of the key reads: `deferred` with the read's reason, or `undecryptable`
+when no copy exists. It then fails the boot instead of showing accounts that cannot sign.
 
 ## Outcomes
 
@@ -167,7 +173,7 @@ Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`), which for a SQLite
 the newest bundled tag whatever the run did; `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;
 `legacy-import/<step>/v<step version>`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
-`keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair` or `passkey-split`.
+`keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair`, `passkey-split` or `master-key`.
 
 ### What never appears in an event
 
@@ -406,9 +412,12 @@ Every migration takes its id from code constants through `migrationId`, reads th
 and a fixture of the previous format, and never edits a shipped migration. Its runner emits the `run`
 event and advances the marker. Then, per mechanism:
 
-- **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`.
+- **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`, then
+  run `pnpm lock:migrations`.
 - **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it.
-- **Keystore:** append the next id to the module's array; a transient cause defers to next launch.
+- **Keystore:** append the next id to the module's array, format the new file (the formatter skips
+  `0*.ts` step files, so nothing else will), then run `pnpm lock:migrations`; a transient cause
+  defers to next launch.
 - **Legacy import step:** bump its version in `packages/migrate/src/migrate/stepVersions.ts`.
 
 ## Decided questions

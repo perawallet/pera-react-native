@@ -15,6 +15,8 @@
 import { describe, expect, test } from 'vitest'
 import {
     hasKeyMaterial,
+    hasSealedMaterial,
+    readMasterKeyStatus,
     runPasskeyCredentialSplit,
     writePasskeyCredential,
 } from '../maintenance.web'
@@ -28,6 +30,14 @@ describe('maintenance (web)', () => {
             split: [],
             normalized: [],
             failed: [],
+        })
+    })
+
+    test('has no sealed material and no master key to check', async () => {
+        expect(hasSealedMaterial()).toBe(false)
+        await expect(readMasterKeyStatus()).resolves.toEqual({
+            result: { status: 'absent' },
+            copyFaults: [],
         })
     })
 

@@ -21,14 +21,21 @@ import type { AppInitError } from '../../useAppBootstrap'
 import { useLaunchErrorSupport } from './useLaunchErrorSupport'
 import { useStyles } from './styles'
 
-const KEYSTORE_INIT_ERROR_KEYS: ErrorMessageKeys = {
-    titleKey: i18nKey('app.initialization_failed.keystore.title'),
-    bodyKey: i18nKey('app.initialization_failed.keystore.body'),
-}
-
-const GENERIC_INIT_ERROR_KEYS: ErrorMessageKeys = {
-    titleKey: i18nKey('app.initialization_failed.title'),
-    bodyKey: i18nKey('app.initialization_failed.body'),
+// A keystore-integrity failure recurs on every launch, so its copy doesn't
+// suggest restarting; a locked one clears once the device is unlocked.
+const INIT_ERROR_KEYS: Record<AppInitError, ErrorMessageKeys> = {
+    keystore: {
+        titleKey: i18nKey('app.initialization_failed.keystore.title'),
+        bodyKey: i18nKey('app.initialization_failed.keystore.body'),
+    },
+    'keystore-locked': {
+        titleKey: i18nKey('app.initialization_failed.keystore_locked.title'),
+        bodyKey: i18nKey('app.initialization_failed.keystore_locked.body'),
+    },
+    generic: {
+        titleKey: i18nKey('app.initialization_failed.title'),
+        bodyKey: i18nKey('app.initialization_failed.body'),
+    },
 }
 
 type LaunchErrorScreenProps = {
@@ -46,12 +53,7 @@ export const LaunchErrorScreen = ({
     const styles = useStyles()
     const { openSupport, hasOpenFailed } = useLaunchErrorSupport()
 
-    // A keystore-integrity failure recurs on every launch, so it gets copy
-    // that doesn't suggest restarting.
-    const errorKeys =
-        initError === 'keystore'
-            ? KEYSTORE_INIT_ERROR_KEYS
-            : GENERIC_INIT_ERROR_KEYS
+    const errorKeys = INIT_ERROR_KEYS[initError]
 
     return (
         <EmptyView

@@ -18,6 +18,9 @@
         "packages/core/src/api/generated/*",
         "apps/mobile/vendor/*",
         // Mirrors the config stored on Bitrise byte for byte, so a paste diffs cleanly.
-        ".bitrise/bitrise.yml"
+        ".bitrise/bitrise.yml",
+        // Locked in migrations.lock: a formatter upgrade that reflows one would fail lint with no allowed fix.
+        "extensions/provider/src/keystore/migrations/preflight/0*.ts",
+        "extensions/provider/src/keystore/migrations/repairs/0*.ts"
     ]
 }

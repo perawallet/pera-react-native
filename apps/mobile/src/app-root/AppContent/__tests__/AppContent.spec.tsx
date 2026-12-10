@@ -129,6 +129,16 @@ describe('AppContent without a surrounding theme', () => {
         ).toBeTruthy()
     })
 
+    it('tells a locked device to unlock and retry', () => {
+        mockInitError = 'keystore-locked'
+
+        render(<AppContent />)
+
+        expect(
+            screen.getByText('app.initialization_failed.keystore_locked.body'),
+        ).toBeTruthy()
+    })
+
     it('shows the support address once opening support has failed', () => {
         mockHasOpenFailed = true
 

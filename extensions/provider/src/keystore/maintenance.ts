@@ -14,12 +14,21 @@ import type { Key } from '@algorandfoundation/keystore-core'
 import {
     MATERIAL_PREFIX,
     METADATA_PREFIX,
+    MasterKeyNotFoundError,
     decode,
     destroyMasterKey,
     readMasterKey,
     storage as keystoreStorage,
 } from '@algorandfoundation/react-native-keystore'
-import { logger } from '@perawallet/wallet-core-shared'
+import {
+    logger,
+    readAbsent,
+    readFailed,
+    readValue,
+    type Nullable,
+    type ReadFailureReason,
+    type ReadResult,
+} from '@perawallet/wallet-core-shared'
 import {
     repairQuantumMaterial,
     type QuantumMaterialRepairResult,
@@ -107,6 +116,77 @@ export const runPasskeyCredentialSplit = (): Promise<PasskeySplitResult> =>
         subtle,
         masterKeyForRead: () => readMasterKey(),
     })
+
+/** Why a master-key copy, or the key as a whole, can't be used. `missing` means no copy exists. */
+export type MasterKeyFault = 'missing' | ReadFailureReason
+
+export type MasterKeyStatus = {
+    readonly result: ReadResult<true>
+    /** The fault of each copy the read gave up on, in read order. */
+    readonly copyFaults: readonly MasterKeyFault[]
+}
+
+/** Whether any sealed `m/` record is in keystore storage. */
+export const hasSealedMaterial = (): boolean =>
+    keystoreStorage.getAllKeys().some(key => key.startsWith(MATERIAL_PREFIX))
+
+// Codes follow the migration native module's Keychain mapping.
+const KEYCHAIN_CODE_FAULTS = new Map<string, MasterKeyFault>([
+    ['-25308', 'locked'],
+    ['-128', 'locked'],
+    ['-25293', 'locked'],
+    ['-34018', 'unavailable'],
+    ['-25243', 'unavailable'],
+    ['-25291', 'unavailable'],
+    ['-26275', 'corrupt'],
+    ['E_CRYPTO_FAILED', 'undecryptable'],
+    ['E_KEYSTORE_ACCESS_ERROR', 'unavailable'],
+])
+
+// Reads only the `code`, so a raw Keychain message can never reach a report.
+const keychainFault = (error: unknown): MasterKeyFault => {
+    if (error instanceof MasterKeyNotFoundError) return 'missing'
+    const code = (error as Nullable<{ code?: unknown }>)?.code
+    return (
+        (typeof code === 'string' && KEYCHAIN_CODE_FAULTS.get(code)) ||
+        'unknown'
+    )
+}
+
+// Duck-typed: the patched read throws an `AggregateError` when it gave up on every copy.
+const nestedErrors = (error: unknown): readonly unknown[] | undefined => {
+    const errors = (error as Nullable<{ errors?: unknown }>)?.errors
+    return Array.isArray(errors) ? errors : undefined
+}
+
+const failureReason = (
+    faults: readonly MasterKeyFault[],
+): ReadFailureReason => {
+    if (faults.includes('locked')) return 'locked'
+    return faults.find(fault => fault !== 'missing') ?? 'unknown'
+}
+
+/**
+ * Reads the master key only to learn whether it can be read, and zeroes it
+ * before returning. Never mints one: it calls `readMasterKey` and nothing else.
+ */
+export const readMasterKeyStatus = async (): Promise<MasterKeyStatus> => {
+    let masterKey: Uint8Array
+    try {
+        masterKey = await readMasterKey()
+    } catch (error) {
+        if (error instanceof MasterKeyNotFoundError) {
+            return { result: readAbsent(), copyFaults: ['missing'] }
+        }
+        const copyFaults = (nestedErrors(error) ?? [error]).map(keychainFault)
+        return {
+            result: readFailed(failureReason(copyFaults)),
+            copyFaults,
+        }
+    }
+    masterKey.fill(0)
+    return { result: readValue(true), copyFaults: [] }
+}
 
 /** Whether `id` has sealed material of its own under `m/<id>`. */
 export const hasKeyMaterial = (id: string): boolean =>

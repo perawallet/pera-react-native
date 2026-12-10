@@ -27,6 +27,14 @@ const mocks = vi.hoisted(() => {
             this.failedIds = failedIds
         }
     }
+    class KeystoreMasterKeyError extends Error {
+        readonly reason: string
+        constructor(reason: string) {
+            super(`keystore master key unreadable: ${reason}`)
+            this.name = 'KeystoreMasterKeyError'
+            this.reason = reason
+        }
+    }
     const bindMigrationOutcomeSink = vi.fn()
     const provider = {
         initialize: vi.fn(),
@@ -57,6 +65,7 @@ const mocks = vi.hoisted(() => {
         provider,
         bindMigrationOutcomeSink,
         KeystoreHydrationError,
+        KeystoreMasterKeyError,
         runKeystoreMaintenance: vi.fn(),
         getProvider: vi.fn(() => provider),
         initializeDatabase: vi.fn(),
@@ -91,6 +100,7 @@ vi.mock('@perawallet/wallet-extension-provider', () => ({
     runKeystoreMaintenance: mocks.runKeystoreMaintenance,
     getProvider: mocks.getProvider,
     KeystoreHydrationError: mocks.KeystoreHydrationError,
+    KeystoreMasterKeyError: mocks.KeystoreMasterKeyError,
 }))
 
 vi.mock('@perawallet/wallet-core-database', () => ({
@@ -454,6 +464,46 @@ describe('useAppBootstrap', () => {
 
         expect(result.current.bootstrapped).toBe(false)
         expect(result.current.initError).toBe('keystore')
+    })
+
+    it('reports a keystore initError when sealed records have no readable master key', async () => {
+        mocks.runKeystoreMaintenance.mockRejectedValue(
+            new mocks.KeystoreMasterKeyError('missing'),
+        )
+        const { result } = renderHook(() => useAppBootstrap())
+
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(false)
+        expect(result.current.initError).toBe('keystore')
+    })
+
+    it('boots on retry once the master key reads again', async () => {
+        mocks.runKeystoreMaintenance
+            .mockRejectedValueOnce(new mocks.KeystoreMasterKeyError('locked'))
+            .mockResolvedValue({
+                repair: { repaired: 0, failed: 0 },
+                passkeySplit: { split: [], normalized: [], failed: [] },
+                failedDecodeIds: [],
+            })
+        const { result } = renderHook(() => useAppBootstrap())
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+        expect(result.current.initError).toBe('keystore-locked')
+
+        await act(async () => {
+            result.current.retryBootstrap()
+        })
+        await act(async () => {
+            await vi.runAllTimersAsync()
+        })
+
+        expect(result.current.bootstrapped).toBe(true)
+        expect(result.current.initError).toBeNull()
+        expect(mocks.runKeystoreMaintenance).toHaveBeenCalledTimes(2)
     })
 
     // Records skipped by the reconcile still hydrate fine this session but
