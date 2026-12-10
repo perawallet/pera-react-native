@@ -45,9 +45,12 @@ This is the contract the kit is built to, not a description of code that exists:
    mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint (no
    `reportMigrationOutcome` call outside the runner files and the kit); each runner's spec.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at
-   the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which CI rejects
-   if a line changes or disappears. The hash covers the SQL file, the keystore preflight or repairs
-   module file, or a store's `<store>.v<n>.migration.ts` file. Inline store migrations that shipped
+   the repository root, one `<mechanism> <migrationId> <sha256>` line per migration, which
+   `pera/shipped-migrations-unchanged` holds the files to and `tools/check-migration-lock.mjs`
+   rejects a changed or removed line of, relative to a base ref. A released-version fixture is a
+   `fixture <path> <sha256>` line. The hash reads CRLF as LF and drops a leading licence block
+   comment, so the yearly header bump is not an edit. The hash covers the SQL file, the keystore
+   preflight or repairs module file, or a store's `<store>.v<n>.migration.ts` file. Inline store migrations that shipped
    before the file convention and upstream `keystore-core` revisions are not hashed; the lock starts
    with the next migration of each. A legacy-import step is fixed in place and re-run by bumping its
    version in `stepVersions.ts`, so instead of a hash CI rejects a step-file change without a bump.
@@ -359,9 +362,9 @@ Every migration takes its id from code constants through `migrationId`, reads th
 and a fixture of the previous format, and never edits a shipped migration. Its runner emits the `run`
 event and advances the marker. Then, per mechanism:
 
-- **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`.
+- **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`, then run `pnpm lock:migrations`.
 - **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it.
-- **Keystore:** append the next id to the module's array; a transient cause defers to next launch.
+- **Keystore:** append the next id to the module's array, then run `pnpm lock:migrations`; a transient cause defers to next launch.
 - **Legacy import step:** bump its version in `packages/migrate/src/migrate/stepVersions.ts`.
 
 ## Decided questions
