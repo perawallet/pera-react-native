@@ -668,7 +668,7 @@ describe('0002-lift-nested-material', () => {
             if (!key.startsWith('k/')) set(key, value)
         }
         vi.spyOn(logger, 'debug').mockImplementation(() => {
-            throw new Error('LogBox is not ready')
+            throw new Error('logger is not ready')
         })
 
         await expect(

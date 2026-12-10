@@ -117,6 +117,26 @@ describe('createMigrationOutcomeSink', () => {
         })
     })
 
+    it('records a non-fatal for an applied event that could not decode a record', () => {
+        const { crashReporting, analytics } = makeServices()
+
+        createMigrationOutcomeSink(
+            crashReporting,
+            analytics,
+        )({
+            ...applied,
+            mechanism: 'persisted-store',
+            migrationId: migrationId('accounts-store/v7'),
+            counts: { seen: 3, failed: 1 },
+        })
+
+        expect(crashReporting.recordNonFatalError).toHaveBeenCalledOnce()
+        expect(analytics.logEvent).toHaveBeenCalledWith(
+            'migration_outcome',
+            expect.objectContaining({ seen: 3, failed: 1 }),
+        )
+    })
+
     it('sends only the named keys for an event cast with extras', () => {
         const { crashReporting, analytics } = makeServices()
         const smuggled = {

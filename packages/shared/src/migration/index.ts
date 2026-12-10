@@ -11,6 +11,7 @@
  */
 
 export * from './outcome-reporter'
+export * from './persisted-store-run'
 export * from './read-result'
 export * from './snapshot'
 export * from './verified-delete'

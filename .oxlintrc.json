@@ -439,6 +439,10 @@
     {
       "files": ["extensions/provider/src/singleton.ts"],
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["assertMasterKeyReadable"] }] }
+    },
+    {
+      "files": ["extensions/platform-react-native/src/services/key-value-file-integrity.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportKeyValueFileIntegrity"] }] }
     }
   ]
 }

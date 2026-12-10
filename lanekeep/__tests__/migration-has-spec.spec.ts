@@ -78,12 +78,16 @@ describe('pera/migration-has-spec', () => {
             [`${MIGRATE}/bad/typeonly.ts`]: source,
             [`${MIGRATE}/bad/__tests__/typeonly.spec.ts`]:
                 "import type { T } from '../typeonly'\n",
+            [`${MIGRATE}/bad/inlinetype.ts`]: source,
+            [`${MIGRATE}/bad/__tests__/inlinetype.spec.ts`]:
+                "import { type T, type U as V } from '../inlinetype'\n",
             [`${MIGRATE}/bad/sub/parent.ts`]: source,
             [`${MIGRATE}/bad/__tests__/parent.spec.ts`]:
                 "import { run } from '../sub/parent'\n",
         })
 
         expect(found).toEqual([
+            `${MIGRATE}/bad/inlinetype.ts:1`,
             `${MIGRATE}/bad/mocked.ts:1`,
             `${MIGRATE}/bad/none.ts:1`,
             `${MIGRATE}/bad/sub/parent.ts:1`,

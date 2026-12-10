@@ -18,14 +18,9 @@ import { logger } from '@perawallet/wallet-core-shared'
  * booting, and since the ledger only writes after `up` resolves, the same
  * failure would re-run and re-fail on every subsequent launch. A diagnostic
  * `logger.debug` on the way to that resolution must uphold the same
- * constraint: it cannot itself throw. It writes through `console.warn`, which
- * is not contractually total — React Native reassigns it in dev builds only
- * (`LogBox.js:112`, inside the `if (__DEV__)` at `:66`; the release `else` at
- * `:267` never touches `console`), and that dev replacement calls `String(args[0])` and
- * `originalConsoleWarn` outside its own `try` (`registerWarning`, `:243`/`:247`
- * vs the `try` at `:250`). Line numbers are `react-native@0.88.0`. Independent
- * of build, a thrown non-`Error` value with a throwing
- * `toString`/`Symbol.toPrimitive` makes `String(error)` throw.
+ * constraint: it cannot itself throw. The logger is not contractually total (a
+ * throwing console or context getter), and a thrown non-`Error` value with a
+ * throwing `toString`/`Symbol.toPrimitive` makes `String(error)` throw.
  *
  * `error.message` goes through `String` for the same reason: it is a writable
  * own property, so the `string` return type is no runtime guarantee, and every

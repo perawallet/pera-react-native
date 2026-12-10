@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import { describe, test, expect, beforeEach, vi } from 'vitest'
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
 import { act } from '@testing-library/react'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import type { AccountChains, WalletAccount } from '../../models'
@@ -770,7 +770,16 @@ describe('useAccountsStore', () => {
                     version,
                 )
 
-                expect(migrated).toStrictEqual(migratedState)
+                expect(migrated).toStrictEqual({
+                    ...migratedState,
+                    preservedRecords: [
+                        {
+                            raw: JSON.stringify(records[3]),
+                            storedVersion: version,
+                            reason: 'undecodable',
+                        },
+                    ],
+                })
                 for (const record of records) {
                     expect(
                         fake.adapter.decodeLegacyRecord,
@@ -1137,6 +1146,357 @@ describe('useAccountsStore', () => {
             expect(second.useAccountsStore.getState().selectedAccountId).toBe(
                 firstState.selectedAccountId,
             )
+            expect(second.useAccountsStore.getState().preservedRecords).toEqual(
+                firstState.preservedRecords,
+            )
+        })
+
+        describe('records the migration cannot carry over intact', () => {
+            // The reporter's buffer lives in the shared package, which
+            // `vi.resetModules` does not reload: earlier tests' events wait in it.
+            beforeEach(async () => {
+                const { setMigrationOutcomeSink } =
+                    await import('@perawallet/wallet-core-shared')
+                setMigrationOutcomeSink(() => {})
+            })
+
+            afterEach(async () => {
+                const { setMigrationOutcomeSink } =
+                    await import('@perawallet/wallet-core-shared')
+                setMigrationOutcomeSink(null)
+            })
+
+            const decodable = {
+                id: 'a',
+                name: 'Alpha',
+                address: 'A-ADDR',
+                keyPairId: 'k-a',
+            }
+            const downgraded = {
+                id: 'd',
+                address: 'D-ADDR',
+                keyPairId: 'k-d',
+                downgrade: true,
+            }
+            const undecodable = { id: 'u', somethingElse: true }
+            const payloadOf = (accounts: unknown[], version = 3) =>
+                JSON.stringify({
+                    state: {
+                        accounts,
+                        sortMode: 'manual',
+                        manualAccountOrder: [],
+                    },
+                    version,
+                })
+
+            test('keeps the stored blob, both records and the counts, and surfaces the downgraded account', async () => {
+                const persisted = payloadOf([
+                    decodable,
+                    downgraded,
+                    undecodable,
+                ])
+                getProvider().keyValueStorage.setItem(STORE_KEY, persisted)
+                const module = await loadStore()
+                const {
+                    readSnapshot,
+                    setMigrationOutcomeSink,
+                    snapshotKeyFor,
+                } = await import('@perawallet/wallet-core-shared')
+                const sink = vi.fn()
+                setMigrationOutcomeSink(sink)
+
+                await module.rehydrateAccountsStore()
+
+                const expectedRecords = [
+                    {
+                        raw: JSON.stringify(downgraded),
+                        storedVersion: 3,
+                        reason: 'downgraded',
+                        accountId: 'd',
+                    },
+                    {
+                        raw: JSON.stringify(undecodable),
+                        storedVersion: 3,
+                        reason: 'undecodable',
+                    },
+                ]
+                const snapshot = readSnapshot(
+                    getProvider().keyValueStorage,
+                    snapshotKeyFor(STORE_KEY),
+                )
+                expect(snapshot).toMatchObject({
+                    status: 'read',
+                    value: { entries: { [STORE_KEY]: persisted } },
+                })
+                expect(
+                    module.useAccountsStore.getState().preservedRecords,
+                ).toEqual(expectedRecords)
+                expect(
+                    JSON.parse(
+                        getProvider().keyValueStorage.getItem(
+                            STORE_KEY,
+                        ) as string,
+                    ).state.preservedRecords,
+                ).toEqual(expectedRecords)
+                expect(
+                    module.useAccountsStore
+                        .getState()
+                        .accounts.map(a => [a.id, a.custody.kind]),
+                ).toEqual([
+                    ['a', 'local'],
+                    ['d', 'watch'],
+                ])
+                const { accountIdsNeedingAttention } =
+                    await import('../preservedRecords')
+                expect(
+                    accountIdsNeedingAttention(
+                        module.useAccountsStore.getState(),
+                    ),
+                ).toEqual(['d'])
+                expect(
+                    sink.mock.calls
+                        .map(([event]) => event)
+                        .filter(event => event.operation === 'run'),
+                ).toEqual([
+                    {
+                        mechanism: 'persisted-store',
+                        migrationId: 'accounts-store/v7',
+                        operation: 'run',
+                        outcome: 'applied',
+                        counts: { seen: 3, downgraded: 1, failed: 1 },
+                    },
+                ])
+            })
+
+            test('keeps every record when none decodes', async () => {
+                getProvider().keyValueStorage.setItem(
+                    STORE_KEY,
+                    payloadOf([undecodable, { id: 'v', other: 1 }]),
+                )
+                const module = await loadStore()
+                const { setMigrationOutcomeSink } =
+                    await import('@perawallet/wallet-core-shared')
+                const sink = vi.fn()
+                setMigrationOutcomeSink(sink)
+
+                await module.rehydrateAccountsStore()
+
+                const state = module.useAccountsStore.getState()
+                expect(state.accounts).toEqual([])
+                expect(state.preservedRecords.map(r => r.reason)).toEqual([
+                    'undecodable',
+                    'undecodable',
+                ])
+                expect(sink).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        counts: { seen: 2, downgraded: 0, failed: 2 },
+                    }),
+                )
+            })
+
+            test.each([0, 1])(
+                'keeps a v%s entry as it was persisted, custody fields included, and a null entry',
+                async version => {
+                    const stale = {
+                        ...undecodable,
+                        custody: { kind: 'watch' },
+                        provenance: { kind: 'stale' },
+                    }
+                    getProvider().keyValueStorage.setItem(
+                        STORE_KEY,
+                        payloadOf([decodable, null, stale], version),
+                    )
+                    const module = await loadStore()
+
+                    await module.rehydrateAccountsStore()
+
+                    expect(
+                        module.useAccountsStore.getState().preservedRecords,
+                    ).toEqual([
+                        {
+                            raw: 'null',
+                            storedVersion: version,
+                            reason: 'undecodable',
+                        },
+                        {
+                            raw: JSON.stringify(stale),
+                            storedVersion: version,
+                            reason: 'undecodable',
+                        },
+                    ])
+                    expect(
+                        module.useAccountsStore
+                            .getState()
+                            .accounts.map(a => a.id),
+                    ).toEqual(['a'])
+                },
+            )
+
+            test('carries the preserved records through a later migration of the same store', async () => {
+                const preserved = {
+                    raw: JSON.stringify(undecodable),
+                    storedVersion: 3,
+                    reason: 'undecodable',
+                }
+                getProvider().keyValueStorage.setItem(
+                    STORE_KEY,
+                    JSON.stringify({
+                        state: {
+                            accounts: [],
+                            preservedRecords: [preserved],
+                        },
+                        version: 6,
+                    }),
+                )
+                const module = await loadStore()
+                const { setMigrationOutcomeSink } =
+                    await import('@perawallet/wallet-core-shared')
+                const sink = vi.fn()
+                setMigrationOutcomeSink(sink)
+
+                await module.rehydrateAccountsStore()
+
+                expect(
+                    module.useAccountsStore.getState().preservedRecords,
+                ).toEqual([preserved])
+                expect(sink).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        counts: { seen: 0, downgraded: 0, failed: 0 },
+                    }),
+                )
+            })
+        })
+    })
+
+    describe('a failed hydration', () => {
+        afterEach(() => {
+            vi.restoreAllMocks()
+        })
+
+        const heldAccount = {
+            id: 'held',
+            name: 'Held',
+            custody: { kind: 'watch' },
+            chains: {
+                algorand: {
+                    address: 'HELD-ADDR',
+                    enabledAt: 0,
+                    enabledBy: 'created',
+                },
+            },
+        }
+        const persisted = JSON.stringify({
+            state: {
+                accounts: [heldAccount],
+                selectedAccountId: 'held',
+                sortMode: 'manual',
+                manualAccountOrder: ['held'],
+                launchAccountMode: 'lastUsed',
+                launchAccountId: null,
+                authorities: {},
+                unscopedAuthorities: {},
+            },
+            version: 7,
+        })
+        let isReadable: boolean
+        const loadUnreadable = async () => {
+            const kv = getProvider().keyValueStorage
+            kv.setItem(STORE_KEY, persisted)
+            isReadable = false
+            const read = kv.getItem
+            vi.spyOn(kv, 'getItem').mockImplementation(key => {
+                if (key === STORE_KEY && !isReadable) {
+                    throw new Error('locked')
+                }
+                return read(key)
+            })
+            const module = await loadStore()
+            const errors = await import('../../errors')
+            await module.rehydrateAccountsStore()
+            return { module, errors, kv }
+        }
+
+        test('refuses to add an account, leaving the state and the stored blob untouched', async () => {
+            const { module, errors, kv } = await loadUnreadable()
+            const setItem = vi.spyOn(kv, 'setItem')
+
+            expect(module.isAccountsStoreWriteBlocked()).toBe(true)
+            expect(() =>
+                module.useAccountsStore
+                    .getState()
+                    .addAccount(account('watch', 'NEW-ADDR')),
+            ).toThrow(errors.AccountsStorageUnavailableError)
+            expect(module.useAccountsStore.getState().accounts).toEqual([])
+            expect(setItem).not.toHaveBeenCalled()
+            isReadable = true
+            expect(kv.getItem(STORE_KEY)).toBe(persisted)
+        })
+
+        test('still lets a list shrink or reorder', async () => {
+            const { module } = await loadUnreadable()
+            const existing = account('watch', 'OLD-ADDR')
+            module.useAccountsStore.setState({ accounts: [existing] })
+
+            module.useAccountsStore.getState().setAccounts([])
+
+            expect(module.useAccountsStore.getState().accounts).toEqual([])
+        })
+
+        test('ensureAccountsWritable retries the read, brings the accounts back, and lets the next add persist', async () => {
+            const { module, kv } = await loadUnreadable()
+            isReadable = true
+
+            await module.ensureAccountsWritable()
+
+            expect(module.isAccountsStoreWriteBlocked()).toBe(false)
+            expect(
+                module.useAccountsStore.getState().accounts.map(a => a.id),
+            ).toEqual(['held'])
+            const added = account('watch', 'NEW-ADDR')
+            module.useAccountsStore.getState().addAccount(added)
+            expect(
+                JSON.parse(kv.getItem(STORE_KEY) as string).state.accounts,
+            ).toEqual([
+                expect.objectContaining({ id: 'held' }),
+                expect.objectContaining({ id: added.id }),
+            ])
+        })
+
+        test('ensureAccountsWritable rejects when the retry cannot read either', async () => {
+            const { module, errors } = await loadUnreadable()
+
+            await expect(
+                module.ensureAccountsWritable(),
+            ).rejects.toBeInstanceOf(errors.AccountsStorageUnavailableError)
+            expect(module.isAccountsStoreWriteBlocked()).toBe(true)
+        })
+
+        test('ensureAccountsWritable resolves at once when nothing failed', async () => {
+            getProvider().keyValueStorage.setItem(STORE_KEY, persisted)
+            const module = await loadStore()
+            await module.rehydrateAccountsStore()
+
+            await expect(
+                module.ensureAccountsWritable(),
+            ).resolves.toBeUndefined()
+        })
+
+        test('is blocked by a hydration whose migrated state could not be written back', async () => {
+            const kv = getProvider().keyValueStorage
+            kv.setItem(
+                STORE_KEY,
+                JSON.stringify({ state: { accounts: [] }, version: 6 }),
+            )
+            const write = kv.setItem
+            vi.spyOn(kv, 'setItem').mockImplementation((key, value) => {
+                if (key === STORE_KEY) throw new Error('disk full')
+                return write(key, value)
+            })
+            const module = await loadStore()
+
+            await module.rehydrateAccountsStore()
+
+            expect(module.isAccountsStoreWriteBlocked()).toBe(true)
         })
     })
 

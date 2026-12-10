@@ -685,6 +685,22 @@ describe('step-version health logging', () => {
             ])
         })
 
+        it('skips every pending extras step as waiting-on-step when the loop throws', async () => {
+            mockedRunMigrationLoop.mockRejectedValue(new Error('kms exploded'))
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(extrasEvents()).toEqual(
+                EXTRAS_STEPS.map(step => ({
+                    mechanism: 'legacy-import',
+                    migrationId: stepId(step),
+                    operation: 'run',
+                    outcome: 'skipped',
+                    reason: 'waiting-on-step',
+                })),
+            )
+        })
+
         it('fails with full counts when an account failed to import', async () => {
             mockedRunMigrationLoop.mockResolvedValue({
                 imported: 2,

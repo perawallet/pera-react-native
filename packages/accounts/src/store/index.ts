@@ -12,6 +12,7 @@
 
 export * from './store'
 export * from './backfillAccountRecords'
+export { accountIdsNeedingAttention } from './preservedRecords'
 export * from './pendingAccountCreation'
 export * from './pendingImportMnemonic'
 export * from './accountChainState'

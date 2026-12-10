@@ -62,9 +62,9 @@ export type MigrationRunResult = {
 }
 
 /**
- * The recorded, target and pending versions a support case needs to answer
- * why a user's data did not come across. A storage read failing here must
- * never turn an already-decided outcome into a rejection.
+ * The recorded, target and pending versions, for a developer reading a debug
+ * log. A storage read failing here must never turn an already-decided outcome
+ * into a rejection.
  */
 const logStepVersions = async (migration: MigrationService): Promise<void> => {
     try {
@@ -299,6 +299,10 @@ const runMigrationWithLegacyData = async (
                 { outcome: 'failed', reason: 'threw' },
                 { seen },
             )
+            reportImportSteps(pendingExtras, {
+                outcome: 'skipped',
+                reason: 'waiting-on-step',
+            })
             await logStepVersions(migration)
             return {
                 completed: false,

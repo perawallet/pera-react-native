@@ -98,10 +98,10 @@ describe('createDeclinedRegister', () => {
     // with the migration ledger itself, so a failing write here usually means
     // the ledger's own write fails right after — reported failed, not
     // applied, and re-run next launch. The log is the fallback for the case
-    // where it isn't: `logger.debug` reaches at most Metro in dev, which
-    // never reaches a user in the field.
+    // where it isn't: `logger.debug` reaches at most Metro when debug logging is
+    // enabled, which never reaches a user in the field.
     it('does not throw, and logs both the ids and the error, when the ledger write fails', () => {
-        const consoleWarn = vi
+        const loggerDebug = vi
             .spyOn(logger, 'debug')
             .mockImplementation(() => {})
         const throwingStore: NoteStore = {
@@ -117,8 +117,8 @@ describe('createDeclinedRegister', () => {
                 'cred-zzy2',
             ]),
         ).not.toThrow()
-        expect(consoleWarn).toHaveBeenCalledOnce()
-        const message = consoleWarn.mock.calls[0][0] as string
+        expect(loggerDebug).toHaveBeenCalledOnce()
+        const message = loggerDebug.mock.calls[0][0] as string
         expect(message).toContain('ledger write failed')
         expect(message).not.toContain('could not read')
         expect(message).toContain(MODULE)
@@ -127,12 +127,12 @@ describe('createDeclinedRegister', () => {
         expect(message).toContain('MMKV ledger write failure')
     })
 
-    // A `logger.debug` that itself throws (RN's LogBox patches it) must not
+    // A `logger.debug` that itself throws must not
     // escape `record` either — the swallowing handler would otherwise become
     // exactly the unguarded call it exists to prevent.
     it('does not throw when logger.debug itself throws during the write-failure log', () => {
         vi.spyOn(logger, 'debug').mockImplementation(() => {
-            throw new Error('LogBox is not ready')
+            throw new Error('logger is not ready')
         })
         const throwingStore: NoteStore = {
             getString: () => undefined,
@@ -175,7 +175,7 @@ describe('createDeclinedRegister', () => {
     // have been recoverable. Skipping the write entirely, and logging, is
     // the safer failure mode.
     it('does not throw, does not write, and logs both the ids and the error, when the ledger read fails inside record', () => {
-        const consoleWarn = vi
+        const loggerDebug = vi
             .spyOn(logger, 'debug')
             .mockImplementation(() => {})
         let setCalls = 0
@@ -195,8 +195,8 @@ describe('createDeclinedRegister', () => {
             ]),
         ).not.toThrow()
         expect(setCalls).toBe(0)
-        expect(consoleWarn).toHaveBeenCalledOnce()
-        const message = consoleWarn.mock.calls[0][0] as string
+        expect(loggerDebug).toHaveBeenCalledOnce()
+        const message = loggerDebug.mock.calls[0][0] as string
         expect(message).toContain('could not read the ledger')
         expect(message).not.toContain('ledger write failed')
         expect(message).toContain(MODULE)
@@ -210,7 +210,7 @@ describe('createDeclinedRegister', () => {
     // under test.
     it('does not throw when logger.debug itself throws during the read-failure log inside record', () => {
         vi.spyOn(logger, 'debug').mockImplementation(() => {
-            throw new Error('LogBox is not ready')
+            throw new Error('logger is not ready')
         })
         let setCalls = 0
         const throwingStore: NoteStore = {
@@ -233,7 +233,7 @@ describe('createDeclinedRegister', () => {
     // `safeWarn`'s own `try`. Every production caller reaches `record` from
     // outside its own `try`, so a throw here escapes `up`.
     it('does not throw when the read failure inside record cannot be stringified', () => {
-        const consoleWarn = vi
+        const loggerDebug = vi
             .spyOn(logger, 'debug')
             .mockImplementation(() => {})
         let setCalls = 0
@@ -254,15 +254,15 @@ describe('createDeclinedRegister', () => {
             createDeclinedRegister(throwingStore).record(MODULE, ['a']),
         ).not.toThrow()
         expect(setCalls).toBe(0)
-        expect(consoleWarn).toHaveBeenCalledOnce()
-        expect(consoleWarn.mock.calls[0][0]).toContain(
+        expect(loggerDebug).toHaveBeenCalledOnce()
+        expect(loggerDebug.mock.calls[0][0]).toContain(
             'could not read the ledger',
         )
     })
 
     it('does not throw when logger.debug itself throws inside read', () => {
         vi.spyOn(logger, 'debug').mockImplementation(() => {
-            throw new Error('LogBox is not ready')
+            throw new Error('logger is not ready')
         })
         const throwingStore: NoteStore = {
             getString: () => {
@@ -277,7 +277,7 @@ describe('createDeclinedRegister', () => {
     })
 
     it('does not throw, and logs, when store.getString fails inside read', () => {
-        const consoleWarn = vi
+        const loggerDebug = vi
             .spyOn(logger, 'debug')
             .mockImplementation(() => {})
         const throwingStore: NoteStore = {
@@ -291,8 +291,8 @@ describe('createDeclinedRegister', () => {
             createDeclinedRegister(throwingStore).read(MODULE),
         ).not.toThrow()
         expect(createDeclinedRegister(throwingStore).read(MODULE)).toEqual([])
-        expect(consoleWarn).toHaveBeenCalled()
-        const message = consoleWarn.mock.calls[0][0] as string
+        expect(loggerDebug).toHaveBeenCalled()
+        const message = loggerDebug.mock.calls[0][0] as string
         expect(message).toContain('treating as nothing declined')
         expect(message).toContain(MODULE)
         expect(message).toContain('MMKV ledger read failure')

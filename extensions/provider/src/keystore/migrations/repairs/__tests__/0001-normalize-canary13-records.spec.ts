@@ -494,7 +494,7 @@ describe('0001-normalize-canary13-records', () => {
         vi.spyOn(logger, 'debug').mockImplementation(message => {
             if (String(message).includes('nowhere to be sealed')) {
                 sealedLogs += 1
-                throw new Error('LogBox is not ready')
+                throw new Error('logger is not ready')
             }
         })
 
@@ -867,7 +867,7 @@ describe('0001-normalize-canary13-records', () => {
         expect(storage.entries()).toEqual(before)
     })
 
-    // A `logger.debug` that itself throws (RN's LogBox patch) must not escape
+    // A `logger.debug` that itself throws must not escape
     // `up` either — this module's warn calls sit in a `catch` with no outer
     // `try`, same hazard the reviewer's probe found on the sibling revision.
     it('does not reject up when logger.debug itself throws during the left-untouched log', async () => {
@@ -888,7 +888,7 @@ describe('0001-normalize-canary13-records', () => {
             if (!key.startsWith(MATERIAL_PREFIX)) set(key, value)
         }
         vi.spyOn(logger, 'debug').mockImplementation(() => {
-            throw new Error('LogBox is not ready')
+            throw new Error('logger is not ready')
         })
 
         await expect(

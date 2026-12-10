@@ -92,7 +92,11 @@ export default defineRule({
 
         if (!isSpecFile(path) || !specifier.startsWith('.')) return
         const text = ctx.text(site) ?? ''
-        const isTypeOnly = /^(import|export)\s+type[\s{]/.test(text)
+        const isTypeOnly =
+            /^(import|export)\s+type[\s{]/.test(text) ||
+            /^(import|export)\s*\{\s*(type\s+[\w$]+(\s+as\s+[\w$]+)?\s*,?\s*)+\}/.test(
+                text,
+            )
         if (isTypeOnly || text.startsWith('require')) return
         ctx.emitFact({
             kind: 'spec-import',

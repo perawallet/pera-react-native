@@ -412,7 +412,7 @@ describe('0004-adopt-material-less-records', () => {
             throw new Error('MMKV write failed')
         }
         vi.spyOn(logger, 'debug').mockImplementation(() => {
-            throw new Error('LogBox is not ready')
+            throw new Error('logger is not ready')
         })
 
         await expect(

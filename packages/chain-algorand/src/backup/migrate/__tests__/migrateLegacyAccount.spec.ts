@@ -218,7 +218,7 @@ describe('migrateLegacyAccount dispatch', () => {
     })
 
     it('routes a key that could not be read as it routes a missing one, and names the reason without bytes', async () => {
-        const warn = vi.spyOn(logger, 'debug').mockImplementation(() => {})
+        const debug = vi.spyOn(logger, 'debug').mockImplementation(() => {})
         const account = buildAccount({
             address: 'ADDR_LOCKED',
             secretKey: readFailed('locked'),
@@ -228,13 +228,13 @@ describe('migrateLegacyAccount dispatch', () => {
 
         expect(result.isDowngradedToWatch).toBe(true)
         expect(migrateAlgo25Account).not.toHaveBeenCalled()
-        expect(warn).toHaveBeenCalledWith(
+        expect(debug).toHaveBeenCalledWith(
             expect.any(String),
             expect.objectContaining({
                 detail: expect.stringContaining('secretKey=failed: locked'),
             }),
         )
-        warn.mockRestore()
+        debug.mockRestore()
     })
 
     it('flags a downgrade only for the no-signing-material route', async () => {
