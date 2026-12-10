@@ -17,28 +17,28 @@ import {
 } from '../shared/migration-scope.js'
 import { mentionsTypeReference } from './type-reference.js'
 
-export const WIPE_METHODS = [
+const WIPE_METHODS = [
     'wipeLegacyData',
     'wipeOrphanedLegacySecrets',
     'wipeMigratedLegacyData',
 ]
-export const DISCARD_METHODS = ['resetLegacyData']
+const DISCARD_METHODS = ['resetLegacyData']
 // `destroyMasterKey` and MMKV's `clearAll` take every sealed record with them.
-export const KEYSTORE_DELETE_CALLS = [
+const KEYSTORE_DELETE_CALLS = [
     'clearAll',
     'clearKeystore',
     'deleteKey',
     'destroyMasterKey',
     'removeSecret',
 ]
-export const KEYSTORE_HANDLES = ['keystore', 'secrets']
-export const KEYSTORE_HANDLE_METHODS = ['remove', 'clear']
-export const KEY_VALUE_DELETE_METHODS = ['remove', 'removeItem', 'delete']
-export const KEYSTORE_KEY_PREFIXES = ['k/', 'm/']
-export const KEYSTORE_PREFIX_CONSTANTS = ['METADATA_PREFIX', 'MATERIAL_PREFIX']
+const KEYSTORE_HANDLES = ['keystore', 'secrets']
+const KEYSTORE_HANDLE_METHODS = ['remove', 'clear']
+const KEY_VALUE_DELETE_METHODS = ['remove', 'removeItem', 'delete']
+const KEYSTORE_KEY_PREFIXES = ['k/', 'm/']
+const KEYSTORE_PREFIX_CONSTANTS = ['METADATA_PREFIX', 'MATERIAL_PREFIX']
 // Their revisions get a supervised `storage`: the runner holds every delete of
 // a secret copy until the gate drains it.
-export const SUPERVISED_REVISION_DIRS = [
+const SUPERVISED_REVISION_DIRS = [
     'extensions/provider/src/keystore/migrations/preflight/',
     'extensions/provider/src/keystore/migrations/repairs/',
 ]
