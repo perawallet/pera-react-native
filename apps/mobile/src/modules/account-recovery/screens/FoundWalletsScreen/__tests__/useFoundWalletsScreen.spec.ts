@@ -59,6 +59,7 @@ describe('useFoundWalletsScreen', () => {
     })
 
     it('restores them and says so', () => {
+        mocks.restore.mockReturnValueOnce(found)
         const { result } = renderHook(() => useFoundWalletsScreen())
 
         act(() => result.current.handleRestore())
@@ -68,6 +69,16 @@ describe('useFoundWalletsScreen', () => {
             'account_recovery.found_wallets.restored_toast',
             '',
         )
+        expect(mocks.errorToast).not.toHaveBeenCalled()
+    })
+
+    it('does not claim a restore when no offered key was still free', () => {
+        mocks.restore.mockReturnValueOnce([])
+        const { result } = renderHook(() => useFoundWalletsScreen())
+
+        act(() => result.current.handleRestore())
+
+        expect(mocks.successToast).not.toHaveBeenCalled()
         expect(mocks.errorToast).not.toHaveBeenCalled()
     })
 

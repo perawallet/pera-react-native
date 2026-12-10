@@ -31,8 +31,9 @@ export const useFoundWalletsScreen = (): UseFoundWalletsScreenResult => {
     const { foundAccounts, restore, dismiss } = useFoundAccounts()
 
     const handleRestore = useCallback(() => {
+        let restored: WalletAccount[]
         try {
-            restore()
+            restored = restore()
         } catch (error) {
             // The offer stays, so the user can try again or dismiss it.
             logger.error('Restoring the wallets found on this device failed', {
@@ -41,6 +42,8 @@ export const useFoundWalletsScreen = (): UseFoundWalletsScreenResult => {
             errorToast(t('account_recovery.found_wallets.restore_failed'), '')
             return
         }
+        // Every offered key was claimed since the offer; nothing was added.
+        if (restored.length === 0) return
         successToast(t('account_recovery.found_wallets.restored_toast'), '')
     }, [restore, successToast, errorToast, t])
 
