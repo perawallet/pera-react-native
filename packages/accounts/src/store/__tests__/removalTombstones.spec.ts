@@ -14,7 +14,11 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import { buildTestAccount, TEST_CUSTODY } from '../../__tests__/accountFactory'
 import { FAKE_CHAIN_ID } from '../../__tests__/fakeAccountsChain'
-import { useAccountRemovalTombstoneStore } from '../removalTombstones'
+import { getProvider } from '@perawallet/wallet-extension-provider'
+import {
+    isAccountRemovalTombstoneStoreReadable,
+    useAccountRemovalTombstoneStore,
+} from '../removalTombstones'
 import { useAccountsStore } from '../store'
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
@@ -110,5 +114,21 @@ describe('useAccountRemovalTombstoneStore', () => {
         useAccountsStore.getState().setAccounts([])
 
         expect(tombstones()).toHaveLength(1)
+    })
+
+    test('reports an unreadable load, and a later readable one clears it', async () => {
+        const storage = getProvider().keyValueStorage
+        const getItem = vi
+            .spyOn(storage, 'getItem')
+            .mockImplementationOnce(() => {
+                throw new Error('storage offline')
+            })
+
+        await useAccountRemovalTombstoneStore.persist.rehydrate()
+        expect(isAccountRemovalTombstoneStoreReadable()).toBe(false)
+
+        await useAccountRemovalTombstoneStore.persist.rehydrate()
+        expect(isAccountRemovalTombstoneStoreReadable()).toBe(true)
+        getItem.mockRestore()
     })
 })

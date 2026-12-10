@@ -422,6 +422,31 @@ describe('reconcileAccountsAndKeys', () => {
         ])
     })
 
+    test('defers while the removal tombstones could not be read, offering nothing', async () => {
+        setKeystore(['seed'], ['raw-1'])
+        const getItem = vi
+            .spyOn(getProvider().keyValueStorage, 'getItem')
+            .mockImplementationOnce(() => {
+                throw new Error('storage offline')
+            })
+        await useAccountRemovalTombstoneStore.persist.rehydrate()
+
+        const result = await reconcileAccountsAndKeys({
+            undecodableKeyRecordCount: 0,
+        })
+
+        expect(result).toBeUndefined()
+        expect(buildFoundAccounts).not.toHaveBeenCalled()
+        expect(eventsFor('keystore-maintenance/reconcile')).toEqual([
+            expect.objectContaining({
+                outcome: 'deferred',
+                reason: 'not-hydrated',
+            }),
+        ])
+        getItem.mockRestore()
+        await useAccountRemovalTombstoneStore.persist.rehydrate()
+    })
+
     test('defers while the accounts store has not hydrated', async () => {
         vi.spyOn(useAccountsStore.persist, 'hasHydrated').mockReturnValue(false)
 

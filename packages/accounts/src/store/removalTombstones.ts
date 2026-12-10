@@ -41,6 +41,14 @@ const STORE_NAME = 'account-removal-tombstones'
 
 const initialState = { tombstones: [] as AccountRemovalTombstone[] }
 
+// An unreadable blob hydrates as no tombstones, which would let reconcile offer
+// the keys of accounts the user removed; the guard reports it as a block.
+let isReadFailed = false
+
+/** False when the last hydration could not read the stored tombstones. */
+export const isAccountRemovalTombstoneStoreReadable = (): boolean =>
+    !isReadFailed
+
 // A store of its own, so resetting or losing the accounts blob cannot take the
 // record of what the user deleted with it.
 export const useAccountRemovalTombstoneStore: UseBoundStore<
@@ -86,6 +94,13 @@ export const useAccountRemovalTombstoneStore: UseBoundStore<
             storage: () => getProvider().keyValueStorage,
             version: 1,
             partialize: state => ({ tombstones: state.tombstones }),
+            onRehydrateStorage: () => {
+                isReadFailed = false
+                return undefined
+            },
+            onWritesBlocked: () => {
+                isReadFailed = true
+            },
         },
     ),
 )

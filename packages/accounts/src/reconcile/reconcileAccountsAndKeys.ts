@@ -33,12 +33,14 @@ import type { KeystoreSnapshot } from '../credentials/credentialScheme'
 import {
     heldKeyIds,
     keyAncestors,
+    parentKeyIdOf,
     type AccountKeyHolders,
 } from '../credentials/keyAncestry'
 import { isKeyClaimed } from '../key-claims'
 import { migrationAccountKindOf } from '../migrationAccountKind'
 import type { AccountRemovalTombstone, WalletAccount } from '../models'
 import {
+    isAccountRemovalTombstoneStoreReadable,
     isAccountsStoreTrustedForDeletion,
     useAccountRecoveryStore,
     useAccountRemovalTombstoneStore,
@@ -73,11 +75,6 @@ const ids = {
     keylessRecords: () =>
         migrationId('keystore-maintenance/reconcile-keyless-records'),
     removals: () => migrationId('keystore-maintenance/reconcile-removals'),
-}
-
-const parentKeyIdOf = (key: KeystoreEntry): Optional<string> => {
-    const parent: unknown = key.metadata?.parentKeyId
-    return typeof parent === 'string' ? parent : undefined
 }
 
 const isKeyMissingFor = (
@@ -219,7 +216,10 @@ export const reconcileAccountsAndKeys = async (
 
         // A store or keystore that could not be read in full would make keys
         // and records look absent when they are only unread.
-        if (!isAccountsStoreTrustedForDeletion()) {
+        if (
+            !isAccountsStoreTrustedForDeletion() ||
+            !isAccountRemovalTombstoneStoreReadable()
+        ) {
             report(ids.reconcile(), {
                 outcome: 'deferred',
                 reason: 'not-hydrated',
@@ -251,7 +251,10 @@ export const reconcileAccountsAndKeys = async (
             unreferencedKeys,
             keys,
             accounts,
-            names: readFoundAccountNames(getProvider().keyValueStorage),
+            names:
+                unreferencedKeys.length > 0
+                    ? readFoundAccountNames(getProvider().keyValueStorage)
+                    : new Map(),
         })
 
         useAccountRecoveryStore
