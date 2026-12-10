@@ -23,6 +23,7 @@ import type {
     MigrationCounts,
     MigrationOutcomeResult,
 } from '../migration/outcome-reporter'
+import type { ReadResult } from '../migration/read-result'
 import type { Nullable, Optional } from './types'
 
 /** The synchronous key-value surface every platform's `keyValueStorage` exposes. */
@@ -138,6 +139,27 @@ export const readQuarantinedStates = (
 ): QuarantinedState[] => {
     const value = storage.getItem(quarantineKeyFor(storeName))
     return value === null ? [] : (parseEntries(value) ?? [])
+}
+
+/**
+ * Reads the quarantined states without ever writing. A `failed` result says
+ * nothing about whether entries exist, so callers must not treat it as empty.
+ */
+export const readQuarantine = (
+    storage: QuarantinableStorage,
+    storeName: string,
+): ReadResult<QuarantinedState[]> => {
+    let value: Nullable<string>
+    try {
+        value = storage.getItem(quarantineKeyFor(storeName))
+    } catch {
+        return { status: 'failed', reason: 'unavailable' }
+    }
+    if (value === null) return { status: 'absent' }
+    const entries = parseEntries(value)
+    return entries === null
+        ? { status: 'failed', reason: 'corrupt' }
+        : { status: 'read', value: entries }
 }
 
 const writeQuarantine = (
