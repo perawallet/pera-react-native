@@ -25,27 +25,27 @@ This is the contract the kit is built to, not a description of code that exists:
    is annotated `DeleteAuthorization`, or, for a keystore record, through the `storage` of a keystore
    revision's `PeraMigrationContext` (the runner supervises that storage). The deletes it recognises
    are the platform wipes, the keystore API deletes (`clearKeystore`, `deleteKey`, `removeSecret`,
-   `remove` or `clear` on a `keystore` or `secrets` handle) and `remove`, `removeItem` or `delete` of
-   a `k/` or `m/` key. A platform wipe must pass the first parameter of its enclosing callback as the
-   token, and that parameter must belong to the function the call sits in (or a synchronous array
-   callback inside it), so a token kept from an earlier gate call, or captured by a closure that
-   runs after the gate returns, cannot be replayed. In migration code a cast to `DeleteAuthorization`
-   is itself an error: only the gate mints one. `resetLegacyData` (Delete all data, where the owner
-   discards everything) stays token-less: the rule allows it in a function of that name and behind
-   the gate, and does not look at it outside the migration folders.
+   `destroyMasterKey`, `clearAll`, `remove` or `clear` on a `keystore` or `secrets` handle) and
+   `remove`, `removeItem` or `delete` of a `k/` or `m/` key. The `DeleteAuthorization` parameter must
+   be required and typed exactly that (or `Readonly` of it), so an optional or nullable one does not
+   count. A platform wipe must pass the first parameter of its enclosing callback as the token, and
+   that parameter must belong to the function the call sits in (or a synchronous array callback
+   inside it). Inside a `deleteVerified` `remove` callback, or a function taking a
+   `DeleteAuthorization`, the token may only be handed to a call or read as `.proved`: storing,
+   returning or capturing it is an error, so it is not replayed after the gate returns (handing it to
+   another function is not tracked). A cast to `DeleteAuthorization` is an error: only the gate mints
+   one. `resetLegacyData` (Delete all data, where the owner discards everything) stays token-less.
 
-   In native code, `pera/no-direct-native-secret-delete` (lanekeep, text-level) allows
-   `SecItemDelete`, `removeItem(at:)`, `KeyStore.deleteEntry`, a SharedPreferences editor's `clear`
-   or `remove` and `deleteDatabase` only in the two `LegacyDataWiper` files. Their non-private entry
-   points other than `forceClear` take `proved: Int` first, only `LegacyMigrationModule` names the
-   wiper, and it passes `proved` to every gated entry. The one other site is the throwaway probe
-   delete in `LegacyKeychainAccessGroup`, allowlisted by function.
+    Native code is checked by `pera/no-direct-native-secret-delete` (lanekeep, text-level; the
+    deletes, the `LegacyDataWiper` entry-point shape and the one probe-delete exception are in
+    `lanekeep/README.md`).
 
-   Not checked: IndexedDB deletes, raw-storage deletes of flat records with no `k/` or `m/` prefix
-   (a flat id is not recognisable from syntax), wipe calls and `DeleteAuthorization` casts outside
-   the migration folders, and a SharedPreferences editor handed between functions. No exception is
-   a suppression comment: each is a named, spec-pinned constant in the rule. Checked by: lint; each
-   rule's spec.
+    Not checked: IndexedDB deletes, raw-storage deletes of flat records with no `k/` or `m/` prefix,
+    wipe calls and `DeleteAuthorization` casts outside the migration folders, and the text-level
+    limits of the native rule (an editor handed between functions, Kotlin `File(dir, "x.db").delete()`,
+    `with(prefs.edit()) { clear() }`, a bridge passing a literal `val proved = 1`). No exception is a
+    suppression comment: each is a named, spec-pinned constant in the rule. Checked by: lint; each
+    rule's spec.
 
 2. **A failed read is never "nothing there".** Every read of pre-existing data in migration code
    yields a `ReadResult`. `failed` becomes `absent` only through `treatFailedAsAbsent`, and never on a
