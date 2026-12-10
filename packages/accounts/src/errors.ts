@@ -189,6 +189,24 @@ export class DuplicateAccountError extends AccountError {
 }
 
 /**
+ * The accounts store could not read what is saved, so it refuses to add an
+ * account: the write would be dropped and the account gone after a restart.
+ */
+export class AccountsStorageUnavailableError extends AccountError {
+    constructor() {
+        super(
+            'The accounts store cannot save while its stored state is unread',
+            undefined,
+            {
+                messageKey: i18nKey('errors.account.storage_unavailable'),
+                retryable: true,
+            },
+        )
+        this.name = 'AccountsStorageUnavailableError'
+    }
+}
+
+/**
  * The address a key or derivation path produced isn't the one the caller
  * holds for it, so the source (e.g. a backup) is corrupt or mismatched.
  */

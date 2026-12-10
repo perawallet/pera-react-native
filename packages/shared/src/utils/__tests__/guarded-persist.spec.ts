@@ -662,7 +662,10 @@ describe('guardedPersist writes blocked', () => {
             },
         }
 
-        createItemsStore(full, { onWritesBlocked, migrate: () => ({ items: [] }) })
+        createItemsStore(full, {
+            onWritesBlocked,
+            migrate: () => ({ items: [] }),
+        })
 
         expect(onWritesBlocked).toHaveBeenCalledExactlyOnceWith(
             'snapshot-failed',
@@ -729,7 +732,9 @@ describe('guardedPersist run reporting', () => {
 
     const createStore = (
         reportRun: ReturnType<typeof vi.fn>,
-        options: Partial<GuardedPersistOptions<ItemsState, { items: string[] }>>,
+        options: Partial<
+            GuardedPersistOptions<ItemsState, { items: string[] }>
+        >,
         snapshots: typeof kit | undefined = kit,
     ) =>
         create<ItemsState>()(

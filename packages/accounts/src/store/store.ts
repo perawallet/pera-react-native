@@ -23,6 +23,7 @@ import {
     type HardwareWalletDetails,
     type HdIndexLimit,
     type LaunchAccountMode,
+    type PreservedAccountRecord,
     type RecordedAuthorities,
     type WalletAccount,
 } from '../models'
@@ -58,6 +59,7 @@ import {
     accountsChainAdapters,
     deriveHdKeyForAccount,
     type DecodedAccountRecord,
+    type DecodedLegacyRecord,
 } from '../chain-adapter'
 import {
     buildAccount,
@@ -83,6 +85,7 @@ import {
 import { standaloneKeySchemes } from '../credentials/eligibility'
 import {
     AccountNotFoundError,
+    AccountsStorageUnavailableError,
     AddressMismatchError,
     ChainNotEligibleError,
     LastChainRemovalError,
@@ -93,6 +96,7 @@ import {
     WalletCannotDeriveError,
 } from '../errors'
 import { createWalletDiscoveryTracker } from '../discovery-progress'
+import { countAccountsMigration } from './preservedRecords'
 import {
     DEFAULT_ACCOUNT_NAME_TEMPLATES,
     isUnnamed,
@@ -127,18 +131,22 @@ type PersistedAccountsState = Pick<
     | 'authorities'
     | 'unscopedAuthorities'
 > &
-    Partial<Pick<AccountsState, 'connectionRevokedThrough'>>
+    Partial<
+        Pick<AccountsState, 'connectionRevokedThrough' | 'preservedRecords'>
+    >
 
 type PersistedRecord = Record<string, unknown> & {
     id?: unknown
     address?: string
 }
 
+type PersistedEntry = PersistedRecord | null | undefined
+
 /** State as v0-v4 persisted it: records carried the legacy fields, and selection was keyed by address. */
 type LegacyPersistedState = Partial<
     Omit<PersistedAccountsState, 'accounts'>
 > & {
-    accounts?: PersistedRecord[]
+    accounts?: PersistedEntry[]
     selectedAccountAddress?: Nullable<string>
     launchAccountAddress?: Nullable<string>
 }
@@ -158,15 +166,21 @@ const currentShapeOf = (raw: PersistedRecord): Optional<DecodedAccountRecord> =>
           }
         : undefined
 
-const decodeRecord = (raw: PersistedRecord): Optional<DecodedAccountRecord> =>
-    CHAIN_IDS.flatMap(chainId => {
+const decodeRecord = (raw: PersistedRecord): Optional<DecodedLegacyRecord> => {
+    const decoded = CHAIN_IDS.flatMap(chainId => {
         if (!accountsChainAdapters.has(chainId)) return []
         const adapter = accountsChainAdapters.get(chainId)
         return adapter.decodeLegacyRecord?.(raw) ?? []
-    })[0] ?? currentShapeOf(raw)
+    })[0]
+    if (decoded) return decoded
+    const record = currentShapeOf(raw)
+    return record ? { record, isDowngraded: false } : undefined
+}
 
-const persistedIdOf = (raw: PersistedRecord): Optional<string> =>
-    typeof raw.id === 'string' && raw.id !== '' ? raw.id : undefined
+const persistedIdOf = (raw: PersistedEntry): Optional<string> =>
+    isObject(raw) && typeof raw.id === 'string' && raw.id !== ''
+        ? raw.id
+        : undefined
 
 /**
  * The id for a record persisted without one, derived from its first chain
@@ -226,13 +240,22 @@ const liftLegacyAuthority = (
     }
 }
 
+type MigratedRecords = {
+    records: MigratedRecord[]
+    preserved: PreservedAccountRecord[]
+}
+
 // No migration ever wrote ids, so a record persisted without one gets a
-// derived id rather than losing the account.
+// derived id rather than losing the account. A record that cannot be carried
+// over intact is kept as persisted beside the account it became, if any.
 const migrateRecords = (
-    raws: readonly PersistedRecord[],
+    entries: readonly PersistedEntry[],
+    version: number,
     lifted: LiftedAuthorities,
-): MigratedRecord[] => {
-    const usedIds = new Set(raws.flatMap(raw => persistedIdOf(raw) ?? []))
+): MigratedRecords => {
+    const usedIds = new Set(
+        entries.flatMap(entry => persistedIdOf(entry) ?? []),
+    )
     const uniqueId = (base: string): string => {
         let id = base
         for (let repeat = 2; usedIds.has(id); repeat++) {
@@ -241,22 +264,45 @@ const migrateRecords = (
         usedIds.add(id)
         return id
     }
-    return raws.flatMap(raw => {
-        const decoded = decodeRecord(raw)
-        if (!decoded) return []
-        liftLegacyAuthority(raw, decoded, lifted)
-        return [
-            {
-                legacyAddress:
-                    typeof raw.address === 'string' ? raw.address : undefined,
-                account: {
-                    id: persistedIdOf(raw) ?? uniqueId(derivedIdOf(decoded)),
-                    name: typeof raw.name === 'string' ? raw.name : '',
-                    ...decoded,
-                },
+    const records: MigratedRecord[] = []
+    const preserved: PreservedAccountRecord[] = []
+    for (const entry of entries) {
+        const original = JSON.stringify(entry)
+        const raw = isObject(entry)
+            ? version < 2
+                ? stripPreV2Custody(entry)
+                : entry
+            : undefined
+        const decoded = raw && decodeRecord(raw)
+        if (!raw || !decoded) {
+            preserved.push({
+                raw: original,
+                storedVersion: version,
+                reason: 'undecodable',
+            })
+            continue
+        }
+        liftLegacyAuthority(raw, decoded.record, lifted)
+        const id = persistedIdOf(raw) ?? uniqueId(derivedIdOf(decoded.record))
+        records.push({
+            legacyAddress:
+                typeof raw.address === 'string' ? raw.address : undefined,
+            account: {
+                id,
+                name: typeof raw.name === 'string' ? raw.name : '',
+                ...decoded.record,
             },
-        ]
-    })
+        })
+        if (decoded.isDowngraded) {
+            preserved.push({
+                raw: original,
+                storedVersion: version,
+                reason: 'downgraded',
+                accountId: id,
+            })
+        }
+    }
+    return { records, preserved }
 }
 
 // Before v2 the legacy `type` and details were authoritative, and v1's
@@ -319,10 +365,9 @@ const migrateToV5 = (
         authorities: {},
         unscopedAuthorities: {},
     }
-    const records = migrateRecords(
-        (state.accounts ?? []).map(raw =>
-            version < 2 ? stripPreV2Custody(raw) : raw,
-        ),
+    const { records, preserved } = migrateRecords(
+        state.accounts ?? [],
+        version,
         lifted,
     )
     const accounts = records.map(record => record.account)
@@ -331,6 +376,7 @@ const migrateToV5 = (
     const launchAccountId = idOf(state.launchAccountAddress)
     return {
         accounts,
+        preservedRecords: [...(state.preservedRecords ?? []), ...preserved],
         selectedAccountId: idOf(state.selectedAccountAddress),
         sortMode: state.sortMode ?? 'manual',
         manualAccountOrder: (state.manualAccountOrder ?? []).flatMap(
@@ -981,6 +1027,14 @@ const accountsHydrationSettled = new Promise<void>(resolve => {
     settleAccountsHydration = resolve
 })
 
+// The persisted blob could not be read or kept, so the core drops every write
+// to it. An account added meanwhile would show until the next launch, then
+// vanish. Each hydration decides again.
+let isWriteBlocked = false
+
+/** True when the last hydration threw, or could not read or keep the stored blob. */
+export const isAccountsStoreWriteBlocked = (): boolean => isWriteBlocked
+
 const initialState = {
     accounts: [] as WalletAccount[],
     selectedAccountId: null as Nullable<string>,
@@ -991,6 +1045,7 @@ const initialState = {
     authorities: {} as RecordedAuthorities,
     unscopedAuthorities: {} as Record<string, string>,
     connectionRevokedThrough: {} as Record<string, number>,
+    preservedRecords: [] as PreservedAccountRecord[],
 }
 
 export const useAccountsStore: UseBoundStore<
@@ -1017,6 +1072,13 @@ export const useAccountsStore: UseBoundStore<
                 // reaching here; this is the structural safety net. Every
                 // account leaves with a name.
                 accounts = withAccountNames(resolveDuplicateAccounts(accounts))
+
+                if (isWriteBlocked) {
+                    const heldIds = new Set(get().accounts.map(a => a.id))
+                    if (accounts.some(a => !heldIds.has(a.id))) {
+                        throw new AccountsStorageUnavailableError()
+                    }
+                }
 
                 const currentSelected = get().selectedAccountId
                 const currentManualOrder = get().manualAccountOrder
@@ -1819,14 +1881,29 @@ export const useAccountsStore: UseBoundStore<
             // would run it against an empty registry.
             skipHydration: true,
             migrate: migrateAccountsState,
-            onRehydrateStorage: () => (_state, error) => {
-                if (error) {
-                    logger.error(
-                        'Accounts store hydration failed; the persisted state is left untouched',
-                        { error },
-                    )
+            migrationCounts: (persisted, migrated, from) =>
+                countAccountsMigration(
+                    persisted,
+                    migrated as PersistedAccountsState,
+                    from,
+                ),
+            // Zustand calls this before the read, so a block set by the read
+            // itself survives and an earlier one does not.
+            onRehydrateStorage: () => {
+                isWriteBlocked = false
+                return (_state, error) => {
+                    if (error) {
+                        isWriteBlocked = true
+                        logger.error(
+                            'Accounts store hydration failed; the persisted state is left untouched',
+                            { error },
+                        )
+                    }
+                    settleAccountsHydration()
                 }
-                settleAccountsHydration()
+            },
+            onWritesBlocked: () => {
+                isWriteBlocked = true
             },
             partialize: (state): PersistedAccountsState => ({
                 accounts: state.accounts,
@@ -1838,6 +1915,7 @@ export const useAccountsStore: UseBoundStore<
                 authorities: state.authorities,
                 unscopedAuthorities: state.unscopedAuthorities,
                 connectionRevokedThrough: state.connectionRevokedThrough,
+                preservedRecords: state.preservedRecords,
             }),
         },
     ),
@@ -1850,6 +1928,18 @@ export const whenAccountsHydrationSettled = (): Promise<void> =>
 /** Called once the chain adapters are registered; until then the store holds its defaults. */
 export const rehydrateAccountsStore = async (): Promise<void> => {
     await useAccountsStore.persist.rehydrate()
+}
+
+/**
+ * Resolves when a new account would be kept across a restart. A hydration that
+ * failed is retried once; if the stored accounts still cannot be read this
+ * throws, since adding one now would lose it.
+ */
+export const ensureAccountsWritable = async (): Promise<void> => {
+    await whenAccountsHydrationSettled()
+    if (!isWriteBlocked) return
+    await rehydrateAccountsStore()
+    if (isWriteBlocked) throw new AccountsStorageUnavailableError()
 }
 
 registerStore({
