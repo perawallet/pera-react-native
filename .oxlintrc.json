@@ -443,6 +443,10 @@
     {
       "files": ["extensions/platform-react-native/src/services/key-value-file-integrity.ts"],
       "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportKeyValueFileIntegrity"] }] }
+    },
+    {
+      "files": ["extensions/provider/src/keystore/withPeraKeystorePreflight.ts"],
+      "rules": { "pera/migration-runners-report": ["error", { "runners": ["reportRun"] }] }
     }
   ]
 }

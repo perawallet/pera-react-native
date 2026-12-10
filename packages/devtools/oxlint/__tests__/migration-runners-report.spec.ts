@@ -285,6 +285,12 @@ describe(RULE, () => {
                 ],
                 { runners: ['reportKeyValueFileIntegrity'] },
             ],
+            [
+                [
+                    'extensions/provider/src/keystore/withPeraKeystorePreflight.ts',
+                ],
+                { runners: ['reportRun'] },
+            ],
         ])
     })
 
