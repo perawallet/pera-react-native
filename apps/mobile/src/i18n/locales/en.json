@@ -3619,6 +3619,7 @@
             "security_title": "Security",
             "notifications_title": "Notifications",
             "scan_rekeyed_title": "Scan for Rekeyed Accounts",
+            "import_legacy_wallets_title": "Import wallets from the previous version",
             "wallet_connect_title": "WalletConnect Sessions",
             "passkeys_title": "Passkeys",
             "connections_title": "Connections",
@@ -5456,7 +5457,9 @@
             "failure_wallets_message_one": "{{count}} wallet could not be imported",
             "failure_wallets_message_other": "{{count}} wallets could not be imported",
             "failure_generic_message": "The import did not finish.",
-            "failure_kept_message": "Your previous data is still on this device. Tap Continue and the import runs again the next time you open the app. Do not show again stops it.",
+            "failure_kept_message": "Your previous data is still on this device. Try again now, or tap Continue to retry the next time you open the app. If you tap Do not show again, you can still start the import from Settings.",
+            "failure_kept_message_no_accounts": "Your previous data is still on this device. Try again now, or tap Continue to retry the next time you open the app.",
+            "retry": "Try again",
             "continue": "Continue",
             "do_not_show_again": "Do not show again"
         }

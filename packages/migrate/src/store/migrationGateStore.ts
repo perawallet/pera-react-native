@@ -32,10 +32,16 @@ export type LegacyWipeBlock = {
 }
 
 type MigrationGateState = {
+    /** A gate decision is owed. */
     isChecking: boolean
     needsMigration: boolean
     dismissed: boolean
+    /** The import itself has started this session; set by the splash only. */
     hasStarted: boolean
+    /** A gate check is running; dedupes concurrent subscribers. */
+    isCheckInFlight: boolean
+    /** The last decision was made with the flag off, so it is re-made when the flag activates. */
+    isWaitingOnFlag: boolean
     skipped: boolean
     legacyWipeBlock: Nullable<LegacyWipeBlock>
     /** Addresses the accounts step must leave alone once the user removes them. */
@@ -52,6 +58,10 @@ type MigrationGateActions = {
     /** Call before deletion so the wipe can distinguish a retained legacy key. */
     recordRemovedAccount: (account: WalletAccount) => void
     markStarted: () => void
+    beginCheck: () => void
+    waitForFlag: () => void
+    /** Undoes "Do not show again" and asks the gate to decide again. */
+    requestImport: () => void
     setStatus: (input: { needsMigration: boolean }) => void
     dismiss: () => void
     setSkipped: () => void
@@ -66,6 +76,8 @@ const initialState: MigrationGateState = {
     needsMigration: false,
     dismissed: false,
     hasStarted: false,
+    isCheckInFlight: false,
+    isWaitingOnFlag: false,
     skipped: false,
     legacyWipeBlock: null,
     removedAccountAddresses: [],
@@ -78,8 +90,28 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
         set => ({
             ...initialState,
             markStarted: () => set({ hasStarted: true }),
+            beginCheck: () => set({ isCheckInFlight: true }),
+            waitForFlag: () =>
+                set({
+                    needsMigration: false,
+                    isChecking: false,
+                    isWaitingOnFlag: true,
+                }),
+            requestImport: () =>
+                set({
+                    skipped: false,
+                    dismissed: false,
+                    hasStarted: false,
+                    isWaitingOnFlag: false,
+                    isChecking: true,
+                }),
             setStatus: ({ needsMigration }) =>
-                set({ needsMigration, isChecking: false }),
+                set({
+                    needsMigration,
+                    isChecking: false,
+                    isCheckInFlight: false,
+                    isWaitingOnFlag: false,
+                }),
             dismiss: () => set({ dismissed: true }),
             setSkipped: () => set({ skipped: true }),
             clearSkipped: () => set({ skipped: false }),
@@ -126,7 +158,7 @@ export const useMigrationGateStore = create<MigrationGateStore>()(
             storage: () => getProvider().keyValueStorage,
             // Only `skipped`, the wipe verdict, removals and import results survive cold launches.
             // Session-local fields (isChecking, needsMigration, dismissed,
-            // hasStarted) re-evaluate on every launch.
+            // hasStarted, isCheckInFlight, isWaitingOnFlag) re-evaluate on every launch.
             partialize: state => ({
                 skipped: state.skipped,
                 legacyWipeBlock: state.legacyWipeBlock,

@@ -65,6 +65,59 @@ describe('ChromeRemoteConfigService', () => {
         expect(mockFetchAndActivate).not.toHaveBeenCalled()
     })
 
+    describe('activation listeners', () => {
+        it('calls a listener after a successful fetch', async () => {
+            getFirebaseAppMock.mockReturnValue({ name: '[DEFAULT]' })
+            const service = new ChromeRemoteConfigService()
+            const listener = vi.fn()
+            service.addActivationListener(listener)
+
+            await service.initializeRemoteConfig()
+
+            expect(listener).toHaveBeenCalledTimes(1)
+        })
+
+        it('does not call a listener after a failed fetch', async () => {
+            getFirebaseAppMock.mockReturnValue({ name: '[DEFAULT]' })
+            mockFetchAndActivate.mockRejectedValueOnce(new Error('blocked'))
+            const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+            const service = new ChromeRemoteConfigService()
+            const listener = vi.fn()
+            service.addActivationListener(listener)
+
+            try {
+                await service.initializeRemoteConfig()
+
+                expect(listener).not.toHaveBeenCalled()
+            } finally {
+                warn.mockRestore()
+            }
+        })
+
+        it('does not call a listener when no Firebase app is configured', async () => {
+            getFirebaseAppMock.mockReturnValue(null)
+            const service = new ChromeRemoteConfigService()
+            const listener = vi.fn()
+            service.addActivationListener(listener)
+
+            await service.initializeRemoteConfig()
+
+            expect(listener).not.toHaveBeenCalled()
+        })
+
+        it('stops calling a listener once it unsubscribes', async () => {
+            getFirebaseAppMock.mockReturnValue({ name: '[DEFAULT]' })
+            const service = new ChromeRemoteConfigService()
+            const listener = vi.fn()
+            const unsubscribe = service.addActivationListener(listener)
+
+            unsubscribe()
+            await service.initializeRemoteConfig()
+
+            expect(listener).not.toHaveBeenCalled()
+        })
+    })
+
     it('leaves a warning when the fetch fails', async () => {
         getFirebaseAppMock.mockReturnValue({ name: '[DEFAULT]' })
         mockFetchAndActivate.mockRejectedValueOnce(new Error('blocked'))

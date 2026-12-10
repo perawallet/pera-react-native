@@ -28,6 +28,26 @@ import { getFirebaseApp } from './firebase-app'
  * Config values once a Firebase project (firebaseProjectId) is registered. */
 export class ChromeRemoteConfigService implements RemoteConfigService {
     private remoteConfig: Nullable<RemoteConfig> = null
+    private readonly activationListeners = new Set<() => void>()
+
+    addActivationListener(listener: () => void): () => void {
+        this.activationListeners.add(listener)
+        return () => {
+            this.activationListeners.delete(listener)
+        }
+    }
+
+    private notifyActivationListeners(): void {
+        for (const listener of [...this.activationListeners]) {
+            try {
+                listener()
+            } catch (error) {
+                logger.warn('[pera] Remote Config activation listener threw', {
+                    error,
+                })
+            }
+        }
+    }
 
     async initializeRemoteConfig(): Promise<void> {
         const app = getFirebaseApp()
@@ -54,6 +74,7 @@ export class ChromeRemoteConfigService implements RemoteConfigService {
 
         try {
             await fetchAndActivate(this.remoteConfig)
+            this.notifyActivationListeners()
         } catch (error) {
             // Still non-fatal — cached/default values carry the app — but a
             // blocked host permission or a bad API key looks identical to

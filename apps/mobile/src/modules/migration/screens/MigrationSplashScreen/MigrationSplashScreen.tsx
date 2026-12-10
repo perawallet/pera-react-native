@@ -29,8 +29,14 @@ export const MigrationSplashScreen = () => {
     const styles = useStyles()
     const { theme } = useTheme()
     const { t } = useLanguage()
-    const { status, failedWallets, handleContinue, handleSkipPermanently } =
-        useMigrationSplashScreen()
+    const {
+        status,
+        failedWallets,
+        isSkipAvailable,
+        handleContinue,
+        handleRetry,
+        handleSkip,
+    } = useMigrationSplashScreen()
 
     const failureMessage =
         failedWallets.length > 0
@@ -93,24 +99,40 @@ export const MigrationSplashScreen = () => {
                             style={styles.footerMessage}
                             testID='migration_splash_kept'
                         >
-                            {t('migration.splash.failure_kept_message')}
+                            {isSkipAvailable
+                                ? t('migration.splash.failure_kept_message')
+                                : t(
+                                      'migration.splash.failure_kept_message_no_accounts',
+                                  )}
                         </PWText>
                         <PWView style={styles.continueButton}>
                             <PWButton
                                 variant='primary'
-                                title={t('migration.splash.continue')}
-                                onPress={handleContinue}
-                                testID='migration_splash_continue'
+                                title={t('migration.splash.retry')}
+                                onPress={handleRetry}
+                                testID='migration_splash_retry'
                             />
                         </PWView>
                         <PWView style={styles.continueButton}>
                             <PWButton
                                 variant='secondary'
-                                title={t('migration.splash.do_not_show_again')}
-                                onPress={handleSkipPermanently}
-                                testID='migration_splash_do_not_show_again'
+                                title={t('migration.splash.continue')}
+                                onPress={handleContinue}
+                                testID='migration_splash_continue'
                             />
                         </PWView>
+                        {isSkipAvailable && (
+                            <PWView style={styles.continueButton}>
+                                <PWButton
+                                    variant='secondary'
+                                    title={t(
+                                        'migration.splash.do_not_show_again',
+                                    )}
+                                    onPress={handleSkip}
+                                    testID='migration_splash_do_not_show_again'
+                                />
+                            </PWView>
+                        )}
                     </>
                 )}
             </PWView>

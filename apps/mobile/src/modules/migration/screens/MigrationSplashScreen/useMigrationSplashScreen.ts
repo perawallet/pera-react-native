@@ -13,11 +13,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
     logger,
+    timeoutErrorOf,
     truncateAlgorandAddress,
+    withTimeout,
     type Nullable,
 } from '@perawallet/wallet-core-shared'
 import {
     useCreateAccount,
+    useHasNoAccounts,
     useImportAccount,
 } from '@perawallet/wallet-core-accounts'
 import { useSelectedScope } from '@perawallet/wallet-core-chain-shared'
@@ -26,13 +29,17 @@ import { useMarkMnemonicBackupComplete } from '@perawallet/wallet-core-backup'
 import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import {
-    runMigration,
+    reportLegacyImportGateDecision,
+    runMigrationSingleFlight,
     useNeedsMigration,
     type MigrationRunResult,
 } from '@perawallet/wallet-core-migrate'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 
 const SUCCESS_DISMISS_DELAY_MS = 3000
+
+// Well above a large import, so only a hung native read reaches it.
+export const MIGRATION_SPLASH_TIMEOUT_MS = 120_000
 
 export type MigrationSplashStatus = 'running' | 'success' | 'failure'
 
@@ -45,8 +52,11 @@ export type UseMigrationSplashScreenResult = {
     status: MigrationSplashStatus
     /** Wallets the import could not carry over; empty when the run failed for another reason. */
     failedWallets: MigrationSplashFailedWallet[]
+    /** False with no accounts: the skip would land in onboarding, where Settings, the only way back, is unreachable. */
+    isSkipAvailable: boolean
     handleContinue: () => void
-    handleSkipPermanently: () => void
+    handleRetry: () => void
+    handleSkip: () => void
 }
 
 export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
@@ -55,8 +65,9 @@ export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
     const { createHdWalletAccountForSeed } = useCreateAccount(scope)
     const { createHDWalletKey, hasSeedWithEntropy } = useKMS()
     const markAccountBackedUp = useMarkMnemonicBackupComplete()
-    const { dismiss, setSkipped } = useNeedsMigration()
+    const { dismiss, setSkipped, markStarted } = useNeedsMigration()
     const requestLock = useSecurityStore(state => state.requestLock)
+    const hasNoAccounts = useHasNoAccounts()
 
     const [status, setStatus] = useState<MigrationSplashStatus>('running')
     const [failedWallets, setFailedWallets] = useState<
@@ -77,73 +88,110 @@ export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
     dismissRef.current = dismiss
     const setSkippedRef = useRef(setSkipped)
     setSkippedRef.current = setSkipped
+    const markStartedRef = useRef(markStarted)
+    markStartedRef.current = markStarted
     const requestLockRef = useRef(requestLock)
     requestLockRef.current = requestLock
 
     const startedRef = useRef(false)
+    const isUnmountedRef = useRef(false)
+    const isAttemptRunningRef = useRef(false)
+    const successTimerRef =
+        useRef<Nullable<ReturnType<typeof setTimeout>>>(null)
+    const startRun = useCallback(
+        (): Promise<MigrationRunResult> =>
+            runMigrationSingleFlight(getProvider().migration, {
+                chainId: ALGORAND_CHAIN_ID,
+                importAccount: importAccountRef.current,
+                createHdWalletAccount: createHdWalletAccountRef.current,
+                createHDWalletKey: createHDWalletKeyRef.current,
+                hasSeedWithEntropy: hasSeedWithEntropyRef.current,
+                markAccountBackedUp: markAccountBackedUpRef.current,
+            }),
+        [],
+    )
+
+    const attempt = useCallback(async () => {
+        if (isAttemptRunningRef.current) return
+        isAttemptRunningRef.current = true
+        setFailedWallets([])
+        setStatus('running')
+
+        const deadline = timeoutErrorOf(
+            'legacy import',
+            MIGRATION_SPLASH_TIMEOUT_MS,
+        )
+        let result: MigrationRunResult
+        try {
+            result = await withTimeout(
+                startRun(),
+                MIGRATION_SPLASH_TIMEOUT_MS,
+                'legacy import',
+                () => deadline,
+            )
+        } catch (error) {
+            isAttemptRunningRef.current = false
+            if (isUnmountedRef.current) return
+            if (error === deadline) {
+                logger.error('[Migration] splash run timed out')
+                reportLegacyImportGateDecision('timed-out')
+            } else {
+                logger.error('[Migration] splash run threw', { error })
+            }
+            setFailedWallets([])
+            setStatus('failure')
+            return
+        }
+        isAttemptRunningRef.current = false
+
+        if (isUnmountedRef.current) return
+
+        if (result.completed) {
+            setStatus('success')
+            successTimerRef.current = setTimeout(() => {
+                requestLockRef.current()
+                dismissRef.current()
+            }, SUCCESS_DISMISS_DELAY_MS)
+            return
+        }
+
+        setFailedWallets(
+            (result.accounts?.failed ?? []).map(failure => ({
+                address: failure.address,
+                displayName:
+                    failure.name.trim() ||
+                    truncateAlgorandAddress(failure.address),
+            })),
+        )
+        setStatus('failure')
+    }, [startRun])
 
     useEffect(() => {
-        if (startedRef.current) return
-        startedRef.current = true
-
-        let cancelled = false
-        let successTimer: Nullable<ReturnType<typeof setTimeout>> = null
-
-        const run = async () => {
-            let result: MigrationRunResult
-            try {
-                result = await runMigration(getProvider().migration, {
-                    chainId: ALGORAND_CHAIN_ID,
-                    importAccount: importAccountRef.current,
-                    createHdWalletAccount: createHdWalletAccountRef.current,
-                    createHDWalletKey: createHDWalletKeyRef.current,
-                    hasSeedWithEntropy: hasSeedWithEntropyRef.current,
-                    markAccountBackedUp: markAccountBackedUpRef.current,
-                })
-            } catch (error) {
-                logger.error('[Migration] splash run threw', { error })
-                if (cancelled) return
-                setFailedWallets([])
-                setStatus('failure')
-                return
-            }
-
-            if (cancelled) return
-
-            if (result.completed) {
-                setStatus('success')
-                successTimer = setTimeout(() => {
-                    requestLockRef.current()
-                    dismissRef.current()
-                }, SUCCESS_DISMISS_DELAY_MS)
-                return
-            }
-
-            setFailedWallets(
-                (result.accounts?.failed ?? []).map(failure => ({
-                    address: failure.address,
-                    displayName:
-                        failure.name.trim() ||
-                        truncateAlgorandAddress(failure.address),
-                })),
-            )
-            setStatus('failure')
+        isUnmountedRef.current = false
+        if (!startedRef.current) {
+            startedRef.current = true
+            markStartedRef.current()
+            void attempt()
         }
-
-        void run()
 
         return () => {
-            cancelled = true
-            if (successTimer !== null) clearTimeout(successTimer)
+            isUnmountedRef.current = true
+            if (successTimerRef.current !== null) {
+                clearTimeout(successTimerRef.current)
+            }
         }
-    }, [])
+    }, [attempt])
+
+    const handleRetry = useCallback(() => {
+        void attempt()
+    }, [attempt])
 
     const handleContinue = useCallback(() => {
         requestLockRef.current()
         dismissRef.current()
     }, [])
 
-    const handleSkipPermanently = useCallback(() => {
+    const handleSkip = useCallback(() => {
         setSkippedRef.current()
         requestLockRef.current()
         dismissRef.current()
@@ -152,7 +200,9 @@ export const useMigrationSplashScreen = (): UseMigrationSplashScreenResult => {
     return {
         status,
         failedWallets,
+        isSkipAvailable: !hasNoAccounts,
         handleContinue,
-        handleSkipPermanently,
+        handleRetry,
+        handleSkip,
     }
 }

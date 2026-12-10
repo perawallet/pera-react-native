@@ -15,6 +15,7 @@ export {
     type MigrationRunResult,
     type MigrationRunIncompleteReason,
 } from './runMigration'
+export { runMigrationSingleFlight } from './runMigrationSingleFlight'
 export type {
     ImportedHdRoot,
     MigratedAccount,
@@ -34,6 +35,10 @@ export {
     wipeMigratedLegacyData,
     type LegacyWipeOutcome,
 } from './wipeMigratedLegacyData'
+export {
+    reportLegacyImportGateDecision,
+    type LegacyImportGateDecision,
+} from './reportLegacyImportGateDecision'
 export {
     ALL_MIGRATION_STEPS,
     getPendingSteps,

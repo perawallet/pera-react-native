@@ -3619,6 +3619,7 @@
             "security_title": "Seguridad",
             "notifications_title": "Notificaciones",
             "scan_rekeyed_title": "Buscar cuentas con rekey",
+            "import_legacy_wallets_title": "Importar wallets de la versión anterior",
             "wallet_connect_title": "Sesiones de WalletConnect",
             "passkeys_title": "Passkeys",
             "connections_title": "Conexiones",
@@ -5456,7 +5457,9 @@
             "failure_wallets_message_one": "No se pudo importar {{count}} wallet",
             "failure_wallets_message_other": "No se pudieron importar {{count}} wallets",
             "failure_generic_message": "La importación no se completó.",
-            "failure_kept_message": "Tus datos anteriores siguen en este dispositivo. Toca Continuar y la importación se ejecutará de nuevo la próxima vez que abras la app. No volver a mostrar la detiene.",
+            "failure_kept_message": "Tus datos anteriores siguen en este dispositivo. Inténtalo de nuevo ahora o toca Continuar para reintentarlo la próxima vez que abras la app. Si tocas No volver a mostrar, aún podrás iniciar la importación desde Ajustes.",
+            "failure_kept_message_no_accounts": "Tus datos anteriores siguen en este dispositivo. Inténtalo de nuevo ahora o toca Continuar para reintentarlo la próxima vez que abras la app.",
+            "retry": "Intentar de nuevo",
             "continue": "Continuar",
             "do_not_show_again": "No volver a mostrar"
         }

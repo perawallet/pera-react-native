@@ -98,3 +98,14 @@ export const getPendingSteps = async (
     service: MigrationService,
 ): Promise<MigrationStepName[]> =>
     pendingStepsFromVersions(await resolveCompletedStepVersions(service))
+
+/** True when Pera 6 data is on the device and at least one import step is still owed. */
+export const hasPendingLegacyImport = async (
+    service: MigrationService,
+): Promise<boolean> => {
+    const [hasLegacyData, pendingSteps] = await Promise.all([
+        service.hasLegacyData(),
+        getPendingSteps(service),
+    ])
+    return hasLegacyData && pendingSteps.length > 0
+}

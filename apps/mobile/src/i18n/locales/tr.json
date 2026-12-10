@@ -3619,6 +3619,7 @@
             "security_title": "Güvenlik",
             "notifications_title": "Bildirimler",
             "scan_rekeyed_title": "Rekey yapılan hesapları tara",
+            "import_legacy_wallets_title": "Önceki sürümdeki cüzdanları içe aktar",
             "wallet_connect_title": "WalletConnect oturumları",
             "passkeys_title": "Passkey’ler",
             "connections_title": "Bağlantılar",
@@ -5456,7 +5457,9 @@
             "failure_wallets_message_one": "{{count}} cüzdan içe aktarılamadı",
             "failure_wallets_message_other": "{{count}} cüzdan içe aktarılamadı",
             "failure_generic_message": "İçe aktarma tamamlanamadı.",
-            "failure_kept_message": "Önceki verilerin hâlâ bu cihazda duruyor. Devam et’e dokunursan içe aktarma, uygulamayı bir sonraki açışında yeniden çalışır. Bir daha gösterme onu durdurur.",
+            "failure_kept_message": "Önceki verilerin hâlâ bu cihazda duruyor. Şimdi tekrar dene ya da uygulamayı bir sonraki açışında yeniden denemek için Devam et’e dokun. Bir daha gösterme’ye dokunursan içe aktarmayı yine de Ayarlar’dan başlatabilirsin.",
+            "failure_kept_message_no_accounts": "Önceki verilerin hâlâ bu cihazda duruyor. Şimdi tekrar dene ya da uygulamayı bir sonraki açışında yeniden denemek için Devam et’e dokun.",
+            "retry": "Tekrar dene",
             "continue": "Devam et",
             "do_not_show_again": "Bir daha gösterme"
         }
