@@ -135,7 +135,7 @@ export const migrationFiles = (
         const names = [...(listDir(dir) ?? [])]
             // listDir marks a directory with a trailing slash.
             .filter(name => !name.endsWith('/'))
-            .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+            .sort()
         for (const name of names) {
             const id = idOf(name)
             if (id !== undefined) {
