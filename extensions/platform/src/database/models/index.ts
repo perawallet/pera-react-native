@@ -23,4 +23,13 @@ export interface DatabaseService {
     getDatabase(name: string): Promise<Database>
     close(name: string): Promise<void>
     delete(name: string): Promise<void>
+    /**
+     * Closes every connection to `name`, replaces any earlier kept copy and
+     * renames the file with its `-wal` and `-shm` to the kept slot, so the next
+     * `getDatabase(name)` starts empty. A host implements both aside methods
+     * or neither.
+     */
+    moveAside?(name: string): Promise<void>
+    /** Closes, deletes the live file trio and renames the kept copy back. */
+    restoreAside?(name: string): Promise<void>
 }

@@ -137,6 +137,13 @@ describe('MigrationOutcomeEvent types', () => {
             outcome: 'skipped',
             reason: 'nothing-to-do',
         })
+        expectTypeOf(reportMigrationOutcome).toBeCallableWith({
+            mechanism: 'sqlite',
+            migrationId: id,
+            operation: 'run',
+            outcome: 'refused',
+            reason: 'schema-newer',
+        })
 
         // @ts-expect-error failed needs a reason
         reportMigrationOutcome({
@@ -172,7 +179,7 @@ describe('MigrationOutcomeEvent types', () => {
             | 'legacy-wipe'
         >()
         expectTypeOf<MigrationOperation>().toEqualTypeOf<
-            'run' | 'delete' | 'snapshot' | 'restore' | 'release'
+            'run' | 'delete' | 'snapshot' | 'restore' | 'release' | 'rebuild'
         >()
         expectTypeOf<MigrationOutcome>().toEqualTypeOf<
             'applied' | 'skipped' | 'deferred' | 'failed' | 'refused'
@@ -200,11 +207,23 @@ describe('MigrationOutcomeEvent types', () => {
             ]
         >()
         expectTypeOf(MIGRATION_COUNT_KEYS).toEqualTypeOf<
-            readonly ['seen', 'changed', 'downgraded', 'failed', 'refused']
+            readonly [
+                'seen',
+                'changed',
+                'downgraded',
+                'failed',
+                'refused',
+                'recovered',
+            ]
         >()
         expectTypeOf<MigrationCounts>().toEqualTypeOf<
             Record<
-                'seen' | 'changed' | 'downgraded' | 'failed' | 'refused',
+                | 'seen'
+                | 'changed'
+                | 'downgraded'
+                | 'failed'
+                | 'refused'
+                | 'recovered',
                 number
             >
         >()

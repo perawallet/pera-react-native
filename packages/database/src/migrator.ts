@@ -13,6 +13,7 @@
 import { sql } from 'drizzle-orm'
 import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
 import type { Database } from '@perawallet/wallet-extension-platform'
+import { DatabaseSchemaMismatchError } from './errors'
 
 export type MigrationConfig = Record<string, string>
 
@@ -36,7 +37,10 @@ export type MigrationRecovery = {
     isRecoverable: (error: unknown) => boolean
     /** Empties the cache tables; the migration then reruns on what is left. */
     clear: (db: Database) => Promise<void>
-    /** Runs after the rerun commits, so its caller can resync and notify. */
+    /**
+     * Runs after the rerun commits, so its caller can resync and notify. Also
+     * runs after a rebuild, with the newest bundled tag.
+     */
     onReset: (tag: string) => Promise<void> | void
 }
 
@@ -109,11 +113,43 @@ const drainConnection = async (
     }
 }
 
+export type MigrationRunResult = {
+    /** Migrations applied by this run, including those that needed a recovery. */
+    applied: number
+    /** Those among them that applied only after `recovery.clear`. */
+    recovered: number
+}
+
+// Applied tags must be the first n bundled tags in order: a database written
+// by a newer build, or one whose history differs, can't be migrated forward.
+const assertAppliedPrefix = (
+    appliedTags: readonly string[],
+    bundledTags: readonly string[],
+): void => {
+    let matching = 0
+    while (
+        matching < appliedTags.length &&
+        matching < bundledTags.length &&
+        appliedTags[matching] === bundledTags[matching]
+    ) {
+        matching++
+    }
+    const tail = appliedTags.slice(matching)
+    if (tail.length === 0) return
+
+    const bundled = new Set(bundledTags)
+    const newest = bundledTags.at(-1)
+    const isNewer = tail.every(
+        tag => !bundled.has(tag) && (newest === undefined || tag > newest),
+    )
+    throw new DatabaseSchemaMismatchError(isNewer ? 'newer' : 'diverged')
+}
+
 export const runMigrations = async (
     db: Database,
     migrations: MigrationConfig,
     { recovery, onUpgradeStart }: RunMigrationsOptions = {},
-): Promise<void> => {
+): Promise<MigrationRunResult> => {
     await db.run(sql`
         CREATE TABLE IF NOT EXISTS __drizzle_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,18 +158,20 @@ export const runMigrations = async (
         )
     `)
 
-    const applied = await db
+    const appliedRows = await db
         .select({ tag: drizzleMigrations.tag })
         .from(drizzleMigrations)
+        .orderBy(drizzleMigrations.id)
         .all()
+    const appliedTags = appliedRows.map(row => row.tag)
 
-    const appliedSet = new Set(applied.map(row => row.tag))
+    const bundledTags = Object.keys(migrations).sort()
+    assertAppliedPrefix(appliedTags, bundledTags)
 
-    const pending = Object.keys(migrations)
-        .sort()
-        .filter(tag => !appliedSet.has(tag))
-    if (appliedSet.size > 0 && pending.length > 0) onUpgradeStart?.()
+    const pending = bundledTags.slice(appliedTags.length)
+    if (appliedTags.length > 0 && pending.length > 0) onUpgradeStart?.()
 
+    let recovered = 0
     for (const tag of pending) {
         try {
             await applyMigration(db, tag, migrations[tag])
@@ -144,7 +182,9 @@ export const runMigrations = async (
             await drainConnection(db, recovery)
             await recovery.clear(db)
             await applyMigration(db, tag, migrations[tag])
+            recovered++
             await recovery.onReset(tag)
         }
     }
+    return { applied: pending.length, recovered }
 }

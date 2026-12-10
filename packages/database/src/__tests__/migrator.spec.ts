@@ -13,6 +13,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
+import { DatabaseSchemaMismatchError } from '../errors'
 import {
     runMigrations,
     type MigrationConfig,
@@ -101,11 +102,38 @@ describe('runMigrations', () => {
             },
             { onUpgradeStart: onUpgrade },
         )
-        await runMigrations(db, first, { onUpgradeStart: onUpToDate })
+        await runMigrations(
+            db,
+            {
+                ...first,
+                '0001_test': 'ALTER TABLE test_table ADD COLUMN n TEXT',
+            },
+            { onUpgradeStart: onUpToDate },
+        )
 
         expect(onFreshInstall).not.toHaveBeenCalled()
         expect(onUpgrade).toHaveBeenCalledTimes(1)
         expect(onUpToDate).not.toHaveBeenCalled()
+    })
+
+    it('reports how many migrations it applied', async () => {
+        const { db, teardown: td } = createTestDatabase()
+        teardown = td
+        const first: MigrationConfig = {
+            '0000_first': 'CREATE TABLE first_table (id TEXT PRIMARY KEY)',
+        }
+        const both: MigrationConfig = {
+            ...first,
+            '0001_second': 'CREATE TABLE second_table (id TEXT PRIMARY KEY)',
+        }
+
+        const initial = await runMigrations(db, first)
+        const upgrade = await runMigrations(db, both)
+        const upToDate = await runMigrations(db, both)
+
+        expect(initial).toEqual({ applied: 1, recovered: 0 })
+        expect(upgrade).toEqual({ applied: 1, recovered: 0 })
+        expect(upToDate).toEqual({ applied: 0, recovered: 0 })
     })
 
     it('does not re-apply already applied migrations', async () => {
@@ -198,6 +226,90 @@ describe('runMigrations', () => {
         ])
     })
 
+    describe('applied tag check', () => {
+        const BUNDLED: MigrationConfig = {
+            '0000_first': 'CREATE TABLE first_table (id TEXT PRIMARY KEY)',
+            '0001_second': 'CREATE TABLE second_table (id TEXT PRIMARY KEY)',
+        }
+
+        const seedTags = async (
+            db: Parameters<typeof runMigrations>[0],
+            tags: string[],
+        ) => {
+            await runMigrations(db, {})
+            for (const tag of tags) {
+                await db.run(
+                    sql`INSERT INTO __drizzle_migrations (tag, created_at) VALUES (${tag}, 0)`,
+                )
+            }
+        }
+
+        const expectMismatch = async (
+            tags: string[],
+            mismatch: 'newer' | 'diverged',
+            migrations: MigrationConfig = BUNDLED,
+        ) => {
+            const { db, teardown: td } = createTestDatabase()
+            teardown = td
+            await seedTags(db, tags)
+
+            const failure = await runMigrations(db, migrations).catch(
+                (error: unknown) => error,
+            )
+
+            expect(failure).toBeInstanceOf(DatabaseSchemaMismatchError)
+            expect((failure as DatabaseSchemaMismatchError).mismatch).toBe(
+                mismatch,
+            )
+            // Nothing was applied: no new tag row and no new table.
+            const rows = await db
+                .select({ tag: drizzleMigrationsTable.tag })
+                .from(drizzleMigrationsTable)
+                .orderBy(drizzleMigrationsTable.id)
+                .all()
+            expect(rows.map(row => row.tag)).toEqual(tags)
+            const created = await db.all(
+                sql`SELECT name FROM sqlite_master WHERE name LIKE '%_table'`,
+            )
+            expect(created).toHaveLength(0)
+        }
+
+        it('refuses a tag newer than every bundled one', async () => {
+            await expectMismatch(
+                ['0000_first', '0001_second', '0002_future'],
+                'newer',
+            )
+        })
+
+        it('treats any applied tag as newer when nothing is bundled', async () => {
+            await expectMismatch(['0000_first'], 'newer', {})
+        })
+
+        it('refuses a gap in the applied history as diverged', async () => {
+            await expectMismatch(['0001_second'], 'diverged')
+        })
+
+        it('refuses an unknown tag that sorts before the newest bundled one as diverged', async () => {
+            await expectMismatch(['0000_first', '0000_unknown'], 'diverged')
+        })
+
+        it('refuses reordered ids as diverged', async () => {
+            await expectMismatch(['0001_second', '0000_first'], 'diverged')
+        })
+
+        it('accepts an applied prefix of the bundled list', async () => {
+            const { db, teardown: td } = createTestDatabase()
+            teardown = td
+            await seedTags(db, ['0000_first'])
+            await db.run(sql`CREATE TABLE first_table (id TEXT PRIMARY KEY)`)
+
+            await expect(runMigrations(db, BUNDLED)).resolves.toEqual({
+                applied: 1,
+                recovered: 0,
+            })
+        })
+    })
+
     describe('recovery', () => {
         class FakeTimeoutError extends Error {}
 
@@ -259,8 +371,9 @@ describe('runMigrations', () => {
             fault.arm()
             const recovery = recoveryWith()
 
-            await runMigrations(db, SLOW, { recovery })
+            const result = await runMigrations(db, SLOW, { recovery })
 
+            expect(result).toEqual({ applied: 1, recovered: 1 })
             expect(await db.all(sql`SELECT * FROM cache`)).toHaveLength(0)
             expect(await appliedTags(db)).toContain('0001_slow')
             expect(recovery.onReset).toHaveBeenCalledExactlyOnceWith(

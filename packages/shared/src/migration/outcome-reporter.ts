@@ -27,6 +27,7 @@ export type MigrationOperation =
     | 'snapshot'
     | 'restore'
     | 'release'
+    | 'rebuild'
 
 export type MigrationOutcome =
     | 'applied'
@@ -50,6 +51,7 @@ export const MIGRATION_COUNT_KEYS = [
     'downgraded',
     'failed',
     'refused',
+    'recovered',
 ] as const
 
 /** The custody an account is counted under; never an address or a name. */
@@ -84,6 +86,8 @@ export type MigrationRefuseReason =
     | 'mismatch'
     | 'proof-threw'
     | 'refused-earlier'
+    | 'schema-newer'
+    | 'schema-diverged'
 
 export type MigrationReason =
     | MigrationSkipReason
