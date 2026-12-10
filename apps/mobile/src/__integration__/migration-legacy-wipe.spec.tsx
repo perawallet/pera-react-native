@@ -25,15 +25,21 @@ import {
 import { useRemoteConfigStore } from '@perawallet/wallet-core-remote-config'
 import {
     getStepTargetVersions,
+    useMigrationGateStore,
     wipeMigratedLegacyData,
 } from '@perawallet/wallet-core-migrate'
 import {
     readAbsent,
+    readFailed,
+    readValue,
     setMigrationOutcomeSink,
 } from '@perawallet/wallet-core-shared'
 import { useSecurityStore } from '@perawallet/wallet-core-security'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { createEmptyLegacyMigrationData } from '@perawallet/wallet-extension-platform/test-utils'
+import {
+    createEmptyLegacyMigrationData,
+    createLegacyReadReport,
+} from '@perawallet/wallet-extension-platform/test-utils'
 import {
     recordAnalyticsEvents,
     type AnalyticsRecorder,
@@ -59,6 +65,7 @@ const migrateOneAlgo25Account = async (
         data: {
             ...createEmptyLegacyMigrationData('ios'),
             accounts: [account],
+            reads: createLegacyReadReport('ios', readValue(1)),
         },
     })
     renderWithNavigation(MigrationSplashScreen, 'MigrationSplash')
@@ -105,6 +112,7 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
             .getState()
             .setConfigOverride('pera_7_legacy_wipe', true)
         useAccountsStore.getState().setAccounts([])
+        useMigrationGateStore.getState().resetState()
         // No lock guard is mounted here, and the wipe waits for an unlocked app.
         useSecurityStore.getState().setAppLockActive(false)
     })
@@ -213,11 +221,56 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
         )
     })
 
-    it('deletes keys an uninstalled Pera 6 left behind without bringing their accounts back', async () => {
+    it('keeps the legacy store when a key could not be read, and says why', async () => {
+        await migrateOneAlgo25Account()
+        // The device was locked when the wipe read the Keychain, not when the import did.
+        vi.spyOn(getProvider().migration, 'getLegacyData').mockResolvedValue({
+            ...createEmptyLegacyMigrationData('ios'),
+            accounts: [
+                legacyAlgo25Account(ALGO25_TEST_ADDRESS, {
+                    secretKey: readFailed('locked'),
+                }),
+            ],
+            reads: createLegacyReadReport('ios', readValue(1)),
+        })
+        const wipeStore = vi.spyOn(getProvider().migration, 'wipeLegacyData')
+
+        renderHook(() => useLegacyDataWipe({ isEnabled: true, delayMs: 0 }))
+
+        await waitFor(() =>
+            expect(outcomePayloads()).toContainEqual(
+                expect.objectContaining({
+                    mechanism: 'legacy-wipe',
+                    migration_id: 'legacy-wipe/store',
+                    outcome: 'refused',
+                    reason: 'source-unread',
+                }),
+            ),
+        )
+        expect(wipeStore).not.toHaveBeenCalled()
+        await expect(getProvider().migration.hasLegacyData()).resolves.toBe(
+            true,
+        )
+    })
+
+    it('keeps keys an uninstalled or restored Pera 6 left behind while nothing proves they were imported', async () => {
         installStubMigrationService({
             hasData: false,
-            hasOrphanedSecrets: true,
+            orphanedSecrets: readValue({
+                accountKeys: [
+                    {
+                        address: ALGO25_TEST_ADDRESS,
+                        secretKey:
+                            legacyAlgo25Account(ALGO25_TEST_ADDRESS).secretKey,
+                    },
+                ],
+                hdWallets: [],
+            }),
         })
+        const readOrphans = vi.spyOn(
+            getProvider().migration,
+            'getOrphanedLegacySecrets',
+        )
         const wipeOrphans = vi.spyOn(
             getProvider().migration,
             'wipeOrphanedLegacySecrets',
@@ -225,11 +278,18 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
 
         renderHook(() => useLegacyDataWipe({ isEnabled: true, delayMs: 0 }))
 
-        await waitFor(() => expect(wipeOrphans).toHaveBeenCalledOnce())
-        await expect(wipeOrphans.mock.results[0].value).resolves.toBe(true)
-        await expect(
-            getProvider().migration.wipeOrphanedLegacySecrets(),
-        ).resolves.toBe(false)
+        await waitFor(() => expect(readOrphans).toHaveBeenCalledOnce())
+        await waitFor(() =>
+            expect(outcomePayloads()).toContainEqual(
+                expect.objectContaining({
+                    mechanism: 'legacy-wipe',
+                    migration_id: 'legacy-wipe/orphaned-secrets',
+                    outcome: 'refused',
+                    reason: 'no-replacement',
+                }),
+            ),
+        )
+        expect(wipeOrphans).not.toHaveBeenCalled()
         expect(useAccountsStore.getState().accounts).toEqual([])
     })
 
@@ -237,7 +297,7 @@ describe('Flow: Pera 6 migration → legacy store wiped once the migrated keys a
         useRemoteConfigStore.getState().resetState()
         installStubMigrationService({
             hasData: false,
-            hasOrphanedSecrets: true,
+            orphanedSecrets: readValue({ accountKeys: [], hdWallets: [] }),
         })
         const wipeOrphans = vi.spyOn(
             getProvider().migration,

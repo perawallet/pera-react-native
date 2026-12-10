@@ -116,6 +116,7 @@ beforeEach(() => {
         isKeylessAccount: vi.fn(),
         classifyAccountRoute: vi.fn(),
         recordLegacyAuthority: vi.fn(),
+        legacySecretProof: vi.fn(),
         legacyPreferenceFlags,
     })
     Object.values(settingsMock).forEach(fn => fn.mockReset())

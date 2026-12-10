@@ -148,6 +148,7 @@ beforeEach(() => {
         migrateAccount: migrateLegacyAccount,
         classifyAccountRoute: classifyLegacyAccountRoute,
         recordLegacyAuthority,
+        legacySecretProof: vi.fn(),
         legacyPreferenceFlags: () => ({}),
         isKeylessAccount: a =>
             a.type === 'watch' ||

@@ -22,6 +22,7 @@ export type {
     MigrateAccountArgs,
     LegacyAccountImportResult,
     LegacyAccountImportResults,
+    LegacySecretCopy,
     MigrationDeps,
     MigrationFailure,
     MigrationFailureCause,

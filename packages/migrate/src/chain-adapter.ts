@@ -18,8 +18,12 @@ import type {
     LegacyAccount,
     LegacyPreferences,
 } from '@perawallet/wallet-extension-platform'
-import type { Nullable } from '@perawallet/wallet-core-shared'
-import type { MigrateAccountArgs, MigratedAccount } from './migrate/types'
+import type { Nullable, SecretProof } from '@perawallet/wallet-core-shared'
+import type {
+    LegacySecretCopy,
+    MigrateAccountArgs,
+    MigratedAccount,
+} from './migrate/types'
 
 /** The per-account steps of a Pera 6 migration; registered by the chain package. */
 export interface MigrationChainAdapter {
@@ -34,6 +38,12 @@ export interface MigrationChainAdapter {
     classifyAccountRoute(account: LegacyAccount): string
     /** Records the legacy auth address on the account's selected scope. */
     recordLegacyAuthority(account: LegacyAccount): void
+    /**
+     * The proof that the keystore's replacement for a Pera 6 secret derives the same bytes.
+     * `signingKeyId` is the signing key of an account the import carried over with that
+     * secret; the replacement unseals the seed behind it.
+     */
+    legacySecretProof(copy: LegacySecretCopy, signingKeyId: string): SecretProof
     /**
      * The chain's own Pera 6 flags, keyed by the name each persists under after
      * `legacy.`; a `null` flag is not written.

@@ -16,11 +16,16 @@ import {
     getProvider,
 } from '@perawallet/wallet-extension-provider'
 import type { Nullable } from '@perawallet/wallet-core-shared'
-import { expiresAtOf } from '../utils'
+import { SeedScheme } from '../constants'
+import { zeroBytes } from '../crypto/secure-memory'
+import { KeyNotFoundError } from '../errors'
+import { withSecret } from '../storage/secrets'
+import { entropyChildIdOf, expiresAtOf, seedSchemeOf } from '../utils'
+import { checkAccess } from './access'
 import { createAlgo25Key, type Algo25KeyParams } from './algo25Key'
 import { createKmsCore } from './createKmsCore'
 import { createQuantumKey, type QuantumKeyParams } from './quantumKey'
-import { parentIdOf } from './resolveSeed'
+import { parentIdOf, resolveSeedKeyFrom } from './resolveSeed'
 
 const core = createKmsCore({
     keyStore: () => getProvider().key.store,
@@ -56,6 +61,42 @@ const discardMintedSeed = async (seedKeyId: string): Promise<void> => {
 }
 
 /**
+ * Runs `handler` with the recovery material of the seed that governs `keyId`: the
+ * BIP39 entropy for a bip39 seed, the seed's private-key bytes otherwise. The bytes are
+ * zeroed once `handler` settles, so it must return a copy. `null` when the seed, its
+ * entropy record or its private key is missing; a domain the seed's ACL does not grant
+ * throws `KeyAccessError`.
+ */
+const withSeedMaterial = async <T>(
+    keyId: string,
+    domain: string,
+    handler: (material: Uint8Array) => T | Promise<T>,
+): Promise<Nullable<T>> => {
+    const keys = getKeystoreStore().state.keys
+    let seed: Key
+    try {
+        seed = resolveSeedKeyFrom(keys, keyId)
+    } catch (error) {
+        if (error instanceof KeyNotFoundError) return null
+        throw error
+    }
+    checkAccess(seed, domain)
+    if (seedSchemeOf(seed) === SeedScheme.Bip39) {
+        const entropyId = entropyChildIdOf(seed.id, keys)
+        return entropyId ? withSecret(entropyId, handler) : null
+    }
+    const exported = await getProvider().key.store.export(seed.id)
+    const { privateKey } = exported
+    if (!privateKey) return null
+    const material = new Uint8Array(privateKey)
+    try {
+        return await handler(material)
+    } finally {
+        zeroBytes(material, privateKey)
+    }
+}
+
+/**
  * The KMS for callers that can't use hooks, such as chain adapters. Every
  * operation resolves the governing seed and runs its ACL check before the
  * keystore is reached.
@@ -65,6 +106,7 @@ export const kmsCore = {
     importRawKey: core.importRawKey,
     sign: core.sign,
     getKey,
+    withSeedMaterial,
     createAlgo25Key: (params?: Algo25KeyParams) =>
         createAlgo25Key(getProvider().key.store, params),
     createQuantumKey: (params: QuantumKeyParams) =>
