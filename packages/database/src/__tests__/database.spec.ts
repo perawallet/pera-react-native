@@ -17,6 +17,7 @@ import {
     getDatabase,
     resetDatabase,
     deleteDatabase,
+    discardKeptDatabase,
 } from '../database'
 import { runMigrations, type MigrationRunResult } from '../migrator'
 
@@ -68,6 +69,38 @@ describe('deleteDatabase', () => {
 
         expect(() => getDatabase()).not.toThrow()
         expect(mockDatabaseService.getDatabase).toHaveBeenCalledTimes(2)
+    })
+})
+
+describe('discardKeptDatabase', () => {
+    it('asks the host to discard the kept copies of the database, leaving the live handle', async () => {
+        const discardAside = vi.fn().mockResolvedValue(undefined)
+        const service: DatabaseService = {
+            open: vi.fn(),
+            getDatabase: vi.fn().mockResolvedValue({}),
+            close: vi.fn(),
+            delete: vi.fn(),
+            discardAside,
+        }
+        resetDatabase()
+        await initializeDatabase(service)
+
+        await discardKeptDatabase(service)
+
+        expect(discardAside).toHaveBeenCalledExactlyOnceWith('pera.db')
+        expect(service.close).not.toHaveBeenCalled()
+        expect(() => getDatabase()).not.toThrow()
+    })
+
+    it('does nothing on a host that keeps no copies', async () => {
+        const service: DatabaseService = {
+            open: vi.fn(),
+            getDatabase: vi.fn(),
+            close: vi.fn(),
+            delete: vi.fn(),
+        }
+
+        await expect(discardKeptDatabase(service)).resolves.toBeUndefined()
     })
 })
 

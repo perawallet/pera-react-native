@@ -414,6 +414,47 @@ describe('runMigrations', () => {
             expect(recovery.onReset).not.toHaveBeenCalled()
         })
 
+        it('keeps the migrated file when the reset hook throws', async () => {
+            const fault = failing(/^UPDATE cache/, 1)
+            const { db, teardown: td } = createTestDatabase(fault)
+            teardown = td
+            await runMigrations(db, SEEDED)
+            fault.arm()
+            const recovery = recoveryWith({
+                onReset: vi.fn().mockRejectedValue(new Error('hook failed')),
+            })
+
+            const result = await runMigrations(db, SLOW, { recovery })
+
+            expect(result).toEqual({ applied: 1, recovered: 1 })
+            expect(await appliedTags(db)).toContain('0001_slow')
+        })
+
+        it('never clears for a transient failure, whatever the policy says', async () => {
+            let isArmed = false
+            const { db, teardown: td } = createTestDatabase({
+                beforeExec: statement => {
+                    if (isArmed && statement.startsWith('UPDATE cache')) {
+                        throw new Error('database or disk is full')
+                    }
+                },
+            })
+            teardown = td
+            await runMigrations(db, SEEDED)
+            isArmed = true
+            const recovery = recoveryWith({
+                isRecoverable: () => true,
+                clear: vi.fn(),
+            })
+
+            await expect(
+                runMigrations(db, SLOW, { recovery }),
+            ).rejects.toThrow()
+
+            expect(recovery.clear).not.toHaveBeenCalled()
+            expect(await db.all(sql`SELECT * FROM cache`)).toHaveLength(2)
+        })
+
         it('fails when the rerun on the cleared tables fails too', async () => {
             const fault = failing(/^UPDATE cache/, 2)
             const { db, teardown: td } = createTestDatabase(fault)

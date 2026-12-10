@@ -13,7 +13,8 @@
 import { sql } from 'drizzle-orm'
 import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
 import type { Database } from '@perawallet/wallet-extension-platform'
-import { DatabaseSchemaMismatchError } from './errors'
+import { logger } from '@perawallet/wallet-core-shared'
+import { classifyDatabaseError, DatabaseSchemaMismatchError } from './errors'
 
 export type MigrationConfig = Record<string, string>
 
@@ -33,7 +34,11 @@ const DRAIN_ATTEMPTS = 10
  * into per migration.
  */
 export type MigrationRecovery = {
-    /** True for a failure no retry outlasts, such as a per-statement timeout. */
+    /**
+     * True for a failure a cache clear and rerun fixes, such as a
+     * per-statement timeout. Never asked about a transient error, and the
+     * runner also asks it whether a rebuild is worth trying.
+     */
     isRecoverable: (error: unknown) => boolean
     /** Empties the cache tables; the migration then reruns on what is left. */
     clear: (db: Database) => Promise<void>
@@ -92,6 +97,13 @@ const applyMigration = async (
 // above queues behind it and may time out too. Once a trivial query answers,
 // both have run; the second ROLLBACK covers one that never reached the
 // connection.
+// A full disk or a locked file would fail the rerun too, so no host policy
+// can opt a transient error into a clear.
+const canClear = (error: unknown, recovery?: MigrationRecovery): boolean =>
+    recovery !== undefined &&
+    classifyDatabaseError(error) !== 'transient' &&
+    recovery.isRecoverable(error)
+
 const drainConnection = async (
     db: Database,
     recovery: MigrationRecovery,
@@ -101,7 +113,7 @@ const drainConnection = async (
             await db.run(sql.raw('SELECT 1'))
             break
         } catch (error) {
-            if (!recovery.isRecoverable(error) || attempt >= DRAIN_ATTEMPTS) {
+            if (!canClear(error, recovery) || attempt >= DRAIN_ATTEMPTS) {
                 throw error
             }
         }
@@ -176,14 +188,22 @@ export const runMigrations = async (
         try {
             await applyMigration(db, tag, migrations[tag])
         } catch (error) {
-            if (!recovery?.isRecoverable(error)) {
+            if (!recovery || !canClear(error, recovery)) {
                 throw error
             }
             await drainConnection(db, recovery)
             await recovery.clear(db)
             await applyMigration(db, tag, migrations[tag])
             recovered++
-            await recovery.onReset(tag)
+            try {
+                await recovery.onReset(tag)
+            } catch (resetError) {
+                // The file is migrated; a failing hook must not read as a
+                // failed migration and get the file rebuilt.
+                logger.warn('[Database] reset hook failed', {
+                    error: resetError,
+                })
+            }
         }
     }
     return { applied: pending.length, recovered }

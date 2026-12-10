@@ -28,6 +28,11 @@ import {
 
 const KEPT_SUFFIX = '.aside'
 
+// A rebuild that fails and can't move the original back leaves it only in the
+// kept slot; the next rebuild would then delete the one copy left. Rotating
+// into an older slot first means it takes two further rebuilds to lose it.
+const OLDER_KEPT_SUFFIX = '.aside.prev'
+
 // A WAL database is three files; a stale `-wal` must never pair with a
 // different main file.
 const DATABASE_FILE_SUFFIXES = ['', '-wal', '-shm'] as const
@@ -35,6 +40,11 @@ const DATABASE_FILE_SUFFIXES = ['', '-wal', '-shm'] as const
 // The directory `openDatabaseAsync` resolves a bare name against.
 const databaseFile = (fileName: string): File =>
     new File('file://' + defaultDatabaseDirectory, fileName)
+
+const deleteIfPresent = (fileName: string): void => {
+    const file = databaseFile(fileName)
+    if (file.exists) file.delete()
+}
 
 class ExpoSQLiteDatabaseDriver implements DatabaseDriver {
     constructor(readonly driver: SQLiteDatabase) {}
@@ -136,28 +146,59 @@ export class RNDatabaseService implements DatabaseService {
     async moveAside(name: string): Promise<void> {
         await this.close(name)
 
-        for (const suffix of DATABASE_FILE_SUFFIXES) {
-            const earlier = databaseFile(`${name}${KEPT_SUFFIX}${suffix}`)
-            if (earlier.exists) earlier.delete()
+        const moved: Array<[from: string, to: string]> = []
+        const relocate = async (from: string, to: string) => {
+            if (!databaseFile(from).exists) return
+            await databaseFile(from).move(databaseFile(to))
+            moved.push([from, to])
         }
-        for (const suffix of DATABASE_FILE_SUFFIXES) {
-            const live = databaseFile(`${name}${suffix}`)
-            if (live.exists) {
-                await live.move(databaseFile(`${name}${KEPT_SUFFIX}${suffix}`))
+
+        try {
+            for (const suffix of DATABASE_FILE_SUFFIXES) {
+                deleteIfPresent(`${name}${OLDER_KEPT_SUFFIX}${suffix}`)
             }
+            for (const suffix of DATABASE_FILE_SUFFIXES) {
+                await relocate(
+                    `${name}${KEPT_SUFFIX}${suffix}`,
+                    `${name}${OLDER_KEPT_SUFFIX}${suffix}`,
+                )
+            }
+            for (const suffix of DATABASE_FILE_SUFFIXES) {
+                await relocate(
+                    `${name}${suffix}`,
+                    `${name}${KEPT_SUFFIX}${suffix}`,
+                )
+            }
+        } catch (error) {
+            for (const [from, to] of moved.reverse()) {
+                await databaseFile(to)
+                    .move(databaseFile(from))
+                    .catch(() => {})
+            }
+            throw error
         }
     }
 
     async restoreAside(name: string): Promise<void> {
         await this.close(name)
 
+        if (!databaseFile(`${name}${KEPT_SUFFIX}`).exists) {
+            throw new Error(`No kept copy of ${name} to restore`)
+        }
         for (const suffix of DATABASE_FILE_SUFFIXES) {
-            const live = databaseFile(`${name}${suffix}`)
-            if (live.exists) live.delete()
+            deleteIfPresent(`${name}${suffix}`)
         }
         for (const suffix of DATABASE_FILE_SUFFIXES) {
             const kept = databaseFile(`${name}${KEPT_SUFFIX}${suffix}`)
             if (kept.exists) await kept.move(databaseFile(`${name}${suffix}`))
+        }
+    }
+
+    async discardAside(name: string): Promise<void> {
+        for (const slot of [KEPT_SUFFIX, OLDER_KEPT_SUFFIX]) {
+            for (const suffix of DATABASE_FILE_SUFFIXES) {
+                deleteIfPresent(`${name}${slot}${suffix}`)
+            }
         }
     }
 

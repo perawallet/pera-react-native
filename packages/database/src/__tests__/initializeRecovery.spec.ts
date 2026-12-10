@@ -215,6 +215,82 @@ describe('initializeDatabase recovery', () => {
         })
     })
 
+    describe('a failed rebuild', () => {
+        const duplicateAttempts = async () => {
+            const db = await existingDatabase()
+            await db.run(
+                sql`INSERT INTO submission_attempts (id, note) VALUES ('1', 'same'), ('2', 'same')`,
+            )
+            mocks.migrations[TAG_INDEX] =
+                'CREATE UNIQUE INDEX submission_attempts_note ON submission_attempts (note)'
+            return db
+        }
+
+        it('rethrows the original error and reports the failure when the file cannot be moved aside', async () => {
+            const db = await duplicateAttempts()
+            const service = createService(db)
+            service.moveAside.mockRejectedValueOnce(new Error('rename failed'))
+
+            const failure = await initializeDatabase(service, {
+                recovery,
+            }).catch((error: unknown) => error)
+
+            expect((failure as Error).message).not.toContain('rename failed')
+            expect(service.restoreAside).not.toHaveBeenCalled()
+            expect(onReset).not.toHaveBeenCalled()
+            expect(() => getDatabase()).toThrow('Database not initialized')
+            expect(events.map(e => [e.operation, e.outcome])).toEqual([
+                ['run', 'failed'],
+                ['rebuild', 'failed'],
+            ])
+        })
+
+        it('still fails with the original error when the kept file cannot be moved back', async () => {
+            const db = await duplicateAttempts()
+            const service = createService(db, {
+                replacement: () =>
+                    openDatabase({
+                        beforeExec: statement => {
+                            if (statement.startsWith('CREATE TABLE')) {
+                                throw new Error('fresh file refused')
+                            }
+                        },
+                    }),
+            })
+            service.restoreAside.mockRejectedValueOnce(
+                new Error('close failed'),
+            )
+
+            const failure = await initializeDatabase(service, {
+                recovery,
+            }).catch((error: unknown) => error)
+
+            expect((failure as Error).message).not.toContain('close failed')
+            expect(service.restoreAside).toHaveBeenCalledOnce()
+            expect(() => getDatabase()).toThrow('Database not initialized')
+            expect(events.map(e => [e.operation, e.outcome])).toEqual([
+                ['run', 'failed'],
+                ['rebuild', 'failed'],
+            ])
+        })
+
+        it('keeps the rebuilt file when the reset hook throws', async () => {
+            const db = await duplicateAttempts()
+            const fresh = openDatabase()
+            const service = createService(db, { replacement: () => fresh })
+            onReset.mockRejectedValueOnce(new Error('hook failed'))
+
+            await initializeDatabase(service, { recovery })
+
+            expect(getDatabase()).toBe(fresh)
+            expect(service.restoreAside).not.toHaveBeenCalled()
+            expect(events.at(-1)).toMatchObject({
+                operation: 'rebuild',
+                outcome: 'applied',
+            })
+        })
+    })
+
     describe('an unreadable file', () => {
         it('is rebuilt with nothing to salvage', async () => {
             const fresh = openDatabase()
@@ -375,6 +451,38 @@ describe('initializeDatabase recovery', () => {
                     reason: 'threw',
                 }),
             ])
+        })
+    })
+
+    describe('a failure while opening the file', () => {
+        it('moves nothing for a transient error, whatever the policy says', async () => {
+            const service = createService(openDatabase())
+            service.getDatabase.mockRejectedValueOnce(
+                new Error('unable to open database file'),
+            )
+
+            await expect(
+                initializeDatabase(service, {
+                    recovery: { ...recovery, isRecoverable: () => true },
+                }),
+            ).rejects.toThrow('unable to open database file')
+
+            expect(service.moveAside).not.toHaveBeenCalled()
+            expect(() => getDatabase()).toThrow('Database not initialized')
+        })
+
+        it('moves nothing for an error it cannot classify, since no rows were read to salvage', async () => {
+            const service = createService(openDatabase())
+            service.getDatabase.mockRejectedValueOnce(
+                new Error('attempt to write a readonly database'),
+            )
+
+            await expect(
+                initializeDatabase(service, { recovery }),
+            ).rejects.toThrow('readonly database')
+
+            expect(service.moveAside).not.toHaveBeenCalled()
+            expect(onReset).not.toHaveBeenCalled()
         })
     })
 

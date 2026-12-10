@@ -367,10 +367,14 @@ launching and never destroys what the network can't rebuild: the cache is dispos
 - **Salvage.** The three user-state tables only, copied by the columns both schemas share with a
   plain `INSERT`, so a row the new schema rejects is counted as `failed`. The phishing lists reseed
   from the bundled snapshot when empty, and copying them across the bridge would slow the rebuild.
-- **Kept file.** `moveAside` renames `pera.db` with its `-wal` and `-shm` to `pera.db.aside*`,
-  replacing an earlier kept copy, so rows a salvage dropped stay readable. Nothing releases it, so it
-  costs the old file's size until a later rebuild replaces it. The browser's service has no aside
-  methods: it gets the tag check and the events, not the rebuild.
+- **Kept file.** `moveAside` renames `pera.db` with its `-wal` and `-shm` to `pera.db.aside*`, so
+  rows a salvage dropped stay readable. The previous kept copy rotates to `pera.db.aside.prev*`
+  first, because a rebuild whose fresh file fails and can't be undone leaves the original only in
+  the kept slot, and a part-way move puts every file back. The kept copies cost two file sizes
+  until a wipe: Delete All Data and the duress wipe call `discardKeptDatabase`. The browser's
+  service has no aside methods: it gets the tag check and the events, not the rebuild.
+- **Open failures.** A failure before the file opened is rebuilt only when `unreadable`, since no
+  rows were read to salvage; any other kind surfaces and the next launch retries.
 - **Handle.** `getDatabase()` throws until the run and any rebuild finish; `instance` is assigned
   once, and only if no reset or delete orphaned the run.
 - **Events.** Id is the newest bundled tag. A run that applied migrations is `run` / `applied` with

@@ -31,7 +31,7 @@ import {
     type RunMigrationsOptions,
 } from './migrator'
 import { migrations } from './migrations'
-import { readSalvage, restoreSalvage } from './salvage'
+import { readSalvage, restoreSalvage, type SalvageCounts } from './salvage'
 
 export type { Database }
 
@@ -127,10 +127,21 @@ const reportDatabaseOutcome = (
     }
 }
 
-const shouldRebuild = (error: unknown, recovery: DatabaseRecovery): boolean =>
-    error instanceof DatabaseSchemaMismatchError ||
-    classifyDatabaseError(error) === 'unreadable' ||
-    recovery.isRecoverable(error)
+// A failure while opening says nothing about the file's tables, so only an
+// unreadable file justifies a rebuild there; anything else would move a file
+// whose user-state rows were never read.
+const shouldRebuild = (
+    error: unknown,
+    recovery: DatabaseRecovery,
+    hasOpened: boolean,
+): boolean => {
+    const kind = classifyDatabaseError(error)
+    return (
+        error instanceof DatabaseSchemaMismatchError ||
+        kind === 'unreadable' ||
+        (hasOpened && kind !== 'transient' && recovery.isRecoverable(error))
+    )
+}
 
 // The old file is only ever moved: salvage is read before the move, and a
 // rebuild that can't produce a usable file moves it back.
@@ -149,7 +160,7 @@ const rebuildDatabase = async (
     }
 
     let fresh: Database
-    let counts: Awaited<ReturnType<typeof restoreSalvage>>
+    let counts: SalvageCounts
     try {
         fresh = await database.getDatabase(DATABASE_NAME)
         await runMigrations(fresh, migrations)
@@ -189,6 +200,7 @@ const runInitialization = async (
     const isCurrent = () => startedIn === generation
 
     let db: Optional<Database>
+    let handle: Optional<Database>
     try {
         db = await database.getDatabase(DATABASE_NAME)
         if (!isCurrent()) return
@@ -211,6 +223,7 @@ const runInitialization = async (
                 { changed: result.applied, recovered: result.recovered },
             )
         }
+        handle = db
     } catch (error) {
         logger.warn('[Database] migration run failed', { error })
         reportDatabaseOutcome('run', failureResult(error))
@@ -218,24 +231,21 @@ const runInitialization = async (
             !recovery ||
             !canRebuild(database) ||
             !isCurrent() ||
-            !shouldRebuild(error, recovery)
+            !shouldRebuild(error, recovery, db !== undefined)
         ) {
             throw error
         }
 
-        let fresh: Database
         try {
-            fresh = await rebuildDatabase(database, db, recovery)
+            handle = await rebuildDatabase(database, db, recovery)
         } catch {
             // rebuildDatabase has reported and logged why; the run failed for
             // the original error.
             throw error
         }
-        if (isCurrent()) instance = fresh
-        return
     }
 
-    if (isCurrent()) instance = db
+    if (handle !== undefined && isCurrent()) instance = handle
 }
 
 /**
@@ -272,6 +282,16 @@ export const initializeDatabase = (
     run.promise.then(clear, clear)
 
     return run.promise
+}
+
+/**
+ * Deletes the copies of the database a rebuild kept for diagnosis. A wipe
+ * calls it because those copies hold the wallet it is removing.
+ */
+export const discardKeptDatabase = async (
+    databaseService: DatabaseService,
+): Promise<void> => {
+    await databaseService.discardAside?.(DATABASE_NAME)
 }
 
 export const getDatabase = (): Database => {

@@ -33,8 +33,9 @@ const createClientMock = () => ({
 const mockOpenDatabaseAsync = vi.fn().mockResolvedValue(mockDb)
 const mockDeleteDatabaseAsync = vi.fn().mockResolvedValue(undefined)
 
-const { files, moves, deletions } = vi.hoisted(() => ({
+const { files, moves, deletions, failMoveTo } = vi.hoisted(() => ({
     files: new Set<string>(),
+    failMoveTo: new Set<string>(),
     moves: [] as Array<[string, string]>,
     deletions: [] as string[],
 }))
@@ -61,6 +62,7 @@ vi.mock('expo-file-system', () => ({
             deletions.push(this.path)
         }
         async move(destination: { path: string }) {
+            if (failMoveTo.has(destination.path)) throw new Error('move failed')
             files.delete(this.path)
             files.add(destination.path)
             moves.push([this.path, destination.path])
@@ -77,6 +79,7 @@ describe('RNDatabaseService', () => {
         service = new RNDatabaseService()
         vi.clearAllMocks()
         files.clear()
+        failMoveTo.clear()
         moves.length = 0
         deletions.length = 0
     })
@@ -332,18 +335,67 @@ describe('RNDatabaseService', () => {
             expect(files.has(`${DIR}/test.db`)).toBe(false)
         })
 
-        it('deletes an earlier kept copy before moving, and skips files that are missing', async () => {
-            files.add(`${DIR}/test.db`)
-            files.add(`${DIR}/test.db.aside`)
-            files.add(`${DIR}/test.db.aside-wal`)
+        it('rotates an earlier kept copy to the older slot and deletes the one before it', async () => {
+            for (const path of [
+                'test.db',
+                'test.db.aside',
+                'test.db.aside-wal',
+                'test.db.aside.prev',
+            ]) {
+                files.add(`${DIR}/${path}`)
+            }
 
             await service.moveAside('test.db')
 
-            expect(deletions).toEqual([
-                `${DIR}/test.db.aside`,
-                `${DIR}/test.db.aside-wal`,
+            expect(deletions).toEqual([`${DIR}/test.db.aside.prev`])
+            expect(moves).toEqual([
+                [`${DIR}/test.db.aside`, `${DIR}/test.db.aside.prev`],
+                [`${DIR}/test.db.aside-wal`, `${DIR}/test.db.aside.prev-wal`],
+                [`${DIR}/test.db`, `${DIR}/test.db.aside`],
             ])
-            expect(moves).toEqual([[`${DIR}/test.db`, `${DIR}/test.db.aside`]])
+        })
+
+        it('puts every file back when a move fails part-way', async () => {
+            for (const path of ['test.db', 'test.db-wal', 'test.db.aside']) {
+                files.add(`${DIR}/${path}`)
+            }
+            failMoveTo.add(`${DIR}/test.db.aside-wal`)
+
+            await expect(service.moveAside('test.db')).rejects.toThrow(
+                'move failed',
+            )
+
+            expect([...files].sort()).toEqual(
+                [
+                    `${DIR}/test.db`,
+                    `${DIR}/test.db-wal`,
+                    `${DIR}/test.db.aside`,
+                ].sort(),
+            )
+        })
+    })
+
+    describe('discardAside', () => {
+        it('deletes every kept copy and leaves the live files and connections alone', async () => {
+            await service.open('test.db')
+            for (const path of [
+                'test.db',
+                'test.db.aside',
+                'test.db.aside-shm',
+                'test.db.aside.prev',
+            ]) {
+                files.add(`${DIR}/${path}`)
+            }
+
+            await service.discardAside('test.db')
+
+            expect(deletions.sort()).toEqual([
+                `${DIR}/test.db.aside`,
+                `${DIR}/test.db.aside-shm`,
+                `${DIR}/test.db.aside.prev`,
+            ])
+            expect(files.has(`${DIR}/test.db`)).toBe(true)
+            expect(mockCloseAsync).not.toHaveBeenCalled()
         })
     })
 
@@ -361,6 +413,17 @@ describe('RNDatabaseService', () => {
                 [`${DIR}/test.db.aside`, `${DIR}/test.db`],
                 [`${DIR}/test.db.aside-wal`, `${DIR}/test.db-wal`],
             ])
+        })
+
+        it('rejects and leaves the live files alone when there is no kept copy', async () => {
+            files.add(`${DIR}/test.db`)
+
+            await expect(service.restoreAside('test.db')).rejects.toThrow(
+                'No kept copy',
+            )
+
+            expect(deletions).toEqual([])
+            expect(files.has(`${DIR}/test.db`)).toBe(true)
         })
     })
 })

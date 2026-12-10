@@ -16,6 +16,7 @@ export {
     resetDatabase,
     deleteDatabase,
     clearDatabase,
+    discardKeptDatabase,
     type Database,
     type InitializeDatabaseOptions,
 } from './database'
