@@ -119,6 +119,12 @@ const findBlock = (
     data: LegacyMigrationData,
     chainId: ChainId,
 ): Nullable<WipeBlockFinding> => {
+    // The import goes ahead on address_database alone when the pre-6 blob
+    // fails to read, so the blob is kept for whatever only it still holds.
+    const preSixxAccounts = data.reads?.android?.preSixxAccounts
+    if (preSixxAccounts && isFailed(preSixxAccounts)) {
+        return { reason: 'undecodable-accounts', addresses: [], refused: 1 }
+    }
     // A future decoder fix can only recover these from the legacy store.
     if (data.undecodableAccounts.length > 0) {
         return {

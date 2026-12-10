@@ -78,8 +78,13 @@ internal class LegacyDataBuilder(private val context: Context) {
                 customHdSeedInfo = customHdSeedInfoRead.valueOrNull().orEmpty(),
             )
 
+            val addressDbAccountReads = listOf(hdKeysRead, algo25Read, noAuthRead, ledgerRead, jointsRead)
+            // Pera 6 imported the pre-6 blob into address_database on upgrade, so once that holds accounts a
+            // stale or undecryptable blob must not hold back the import; JS keeps the wipe back instead.
+            val addressDbHoldsAccounts = addressDbAccountReads.any { it.rowsOrEmpty().isNotEmpty() }
             val accountsCount = combineCount(
-                listOf(hdSeedsRead, hdKeysRead, algo25Read, noAuthRead, ledgerRead, jointsRead, preSixxRead),
+                listOf<LegacyRead<*>>(hdSeedsRead) + addressDbAccountReads +
+                    if (addressDbHoldsAccounts) emptyList() else listOf(preSixxRead),
                 accountsArray.size(),
             )
             val databases = LegacyMigrationConstants.LEGACY_DATABASE_FILES.map { dbName ->
