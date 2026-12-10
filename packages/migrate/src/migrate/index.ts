@@ -35,6 +35,10 @@ export {
     type LegacyWipeOutcome,
 } from './wipeMigratedLegacyData'
 export {
+    reportLegacyImportGateDecision,
+    type LegacyImportGateDecision,
+} from './reportLegacyImportGateDecision'
+export {
     ALL_MIGRATION_STEPS,
     getPendingSteps,
     getStepTargetVersions,

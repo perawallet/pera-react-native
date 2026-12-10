@@ -45,6 +45,60 @@ describe('migrationGateStore', () => {
         expect(useMigrationGateStore.getState().skipped).toBe(false)
     })
 
+    test('requestImport undoes the opt-out and owes the gate a new decision', () => {
+        useMigrationGateStore.setState({
+            skipped: true,
+            dismissed: true,
+            hasStarted: true,
+            isWaitingOnFlag: true,
+            isChecking: false,
+        })
+
+        useMigrationGateStore.getState().requestImport()
+
+        expect(useMigrationGateStore.getState()).toMatchObject({
+            skipped: false,
+            dismissed: false,
+            hasStarted: false,
+            isWaitingOnFlag: false,
+            isChecking: true,
+        })
+    })
+
+    test('waitForFlag settles the gate as provisional and setStatus ends the check', () => {
+        useMigrationGateStore.getState().beginCheck()
+        expect(useMigrationGateStore.getState().isCheckInFlight).toBe(true)
+
+        useMigrationGateStore.getState().waitForFlag()
+        expect(useMigrationGateStore.getState()).toMatchObject({
+            needsMigration: false,
+            isChecking: false,
+            isWaitingOnFlag: true,
+        })
+
+        useMigrationGateStore.getState().setStatus({ needsMigration: true })
+        expect(useMigrationGateStore.getState()).toMatchObject({
+            needsMigration: true,
+            isChecking: false,
+            isCheckInFlight: false,
+            isWaitingOnFlag: false,
+        })
+    })
+
+    test('keeps the session-local gate fields out of what persists', () => {
+        useMigrationGateStore.setState({
+            isCheckInFlight: true,
+            isWaitingOnFlag: true,
+        })
+
+        const persisted = useMigrationGateStore.persist
+            .getOptions()
+            .partialize?.(useMigrationGateStore.getState())
+
+        expect(persisted).not.toHaveProperty('isCheckInFlight')
+        expect(persisted).not.toHaveProperty('isWaitingOnFlag')
+    })
+
     test('registers with the store registry so a data wipe clears the skip flag', () => {
         const registration = getStoreRegistry().find(
             store => store.name === 'migration-gate-store',

@@ -70,13 +70,14 @@ export type MigrationSkipReason =
     | 'flag-off'
     | 'waiting-on-step'
     | 'snapshot-exists'
+    | 'opted-out'
 
 export type MigrationDeferReason =
     | ReadFailureReason
     | 'not-hydrated'
     | 'write-failed'
 
-export type MigrationFailReason = 'threw' | 'write-failed'
+export type MigrationFailReason = 'threw' | 'write-failed' | 'timed-out'
 
 export type MigrationRefuseReason =
     | 'source-unread'

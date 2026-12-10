@@ -18,6 +18,7 @@ import {
     MIGRATION_STEP_TARGET_VERSIONS,
     getPendingSteps,
     getStepTargetVersions,
+    hasPendingLegacyImport,
     resolveCompletedStepVersions,
 } from '../stepVersions'
 
@@ -117,4 +118,33 @@ describe('iOS-only target bumps', () => {
             await expect(getPendingSteps(service)).resolves.toEqual(pending)
         },
     )
+})
+
+describe('hasPendingLegacyImport', () => {
+    const allAtTarget = () =>
+        Object.fromEntries(
+            ALL_MIGRATION_STEPS.map(step => [
+                step,
+                getStepTargetVersions()[step],
+            ]),
+        )
+
+    it.each([
+        ['legacy data and a pending step', true, false, true],
+        ['legacy data and every step at target', true, true, false],
+        ['no legacy data and a pending step', false, false, false],
+        ['no legacy data and every step at target', false, true, false],
+    ])('with %s', async (_name, hasData, isAtTarget, expected) => {
+        const service = createStubMigrationService({ hasData })
+        if (isAtTarget) await service.setCompletedStepVersions(allAtTarget())
+
+        await expect(hasPendingLegacyImport(service)).resolves.toBe(expected)
+    })
+
+    it('rejects when the legacy data read throws', async () => {
+        const service = createStubMigrationService({ hasData: true })
+        vi.spyOn(service, 'hasLegacyData').mockRejectedValue(new Error('boom'))
+
+        await expect(hasPendingLegacyImport(service)).rejects.toThrow('boom')
+    })
 })
