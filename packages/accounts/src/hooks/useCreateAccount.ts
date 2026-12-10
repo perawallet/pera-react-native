@@ -20,7 +20,7 @@ import { useAccountsStore, withDefaultChains } from '../store'
 import type { WalletAccount } from '../models'
 import { NoHdSeedError } from '../errors'
 import { buildAccount } from '../credentials'
-import { requirePasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
+import { getPasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
 import {
     accountsChainAdapters,
     deriveHdAccount,
@@ -34,8 +34,12 @@ import {
 
 export const useCreateAccount = (scope: ChainScope) => {
     const setAccounts = useAccountsStore(state => state.setAccounts)
+    // Every removal here rolls back a seed minted moments ago that no account
+    // can hold, so it must not wait on the accounts store: a write-blocked
+    // store is exactly when the rollback runs, and a refusing resolver would
+    // leave the new seed on disk.
     const { getKey, createHDWalletKey, removeKeyAndChildren } = useKMS({
-        getPasskeyAnchorSeedIds: requirePasskeyAnchorSeedIds,
+        getPasskeyAnchorSeedIds,
     })
 
     // Returns the stored record, which the store named if `newAccount` had no name.
