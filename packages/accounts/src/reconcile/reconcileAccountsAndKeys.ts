@@ -30,16 +30,16 @@ import {
 } from '@perawallet/wallet-extension-provider'
 import type { KeystoreEntry } from '../chain-adapter'
 import type { KeystoreSnapshot } from '../credentials/credentialScheme'
-import { accountKeyIds, keyAncestors } from '../credentials/keyAncestry'
+import {
+    heldKeyIds,
+    keyAncestors,
+    type AccountKeyHolders,
+} from '../credentials/keyAncestry'
 import { isKeyClaimed } from '../key-claims'
 import { migrationAccountKindOf } from '../migrationAccountKind'
-import type {
-    AccountRemovalTombstone,
-    PreservedAccountRecord,
-    WalletAccount,
-} from '../models'
+import type { AccountRemovalTombstone, WalletAccount } from '../models'
 import {
-    isAccountsStoreWriteBlocked,
+    isAccountsStoreTrustedForDeletion,
     useAccountRecoveryStore,
     useAccountRemovalTombstoneStore,
     useAccountsStore,
@@ -97,26 +97,22 @@ const isKeyMissingFor = (
  * Compares what the accounts store says the wallet holds with what the
  * keystore holds. Pure; reads nothing it is not handed.
  */
-export const classifyAccountsAndKeys = (input: {
-    accounts: readonly WalletAccount[]
-    preservedRecords: readonly PreservedAccountRecord[]
-    keys: KeystoreSnapshot
-    tombstones: readonly AccountRemovalTombstone[]
-    provisionalSeedIds: readonly string[]
-}): AccountKeyClassification => {
-    const { accounts, preservedRecords, keys, tombstones, provisionalSeedIds } =
-        input
-    const referenced = keyAncestors(accountKeyIds(accounts), keys)
+export const classifyAccountsAndKeys = (
+    input: AccountKeyHolders & {
+        keys: KeystoreSnapshot
+        tombstones: readonly AccountRemovalTombstone[]
+        provisionalSeedIds: readonly string[]
+    },
+): AccountKeyClassification => {
+    const { accounts, keys, tombstones, provisionalSeedIds } = input
+    const held = heldKeyIds(input, keys)
     const excluded = new Set([
         ...tombstones.flatMap(({ keyIds, seedIds }) => [...keyIds, ...seedIds]),
         ...provisionalSeedIds,
     ])
-    const isPreserved = (keyId: string) =>
-        preservedRecords.some(({ raw }) => raw.includes(JSON.stringify(keyId)))
     const unreferencedKeys = keys.filter(
         key =>
-            !referenced.has(key.id) &&
-            !isPreserved(key.id) &&
+            !held.has(key.id) &&
             !isKeyClaimed(key.id) &&
             ![...keyAncestors([key.id], keys)].some(id => excluded.has(id)),
     )
@@ -221,10 +217,7 @@ export const reconcileAccountsAndKeys = async (
 
         // A store or keystore that could not be read in full would make keys
         // and records look absent when they are only unread.
-        if (
-            !useAccountsStore.persist.hasHydrated() ||
-            isAccountsStoreWriteBlocked()
-        ) {
+        if (!isAccountsStoreTrustedForDeletion()) {
             report(RECONCILE_ID, {
                 outcome: 'deferred',
                 reason: 'not-hydrated',

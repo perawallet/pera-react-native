@@ -17,10 +17,19 @@ import {
     getProvider,
 } from '@perawallet/wallet-extension-provider'
 import type { KeystoreSnapshot } from '../credentials/credentialScheme'
-import { accountKeyIds, keyAncestors } from '../credentials/keyAncestry'
-import { getPasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
+import {
+    accountKeyIds,
+    heldKeyIds,
+    type AccountKeyHolders,
+} from '../credentials/keyAncestry'
+import { AccountsStorageUnavailableError } from '../errors'
+import { requirePasskeyAnchorSeedIds } from '../import-session/provisionalImportSeeds'
 import type { AccountRemovalTombstone, WalletAccount } from '../models'
-import { useAccountsStore, useAccountRemovalTombstoneStore } from '../store'
+import {
+    isAccountsStoreTrustedForDeletion,
+    useAccountRemovalTombstoneStore,
+    useAccountsStore,
+} from '../store'
 
 const parentKeyIdOf = (
     keyId: string,
@@ -32,16 +41,16 @@ const parentKeyIdOf = (
 }
 
 /**
- * What removing `account` deletes: the keys no remaining account holds, and
+ * What removing `account` deletes: the keys nothing in `remaining` holds, and
  * their parent seeds when nothing else hangs off them. Ids the keystore no
  * longer has are left out, since there is nothing to delete.
  */
 export const planAccountKeyRemoval = (
     account: WalletAccount,
-    remaining: readonly WalletAccount[],
+    remaining: AccountKeyHolders,
     keys: KeystoreSnapshot,
 ): AccountRemovalTombstone => {
-    const held = keyAncestors(accountKeyIds(remaining), keys)
+    const held = heldKeyIds(remaining, keys)
     const isPresent = (id: string) => keys.some(key => key.id === id)
     const isDeletable = (id: string) => isPresent(id) && !held.has(id)
     const keyIds = [...new Set(accountKeyIds([account]))].filter(isDeletable)
@@ -52,15 +61,19 @@ export const planAccountKeyRemoval = (
 }
 
 /**
- * Deletes what the tombstone names, except anything `accounts` hold by now.
- * Throws on the first failed delete; what is left is for the next boot.
+ * Deletes what the tombstone names, except anything `holders` hold by now.
+ * Throws before deleting anything while the accounts store cannot be trusted,
+ * and on the first failed delete after that; what is left is for the next boot.
  */
 export const deleteAccountKeys = async (
     tombstone: AccountRemovalTombstone,
-    accounts: readonly WalletAccount[],
+    holders: AccountKeyHolders,
 ): Promise<void> => {
+    if (!isAccountsStoreTrustedForDeletion()) {
+        throw new AccountsStorageUnavailableError()
+    }
     const keys = getKeystoreStore().state.keys
-    const held = keyAncestors(accountKeyIds(accounts), keys)
+    const held = heldKeyIds(holders, keys)
     const isDeletable = (id: string) =>
         keys.some(key => key.id === id) && !held.has(id)
     for (const keyId of tombstone.keyIds.filter(isDeletable)) {
@@ -69,7 +82,7 @@ export const deleteAccountKeys = async (
     // A signing key's removal drops its parent link, so seeds are read from
     // the tombstone, not from the keys deleted above.
     for (const seedId of tombstone.seedIds.filter(isDeletable)) {
-        await removeKeyTree(seedId, getPasskeyAnchorSeedIds)
+        await removeKeyTree(seedId, requirePasskeyAnchorSeedIds)
     }
 }
 
@@ -87,10 +100,7 @@ export const finishAccountRemovals = async (
     let isFailed = false
     for (const tombstone of tombstones) {
         try {
-            await deleteAccountKeys(
-                tombstone,
-                useAccountsStore.getState().accounts,
-            )
+            await deleteAccountKeys(tombstone, useAccountsStore.getState())
             useAccountRemovalTombstoneStore
                 .getState()
                 .clearTombstone(tombstone.accountId)

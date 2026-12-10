@@ -16,7 +16,9 @@ import {
     getKeystoreStore,
     getProvider,
 } from '@perawallet/wallet-extension-provider'
+import type { PreservedAccountRecord, WalletAccount } from '../../models'
 import { buildTestAccount, TEST_CUSTODY } from '../../__tests__/accountFactory'
+import { AccountsStorageUnavailableError } from '../../errors'
 import { FAKE_CHAIN_ID } from '../../__tests__/fakeAccountsChain'
 import { useAccountRemovalTombstoneStore, useAccountsStore } from '../../store'
 import {
@@ -61,6 +63,20 @@ const accountOf = (id: string, keyPairId: string) =>
         { id },
     )
 
+const holders = (
+    accounts: WalletAccount[],
+    preservedRecords: PreservedAccountRecord[] = [],
+) => ({ accounts, preservedRecords })
+
+const preservedNaming = (keyId: string): PreservedAccountRecord => ({
+    raw: JSON.stringify({
+        id: 'lost',
+        chains: { algorand: { keyPairId: keyId } },
+    }),
+    storedVersion: 6,
+    reason: 'undecodable',
+})
+
 const keyRemoval = () => vi.mocked(getProvider().key.store.remove)
 
 describe('planAccountKeyRemoval', () => {
@@ -71,7 +87,7 @@ describe('planAccountKeyRemoval', () => {
     test('names the account key and leaves the seed a sibling still uses', () => {
         const plan = planAccountKeyRemoval(
             accountOf('a', 'key-a'),
-            [accountOf('b', 'key-b')],
+            holders([accountOf('b', 'key-b')]),
             getKeystoreStore().state.keys,
         )
 
@@ -81,7 +97,7 @@ describe('planAccountKeyRemoval', () => {
     test('names the seed when no remaining account hangs off it', () => {
         const plan = planAccountKeyRemoval(
             accountOf('a', 'key-a'),
-            [],
+            holders([]),
             getKeystoreStore().state.keys,
         )
 
@@ -92,10 +108,20 @@ describe('planAccountKeyRemoval', () => {
         })
     })
 
+    test('leaves out a key a preserved record names, with its seed', () => {
+        const plan = planAccountKeyRemoval(
+            accountOf('a', 'key-a'),
+            holders([], [preservedNaming('key-a')]),
+            getKeystoreStore().state.keys,
+        )
+
+        expect(plan).toEqual({ accountId: 'a', keyIds: [], seedIds: [] })
+    })
+
     test('leaves out keys the keystore no longer has', () => {
         const plan = planAccountKeyRemoval(
             accountOf('a', 'key-gone'),
-            [],
+            holders([]),
             getKeystoreStore().state.keys,
         )
 
@@ -104,7 +130,8 @@ describe('planAccountKeyRemoval', () => {
 })
 
 describe('deleteAccountKeys', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
+        await useAccountsStore.persist.rehydrate()
         vi.clearAllMocks()
         removeKeyTreeSpy.mockResolvedValue(undefined)
         keyRemoval().mockResolvedValue(undefined)
@@ -115,7 +142,7 @@ describe('deleteAccountKeys', () => {
     test('deletes the named keys, then the named seeds', async () => {
         await deleteAccountKeys(
             { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
-            [],
+            holders([]),
         )
 
         expect(keyRemoval()).toHaveBeenCalledWith('key-a')
@@ -131,7 +158,7 @@ describe('deleteAccountKeys', () => {
     test('keeps a key an account holds by now', async () => {
         await deleteAccountKeys(
             { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
-            [accountOf('new', 'key-a')],
+            holders([accountOf('new', 'key-a')]),
         )
 
         expect(keyRemoval()).not.toHaveBeenCalled()
@@ -143,11 +170,48 @@ describe('deleteAccountKeys', () => {
 
         await deleteAccountKeys(
             { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
-            [],
+            holders([]),
         )
 
         expect(keyRemoval()).not.toHaveBeenCalled()
         expect(removeKeyTreeSpy).not.toHaveBeenCalled()
+    })
+
+    test('keeps a key a preserved record names', async () => {
+        await deleteAccountKeys(
+            { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+            holders([], [preservedNaming('key-a')]),
+        )
+
+        expect(keyRemoval()).not.toHaveBeenCalled()
+        expect(removeKeyTreeSpy).not.toHaveBeenCalled()
+    })
+
+    test('deletes nothing and throws while the accounts store is untrusted', async () => {
+        vi.spyOn(useAccountsStore.persist, 'hasHydrated').mockReturnValue(false)
+
+        await expect(
+            deleteAccountKeys(
+                { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
+                holders([]),
+            ),
+        ).rejects.toBeInstanceOf(AccountsStorageUnavailableError)
+
+        expect(keyRemoval()).not.toHaveBeenCalled()
+        expect(removeKeyTreeSpy).not.toHaveBeenCalled()
+        vi.restoreAllMocks()
+    })
+
+    test('hands removeKeyTree the resolver that refuses an untrusted store', async () => {
+        await deleteAccountKeys(
+            { accountId: 'a', keyIds: [], seedIds: ['seed'] },
+            holders([]),
+        )
+
+        const resolver = removeKeyTreeSpy.mock.calls[0][1]
+        vi.spyOn(useAccountsStore.persist, 'hasHydrated').mockReturnValue(false)
+        expect(() => resolver([])).toThrow(AccountsStorageUnavailableError)
+        vi.restoreAllMocks()
     })
 
     test('stops at the first failed delete', async () => {
@@ -156,7 +220,7 @@ describe('deleteAccountKeys', () => {
         await expect(
             deleteAccountKeys(
                 { accountId: 'a', keyIds: ['key-a'], seedIds: ['seed'] },
-                [],
+                holders([]),
             ),
         ).rejects.toThrow('keystore busy')
         expect(removeKeyTreeSpy).not.toHaveBeenCalled()
@@ -167,7 +231,8 @@ describe('finishAccountRemovals', () => {
     const first = { accountId: 'a', keyIds: ['key-a'], seedIds: [] }
     const second = { accountId: 'b', keyIds: ['key-b'], seedIds: [] }
 
-    beforeEach(() => {
+    beforeEach(async () => {
+        await useAccountsStore.persist.rehydrate()
         vi.clearAllMocks()
         keyRemoval().mockResolvedValue(undefined)
         setKeystore(['seed'], ['key-a', 'seed'], ['key-b', 'seed'])

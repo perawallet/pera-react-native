@@ -69,10 +69,15 @@ vi.mock('../foundAccounts', () => ({
 
 const writeBlocked = vi.hoisted(() => ({ value: false }))
 
-vi.mock('../../store', async importOriginal => ({
-    ...(await importOriginal<typeof import('../../store')>()),
-    isAccountsStoreWriteBlocked: () => writeBlocked.value,
-}))
+vi.mock('../../store', async importOriginal => {
+    const original = await importOriginal<typeof import('../../store')>()
+    return {
+        ...original,
+        isAccountsStoreTrustedForDeletion: () =>
+            original.useAccountsStore.persist.hasHydrated() &&
+            !writeBlocked.value,
+    }
+})
 
 type KeyFixture = [id: string, parentKeyId?: string]
 

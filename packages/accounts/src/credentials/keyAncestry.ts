@@ -11,7 +11,8 @@
  */
 
 import type { Optional } from '@perawallet/wallet-core-shared'
-import type { WalletAccount } from '../models'
+import type { PreservedAccountRecord, WalletAccount } from '../models'
+import { isNamedByPreservedRecord } from '../store/preservedRecords'
 import type { KeystoreSnapshot } from './credentialScheme'
 
 /** Each of `keyIds` and every `parentKeyId` above it in `keys`. */
@@ -37,4 +38,31 @@ export const accountKeyIds = (accounts: readonly WalletAccount[]): string[] =>
         Object.values(account?.chains ?? {}).flatMap(entry =>
             typeof entry?.keyPairId === 'string' ? entry.keyPairId : [],
         ),
+    )
+
+/** What the wallet says it holds: the accounts, and the records a migration could not read. */
+export type AccountKeyHolders = {
+    accounts: readonly WalletAccount[]
+    preservedRecords: readonly PreservedAccountRecord[]
+}
+
+/**
+ * The keys that must be neither deleted nor offered as found: every key an
+ * account names with its ancestors, and every key a preserved record names
+ * with its ancestors.
+ */
+export const heldKeyIds = (
+    { accounts, preservedRecords }: AccountKeyHolders,
+    keys: KeystoreSnapshot,
+): ReadonlySet<string> =>
+    keyAncestors(
+        [
+            ...accountKeyIds(accounts),
+            ...keys
+                .filter(key =>
+                    isNamedByPreservedRecord(key.id, preservedRecords),
+                )
+                .map(key => key.id),
+        ],
+        keys,
     )

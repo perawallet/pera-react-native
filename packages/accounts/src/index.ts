@@ -41,6 +41,8 @@ export {
     whenAccountsHydrationSettled,
     ensureAccountsWritable,
     isAccountsStoreWriteBlocked,
+    isAccountsStoreTrustedForDeletion,
+    isNamedByPreservedRecord,
     accountIdsNeedingAttention,
     backfillAccountRecords,
     useAccountsStore,
@@ -88,7 +90,10 @@ export {
     syncAndEnrichNewAccount,
     type AccountSyncResult,
 } from './sync/account-syncer'
-export { getPasskeyAnchorSeedIds } from './import-session/provisionalImportSeeds'
+export {
+    getPasskeyAnchorSeedIds,
+    requirePasskeyAnchorSeedIds,
+} from './import-session/provisionalImportSeeds'
 
 export {
     setPendingAccountRollback,

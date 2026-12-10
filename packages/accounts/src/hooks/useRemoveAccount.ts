@@ -36,7 +36,11 @@ export const useRemoveAccount = () => {
         const plan = account
             ? planAccountKeyRemoval(
                   account,
-                  remaining,
+                  {
+                      accounts: remaining,
+                      preservedRecords:
+                          useAccountsStore.getState().preservedRecords,
+                  },
                   getKeystoreStore().state.keys,
               )
             : undefined
@@ -63,10 +67,7 @@ export const useRemoveAccount = () => {
         }
         if (tombstone) {
             try {
-                await deleteAccountKeys(
-                    tombstone,
-                    useAccountsStore.getState().accounts,
-                )
+                await deleteAccountKeys(tombstone, useAccountsStore.getState())
                 tombstones.clearTombstone(tombstone.accountId)
             } catch (error) {
                 // The account is already gone, so failing the removal would be

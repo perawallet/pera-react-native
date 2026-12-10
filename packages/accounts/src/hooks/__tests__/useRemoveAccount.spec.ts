@@ -101,7 +101,8 @@ const hdAccount = (
 const ids = () => useAccountsStore.getState().accounts.map(a => a.id)
 
 describe('useRemoveAccount', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
+        await useAccountsStore.persist.rehydrate()
         useAccountsStore.setState({
             accounts: [],
             connectionRevokedThrough: {},

@@ -15,44 +15,57 @@ import {
     getKeystoreStore,
     isPasskeyCredentialType,
 } from '@perawallet/wallet-extension-provider'
+import { AccountsStorageUnavailableError } from '../errors'
 import type { KeystoreSnapshot } from '../credentials/credentialScheme'
-import { accountKeyIds, keyAncestors } from '../credentials/keyAncestry'
-import { useAccountsStore } from '../store'
+import { heldKeyIds, keyAncestors } from '../credentials/keyAncestry'
+import { isAccountsStoreTrustedForDeletion, useAccountsStore } from '../store'
 
+const heldSeedIds = (keys: KeystoreSnapshot): ReadonlySet<string> =>
+    heldKeyIds(
+        {
+            ...useAccountsStore.getState(),
+            accounts: useAccountsStore
+                .getState()
+                .accounts.filter(account => account?.custody?.kind === 'local'),
+        },
+        keys,
+    )
+
+/**
+ * The seeds a wallet or a preserved record still needs, for passkey
+ * autofill and web approval to pick where to mint. Empty until the store is
+ * trusted; it never authorizes a deletion, use `requirePasskeyAnchorSeedIds`.
+ */
 export const getPasskeyAnchorSeedIds = (
     keys: KeystoreSnapshot,
 ): ReadonlySet<string> =>
-    useAccountsStore.persist.hasHydrated()
-        ? keyAncestors(
-              accountKeyIds(
-                  useAccountsStore
-                      .getState()
-                      .accounts.filter(
-                          account => account?.custody?.kind === 'local',
-                      ),
-              ),
-              keys,
-          )
-        : new Set()
+    isAccountsStoreTrustedForDeletion() ? heldSeedIds(keys) : new Set()
+
+/** The seeds to spare when removing one; throws when the store cannot say. */
+export const requirePasskeyAnchorSeedIds = (
+    keys: KeystoreSnapshot,
+): ReadonlySet<string> => {
+    if (!isAccountsStoreTrustedForDeletion()) {
+        throw new AccountsStorageUnavailableError()
+    }
+    return heldSeedIds(keys)
+}
 
 /** True when rollback removed the seed and a retry must save it again. */
 export const discardUnclaimedImportSeed = async (
     seedId: string,
     removeKeyAndChildren: (id: string) => Promise<void>,
 ): Promise<boolean> => {
-    if (!useAccountsStore.persist.hasHydrated()) return false
+    if (!isAccountsStoreTrustedForDeletion()) return false
     const keys = getKeystoreStore().state.keys
-    const claimed = keyAncestors(
-        [
-            ...accountKeyIds(useAccountsStore.getState().accounts),
-            // Existing credentials can still need the seed for assertion
-            // derivation or PRF. Only account ancestry authorizes new ones.
-            ...keys
-                .filter(key => isPasskeyCredentialType(key.type))
-                .map(key => key.id),
-        ],
-        keys,
-    ).has(seedId)
+    // Existing credentials can still need the seed for assertion derivation
+    // or PRF. Only account ancestry authorizes new ones.
+    const credentialIds = keys
+        .filter(key => isPasskeyCredentialType(key.type))
+        .map(key => key.id)
+    const claimed =
+        heldKeyIds(useAccountsStore.getState(), keys).has(seedId) ||
+        keyAncestors(credentialIds, keys).has(seedId)
     if (!claimed) await removeKeyAndChildren(seedId)
     clearProvisionalSeed(seedId)
     return !claimed

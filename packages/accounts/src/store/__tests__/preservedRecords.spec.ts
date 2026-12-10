@@ -16,6 +16,7 @@ import { testAccount } from '../../__tests__/accountFactory'
 import {
     accountIdsNeedingAttention,
     countAccountsMigration,
+    isNamedByPreservedRecord,
 } from '../preservedRecords'
 
 const held = (id: string): WalletAccount =>
@@ -86,5 +87,39 @@ describe('countAccountsMigration', () => {
             downgraded: 0,
             failed: 0,
         })
+    })
+})
+
+describe('isNamedByPreservedRecord', () => {
+    const recordWith = (raw: string): PreservedAccountRecord => ({
+        raw,
+        storedVersion: 3,
+        reason: 'undecodable',
+    })
+
+    it('matches a quoted id anywhere in the record text', () => {
+        expect(
+            isNamedByPreservedRecord('key-1', [
+                recordWith('{"chains":{"algorand":{"keyPairId":"key-1"}}}'),
+            ]),
+        ).toBe(true)
+    })
+
+    it('does not match an id that is only a prefix of another', () => {
+        expect(
+            isNamedByPreservedRecord('key-1', [
+                recordWith('{"keyPairId":"key-10"}'),
+            ]),
+        ).toBe(false)
+    })
+
+    it('matches nothing without records', () => {
+        expect(isNamedByPreservedRecord('key-1', [])).toBe(false)
+    })
+
+    it('searches a record that is not valid JSON', () => {
+        expect(
+            isNamedByPreservedRecord('key-1', [recordWith('{"a":"key-1"')]),
+        ).toBe(true)
     })
 })
