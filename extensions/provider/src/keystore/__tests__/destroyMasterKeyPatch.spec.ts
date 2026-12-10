@@ -12,82 +12,14 @@
 
 // @vitest-environment node
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-class MasterKeyNotFoundError extends Error {}
-
-type KeychainFake = ReturnType<typeof createKeychainFake>
-
-const createKeychainFake = () => {
-    const items = new Map<string, string>()
-    return {
-        items,
-        getGenericPassword: vi.fn(async ({ service }: { service: string }) => {
-            const password = items.get(service)
-            return password === undefined ? false : { password }
-        }),
-        setGenericPassword: vi.fn(
-            async (
-                _user: string,
-                password: string,
-                { service }: { service: string },
-            ) => {
-                items.set(service, password)
-                return true
-            },
-        ),
-        resetGenericPassword: vi.fn(
-            async ({ service }: { service: string }) => {
-                items.delete(service)
-                return true
-            },
-        ),
-    }
-}
-
-type PatchedCrypto = {
-    MASTER_KEY_SERVICES: readonly string[]
-    destroyMasterKey: () => Promise<void>
-    readMasterKey: () => Promise<Buffer>
-    createMasterKey: () => Promise<Buffer>
-}
-
-/**
- * Evaluates the patched dist `crypto.js` against a Keychain fake. The package
- * is externalised, so `vi.mock` cannot reach its `react-native-keychain`
- * import; its imports are passed in as parameters instead.
- */
-const loadPatchedCrypto = (keychain: KeychainFake): PatchedCrypto => {
-    const source = readFileSync(
-        resolve(
-            __dirname,
-            '../../../node_modules/@algorandfoundation/react-native-keystore/dist/storage/crypto.js',
-        ),
-        'utf8',
-    )
-        .replace(/^import .*$/gm, '')
-        .replace(/^export /gm, '')
-    // oxlint-disable-next-line no-new-func -- evaluates the patched dependency file under test
-    const factory = new Function(
-        'Keychain',
-        'MasterKeyNotFoundError',
-        'UnlockingError',
-        'resolveAuthenticationPrompt',
-        'randomBytes',
-        'base64',
-        `${source}\nreturn { MASTER_KEY_SERVICES, destroyMasterKey, readMasterKey, createMasterKey }`,
-    )
-    return factory(
-        keychain,
-        MasterKeyNotFoundError,
-        Error,
-        () => undefined,
-        () => new Uint8Array(32),
-        {},
-    ) as PatchedCrypto
-}
+import {
+    MasterKeyNotFoundError,
+    createKeychainFake,
+    loadPatchedCrypto,
+    type KeychainFake,
+    type PatchedCrypto,
+} from '../__fixtures__/patchedKeystoreCrypto'
 
 const OLD_KEY = 'aa'.repeat(32)
 
