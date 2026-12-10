@@ -174,12 +174,12 @@ describe('pera/shipped-migrations-unchanged', () => {
                 [
                     LOCK,
                     lineOf(lock, 'sqlite 0003_broken nothex'),
-                    'migrations.lock line is not `<kind> <id> <sha256>`',
+                    'migrations.lock line is not `<kind> <id> <sha256>`; fix or remove the line you added (a merge conflict marker counts), since lines already on the base branch never change',
                 ],
                 [
                     LOCK,
                     lock.split('\n').lastIndexOf(lockLines[0] ?? '') + 1,
-                    '`sqlite 0000_initial` is locked twice',
+                    `\`sqlite 0000_initial\` is locked twice (lines ${lock.split('\n').indexOf(lockLines[0] ?? '') + 1} and ${lock.split('\n').lastIndexOf(lockLines[0] ?? '') + 1}); remove the line you added, since lines already on the base branch never change`,
                 ],
             ]),
         )
@@ -339,6 +339,37 @@ describe('pera/shipped-migrations-unchanged', () => {
             const lock = await readFile(join(REPO_ROOT, dir, LOCK), 'utf8')
             expect(lock).toContain(
                 locked('fixture', 'fixtures/store-v2.json', '{"version":2}\n'),
+            )
+        })
+    })
+
+    it('refuses a fixture path that is missing, escapes the root or has no value, and writes nothing', async () => {
+        const files = goodFiles()
+        files['fixtures/ok.json'] = '{}\n'
+
+        await withScratch(files, async dir => {
+            const lockBefore = await readFile(
+                join(REPO_ROOT, dir, LOCK),
+                'utf8',
+            )
+
+            const missing = await runLockScript(dir, '--fixture', 'nope.json')
+            const escaping = await runLockScript(
+                dir,
+                '--fixture',
+                '../outside.json',
+            )
+            const spaced = await runLockScript(dir, '--fixture', 'a b.json')
+            const empty = await runLockScript(dir, '--fixture')
+
+            expect([
+                missing.code,
+                escaping.code,
+                spaced.code,
+                empty.code,
+            ]).toEqual([2, 2, 2, 2])
+            expect(await readFile(join(REPO_ROOT, dir, LOCK), 'utf8')).toBe(
+                lockBefore,
             )
         })
     })

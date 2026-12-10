@@ -15,9 +15,9 @@
 // checks the files against the lock, so this is the half that stops the lock
 // itself being rewritten to match an edited migration.
 //
-// Dependency-free on purpose, so a CI job needs no `pnpm install`; the line
-// parser below mirrors lanekeep/shared/migration-lock.ts and its shell test
-// pins it.
+// Dependency-free on purpose, so a CI job needs no `pnpm install`. Lines are
+// compared whole, without validating their fields, which is stricter than the
+// parser in lanekeep/shared/migration-lock.ts; its shell test pins it.
 //
 // Usage: node tools/check-migration-lock.mjs --base <ref>
 // Exit: 0 append-only, 1 a line changed or removed, 2 bad usage or unknown ref.

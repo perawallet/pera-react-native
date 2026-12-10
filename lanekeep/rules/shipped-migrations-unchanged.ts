@@ -26,7 +26,7 @@ export default defineRule({
         message:
             'a shipped migration changed, or a migration has no line in migrations.lock',
         remediation:
-            'A shipped migration never changes: revert the edit and make the change in a new migration with the next number in its folder, then run `pnpm lock:migrations`. Never edit or remove a line of migrations.lock; CI accepts additions only.',
+            'A shipped migration never changes: revert the edit and make the change in a new migration with the next number in its folder, then run `pnpm lock:migrations`. Never edit or remove a line of migrations.lock that is on the base branch; CI accepts additions only. A line you added on this branch can be fixed or removed.',
         examples: {
             bad: "edit packages/database/src/migrations/0003_add_is_frozen.sql after 'sqlite 0003_add_is_frozen <hash>' is locked",
             good: 'add 0029_<name>.sql, then run pnpm lock:migrations',
@@ -60,14 +60,18 @@ export default defineRule({
             for (const { line } of parsed.malformed) {
                 atLock(
                     line,
-                    `${MIGRATION_LOCK_FILE} line is not \`<kind> <id> <sha256>\``,
+                    `${MIGRATION_LOCK_FILE} line is not \`<kind> <id> <sha256>\`; fix or remove the line you added (a merge conflict marker counts), since lines already on the base branch never change`,
                 )
             }
             const locked = new Map<string, LockEntry>()
             for (const entry of parsed.entries) {
                 const key = lockKey(entry.kind, entry.id)
-                if (locked.has(key)) {
-                    atLock(entry.line, `\`${key}\` is locked twice`)
+                const first = locked.get(key)
+                if (first !== undefined) {
+                    atLock(
+                        entry.line,
+                        `\`${key}\` is locked twice (lines ${first.line} and ${entry.line}); remove the line you added, since lines already on the base branch never change`,
+                    )
                 } else {
                     locked.set(key, entry)
                 }

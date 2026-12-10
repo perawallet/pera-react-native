@@ -141,7 +141,7 @@ anything; delete it.
   never be checked — expected, not a glob bug (see the comment in `lanekeep.config.ts`).
 - A migration locked in `migrations.lock` cannot take a refactor, an import rename or a new lint
   fix: any byte change reads as an edit. Keep a re-export at the old path, or exclude the locked
-  file from the rule or tool, rather than re-locking it.
+  file from the new lint rule or formatter, rather than re-locking it.
 - The global wall-clock budget in `lanekeep.config.ts` is set well above the observed
   cold-cache run time: the per-rule budget catches one rule going quadratic, the global one
   has to absorb a cold parse of the whole corpus on a loaded CI runner.

@@ -66,9 +66,11 @@ const parseArgs = (argv: readonly string[]): Options => {
             if (value === undefined) fail('--root needs a directory', 2)
             root = resolve(value ?? '')
         } else if (arg === '--fixture') {
+            const before = fixtures.length
             while (i + 1 < argv.length && !argv[i + 1]?.startsWith('--')) {
                 fixtures.push(argv[++i] ?? '')
             }
+            if (fixtures.length === before) fail('--fixture needs a path', 2)
         } else {
             fail(`unknown argument: ${arg}`, 2)
         }
