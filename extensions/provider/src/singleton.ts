@@ -403,8 +403,6 @@ export class KeystoreMasterKeyError extends AppError {
     }
 }
 
-const MASTER_KEY_CHECK_ID = migrationId('keystore-maintenance/master-key')
-
 /**
  * Never mints a key: with sealed records present, a new master key would
  * orphan them for good. `missing` is reported as `undecryptable`, the
@@ -419,7 +417,7 @@ const assertMasterKeyReadable = async (): Promise<void> => {
         result.status === 'absent' ? 'missing' : result.reason
     reportMigrationOutcome({
         mechanism: 'keystore',
-        migrationId: MASTER_KEY_CHECK_ID,
+        migrationId: migrationId('keystore-maintenance/master-key'),
         operation: 'run',
         outcome: 'deferred',
         reason: reason === 'missing' ? 'undecryptable' : reason,

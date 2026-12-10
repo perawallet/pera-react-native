@@ -43,6 +43,19 @@ describe('createRebuildableKeystore', () => {
         expect(Object.keys(keystore).sort()).toEqual(['label', 'ready', 'sign'])
     })
 
+    test('lets a spy installed on the facade reach the engine', () => {
+        const { keystore } = createRebuildableKeystore(() =>
+            asKeystore(engineWith('first', Promise.resolve())),
+        )
+        const view = keystore as unknown as FakeEngine
+
+        const spy = vi.spyOn(view, 'sign').mockReturnValue('spied')
+
+        expect(view.sign()).toBe('spied')
+        spy.mockRestore()
+        expect(view.sign()).toBe('first')
+    })
+
     test('does not rebuild while ready is pending or resolved', async () => {
         let resolveReady: () => void = () => {}
         const build = vi.fn(() =>
