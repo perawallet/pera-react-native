@@ -37,13 +37,13 @@ This is the contract the kit is built to, not a description of code that exists:
    the gate's specs.
 2. **A failed read is never "nothing there".** Every read of pre-existing data in migration code
    yields a `ReadResult`. `failed` becomes `absent` only through `treatFailedAsAbsent`, and never on a
-   read that decides a deletion or a done marker. Checked by: lint (`pera/no-swallowed-migration-errors`
-   in oxlint for TypeScript, `pera/no-swallowed-native-migration-errors` in lanekeep for Swift and
-   Kotlin: a catch that drops the failure, `try?`, `.orEmpty()` and `?? []` on a read, with
+   read that decides a deletion or a done marker. Checked by: lint, with `pera/no-swallowed-migration-errors`
+   (oxlint, TypeScript) and `pera/no-swallowed-native-migration-errors` (lanekeep, Swift and Kotlin).
+   Both flag a catch that drops the failure, and a default of `[]`, `{}` or `null` (`.orEmpty()` in
+   native code) on a read; Swift `try?` is flagged too. A genuinely optional read takes
    `// allow-swallow: <reason>` on the reported line (or first in a TypeScript catch block, where the
-   formatter moves it) for a genuinely optional read; locked keystore
-   steps cannot take the marker and are out of the TypeScript rule's reach); the `parseBridgedRead`
-   spec.
+   formatter moves it). Locked keystore steps cannot take the marker, so the TypeScript rule skips
+   them. Also checked by the `parseBridgedRead` spec.
 3. **A transient failure is retried, never recorded as a decision.** A run that ends `deferred`,
    `failed` or `refused` leaves its done marker unchanged and runs again next launch. The one stated
    exception: a store whose `migrate` throws boots on defaults, with its prior bytes kept in
@@ -112,7 +112,7 @@ The lint rules apply to these paths, and to nothing else:
 | Keystore        | `extensions/provider/src/keystore/migrations/`, `extensions/provider/src/keystore/withPeraKeystorePreflight.ts`, `extensions/provider/src/keystore/withPeraKeystoreRepairs.ts`, `extensions/provider/src/keystore/repairQuantumMaterial.ts`, `extensions/provider/src/keystore/passkeyCredentials/`, `extensions/provider/src/keystore/resealLegacyMaterial.web.ts` |
 | Persisted store | `packages/shared/src/utils/guarded-persist-core.ts`, every `<store>.v<n>.migration.ts` file, and the function passed as the `migrate` option of any `guardedPersist(...)` call                                                                                                                                                                                      |
 
-Excluded: `__tests__/`, `__fixtures__/`, Swift files named `*Fixture*`, the iOS and Android
+Excluded: `__tests__/`, `__fixtures__/`, files named `*Fixture*`, the iOS and Android
 `MigrationSimulator` files, the Android `fixtures/` package, and the kit's own `src/migration/`
 folder, where the gate, reader and snapshot work.
 

@@ -74,10 +74,22 @@ tester.run(RULE, noSwallowedMigrationErrors, {
             filename: IN_SCOPE,
         },
         { code: 'const a = readThing() ?? fallback', filename: IN_SCOPE },
+        {
+            code: 'const a = readThing() ?? other ?? fallback',
+            filename: IN_SCOPE,
+        },
         { code: 'const a = map.get(k) ?? []', filename: IN_SCOPE },
         { code: 'const a = parseThing() ?? []', filename: IN_SCOPE },
         { code: 'const a = readThing() ?? [1]', filename: IN_SCOPE },
         swallow('/repo/packages/accounts/src/x.ts'),
+        {
+            code: 'const a = readThing() ?? []',
+            filename: '/repo/packages/accounts/src/x.ts',
+        },
+        {
+            code: 'load().catch(() => null)',
+            filename: '/repo/packages/accounts/src/x.ts',
+        },
         swallow('/repo/packages/migrate/src/__tests__/x.spec.ts'),
         swallow('/repo/packages/migrate/src/__fixtures__/x.ts'),
         swallow('/repo/packages/migrate/src/step.test.ts'),
@@ -121,6 +133,16 @@ tester.run(RULE, noSwallowedMigrationErrors, {
         },
         {
             code: 'const a = (await readSnapshot()) ?? []',
+            filename: IN_SCOPE,
+            errors: [{ messageId: 'readDefault' }],
+        },
+        {
+            code: 'const a = readPrimary() ?? readFallback() ?? []',
+            filename: IN_SCOPE,
+            errors: [{ messageId: 'readDefault' }],
+        },
+        {
+            code: 'const a = (await readPrimary()) || (await loadFallback()) || {}',
             filename: IN_SCOPE,
             errors: [{ messageId: 'readDefault' }],
         },
@@ -224,6 +246,20 @@ tester.run(RULE, noSwallowedMigrationErrors, {
             `,
             filename: '/repo/packages/accounts/src/store.ts',
             errors: [{ messageId: 'swallowedCatch', line: 8 }],
+        },
+        {
+            code: `
+                function migrateX(state) {
+                    try { return convert(state) } catch { return null }
+                }
+                function wrapper() {
+                    function migrateX(state) { return state }
+                    return migrateX
+                }
+                guardedPersist(creator, { name: 'x', migrate: migrateX })
+            `,
+            filename: '/repo/packages/accounts/src/store.ts',
+            errors: [{ messageId: 'swallowedCatch', line: 3 }],
         },
     ],
 })

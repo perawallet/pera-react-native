@@ -187,6 +187,13 @@ const readResultCall = node => {
             current = current.expression
         } else break
     }
+    if (current.type === 'LogicalExpression') {
+        // `a() ?? b() ?? []` nests as `(a() ?? b()) ?? []`
+        return (
+            (current.operator === '??' || current.operator === '||') &&
+            (readResultCall(current.left) || readResultCall(current.right))
+        )
+    }
     if (current.type !== 'CallExpression') return false
     const name = calleeName(current.callee)
     return typeof name === 'string' && READ_CALLEE.some(re => re.test(name))
@@ -259,8 +266,7 @@ export const noSwallowedMigrationErrors = {
             const parent = declaration.parent
             const top =
                 parent?.type === 'Program' ||
-                parent?.parent?.type === 'Program' ||
-                parent?.parent?.parent?.type === 'Program'
+                parent?.parent?.type === 'Program'
             if (top && isFunction(fn)) namedFunctions.set(name, fn)
         }
 

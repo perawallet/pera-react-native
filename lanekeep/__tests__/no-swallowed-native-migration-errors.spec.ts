@@ -57,7 +57,8 @@ describe('findSwallowedErrors', () => {
             { line: 17, kind: 'or-empty-on-read' },
             { line: 19, kind: 'or-empty-on-read' },
             { line: 21, kind: 'or-empty-on-read' },
-            { line: 24, kind: 'missing-reason' },
+            { line: 23, kind: 'or-empty-on-read' },
+            { line: 26, kind: 'missing-reason' },
         ])
     })
 
@@ -179,7 +180,7 @@ describe('pera/no-swallowed-native-migration-errors', () => {
         })
 
         const swiftLines = [4, 9, 13, 19, 23, 27, 31, 36, 40]
-        const kotlinLines = [4, 8, 11, 14, 17, 19, 21, 24]
+        const kotlinLines = [4, 8, 11, 14, 17, 19, 21, 23, 26]
         expect([...found].sort()).toEqual(
             [
                 ...swiftLines.map(line => `${IOS}/Bad.swift:${line}`),

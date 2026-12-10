@@ -20,6 +20,8 @@ fun elvisOnRead(x: LegacyRead<Map<String, String>>) = x.valueOrNull() ?: emptyMa
 
 fun orEmptyOnCall(db: Db) = readRows(db).orEmpty()
 
+fun elvisEmptyList(x: LegacyRead<List<String>>) = x.valueOrNull() ?: emptyList()
+
 fun missingReason() {
     try { run() } catch (_: JSONException) {} // allow-swallow:
 }

@@ -220,7 +220,7 @@ export const findSwallowedErrors = (
         )
         if (marker === null) {
             findings.push({ line, column, kind })
-        } else if (!/[A-Za-z]/.test(marker[1] ?? '')) {
+        } else if (!/\p{L}/u.test(marker[1] ?? '')) {
             findings.push({ line, column, kind: 'missing-reason' })
         }
     }
