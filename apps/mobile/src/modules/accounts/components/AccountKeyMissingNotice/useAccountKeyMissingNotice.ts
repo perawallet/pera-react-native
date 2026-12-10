@@ -12,7 +12,7 @@
 
 import { useCallback, useState } from 'react'
 import {
-    useAccountsStore,
+    getAllAccounts,
     useIsAccountKeyMissing,
     useRemoveAccount,
     type WalletAccount,
@@ -43,7 +43,7 @@ export const useAccountKeyMissingNotice = (
         setIsConfirmVisible(false)
         await removeAccount(account.id)
         // With no account left, the root navigator already shows onboarding.
-        if (useAccountsStore.getState().accounts.length > 0) {
+        if (getAllAccounts().length > 0) {
             navigationRef.navigate('AddAccount', {
                 screen: 'ImportAccountOptions',
             })

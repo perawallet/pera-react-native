@@ -25,9 +25,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useIsAccountKeyMissing: () => mocks.isKeyMissing,
     useRemoveAccount: () => mocks.removeAccount,
-    useAccountsStore: {
-        getState: () => ({ accounts: mocks.remainingAccounts }),
-    },
+    getAllAccounts: () => mocks.remainingAccounts,
 }))
 
 vi.mock('@routes/navigationRef', () => ({
