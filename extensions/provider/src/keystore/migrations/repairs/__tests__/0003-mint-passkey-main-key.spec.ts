@@ -762,6 +762,8 @@ describe('0003-mint-passkey-main-key', () => {
             'url-safe-passkey-user-id',
             'readopt-stranded-hd-records',
             'relink-hd-entropy-by-derivation',
+            'rerun-early-repairs',
+            'readopt-stranded-records',
         ])
     })
 })

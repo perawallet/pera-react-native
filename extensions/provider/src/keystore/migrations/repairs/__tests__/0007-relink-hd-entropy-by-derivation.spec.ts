@@ -467,6 +467,8 @@ describe('0007-relink-hd-entropy-by-derivation', () => {
         expect(() =>
             validateMigrations(repairsMigrations, REPAIRS_MODULE_ID),
         ).not.toThrow()
-        expect(repairsMigrations.at(-1)).toBe(migration)
+        expect(repairsMigrations.find(({ id }) => id === migration.id)).toBe(
+            migration,
+        )
     })
 })

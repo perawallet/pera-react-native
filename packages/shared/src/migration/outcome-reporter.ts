@@ -50,6 +50,8 @@ export const MIGRATION_COUNT_KEYS = [
     'downgraded',
     'failed',
     'refused',
+    'deferred',
+    'declined',
 ] as const
 
 /** The custody an account is counted under; never an address or a name. */

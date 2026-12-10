@@ -26,6 +26,21 @@ const SQL_SPEC_DIR = 'packages/database/src/'
 
 const stemOf = (path: string): string => path.replace(/\.tsx?$/, '')
 
+// Split rather than match the braces with one regex: a repeated `type X,` group backtracks exponentially.
+const isTypeOnlyImport = (text: string): boolean => {
+    if (/^(import|export)\s+type[\s{]/.test(text)) return true
+    const braces = /^(import|export)\s*\{([^}]*)\}/.exec(text)
+    if (!braces) return false
+    const names = braces[2]
+        .split(',')
+        .map(name => name.trim())
+        .filter(name => name !== '')
+    return (
+        names.length > 0 &&
+        names.every(name => /^type\s+[\w$]+(\s+as\s+[\w$]+)?$/.test(name))
+    )
+}
+
 export default defineRule({
     id: 'pera/migration-has-spec',
     severity: 'error',
@@ -92,12 +107,7 @@ export default defineRule({
 
         if (!isSpecFile(path) || !specifier.startsWith('.')) return
         const text = ctx.text(site) ?? ''
-        const isTypeOnly =
-            /^(import|export)\s+type[\s{]/.test(text) ||
-            /^(import|export)\s*\{\s*(type\s+[\w$]+(\s+as\s+[\w$]+)?\s*,?\s*)+\}/.test(
-                text,
-            )
-        if (isTypeOnly || text.startsWith('require')) return
+        if (isTypeOnlyImport(text) || text.startsWith('require')) return
         ctx.emitFact({
             kind: 'spec-import',
             specPath: path,
