@@ -280,10 +280,14 @@ describe('useAppBootstrap', () => {
         expect(mocks.reconcileAccountsAndKeys).toHaveBeenCalledTimes(1)
         expect(
             mocks.backfillAccountRecords.mock.invocationCallOrder[0],
-        ).toBeLessThan(mocks.reconcileAccountsAndKeys.mock.invocationCallOrder[0])
+        ).toBeLessThan(
+            mocks.reconcileAccountsAndKeys.mock.invocationCallOrder[0],
+        )
         expect(
             mocks.reconcileAccountsAndKeys.mock.invocationCallOrder[0],
-        ).toBeLessThan(mocks.hydrateAccountChainStates.mock.invocationCallOrder[0])
+        ).toBeLessThan(
+            mocks.hydrateAccountChainStates.mock.invocationCallOrder[0],
+        )
     })
 
     it('tells the reconciliation how many keystore records could not be decoded', async () => {

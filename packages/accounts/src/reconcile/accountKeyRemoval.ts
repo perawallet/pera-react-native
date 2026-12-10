@@ -11,7 +11,10 @@
  */
 
 import { removeKeyTree } from '@perawallet/wallet-core-kms'
-import type { DeleteAuthorization } from '@perawallet/wallet-core-shared'
+import type {
+    DeleteAuthorization,
+    Optional,
+} from '@perawallet/wallet-core-shared'
 import {
     getKeystoreStore,
     getProvider,
@@ -34,7 +37,7 @@ import {
 const parentKeyIdOf = (
     keyId: string,
     keys: KeystoreSnapshot,
-): string | undefined => {
+): Optional<string> => {
     const parent: unknown = keys.find(key => key.id === keyId)?.metadata
         ?.parentKeyId
     return typeof parent === 'string' ? parent : undefined
