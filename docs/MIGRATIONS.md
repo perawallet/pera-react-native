@@ -136,7 +136,7 @@ MigrationMechanism   = 'sqlite' | 'persisted-store' | 'keystore' | 'legacy-impor
 MigrationOperation   = 'run' | 'delete' | 'snapshot' | 'restore' | 'release'
 MigrationOutcome     = 'applied' | 'skipped' | 'deferred' | 'failed' | 'refused'
 MigrationAccountKind = 'hd' | 'single-key' | 'post-quantum' | 'hardware' | 'multisig' | 'watch'
-MigrationCounts      = { seen, changed, downgraded, failed, refused: number }
+MigrationCounts      = { seen, changed, downgraded, failed, refused, skipped: number }
 MigrationOutcomeEvent = {
   mechanism: MigrationMechanism; migrationId: MigrationId; operation: MigrationOperation
   counts?: Partial<MigrationCounts>; accounts?: Partial<Record<MigrationAccountKind, number>>
@@ -149,9 +149,9 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 
 | Outcome    | Reasons                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------- |
-| `skipped`  | `nothing-to-do`, `flag-off`, `waiting-on-step`, `snapshot-exists`                                     |
+| `skipped`  | `nothing-to-do`, `flag-off`, `waiting-on-step`, `snapshot-exists`, `opted-out`                        |
 | `deferred` | any `ReadFailureReason`, `not-hydrated`, `write-failed`                                               |
-| `failed`   | `threw`, `write-failed`                                                                               |
+| `failed`   | `threw`, `write-failed`, `timed-out`                                                                  |
 | `refused`  | `source-unread`, `replacement-unread`, `no-replacement`, `mismatch`, `proof-threw`, `refused-earlier` |
 
 - `reportMigrationOutcome(event): void` never throws. With no sink bound it buffers the first 200
@@ -164,7 +164,7 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;
-`legacy-import/<step>/v<step version>`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
+`legacy-import/<step>/v<step version>` and `legacy-import/gate`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
 `keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair` or `passkey-split`.
 
 ### What never appears in an event
@@ -181,7 +181,7 @@ returns the production sink. It sends:
 - Every event to `crashReporting.logBreadcrumb(migrationGroupingKey(event))` and to
   `analytics.logEvent('migration_outcome', payload)`. The payload keys are `mechanism`,
   `migration_id`, `operation`, `outcome`, `reason`, `seen`, `changed`, `downgraded`, `failed`,
-  `refused` and `accounts_<kind>` (with `-` replaced by `_`).
+  `refused`, `skipped` and `accounts_<kind>` (with `-` replaced by `_`).
 - `crashReporting.recordNonFatalError(new MigrationOutcomeError(event), migrationGroupingKey(event))`
   as well, when the outcome is `deferred`, `failed` or `refused`, or `counts.downgraded > 0`.
   `MigrationOutcomeError` is an `Error` whose message is the grouping key and nothing else.
@@ -190,28 +190,10 @@ Crash reporting collects on every signed release whatever the analytics consent,
 explain a lost wallet always arrive; analytics is consent-gated and carries the quiet rates. Not
 `logger`: only `error` and `critical` leave the device (`packages/shared/src/utils/logger.ts`).
 
-### `legacy-wipe` mapping
+### Pera 6 import and wipe
 
-`LegacyWipeOutcome` (`packages/migrate/src/migrate/wipeMigratedLegacyData.ts`) maps to events with id
-`legacy-wipe/store`, except `orphaned-secrets-wiped`, which uses `legacy-wipe/orphaned-secrets`. Once the
-wipe goes through `deleteVerified`, the `delete` and `run` events carry the gate's result, and a gate
-refusal calls `setLegacyWipeBlock`, so the next launch is `still-blocked`:
-
-| `LegacyWipeOutcome`                                                         | Outcome    | Reason            |
-| --------------------------------------------------------------------------- | ---------- | ----------------- |
-| `wiped`                                                                     | `applied`  |                   |
-| `orphaned-secrets-wiped`                                                    | `applied`  |                   |
-| `no-legacy-data`                                                            | none       | no event          |
-| `disabled`                                                                  | `skipped`  | `flag-off`        |
-| `steps-pending`                                                             | `skipped`  | `waiting-on-step` |
-| `accounts-not-hydrated`                                                     | `deferred` | `not-hydrated`    |
-| `undecodable-accounts`                                                      | `refused`  | `source-unread`   |
-| `keys-held-as-watch`, `keys-missing-from-keystore`, `keyed-account-removed` | `refused`  | `no-replacement`  |
-| `still-blocked`                                                             | `refused`  | `refused-earlier` |
-| `failed`                                                                    | `failed`   | `threw`           |
-
-The watch-only downgrade in `packages/chain-algorand/src/backup/migrate/migrateLegacyAccount.ts`
-counts into the accounts step's one `run` event, not one event per account.
+How `legacy-import` and `legacy-wipe` map their results, gate decisions and per-account import results
+onto events is in the [`@perawallet/wallet-core-migrate` README](../packages/migrate/README.md).
 
 ## Verified-delete gate
 

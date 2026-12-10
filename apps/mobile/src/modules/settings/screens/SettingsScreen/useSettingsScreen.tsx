@@ -13,6 +13,7 @@
 import { useCallback } from 'react'
 import { Linking } from 'react-native'
 
+import { useMigrationGateStore } from '@perawallet/wallet-core-migrate'
 import {
     deferToNextCycle,
     generateUniqueId,
@@ -42,6 +43,9 @@ export const useSettingsScreen = () => {
     const { deleteAllData } = useDeleteAllData()
     const { request: requestBottomSheet } = useBottomSheet()
     const { settingsOptions } = useSettingsOptions()
+    const requestLegacyImport = useMigrationGateStore(
+        state => state.requestImport,
+    )
 
     // Dynamic import: react-native-rate-app (behind RatingsContent) has no
     // web build of its own and is dead weight in the web bundle, since the
@@ -78,6 +82,10 @@ export const useSettingsScreen = () => {
     }
 
     const handleTapEvent = (page: SettingsOptionItem) => {
+        if (page.action === 'importLegacyWallets') {
+            requestLegacyImport()
+            return
+        }
         if (page.action === 'scanRekeyed') {
             // Root-level flow, not a settings sub-screen: no sourceAddress
             // sweeps every signable key.

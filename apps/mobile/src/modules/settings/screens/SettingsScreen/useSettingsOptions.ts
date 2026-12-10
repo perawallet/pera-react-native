@@ -13,6 +13,7 @@
 import { useMemo } from 'react'
 import { config } from '@perawallet/wallet-core-config'
 import { useCloudBackupStore } from '@perawallet/wallet-core-backup'
+import { useLegacyImportAvailabilityQuery } from '@perawallet/wallet-core-migrate'
 import { ALGORAND_CHAIN_ID } from '@modules/algorand/chain-id'
 import { useLanguage } from '@hooks/useLanguage'
 import { useCapability } from '@hooks/useCapability'
@@ -29,7 +30,7 @@ export type SettingsOptionItem = {
     title: string
     route?: keyof SettingsStackParamsList
     url?: string
-    action?: 'scanRekeyed'
+    action?: 'scanRekeyed' | 'importLegacyWallets'
     value?: string
     warning?: string
 }
@@ -50,6 +51,7 @@ export const useSettingsOptions = () => {
         state.needsCredentialsConfirmation(),
     )
     const canRekey = useCapability(rekeyRequirementFor(ALGORAND_CHAIN_ID))
+    const { isImportAvailable } = useLegacyImportAvailabilityQuery()
 
     const settingsOptions = useMemo<SettingsOptionSection[]>(() => {
         const connectionsEntriesOf = (): SettingsOptionItem[] => {
@@ -142,6 +144,17 @@ export const useSettingsOptions = () => {
                               } satisfies SettingsOptionItem,
                           ]
                         : []),
+                    ...(isImportAvailable
+                        ? [
+                              {
+                                  action: 'importLegacyWallets',
+                                  icon: 'wallet-import',
+                                  title: t(
+                                      'settings.main.import_legacy_wallets_title',
+                                  ),
+                              } satisfies SettingsOptionItem,
+                          ]
+                        : []),
                 ],
             },
             {
@@ -222,6 +235,7 @@ export const useSettingsOptions = () => {
         isCloudBackupConfigured,
         needsCloudBackupConfirmation,
         canRekey,
+        isImportAvailable,
     ])
 
     return {

@@ -37,6 +37,7 @@
         "@perawallet/wallet-core-walletconnect": "workspace:*",
         "@perawallet/wallet-extension-platform": "workspace:*",
         "@perawallet/wallet-extension-provider": "workspace:*",
+        "@tanstack/react-query": "catalog:",
         "react": "catalog:",
         "zustand": "catalog:"
     },

@@ -14,10 +14,11 @@ import { useEffect } from 'react'
 import { logger } from '@perawallet/wallet-core-shared'
 import {
     RemoteConfigKeys,
-    useRemoteConfig,
+    useRemoteConfigBooleanValue,
 } from '@perawallet/wallet-core-remote-config'
 import { getProvider } from '@perawallet/wallet-extension-provider'
-import { getPendingSteps } from '../migrate/stepVersions'
+import { hasPendingLegacyImport } from '../migrate/stepVersions'
+import { reportLegacyImportGateDecision } from '../migrate/reportLegacyImportGateDecision'
 import { useMigrationGateStore } from '../store'
 
 export type UseNeedsMigrationResult = {
@@ -25,69 +26,74 @@ export type UseNeedsMigrationResult = {
     needsMigration: boolean
     dismiss: () => void
     setSkipped: () => void
+    markStarted: () => void
 }
 
 export const useNeedsMigration = (): UseNeedsMigrationResult => {
-    const remoteConfig = useRemoteConfig()
-    const isMigrationFeatureEnabled = remoteConfig.getBooleanValue(
+    const isMigrationFeatureEnabled = useRemoteConfigBooleanValue(
         RemoteConfigKeys.pera_7_migration,
         false,
     )
 
+    // A dep, not just a read: `resetState()` and `requestImport()` set this back
+    // to true under mounted subscribers, and that is what re-runs the check.
     const isChecking = useMigrationGateStore(state => state.isChecking)
-    // A dep, not just a read: `clearAllStores()` resets this store back to
-    // `hasStarted: false` under still-mounted subscribers, and without a
-    // re-run the gate stays `isChecking` for the rest of the session — every
-    // consumer waiting on it (the connections boot among them) never starts.
-    // The `hasStarted` guard below is what keeps this from double-firing.
-    const hasStarted = useMigrationGateStore(state => state.hasStarted)
     const needsMigration = useMigrationGateStore(state => state.needsMigration)
     const dismissed = useMigrationGateStore(state => state.dismissed)
     const dismiss = useMigrationGateStore(state => state.dismiss)
     const setSkipped = useMigrationGateStore(state => state.setSkipped)
+    const markStarted = useMigrationGateStore(state => state.markStarted)
 
     useEffect(() => {
-        // Synchronously claim the check so concurrent subscribers don't
-        // double-fire the platform call.
         const store = useMigrationGateStore.getState()
-        if (store.hasStarted) return
-        store.markStarted()
+        if (store.hasStarted || store.isCheckInFlight) return
+        const isDecisionOwed =
+            store.isChecking ||
+            (store.isWaitingOnFlag && isMigrationFeatureEnabled)
+        if (!isDecisionOwed) return
 
         if (store.skipped) {
             logger.info(
                 '[Migration] gate skipped (user opted out via "do not show again")',
             )
+            reportLegacyImportGateDecision('skipped')
             store.setStatus({ needsMigration: false })
             return
         }
 
         if (!isMigrationFeatureEnabled) {
             logger.info(
-                '[Migration] gate skipped (pera_7_migration flag disabled)',
+                '[Migration] gate waiting (pera_7_migration flag disabled)',
             )
-            store.setStatus({ needsMigration: false })
+            reportLegacyImportGateDecision('flag-off')
+            store.waitForFlag()
             return
         }
 
-        const migration = getProvider().migration
-        Promise.all([migration.hasLegacyData(), getPendingSteps(migration)])
-            .then(([hasLegacyData, pendingSteps]) => {
-                useMigrationGateStore.getState().setStatus({
-                    needsMigration: hasLegacyData && pendingSteps.length > 0,
-                })
+        // Synchronously claim the check so concurrent subscribers don't
+        // double-fire the platform call.
+        store.beginCheck()
+        hasPendingLegacyImport(getProvider().migration)
+            .then(isImportOwed => {
+                if (isImportOwed) reportLegacyImportGateDecision('shown')
+                useMigrationGateStore
+                    .getState()
+                    .setStatus({ needsMigration: isImportOwed })
             })
             .catch(error => {
                 logger.error('[Migration] gate check failed', { error })
+                reportLegacyImportGateDecision('check-failed')
                 useMigrationGateStore
                     .getState()
                     .setStatus({ needsMigration: false })
             })
-    }, [isMigrationFeatureEnabled, hasStarted])
+    }, [isMigrationFeatureEnabled, isChecking])
 
     return {
         isChecking,
         needsMigration: needsMigration && !dismissed,
         dismiss,
         setSkipped,
+        markStarted,
     }
 }

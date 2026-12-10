@@ -50,6 +50,7 @@ export const MIGRATION_COUNT_KEYS = [
     'downgraded',
     'failed',
     'refused',
+    'skipped',
 ] as const
 
 /** The custody an account is counted under; never an address or a name. */
@@ -69,13 +70,14 @@ export type MigrationSkipReason =
     | 'flag-off'
     | 'waiting-on-step'
     | 'snapshot-exists'
+    | 'opted-out'
 
 export type MigrationDeferReason =
     | ReadFailureReason
     | 'not-hydrated'
     | 'write-failed'
 
-export type MigrationFailReason = 'threw' | 'write-failed'
+export type MigrationFailReason = 'threw' | 'write-failed' | 'timed-out'
 
 export type MigrationRefuseReason =
     | 'source-unread'

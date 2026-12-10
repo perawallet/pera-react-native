@@ -17,17 +17,45 @@ import type {
     WalletAccount,
 } from '@perawallet/wallet-core-accounts'
 import type { useKMS } from '@perawallet/wallet-core-kms'
-import type { MigrationAccountCounts } from '@perawallet/wallet-core-shared'
+import type {
+    MigrationAccountCounts,
+    ReadFailureReason,
+} from '@perawallet/wallet-core-shared'
 import type { WalletConnectV1SessionKeyStore } from '@perawallet/wallet-core-walletconnect'
 import type {
     LegacyAccount,
     LegacyHDWallet,
 } from '@perawallet/wallet-extension-platform'
 
+/**
+ * How the accounts step left one Pera 6 account. `skipped-existing-verified`:
+ * already in the store with its key in the keystore, or Pera 6 held no key for
+ * it. `skipped-removed`: the user removed it in Pera 7.
+ */
+export type LegacyAccountImportResult =
+    | 'carried-over-with-key'
+    | 'carried-over-without-key'
+    | 'skipped-existing-verified'
+    | 'skipped-removed'
+    | 'failed'
+
+/** Keyed by Pera 6 address. */
+export type LegacyAccountImportResults = Record<
+    string,
+    LegacyAccountImportResult
+>
+
+/** `unread`: a read fault kept the key from being carried over, so the next launch retries. */
+export type MigrationFailureCause =
+    | { kind: 'unread'; reason: ReadFailureReason }
+    | { kind: 'threw' }
+
 export type MigrationFailure = {
     address: string
     name: string
+    /** For logs only. */
     reason: string
+    cause: MigrationFailureCause
 }
 
 export type MigrationResult = {
@@ -38,6 +66,7 @@ export type MigrationResult = {
     downgraded: number
     /** Imported accounts by the custody they were imported with. */
     importedByKind: MigrationAccountCounts
+    results: LegacyAccountImportResults
 }
 
 export type MigrationDeps = {

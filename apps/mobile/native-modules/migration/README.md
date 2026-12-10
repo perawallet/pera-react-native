@@ -35,8 +35,9 @@ decoded, and `runMigration` defers with that error's reason. iOS fills `storeCan
 per database file, the entry count of the pre-6 account blob, and the account rows it skipped.
 
 An account `type` the reader did not understand is `unknown` and counted in `reads.accountTypes`;
-nothing defaults it to `standard`. A consumer that only routes an account treats a `failed` key as a
-missing one; a consumer that decides a deletion treats it as "may hold a key".
+nothing defaults it to `standard`. The import treats a `failed` key, or an `absent` one on an account
+Pera 6 held a key for, as not carried over and retries; the wipe treats a `failed` key as "may hold a
+key".
 
 ## Android reads
 

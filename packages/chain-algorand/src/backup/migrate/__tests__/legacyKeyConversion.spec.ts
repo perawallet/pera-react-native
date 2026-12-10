@@ -26,6 +26,7 @@ vi.mock('@perawallet/wallet-core-kms', () => ({
 
 import { entropyToIndices } from '@perawallet/wallet-core-kms'
 import type { LegacyHDWallet } from '@perawallet/wallet-extension-platform'
+import { LegacyKeyUnreadError } from '@perawallet/wallet-core-migrate'
 import { hdWalletEntropyToIndices } from '../legacyKeyConversion'
 
 beforeEach(() => {
@@ -78,17 +79,22 @@ describe('hdWalletEntropyToIndices', () => {
             hdWalletEntropyToIndices(
                 buildWallet({ walletId: 'w-null', entropy: readAbsent() }),
             ),
-        ).toThrow('HD wallet w-null has no entropy')
+        ).toThrow(LegacyKeyUnreadError)
     })
 
-    it.each([readFailed('locked'), readFailed('corrupt')])(
-        'throws when the entropy could not be read (%j)',
-        entropy => {
+    it.each([
+        [readFailed('locked'), 'locked'],
+        [readFailed('corrupt'), 'corrupt'],
+        [readAbsent(), 'unknown'],
+        [readValue(new Uint8Array(0)), 'corrupt'],
+    ] as const)(
+        'throws LegacyKeyUnreadError with the mapped reason when the entropy is not a non-empty read (%j)',
+        (entropy, reason) => {
             expect(() =>
                 hdWalletEntropyToIndices(
                     buildWallet({ walletId: 'w-failed', entropy }),
                 ),
-            ).toThrow('HD wallet w-failed has no entropy')
+            ).toThrow(expect.objectContaining({ reason }))
         },
     )
 
@@ -100,6 +106,6 @@ describe('hdWalletEntropyToIndices', () => {
                     entropy: readValue(new Uint8Array(0)),
                 }),
             ),
-        ).toThrow('HD wallet w-empty has no entropy')
+        ).toThrow(LegacyKeyUnreadError)
     })
 })

@@ -3635,6 +3635,7 @@
             "security_title": "Segurança",
             "notifications_title": "Notificações",
             "scan_rekeyed_title": "Buscar contas com rekey",
+            "import_legacy_wallets_title": "Importar wallets da versão anterior",
             "wallet_connect_title": "Sessões do WalletConnect",
             "passkeys_title": "Passkeys",
             "connections_title": "Conexões",
@@ -5480,9 +5481,12 @@
     "migration": {
         "splash": {
             "running_message": "Transferindo suas contas para a nova Pera Wallet. Isso pode levar um minuto, mantenha o app aberto.",
-            "failure_message_zero": "Não foi possível migrar {{count}} contas",
-            "failure_message_one": "Não foi possível migrar {{count}} conta",
-            "failure_message_other": "Não foi possível migrar {{count}} contas",
+            "failure_wallets_message_one": "Não foi possível importar {{count}} carteira",
+            "failure_wallets_message_other": "Não foi possível importar {{count}} carteiras",
+            "failure_generic_message": "A importação não foi concluída.",
+            "failure_kept_message": "Seus dados anteriores continuam neste dispositivo. Tente de novo agora ou toque em Continuar para tentar outra vez na próxima vez que você abrir o app. Se você tocar em Não mostrar novamente, ainda poderá iniciar a importação em Configurações.",
+            "failure_kept_message_no_accounts": "Seus dados anteriores continuam neste dispositivo. Tente de novo agora ou toque em Continuar para tentar outra vez na próxima vez que você abrir o app.",
+            "retry": "Tentar novamente",
             "continue": "Continuar",
             "do_not_show_again": "Não mostrar novamente"
         }
