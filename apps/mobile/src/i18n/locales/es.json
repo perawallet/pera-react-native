@@ -161,7 +161,11 @@
             "support_failed": "Visita {{url}} en tu navegador para contactar con soporte.",
             "keystore": {
                 "title": "Error en los datos de la wallet",
-                "body": "Pera no pudo leer parte de los datos de la wallet guardados en este dispositivo, por lo que no puede iniciarse de forma segura. No elimines ni reinstales la app y no borres sus datos: las claves de tus wallets están guardadas en este dispositivo y podrían perderse. Contacta con soporte.\n\nSi tienes tu passphrase de recuperación, tus fondos están seguros en la blockchain."
+                "body": "Pera no pudo leer parte de los datos de la wallet guardados en este dispositivo, por lo que no puede iniciarse de forma segura. No elimines ni reinstales la app y no borres sus datos: las claves de tus wallets están guardadas en este dispositivo y podrían perderse. Contacta con soporte.\n\nSi tienes tu passphrase de recuperación, tus fondos están seguros en la blockchain. Puedes restaurar tu wallet en otro dispositivo: abre Pera, elige «Importar wallet» y después «Recuperar con passphrase»."
+            },
+            "keystore_locked": {
+                "title": "Desbloquea tu dispositivo",
+                "body": "Pera no puede leer las claves de tus billeteras mientras este dispositivo esté bloqueado. Desbloquea tu dispositivo y luego toca «Reintentar».\n\nNo elimines ni reinstales la app y no borres sus datos: las claves de tus billeteras están guardadas en este dispositivo y podrían perderse."
             }
         }
     },
