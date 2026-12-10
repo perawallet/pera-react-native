@@ -64,7 +64,7 @@ const discardMintedSeed = async (seedKeyId: string): Promise<void> => {
  * Runs `handler` with the recovery material of the seed that governs `keyId`: the
  * BIP39 entropy for a bip39 seed, the seed's private-key bytes otherwise. The bytes are
  * zeroed once `handler` settles, so it must return a copy. `null` when the seed, its
- * entropy record or its private key is missing; a domain the seed's ACL does not grant
+ * entropy record or its private key is missing, or the seed is past its expiry; a domain the seed's ACL does not grant
  * throws `KeyAccessError`.
  */
 const withSeedMaterial = async <T>(
@@ -80,6 +80,8 @@ const withSeedMaterial = async <T>(
         if (error instanceof KeyNotFoundError) return null
         throw error
     }
+    const expiresAt = expiresAtOf(seed)
+    if (expiresAt && Date.now() > expiresAt.getTime()) return null
     checkAccess(seed, domain)
     if (seedSchemeOf(seed) === SeedScheme.Bip39) {
         const entropyId = entropyChildIdOf(seed.id, keys)

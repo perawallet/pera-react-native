@@ -14,20 +14,20 @@ whose own `delete` event carries the gate's result, and a refusal that retrying 
 `setLegacyWipeBlock`, so the next launch is `still-blocked`. Read faults are not remembered: the next
 launch reads again.
 
-| `LegacyWipeOutcome`                                                         | Outcome    | Reason                |
-| --------------------------------------------------------------------------- | ---------- | --------------------- |
-| `wiped`, `orphaned-secrets-wiped`                                           | `applied`  |                       |
-| `no-legacy-data`                                                            | none       | no event              |
-| `disabled`                                                                  | `skipped`  | `flag-off`            |
-| `steps-pending`                                                             | `skipped`  | `waiting-on-step`     |
-| `accounts-not-hydrated`                                                     | `deferred` | `not-hydrated`        |
-| `store-unread`, `undecodable-accounts`, `keys-unread`                       | `refused`  | `source-unread`       |
-| `import-not-proven`                                                         | `refused`  | `no-replacement`      |
-| `keys-held-as-watch`, `keys-missing-from-keystore`, `keyed-account-removed` | `refused`  | `no-replacement`      |
-| `gate-refused`                                                              | `refused`  | the gate's own reason |
-| `delete-failed`                                                             | `failed`   | `write-failed`        |
-| `still-blocked`                                                             | `refused`  | `refused-earlier`     |
-| `failed`                                                                    | `failed`   | `threw`               |
+| `LegacyWipeOutcome`                                                                             | Outcome    | Reason                |
+| ----------------------------------------------------------------------------------------------- | ---------- | --------------------- |
+| `wiped`, `orphaned-secrets-wiped`                                                               | `applied`  |                       |
+| `no-legacy-data`                                                                                | none       | no event              |
+| `disabled`                                                                                      | `skipped`  | `flag-off`            |
+| `steps-pending`                                                                                 | `skipped`  | `waiting-on-step`     |
+| `accounts-not-hydrated`                                                                         | `deferred` | `not-hydrated`        |
+| `store-unread`, `undecodable-accounts`, `keys-unread`                                           | `refused`  | `source-unread`       |
+| `import-not-proven`                                                                             | `refused`  | `no-replacement`      |
+| `keys-held-as-watch`, `keys-missing-from-keystore`, `keyed-account-removed`, `unscoped-secrets` | `refused`  | `no-replacement`      |
+| `gate-refused`                                                                                  | `refused`  | the gate's own reason |
+| `delete-failed`                                                                                 | `failed`   | `write-failed`        |
+| `still-blocked`                                                                                 | `refused`  | `refused-earlier`     |
+| `failed`                                                                                        | `failed`   | `threw`               |
 
 `wiped` and `orphaned-secrets-wiped` count `seen` (the accounts plus the undecodable on the store path,
 the inventory entries on the orphan path), `changed` (secrets proved and deleted) and `skipped`

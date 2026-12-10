@@ -163,6 +163,20 @@ describe('legacySecretProof', () => {
             expect(result.outcome).toBe('refused')
             expect(remove).not.toHaveBeenCalled()
         })
+
+        it('refuses 32 bytes of entropy as a mismatch, since they derive a different public key', async () => {
+            holdMaterial(new Uint8Array(32).fill(8))
+
+            const result = await run(
+                legacySecretProof(
+                    { kind: 'account-key', bytes: legacySecretKey() },
+                    'kp-1',
+                ),
+            )
+
+            expect(result).toEqual({ outcome: 'refused', reason: 'mismatch' })
+            expect(remove).not.toHaveBeenCalled()
+        })
     })
 
     describe('an HD wallet', () => {

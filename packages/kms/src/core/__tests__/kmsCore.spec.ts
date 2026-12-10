@@ -227,6 +227,19 @@ describe('kmsCore', () => {
             expect(exported.every(byte => byte === 0)).toBe(true)
         })
 
+        test('is null for a seed past its expiry, without running the handler', async () => {
+            const handler = vi.fn()
+            keystoreState.keys = [
+                seedKey('seed-1', new Date(NOW.getTime() - 1)),
+                childKey('c-1', 'seed-1'),
+            ]
+
+            await expect(
+                kmsCore.withSeedMaterial('c-1', SIGNING_ACCESS_DOMAIN, handler),
+            ).resolves.toBeNull()
+            expect(handler).not.toHaveBeenCalled()
+        })
+
         test('is null when the entropy record, the private key or the seed is missing', async () => {
             const handler = vi.fn()
             keystoreState.keys = [seedKey('seed-1'), childKey('c-1', 'seed-1')]

@@ -26,7 +26,7 @@ import {
     type SecretProof,
 } from '@perawallet/wallet-core-shared'
 
-// A bip39 seed behind the key hands over entropy, which no algo25 derivation accepts: that is a failed read.
+// A bip39 seed behind the key hands over entropy: a length no algo25 derivation accepts is a failed read, and 32 bytes derive a public key that mismatches.
 const replacementRead = async (
     signingKeyId: string,
     derive: (material: Uint8Array) => Uint8Array,
