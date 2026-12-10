@@ -98,9 +98,7 @@ const failureResult = (error: unknown): MigrationOutcomeResult => {
         return {
             outcome: 'refused',
             reason:
-                error.mismatch === 'newer'
-                    ? 'schema-newer'
-                    : 'schema-diverged',
+                error.mismatch === 'newer' ? 'schema-newer' : 'schema-diverged',
         }
     }
     if (classifyDatabaseError(error) === 'unreadable') {
@@ -129,10 +127,7 @@ const reportDatabaseOutcome = (
     }
 }
 
-const shouldRebuild = (
-    error: unknown,
-    recovery: DatabaseRecovery,
-): boolean =>
+const shouldRebuild = (error: unknown, recovery: DatabaseRecovery): boolean =>
     error instanceof DatabaseSchemaMismatchError ||
     classifyDatabaseError(error) === 'unreadable' ||
     recovery.isRecoverable(error)

@@ -121,7 +121,9 @@ describe('initializeDatabase recovery', () => {
         it('clears the cache, keeps the preserved rows and never touches the file', async () => {
             const db = await existingDatabase()
             await db.run(sql`INSERT INTO assets_node (id) VALUES ('a'), ('a')`)
-            await db.run(sql`INSERT INTO submission_attempts (id, note) VALUES ('1', 'kept')`)
+            await db.run(
+                sql`INSERT INTO submission_attempts (id, note) VALUES ('1', 'kept')`,
+            )
             mocks.migrations[TAG_INDEX] =
                 'CREATE UNIQUE INDEX assets_node_id ON assets_node (id)'
             const service = createService(db)
@@ -130,7 +132,9 @@ describe('initializeDatabase recovery', () => {
 
             expect(getDatabase()).toBe(db)
             expect(await rows(db, 'assets_node')).toEqual([])
-            expect(await rows(db, 'submission_attempts')).toEqual([['1', 'kept']])
+            expect(await rows(db, 'submission_attempts')).toEqual([
+                ['1', 'kept'],
+            ])
             expect(service.moveAside).not.toHaveBeenCalled()
             expect(onReset).toHaveBeenCalledExactlyOnceWith(TAG_INDEX)
             expect(events).toEqual([
@@ -339,7 +343,10 @@ describe('initializeDatabase recovery', () => {
             let isArmed = false
             const db = openDatabase({
                 beforeExec: statement => {
-                    if (isArmed && statement.startsWith('CREATE UNIQUE INDEX')) {
+                    if (
+                        isArmed &&
+                        statement.startsWith('CREATE UNIQUE INDEX')
+                    ) {
                         throw new Error('database or disk is full')
                     }
                 },

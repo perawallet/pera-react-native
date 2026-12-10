@@ -356,10 +356,7 @@ describe('RNDatabaseService', () => {
 
             await service.restoreAside('test.db')
 
-            expect(deletions).toEqual([
-                `${DIR}/test.db`,
-                `${DIR}/test.db-wal`,
-            ])
+            expect(deletions).toEqual([`${DIR}/test.db`, `${DIR}/test.db-wal`])
             expect(moves).toEqual([
                 [`${DIR}/test.db.aside`, `${DIR}/test.db`],
                 [`${DIR}/test.db.aside-wal`, `${DIR}/test.db-wal`],

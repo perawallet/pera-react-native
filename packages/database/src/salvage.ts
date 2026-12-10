@@ -68,10 +68,13 @@ const insertStatement = (
         COMMA,
     )
     const tuples = sql.join(
-        rows.map(row => sql`(${sql.join(
-            row.map(value => sql`${value}`),
-            COMMA,
-        )})`),
+        rows.map(
+            row =>
+                sql`(${sql.join(
+                    row.map(value => sql`${value}`),
+                    COMMA,
+                )})`,
+        ),
         COMMA,
     )
     return sql`INSERT INTO ${sql.identifier(table)} (${names}) VALUES ${tuples}`

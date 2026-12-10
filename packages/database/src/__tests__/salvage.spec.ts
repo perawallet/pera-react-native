@@ -57,9 +57,9 @@ describe('salvage', () => {
         const counts = await restoreSalvage(target, salvaged)
 
         expect(counts).toEqual({ read: 1, restored: 1, dropped: 0 })
-        expect(
-            await target.values(sql`SELECT id, kept, added FROM t`),
-        ).toEqual([['1', 'k', null]])
+        expect(await target.values(sql`SELECT id, kept, added FROM t`)).toEqual(
+            [['1', 'k', null]],
+        )
     })
 
     it('drops and counts a conflicting row while the rest of its chunk lands', async () => {
@@ -75,9 +75,10 @@ describe('salvage', () => {
         )
 
         expect(counts).toEqual({ read: 3, restored: 2, dropped: 1 })
-        expect(await target.values(sql`SELECT id FROM t ORDER BY id`)).toEqual(
-            [['a'], ['b']],
-        )
+        expect(await target.values(sql`SELECT id FROM t ORDER BY id`)).toEqual([
+            ['a'],
+            ['b'],
+        ])
     })
 
     it('counts every row as dropped when the target lacks the table', async () => {

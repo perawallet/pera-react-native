@@ -248,7 +248,9 @@ describe('initializeDatabase', () => {
     })
 
     it('never publishes the handle of a run whose migration rejected', async () => {
-        vi.mocked(runMigrations).mockRejectedValue(new Error('migration failed'))
+        vi.mocked(runMigrations).mockRejectedValue(
+            new Error('migration failed'),
+        )
 
         await expect(initializeDatabase(service)).rejects.toThrow(
             'migration failed',
