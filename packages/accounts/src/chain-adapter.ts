@@ -144,6 +144,12 @@ export type DecodedAccountRecord = {
     chains: AccountChains
 }
 
+export type DecodedLegacyRecord = {
+    record: DecodedAccountRecord
+    /** The record's kind couldn't be kept, so it decoded as a keyless watch account. */
+    isDowngraded: boolean
+}
+
 /** The authority a legacy account record persisted. */
 export type DecodedLegacyAuthority = {
     /** The authority address on each scope the record names. */
@@ -438,7 +444,7 @@ export interface AccountsChainAdapter {
      * chain's. Runs during hydration, so it never throws. Absent on a chain
      * the store never persisted in an older shape.
      */
-    decodeLegacyRecord?(raw: unknown): Optional<DecodedAccountRecord>
+    decodeLegacyRecord?(raw: unknown): Optional<DecodedLegacyRecord>
     /**
      * The authority a legacy record persisted beside its account fields, or
      * `undefined` when it holds none. Runs during hydration, so it never

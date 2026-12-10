@@ -31,7 +31,7 @@ import {
     type AccountKindId,
     type AccountStateSnapshot,
     type AccountsChainAdapter,
-    type DecodedAccountRecord,
+    type DecodedLegacyRecord,
     type DecodedLegacyAuthority,
     type LocalKeyKind,
 } from '../chain-adapter'
@@ -131,30 +131,39 @@ const isCustody = (value: unknown): value is AccountCustody =>
 
 /**
  * The fake's legacy record: a top-level `address`, with a `keyPairId` marking
- * a local key unless a `custody` says otherwise. Anything without an address
- * isn't the fake's.
+ * a local key unless a `custody` says otherwise, and `downgrade: true` marking
+ * a record its kind could not be kept for, which decodes as a keyless watch
+ * account. Anything without an address isn't the fake's.
  */
 export const decodeFakeLegacyRecord = (
     raw: unknown,
-): DecodedAccountRecord | undefined => {
+): DecodedLegacyRecord | undefined => {
     if (typeof raw !== 'object' || raw === null) return undefined
     const record = raw as Record<string, unknown>
     if (typeof record.address !== 'string') return undefined
+    const isDowngraded = record.downgrade === true
     const keyPairId =
         typeof record.keyPairId === 'string' ? record.keyPairId : undefined
-    const custody: AccountCustody = isCustody(record.custody)
-        ? record.custody
-        : keyPairId
-          ? { kind: 'local', seed: FAKE_SINGLE_SEED }
-          : { kind: 'watch' }
+    const custody: AccountCustody = isDowngraded
+        ? { kind: 'watch' }
+        : isCustody(record.custody)
+          ? record.custody
+          : keyPairId
+            ? { kind: 'local', seed: FAKE_SINGLE_SEED }
+            : { kind: 'watch' }
     return {
-        custody,
-        chains: {
-            [FAKE_CHAIN_ID]: {
-                address: record.address,
-                ...(custody.kind === 'local' && keyPairId ? { keyPairId } : {}),
+        record: {
+            custody,
+            chains: {
+                [FAKE_CHAIN_ID]: {
+                    address: record.address,
+                    ...(custody.kind === 'local' && keyPairId
+                        ? { keyPairId }
+                        : {}),
+                },
             },
         },
+        isDowngraded,
     }
 }
 
