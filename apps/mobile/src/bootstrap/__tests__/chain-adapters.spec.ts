@@ -186,6 +186,7 @@ vi.mock('../evm-chain-modules', () => ({
 
 import {
     getPasskeyAnchorSeedIds,
+    isAccountsStoreWriteBlocked,
     rehydrateAccountsStore,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
@@ -336,6 +337,16 @@ describe('registerChainAdapters', () => {
         vi.mocked(useAccountsStore.persist.hasHydrated).mockReturnValueOnce(
             false,
         )
+        registerChainAdapters()
+        const resolve = vi.mocked(setKeystorePasskeyAnchorResolver).mock
+            .lastCall![0]
+
+        await expect(resolve([])).rejects.toThrow('did not hydrate')
+        expect(getPasskeyAnchorSeedIds).not.toHaveBeenCalled()
+    })
+
+    it('rejects passkey anchor resolution when the accounts store blocked its writes', async () => {
+        vi.mocked(isAccountsStoreWriteBlocked).mockReturnValueOnce(true)
         registerChainAdapters()
         const resolve = vi.mocked(setKeystorePasskeyAnchorResolver).mock
             .lastCall![0]

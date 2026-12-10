@@ -10,9 +10,29 @@
  limitations under the License
  */
 
+import { createMMKV } from 'react-native-mmkv'
+import {
+    getStoreRegistry,
+    setMigrationOutcomeSink,
+} from '@perawallet/wallet-core-shared'
 import { RNKeyValueStorageService } from '../services/key-value-storage'
+
+const nativeIntegrity = vi.hoisted(() => ({
+    current: null as {
+        preserveIfDamaged: (id: string) => { status: string }
+        discardPreserved: (id: string) => void
+    } | null,
+    order: [] as string[],
+}))
+
+vi.mock('expo', () => ({
+    requireOptionalNativeModule: (name: string) =>
+        name === 'PeraKeyValueIntegrity' ? nativeIntegrity.current : null,
+}))
+
 vi.mock('react-native-mmkv', () => {
-    function createMMKV() {
+    const createMMKV = vi.fn(() => {
+        nativeIntegrity.order.push('createMMKV')
         const store = new Map<string, string>()
         return {
             getString(key: string) {
@@ -29,11 +49,17 @@ vi.mock('react-native-mmkv', () => {
             },
             trim: vi.fn(),
         }
-    }
+    })
     return { createMMKV }
 })
 
 describe('RNKeyValueStorageService', () => {
+    beforeEach(() => {
+        nativeIntegrity.current = null
+        nativeIntegrity.order = []
+        vi.mocked(createMMKV).mockClear()
+    })
+
     it('get/set item and JSON helpers', () => {
         const kv = new RNKeyValueStorageService()
         expect(kv.getItem('k')).toBeNull()
@@ -72,5 +98,110 @@ describe('RNKeyValueStorageService', () => {
         kv.trim()
 
         expect(kv.mmkv.trim).toHaveBeenCalledTimes(1)
+    })
+
+    describe('opening the default file', () => {
+        const sink = vi.fn()
+        const useNative = (status: string) => {
+            nativeIntegrity.current = {
+                preserveIfDamaged: vi.fn((id: string) => {
+                    nativeIntegrity.order.push(`check:${id}`)
+                    return { status }
+                }),
+                discardPreserved: vi.fn(),
+            }
+            return nativeIntegrity.current
+        }
+
+        beforeEach(() => {
+            // Drains what earlier tests left buffered.
+            setMigrationOutcomeSink(() => {})
+            sink.mockClear()
+            setMigrationOutcomeSink(sink)
+        })
+
+        afterEach(() => {
+            setMigrationOutcomeSink(null)
+        })
+
+        it('checks the file before opening it, with recovery on', () => {
+            useNative('intact')
+
+            new RNKeyValueStorageService()
+
+            expect(nativeIntegrity.order).toEqual([
+                'check:mmkv.default',
+                'createMMKV',
+            ])
+            expect(createMMKV).toHaveBeenCalledExactlyOnceWith({
+                id: 'mmkv.default',
+                recoveryStrategy: 'recover-on-error',
+            })
+        })
+
+        it('reports a damaged file that was copied aside', () => {
+            useNative('preserved')
+
+            new RNKeyValueStorageService()
+
+            expect(sink).toHaveBeenCalledExactlyOnceWith({
+                mechanism: 'persisted-store',
+                migrationId: 'key-value-file/mmkv.default',
+                operation: 'run',
+                outcome: 'deferred',
+                reason: 'corrupt',
+            })
+        })
+
+        it('reports a failed copy and still opens the file', () => {
+            nativeIntegrity.current = {
+                preserveIfDamaged: () => {
+                    throw new Error('copy failed')
+                },
+                discardPreserved: vi.fn(),
+            }
+
+            const kv = new RNKeyValueStorageService()
+
+            expect(kv.mmkv).toBeDefined()
+            expect(sink).toHaveBeenCalledExactlyOnceWith({
+                mechanism: 'persisted-store',
+                migrationId: 'key-value-file/mmkv.default',
+                operation: 'run',
+                outcome: 'failed',
+                reason: 'write-failed',
+            })
+        })
+
+        it.each([['intact'], ['absent'], ['an unknown status']])(
+            'reports nothing for %s',
+            status => {
+                useNative(status)
+
+                new RNKeyValueStorageService()
+
+                expect(sink).not.toHaveBeenCalled()
+            },
+        )
+
+        it('reports nothing when the native module is missing', () => {
+            new RNKeyValueStorageService()
+
+            expect(createMMKV).toHaveBeenCalledOnce()
+            expect(sink).not.toHaveBeenCalled()
+        })
+
+        it('removes the preserved copies when all data is reset', () => {
+            const native = useNative('intact')
+            const entry = getStoreRegistry().find(
+                store => store.name === 'key-value-file-preserved',
+            )
+
+            entry?.clearStorage()
+
+            expect(native.discardPreserved).toHaveBeenCalledExactlyOnceWith(
+                'mmkv.default',
+            )
+        })
     })
 })
