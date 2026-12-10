@@ -34,7 +34,7 @@ import { migration as relinkEntropy } from './0007-relink-hd-entropy-by-derivati
  * is still declined comes back and one that hits a fault defers.
  *
  * 0007 is included so its notes are decided again, not just dropped. Flat ids
- * stay in the note for 0009.
+ * stay in the note: nothing reads them again.
  */
 export const migration: Migration<PeraMigrationContext> = {
     id: 8,

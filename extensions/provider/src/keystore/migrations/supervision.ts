@@ -33,7 +33,7 @@ import {
     type VerifiedDeleteResult,
 } from '@perawallet/wallet-core-shared'
 import type { DeclinedRegister } from './declined'
-import { carriesSecretName } from './canary13'
+import { carriesSecretName, wipeSecrets } from './canary13'
 import {
     deferRevisionToNextLaunch,
     isRevisionDeferred,
@@ -123,7 +123,12 @@ const idOf = (key: string): string => {
 
 const carriesPlaintextSecret = (stored: string): boolean => {
     try {
-        return carriesSecretName(decode(stored))
+        const record = decode(stored)
+        try {
+            return carriesSecretName(record)
+        } finally {
+            wipeSecrets(record)
+        }
     } catch {
         return false
     }
@@ -250,17 +255,14 @@ const superviseStorage = (
 const superviseDeclined = (
     real: DeclinedRegister,
     state: Observation,
-    shouldBuffer: boolean,
 ): DeclinedRegister => ({
     read: module => real.read(module),
     record: (module, ids) => {
         for (const id of ids) state.declinedIds.add(id)
-        if (shouldBuffer) state.notes.push({ op: 'record', module, ids })
-        else real.record(module, ids)
+        state.notes.push({ op: 'record', module, ids })
     },
     forget: (module, ids) => {
-        if (shouldBuffer) state.notes.push({ op: 'forget', module, ids })
-        else real.forget(module, ids)
+        state.notes.push({ op: 'forget', module, ids })
     },
 })
 
@@ -315,7 +317,6 @@ const superviseContext = <Ctx>(
         observed.declined = superviseDeclined(
             base.declined as DeclinedRegister,
             state,
-            policy.classifyFaults,
         )
     }
     if (
@@ -564,24 +565,25 @@ export const superviseRevision =
             )
         }
 
-        if (policy.classifyFaults) {
-            if (state.masterKeyError !== undefined) {
-                defer()
-                return deferredVerdict(
-                    masterKeyDeferReason(state.masterKeyError.error),
-                    state.holds.size,
-                )
-            }
-            if (state.storageThrew) {
-                defer()
-                return deferredVerdict('unavailable', state.holds.size)
-            }
+        // Preflight keeps a master-key failure it swallowed (a fresh install
+        // reads as missing), but a fault that dropped a held delete or a
+        // buffered note would ledger work that never happened.
+        const lostWork = policy.classifyFaults
+            ? state.masterKeyError !== undefined || state.storageThrew
+            : state.storageThrew ||
+              (state.masterKeyError !== undefined && state.holds.size > 0)
+        if (lostWork) {
+            defer()
+            return deferredVerdict(
+                state.masterKeyError === undefined
+                    ? 'unavailable'
+                    : masterKeyDeferReason(state.masterKeyError.error),
+                state.holds.size,
+            )
         }
 
-        const sawFault =
-            state.masterKeyError !== undefined || state.storageThrew
         let drain: Optional<Drain>
-        if (state.holds.size > 0 && !sawFault) {
+        if (state.holds.size > 0) {
             drain = await drainHolds(raw, state, utils, policy)
         }
         const heldCount = state.holds.size
@@ -595,7 +597,7 @@ export const superviseRevision =
             defer()
             return deferredVerdict(
                 cause === undefined
-                    ? (drain?.deferral ?? 'not-hydrated')
+                    ? (drain?.deferral ?? 'unknown')
                     : masterKeyDeferReason(cause.error),
                 notPerformed,
             )

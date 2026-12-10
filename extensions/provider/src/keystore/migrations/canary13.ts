@@ -248,7 +248,7 @@ export const canonicalMaterial = (
     bytes: Uint8Array,
 ): Uint8Array =>
     type === 'ed25519' && bytes.length === LIBSODIUM_SECRET_KEY_LENGTH
-        ? toPkcs8(bytes.slice(0, 32))
+        ? toPkcs8(bytes.subarray(0, 32))
         : Uint8Array.from(bytes)
 
 export type NormalizeInput = {

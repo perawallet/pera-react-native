@@ -42,11 +42,12 @@ This is the contract the kit is built to, not a description of code that exists:
    exception: a store whose `migrate` throws boots on defaults, with its prior bytes kept in
    quarantine and in the snapshot. Checked by: harness fault injection (marker unchanged, retry runs).
 4. **Every outcome reaches telemetry.** The runner of each mechanism, never the migration body, emits
-   exactly one `run` event through `reportMigrationOutcome` on every exit path, because SQL files and
+   one `run` event for the revision through `reportMigrationOutcome` on every exit path, because SQL files and
    the upstream keystore module cannot emit. Only `legacy-import` and `legacy-wipe` bodies hand counts
    back, and the keystore runner derives its counts from the supervisor; the other runners emit
    without `counts`. A preflight revision also emits one `deferred` event with reason `undecryptable`
-   per record that did not open under the master key. Nothing is emitted for a set marker, a legacy
+   per record that did not open under the master key, per revision that tried it, so a foreign flat
+   record opened by both 0002 and 0004 counts twice. Nothing is emitted for a set marker, a legacy
    mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint (no
    `reportMigrationOutcome` call outside the runner files and the kit); each runner's spec.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at

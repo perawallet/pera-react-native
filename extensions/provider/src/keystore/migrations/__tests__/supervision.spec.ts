@@ -249,6 +249,81 @@ describe('superviseRevision', () => {
         })
     })
 
+    describe('a swallowed storage fault under the preflight policy', () => {
+        it('defers and keeps the held delete when a later write throws', async () => {
+            const storage = fakeStorage({})
+            await seedShadow(storage, 'x')
+            const set = storage.set.bind(storage)
+            storage.set = (key: string, value: string) => {
+                if (key === 'k/b') throw new Error('mmkv write failed')
+                set(key, value)
+            }
+
+            const verdict = await run(
+                async ({ storage: store }) => {
+                    store.remove('x')
+                    try {
+                        store.set('k/b', 'v')
+                    } catch {
+                        // the body moves on to its next record
+                    }
+                },
+                storage,
+                PREFLIGHT_SUPERVISION,
+                PREFLIGHT_MODULE_ID,
+            )
+
+            expect(verdict.result).toEqual({
+                outcome: 'deferred',
+                reason: 'unavailable',
+            })
+            expect(isRevisionDeferred(PREFLIGHT_MODULE_ID, 1)).toBe(true)
+            expect(storage.getString('x')).toBeDefined()
+        })
+
+        it('records nothing as declined for a write that failed', async () => {
+            const storage = fakeStorage({})
+            storage.set = () => {
+                throw new Error('mmkv write failed')
+            }
+
+            const verdict = await run(
+                async ({ storage: store, declined }) => {
+                    try {
+                        store.set('k/a', 'x')
+                    } catch {
+                        declined.record(PREFLIGHT_MODULE_ID, ['a'])
+                    }
+                },
+                storage,
+                PREFLIGHT_SUPERVISION,
+                PREFLIGHT_MODULE_ID,
+            )
+
+            expect(verdict.result).toMatchObject({ outcome: 'deferred' })
+            expect(noteStore).toEqual({})
+        })
+
+        it('records a deliberate decline once the revision applied', async () => {
+            const verdict = await run(
+                async ({ declined }) => {
+                    declined.record(PREFLIGHT_MODULE_ID, ['a'])
+                },
+                fakeStorage({}),
+                PREFLIGHT_SUPERVISION,
+                PREFLIGHT_MODULE_ID,
+            )
+
+            expect(verdict.counts).toMatchObject({ declined: 1 })
+            expect(
+                createDeclinedRegister({
+                    getString: key => noteStore[key],
+                    set: () => {},
+                }).read(PREFLIGHT_MODULE_ID),
+            ).toEqual(['a'])
+        })
+    })
+
     describe('secret-destroying mutations', () => {
         it('reads a held flat remove as gone and leaves the device until the proof', async () => {
             const storage = fakeStorage({})

@@ -66,6 +66,7 @@ import {
     resetDeferredRevisions,
     withDeferredRevisions,
 } from '../migrations/deferredRevisions'
+import { createDeclinedRegister } from '../migrations/declined'
 import { clearKeystoreSnapshots } from '../migrations/keystoreSnapshot'
 import {
     PREFLIGHT_MODULE_ID,
@@ -180,7 +181,9 @@ describe('keystore revision reporting', () => {
             false,
         )
         expect((await base.read())[REPAIRS_MODULE_ID]?.id).toBe(5)
-        expect(events.some(({ outcome }) => outcome === 'declined')).toBe(false)
+        const register = createDeclinedRegister(peraMigrationNoteStore())
+        expect(register.read(REPAIRS_MODULE_ID)).toEqual([])
+        expect(register.read(PREFLIGHT_MODULE_ID)).toEqual([])
 
         events.length = 0
         readMasterKey.mockImplementation(async () => MASTER_KEY.slice())
@@ -228,7 +231,9 @@ describe('keystore revision reporting', () => {
                 outcome === 'deferred' &&
                 reason === 'undecryptable',
         )
-        expect(undecryptable.length).toBeGreaterThan(0)
+        // 0002 and 0004 each open every flat candidate, so one foreign record
+        // counts once per revision that tried it.
+        expect(undecryptable).toHaveLength(2)
         expect(JSON.stringify(events)).not.toContain(foreignId)
         expect(storage.getString(foreignId)).toBeDefined()
     })

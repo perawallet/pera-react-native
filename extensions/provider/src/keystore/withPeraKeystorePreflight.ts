@@ -91,10 +91,11 @@ const reportRun = (
 }
 
 /**
- * Turns a verdict-returning run back into a `Migration` that reports exactly
- * one `run` event for the revision. The runner is the only reporter: the
- * revision bodies and upstream's module cannot emit. A rejection is reported
- * and rethrown, so a preflight failure still fails boot.
+ * Turns a verdict-returning run back into a `Migration` that reports one
+ * `run` event for the revision, plus one per record a preflight body could not
+ * decrypt. The runner is the only reporter: the revision bodies and
+ * upstream's module cannot emit. A rejection is reported and rethrown, so a
+ * preflight failure still fails boot.
  */
 const reportedRevision = <Ctx>(
     module: string,

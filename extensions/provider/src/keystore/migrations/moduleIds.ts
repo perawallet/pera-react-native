@@ -35,10 +35,7 @@ const REVISION_ID_PREFIXES = new Map<string, string>([
     [REPAIRS_MODULE_ID, 'keystore-repairs'],
 ])
 
-/**
- * The id a keystore revision reports under. Minted on each call because the
- * mobile test mock of the shared package has no `migrationId`.
- */
+/** The id a keystore revision reports under. */
 export const keystoreRevisionId = (
     module: string,
     revision: number,

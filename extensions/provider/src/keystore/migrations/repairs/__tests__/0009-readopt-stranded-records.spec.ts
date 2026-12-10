@@ -254,8 +254,13 @@ describe('0009-readopt-stranded-records', () => {
         await run(storage)
 
         const pkcs8 = (await materialAt(storage, 'algo25-child'))!
-        const publicKey = metadataAt(storage, 'algo25-child')!
-            .publicKey as Uint8Array
+        const adopted = metadataAt(storage, 'algo25-child')!
+        // The driver imports `m/` with these two fields.
+        expect(adopted).toMatchObject({
+            format: 'pkcs8',
+            metadata: { signAlgorithm: { name: 'Ed25519' } },
+        })
+        const publicKey = adopted.publicKey as Uint8Array
         const privateKey = await subtle.importKey(
             'pkcs8',
             pkcs8 as BufferSource,
@@ -297,6 +302,30 @@ describe('0009-readopt-stranded-records', () => {
         expect(isRevisionDeferred(REPAIRS_MODULE_ID, migration.id)).toBe(true)
         expect(storage.entries()).toEqual(before)
         expect(noteStore).toEqual({})
+    })
+
+    it('adopts a flat record that carries no secret without sealing any material', async () => {
+        const storage = fakeStorage({})
+        await putFlat(storage, {
+            id: 'public-only',
+            type: 'ed25519',
+            algorithm: 'EdDSA',
+            format: 'raw',
+            extractable: true,
+            keyUsages: ['verify'],
+            publicKey: new Uint8Array(32).fill(3),
+            metadata: {},
+        })
+
+        const verdict = await run(storage)
+
+        expect(verdict.result).toMatchObject({ outcome: 'applied' })
+        expect(storage.getString('public-only')).toBeUndefined()
+        expect(metadataAt(storage, 'public-only')).toBeDefined()
+        expect(
+            storage.getString(MATERIAL_PREFIX + 'public-only'),
+        ).toBeUndefined()
+        expect(register().read(REPAIRS_MODULE_ID)).toEqual([])
     })
 
     it('re-adopts the PIN secret', async () => {
