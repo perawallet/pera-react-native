@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { ViewStyle } from 'react-native'
+import { KeyboardController } from 'react-native-keyboard-controller'
 import {
     type AnimatedStyle,
     useAnimatedStyle,
@@ -94,6 +95,11 @@ export const usePromptReveal = ({
         translateY.value = PROMPT_REVEAL_OFFSET
 
         if (!displayedId) return
+
+        // A focused field underneath keeps its keyboard over the overlay, hiding a
+        // sheet prompt's buttons. Not RN's Keyboard: it only blurs RN TextInputs,
+        // so on iOS a WebView field's keyboard would stay up.
+        void KeyboardController.dismiss()
 
         const duration = isReducedMotion ? 0 : PROMPT_REVEAL_MS
         opacity.value = withTiming(1, { duration })

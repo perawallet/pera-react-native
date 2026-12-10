@@ -17,8 +17,13 @@ import { PROMPT_REVEAL_MS } from '@constants/ui'
 import type { Prompt } from '../usePromptContainer'
 import { usePromptReveal } from '../usePromptReveal'
 
-const { mockIsReducedMotion } = vi.hoisted(() => ({
+const { mockIsReducedMotion, mockDismissKeyboard } = vi.hoisted(() => ({
     mockIsReducedMotion: vi.fn(() => false),
+    mockDismissKeyboard: vi.fn(() => Promise.resolve()),
+}))
+
+vi.mock('react-native-keyboard-controller', () => ({
+    KeyboardController: { dismiss: mockDismissKeyboard },
 }))
 
 // The global mock hands out a fresh shared value each render, which re-runs
@@ -58,6 +63,7 @@ describe('usePromptReveal', () => {
         mockIsReducedMotion.mockReturnValue(false)
         dismissPrompt.mockClear()
         hidePrompt.mockClear()
+        mockDismissKeyboard.mockClear()
     })
 
     afterEach(() => {
@@ -122,6 +128,18 @@ describe('usePromptReveal', () => {
             vi.advanceTimersByTime(PROMPT_REVEAL_MS / 2)
         })
         expect(result.current.displayed).toBe(promptC)
+    })
+
+    it('closes the keyboard when a prompt comes on screen', () => {
+        renderReveal(promptA)
+
+        expect(mockDismissKeyboard).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves the keyboard alone while no prompt is shown', () => {
+        renderReveal(undefined)
+
+        expect(mockDismissKeyboard).not.toHaveBeenCalled()
     })
 
     it('resolves the displayed prompt, not its successor, during an exit', () => {
