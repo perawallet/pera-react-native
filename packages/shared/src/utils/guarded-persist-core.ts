@@ -19,6 +19,10 @@ import {
     type StorageValue,
 } from 'zustand/middleware'
 import { AppError, ErrorCategory } from '../errors/base'
+import type {
+    MigrationCounts,
+    MigrationOutcomeResult,
+} from '../migration/outcome-reporter'
 import type { Nullable, Optional } from './types'
 
 /** The synchronous key-value surface every platform's `keyValueStorage` exposes. */
@@ -46,6 +50,12 @@ export type QuarantinedState = {
     raw: string
 }
 
+/** Why the core is dropping the store's writes for the rest of a hydration. */
+export type WritesBlockedReason =
+    | 'unreadable'
+    | 'quarantine-failed'
+    | 'snapshot-failed'
+
 export type GuardedPersistOptions<S, U = S> = Omit<
     PersistOptions<S, U>,
     'storage'
@@ -62,7 +72,23 @@ export type GuardedPersistOptions<S, U = S> = Omit<
      * `migrate` still quarantines its old blob.
      */
     isCache?: boolean
+    /** Called each time the core blocks writes. A throw is swallowed. */
+    onWritesBlocked?: (reason: WritesBlockedReason) => void
+    /** Counts for the run event. A throw drops the counts, never the migration. */
+    migrationCounts?: (
+        persistedState: unknown,
+        migrated: U,
+        fromVersion: number,
+    ) => Partial<MigrationCounts>
 }
+
+/** Reports how a store's `migrate` ended; the app wires it to `reportMigrationOutcome`. */
+export type PersistedStoreRunReporter = (
+    storeName: string,
+    codeVersion: number,
+    result: MigrationOutcomeResult,
+    counts?: Partial<MigrationCounts>,
+) => void
 
 /** Where quarantines are reported; the logger in the app, a no-op in test mocks. */
 export type QuarantineReporter = {
@@ -153,6 +179,7 @@ const defaultMerge = <S>(persisted: unknown, current: S): S => ({
 const guardOptions = <S, U>(
     reporter: QuarantineReporter,
     snapshots: Optional<PersistedStoreSnapshots>,
+    reportRun: Optional<PersistedStoreRunReporter>,
     {
         storage: getStorage,
         serialize = JSON.stringify,
@@ -161,6 +188,8 @@ const guardOptions = <S, U>(
         merge = defaultMerge,
         onRehydrateStorage,
         isCache: _isCache,
+        onWritesBlocked,
+        migrationCounts,
         ...options
     }: GuardedPersistOptions<S, U>,
 ): PersistOptions<S, U> => {
@@ -182,9 +211,62 @@ const guardOptions = <S, U>(
     const codeVersion = options.version ?? 0
     let lastRaw: Nullable<string> = null
     let lastStoredVersion: Optional<number>
-    // Set only when the stored blob can't be copied aside: it is then the sole
-    // copy, so writes are dropped for the session rather than overwrite it.
+    // Set when the stored blob can't be read or copied aside: it is then the
+    // sole copy, so writes are dropped rather than overwrite it. Each
+    // hydration decides again, so a retry that reads the blob unblocks.
     let writesBlocked = false
+
+    const blockWrites = (reason: WritesBlockedReason): void => {
+        writesBlocked = true
+        try {
+            onWritesBlocked?.(reason)
+        } catch {
+            // The observer must not fail hydration.
+        }
+    }
+
+    const reportMigration = (
+        result: MigrationOutcomeResult,
+        counts?: Partial<MigrationCounts>,
+    ): void => {
+        try {
+            if (counts === undefined) {
+                reportRun?.(options.name, codeVersion, result)
+            } else {
+                reportRun?.(options.name, codeVersion, result, counts)
+            }
+        } catch {
+            // Reporting never throws into a migration.
+        }
+    }
+
+    // The migrated state only counts as applied once it is on disk: a failed
+    // write-back leaves the old version stamped, so the next launch migrates
+    // again and must not have been reported as done.
+    let pendingApplied: Optional<{ counts: Optional<Partial<MigrationCounts>> }>
+
+    const settleApplied = (isWritten: boolean): void => {
+        if (!pendingApplied) return
+        const { counts } = pendingApplied
+        pendingApplied = undefined
+        if (isWritten) {
+            reportMigration({ outcome: 'applied' }, counts)
+        } else {
+            reportMigration({ outcome: 'failed', reason: 'write-failed' })
+        }
+    }
+
+    const countMigration = (
+        persistedState: unknown,
+        migrated: U,
+        version: number,
+    ): Optional<Partial<MigrationCounts>> => {
+        try {
+            return migrationCounts?.(persistedState, migrated, version)
+        } catch {
+            return undefined
+        }
+    }
     // What is on disk, not what was read: the release check must not re-read
     // the store's own key, which `gateWritesOnHydration` takes for a new
     // hydration and drops the store's writes until the next merge.
@@ -203,7 +285,7 @@ const guardOptions = <S, U>(
                 raw: lastRaw,
             })
         } catch (error) {
-            writesBlocked = true
+            blockWrites('quarantine-failed')
             reporter.critical(
                 new PersistedStateQuarantinedError(options.name, reason),
                 { cause, quarantineError: error, writesBlocked },
@@ -235,11 +317,13 @@ const guardOptions = <S, U>(
             lastRaw = null
             lastStoredVersion = undefined
             versionOnDisk = undefined
+            writesBlocked = false
+            settleApplied(false)
             let raw: Nullable<string>
             try {
                 raw = kv.getItem(name)
             } catch (error) {
-                writesBlocked = true
+                blockWrites('unreadable')
                 reporter.critical(
                     new PersistedStateQuarantinedError(name, 'unreadable'),
                     { cause: error, writesBlocked },
@@ -260,9 +344,18 @@ const guardOptions = <S, U>(
             }
         },
         setItem: (name, value) => {
-            if (writesBlocked) return
-            kv.setItem(name, serialize(value))
+            if (writesBlocked) {
+                settleApplied(false)
+                return
+            }
+            try {
+                kv.setItem(name, serialize(value))
+            } catch (error) {
+                settleApplied(false)
+                throw error
+            }
             versionOnDisk = value.version
+            settleApplied(true)
         },
         removeItem: name => {
             kv.removeItem(name)
@@ -280,27 +373,44 @@ const guardOptions = <S, U>(
         version: number,
     ): U | Promise<U> => {
         if (version > codeVersion) preserve('newer-version')
+        const isRun = version < codeVersion
         if (!migrate) {
-            if (version < codeVersion) preserve('missing-migrate')
+            if (isRun) {
+                preserve('missing-migrate')
+                // 'threw' is the closest reason: no migration path exists.
+                reportMigration({ outcome: 'failed', reason: 'threw' })
+            }
             return undefined as U
         }
-        if (snapshots && version < codeVersion) {
+        if (snapshots && isRun) {
             // No copy, no migration: the blob on disk is untouched, so there
             // is nothing to quarantine, and the store runs on defaults.
             try {
                 snapshots.take(kv, options.name, codeVersion)
             } catch {
-                writesBlocked = true
+                blockWrites('snapshot-failed')
+                reportMigration({ outcome: 'deferred', reason: 'write-failed' })
                 return undefined as U
             }
         }
         const onFailure = (error: unknown): U => {
             preserve('migrate-failed', error)
+            if (isRun) reportMigration({ outcome: 'failed', reason: 'threw' })
             return undefined as U
+        }
+        const onMigrated = (migrated: U): U => {
+            if (isRun) {
+                pendingApplied = {
+                    counts: countMigration(persistedState, migrated, version),
+                }
+            }
+            return migrated
         }
         try {
             const result = migrate(persistedState, version)
-            return result instanceof Promise ? result.catch(onFailure) : result
+            return result instanceof Promise
+                ? result.then(onMigrated, onFailure)
+                : onMigrated(result)
         } catch (error) {
             return onFailure(error)
         }
@@ -379,12 +489,18 @@ type GuardedPersist = <
  * `clearStorage()` removes the quarantined copies with the store.
  *
  * With `snapshots`, the stored blob is also copied to `<name>::snapshot` before
- * any `migrate` runs, and a store that cannot be copied is not migrated.
+ * any `migrate` runs, and a store that cannot be copied is not migrated. With
+ * `reportRun`, each run of `migrate` reports one outcome.
+ *
+ * Writes are dropped while the stored blob is neither readable nor copied
+ * aside, until a later hydration reads it. `onWritesBlocked` lets the store
+ * refuse what would otherwise look saved.
  */
 export const createGuardedPersist =
     (
         reporter: QuarantineReporter,
         snapshots?: PersistedStoreSnapshots,
+        reportRun?: PersistedStoreRunReporter,
     ): GuardedPersist =>
     <
         T,
@@ -401,5 +517,5 @@ export const createGuardedPersist =
     ) =>
         persist(
             initializer,
-            guardOptions(reporter, snapshots, options),
+            guardOptions(reporter, snapshots, reportRun, options),
         ) as StateCreator<T, Mps, [['zustand/persist', unknown], ...Mcs]>

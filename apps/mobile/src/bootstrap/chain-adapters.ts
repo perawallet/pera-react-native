@@ -12,6 +12,7 @@
 
 import {
     getPasskeyAnchorSeedIds,
+    isAccountsStoreWriteBlocked,
     rehydrateAccountsStore,
     useAccountsStore,
 } from '@perawallet/wallet-core-accounts'
@@ -141,8 +142,12 @@ export const registerChainAdapters = (): void => {
     setKeystorePasskeyAnchorResolver(async keys => {
         await accountsHydration
         // A failed hydration leaves the store empty, which must not read as
-        // "no account uses a seed".
-        if (!useAccountsStore.persist.hasHydrated()) {
+        // "no account uses a seed". One whose read failed still counts as
+        // hydrated, so the store's own block is checked too.
+        if (
+            !useAccountsStore.persist.hasHydrated() ||
+            isAccountsStoreWriteBlocked()
+        ) {
             throw new Error('Accounts store did not hydrate')
         }
         return getPasskeyAnchorSeedIds(keys)

@@ -12,6 +12,8 @@
 
 import { vi } from 'vitest'
 
+vi.mock('expo', () => ({ requireOptionalNativeModule: () => null }))
+
 vi.mock('react-native-mmkv', () => {
     const createMMKV = (): unknown => {
         const map = new Map<string, string>()
