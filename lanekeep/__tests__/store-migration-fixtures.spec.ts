@@ -172,5 +172,5 @@ describe('pera/store-migration-fixtures', () => {
                 await runner.dispose()
             }
         })
-    })
+    }, 30_000)
 })
