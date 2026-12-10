@@ -109,13 +109,16 @@ import {
 } from '../hd-walk'
 import { isKeyClaimed, isKeyClaimedByOthers, trackWalk } from '../key-claims'
 import { useAccountChainStateStore } from './accountChainState'
+import { useAccountRemovalTombstoneStore } from './removalTombstones'
 import {
     isHardwareWalletAccount,
     isSameAddress,
     isWatchAccount,
 } from '../utils'
 
-const STORE_NAME = 'accounts-store'
+/** The key the store persists under, and the stem of its quarantine and snapshot keys. */
+export const ACCOUNTS_STORE_NAME = 'accounts-store'
+const STORE_NAME = ACCOUNTS_STORE_NAME
 // Bumping this, or changing `migrateAccountsState`, adds the payload the
 // outgoing version wrote to conformance/src/suites/store-migration/fixtures.ts.
 const STORE_VERSION = 7
@@ -1112,6 +1115,10 @@ export const useAccountsStore: UseBoundStore<
                               }
                             : revokedThrough,
                 })
+
+                useAccountRemovalTombstoneStore
+                    .getState()
+                    .forgetReferencedBy(accounts)
 
                 const accountIds = new Set(accounts.map(a => a.id))
                 if (currentSelected == null && accounts.length) {

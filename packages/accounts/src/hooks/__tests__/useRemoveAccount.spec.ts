@@ -16,7 +16,14 @@ import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRemoveAccount } from '../useRemoveAccount'
-import { useAccountsStore } from '../../store'
+import {
+    useAccountRemovalTombstoneStore,
+    useAccountsStore,
+} from '../../store'
+import {
+    getKeystoreStore,
+    getProvider,
+} from '@perawallet/wallet-extension-provider'
 import type { WalletAccount } from '../../models'
 import { cleanupRemovedAccountData } from '../../cleanup'
 import { logger } from '@perawallet/wallet-core-shared'
@@ -39,19 +46,22 @@ vi.mock('@perawallet/wallet-core-shared', async importOriginal => {
     }
 })
 
-const deleteKeySpy = vi.fn()
-const removeKeyAndChildrenSpy = vi.fn()
-// child id → seed id mapping shared between tests; reset in beforeEach.
-const parentMap: Map<string, string> = new Map()
+const removeKeyTreeSpy = vi.fn()
 
 vi.mock('@perawallet/wallet-core-kms', () => ({
-    useKMS: () => ({
-        deleteKey: deleteKeySpy,
-        seedIdOf: (childId?: string) =>
-            childId ? parentMap.get(childId) : undefined,
-        removeKeyAndChildren: removeKeyAndChildrenSpy,
-    }),
+    removeKeyTree: (...args: unknown[]) => removeKeyTreeSpy(...args),
 }))
+
+// Stands in for the keystore snapshot: id, then the parent it hangs off.
+const setKeystore = (...entries: [id: string, parentKeyId?: string][]) => {
+    getKeystoreStore().state.keys = entries.map(([id, parentKeyId]) => ({
+        id,
+        type: parentKeyId ? 'ed25519' : 'seed',
+        metadata: parentKeyId ? { parentKeyId } : {},
+    })) as never
+}
+
+const keyRemoval = () => vi.mocked(getProvider().key.store.remove)
 
 vi.mock('../../cleanup', () => ({
     cleanupRemovedAccountData: vi.fn().mockResolvedValue({
@@ -100,7 +110,7 @@ describe('useRemoveAccount', () => {
             connectionRevokedThrough: {},
         })
         vi.clearAllMocks()
-        parentMap.clear()
+        useAccountRemovalTombstoneStore.setState({ tombstones: [] })
     })
 
     test('removes a hardware account by id and keeps siblings from the same device', async () => {
@@ -120,8 +130,11 @@ describe('useRemoveAccount', () => {
 
         expect(ids()).toEqual(['LEDGER1', 'LEDGER3'])
         // Hardware accounts hold no local key material.
-        expect(deleteKeySpy).not.toHaveBeenCalled()
-        expect(removeKeyAndChildrenSpy).not.toHaveBeenCalled()
+        expect(keyRemoval()).not.toHaveBeenCalled()
+        expect(removeKeyTreeSpy).not.toHaveBeenCalled()
+        expect(
+            useAccountRemovalTombstoneStore.getState().tombstones,
+        ).toEqual([])
     })
 
     test('records connection revocation in the same account-state update as removal', async () => {
@@ -173,7 +186,7 @@ describe('useRemoveAccount', () => {
     })
 
     test('removes the child key and sweeps the seed when no other account references it', async () => {
-        parentMap.set('kp-alice-ed25519', 'kp-alice')
+        setKeystore(['kp-alice'], ['kp-alice-ed25519', 'kp-alice'])
         const a = buildTestAccount(
             TEST_CUSTODY.local,
             { algorand: { address: 'ALICE', keyPairId: 'kp-alice-ed25519' } },
@@ -188,30 +201,19 @@ describe('useRemoveAccount', () => {
         })
 
         expect(useAccountsStore.getState().accounts).toEqual([])
-        expect(deleteKeySpy).toHaveBeenCalledWith('kp-alice-ed25519')
-        expect(removeKeyAndChildrenSpy).toHaveBeenCalledWith('kp-alice')
+        expect(keyRemoval()).toHaveBeenCalledWith('kp-alice-ed25519')
+        expect(removeKeyTreeSpy).toHaveBeenCalledWith(
+            'kp-alice',
+            expect.any(Function),
+        )
     })
 
-    test('removes the child + sweeps the seed for an HD account when no sibling remains', async () => {
-        parentMap.set('hd-1-acc0-idx0-dt9', 'hd-1')
-        useAccountsStore.setState({
-            accounts: [hdAccount('1', 'BOB', 'hd-1-acc0-idx0-dt9')],
-        })
-
-        const { result } = renderWithClient()
-
-        await act(async () => {
-            await result.current('1')
-        })
-
-        expect(useAccountsStore.getState().accounts).toEqual([])
-        expect(deleteKeySpy).toHaveBeenCalledWith('hd-1-acc0-idx0-dt9')
-        expect(removeKeyAndChildrenSpy).toHaveBeenCalledWith('hd-1')
-    })
-
-    test('only removes the child (not the seed) when a sibling HD account still references the same seed', async () => {
-        parentMap.set('hd-1-acc0-idx0-dt9', 'hd-1')
-        parentMap.set('hd-1-acc1-idx0-dt9', 'hd-1')
+    test('only removes the child, not the seed, when a sibling HD account still references the same seed', async () => {
+        setKeystore(
+            ['hd-1'],
+            ['hd-1-acc0-idx0-dt9', 'hd-1'],
+            ['hd-1-acc1-idx0-dt9', 'hd-1'],
+        )
         useAccountsStore.setState({
             accounts: [
                 hdAccount('1', 'ADDR1', 'hd-1-acc0-idx0-dt9', 0),
@@ -226,14 +228,13 @@ describe('useRemoveAccount', () => {
         })
 
         expect(ids()).toEqual(['2'])
-        // The leaving account's child entry is removed, but the shared
-        // seed (and the sibling's child) stays put.
-        expect(deleteKeySpy).toHaveBeenCalledWith('hd-1-acc0-idx0-dt9')
-        expect(removeKeyAndChildrenSpy).not.toHaveBeenCalled()
+        expect(keyRemoval()).toHaveBeenCalledWith('hd-1-acc0-idx0-dt9')
+        expect(keyRemoval()).not.toHaveBeenCalledWith('hd-1-acc1-idx0-dt9')
+        expect(removeKeyTreeSpy).not.toHaveBeenCalled()
     })
 
     test('sweeps the seed when the last HD account on it is removed', async () => {
-        parentMap.set('hd-1-acc0-idx0-dt9', 'hd-1')
+        setKeystore(['hd-1'], ['hd-1-acc0-idx0-dt9', 'hd-1'])
         useAccountsStore.setState({
             accounts: [hdAccount('1', 'ADDR1', 'hd-1-acc0-idx0-dt9')],
         })
@@ -245,8 +246,115 @@ describe('useRemoveAccount', () => {
         })
 
         expect(useAccountsStore.getState().accounts).toEqual([])
-        expect(deleteKeySpy).toHaveBeenCalledWith('hd-1-acc0-idx0-dt9')
-        expect(removeKeyAndChildrenSpy).toHaveBeenCalledWith('hd-1')
+        expect(keyRemoval()).toHaveBeenCalledWith('hd-1-acc0-idx0-dt9')
+        expect(removeKeyTreeSpy).toHaveBeenCalledWith(
+            'hd-1',
+            expect.any(Function),
+        )
+    })
+
+    describe('the tombstone', () => {
+        const aliceAccount = () =>
+            buildTestAccount(
+                TEST_CUSTODY.local,
+                {
+                    algorand: {
+                        address: 'ALICE',
+                        keyPairId: 'kp-alice-ed25519',
+                    },
+                },
+                { id: '1', name: 'Alice' },
+            )
+
+        test('is written before the record goes, and the record goes before any key', async () => {
+            setKeystore(['kp-alice'], ['kp-alice-ed25519', 'kp-alice'])
+            useAccountsStore.setState({ accounts: [aliceAccount()] })
+            const order: string[] = []
+            const unsubscribeTombstones =
+                useAccountRemovalTombstoneStore.subscribe(({ tombstones }) => {
+                    order.push(`tombstones:${tombstones.length}`)
+                })
+            const unsubscribeAccounts = useAccountsStore.subscribe(
+                ({ accounts }) => {
+                    if (accounts.length === 0) order.push('record-removed')
+                },
+            )
+            keyRemoval().mockImplementation(async () => {
+                order.push('key-removed')
+            })
+            const { result } = renderWithClient()
+
+            try {
+                await act(async () => result.current('1'))
+            } finally {
+                unsubscribeTombstones()
+                unsubscribeAccounts()
+            }
+
+            expect(order.slice(0, 1)).toEqual(['tombstones:1'])
+            expect(order.indexOf('record-removed')).toBeLessThan(
+                order.indexOf('key-removed'),
+            )
+            expect(order.at(-1)).toBe('tombstones:0')
+        })
+
+        test('names the keys and the seed the account alone held', async () => {
+            setKeystore(['kp-alice'], ['kp-alice-ed25519', 'kp-alice'])
+            useAccountsStore.setState({ accounts: [aliceAccount()] })
+            keyRemoval().mockRejectedValueOnce(new Error('keystore busy'))
+            const errorSpy = vi
+                .spyOn(logger, 'error')
+                .mockImplementation(() => {})
+            const { result } = renderWithClient()
+
+            await act(async () => result.current('1'))
+
+            expect(
+                useAccountRemovalTombstoneStore.getState().tombstones,
+            ).toEqual([
+                {
+                    accountId: '1',
+                    keyIds: ['kp-alice-ed25519'],
+                    seedIds: ['kp-alice'],
+                },
+            ])
+            errorSpy.mockRestore()
+        })
+
+        test('survives a key removal that throws, with the account already gone', async () => {
+            setKeystore(['kp-alice'], ['kp-alice-ed25519', 'kp-alice'])
+            useAccountsStore.setState({ accounts: [aliceAccount()] })
+            keyRemoval().mockRejectedValueOnce(new Error('keystore busy'))
+            const errorSpy = vi
+                .spyOn(logger, 'error')
+                .mockImplementation(() => {})
+            const { result } = renderWithClient()
+
+            await act(async () => {
+                await expect(result.current('1')).resolves.toBeUndefined()
+            })
+
+            expect(ids()).toEqual([])
+            expect(
+                useAccountRemovalTombstoneStore.getState().tombstones,
+            ).toHaveLength(1)
+            expect(errorSpy).toHaveBeenCalled()
+            expect(removeKeyTreeSpy).not.toHaveBeenCalled()
+            errorSpy.mockRestore()
+        })
+
+        test('is not written for an account that holds no keys', async () => {
+            useAccountsStore.setState({
+                accounts: [ledgerAccount('LEDGER1', 0)],
+            })
+            const { result } = renderWithClient()
+
+            await act(async () => result.current('LEDGER1'))
+
+            expect(
+                useAccountRemovalTombstoneStore.getState().tombstones,
+            ).toEqual([])
+        })
     })
 
     test('fires the cleanup job with the removed address', async () => {
@@ -419,8 +527,7 @@ describe('useRemoveAccount', () => {
     })
 
     test('removes the keys and cleans up the address the account holds on every chain', async () => {
-        parentMap.set('k-fake', 'seed-1')
-        parentMap.set('k-eth', 'seed-1')
+        setKeystore(['seed-1'], ['k-fake', 'seed-1'], ['k-eth', 'seed-1'])
         const spanning = buildTestAccount(
             TEST_CUSTODY.local,
             {
@@ -437,9 +544,12 @@ describe('useRemoveAccount', () => {
             await result.current('spanning')
         })
 
-        expect(deleteKeySpy).toHaveBeenCalledWith('k-fake')
-        expect(deleteKeySpy).toHaveBeenCalledWith('k-eth')
-        expect(removeKeyAndChildrenSpy).toHaveBeenCalledWith('seed-1')
+        expect(keyRemoval()).toHaveBeenCalledWith('k-fake')
+        expect(keyRemoval()).toHaveBeenCalledWith('k-eth')
+        expect(removeKeyTreeSpy).toHaveBeenCalledWith(
+            'seed-1',
+            expect.any(Function),
+        )
         await waitFor(() =>
             expect(cleanupRemovedAccountData).toHaveBeenCalledTimes(2),
         )
@@ -452,8 +562,7 @@ describe('useRemoveAccount', () => {
     })
 
     test('cleans up every address even when one address fails', async () => {
-        parentMap.set('k-fake', 'seed-1')
-        parentMap.set('k-eth', 'seed-1')
+        setKeystore(['seed-1'], ['k-fake', 'seed-1'], ['k-eth', 'seed-1'])
         const spanning = buildTestAccount(
             TEST_CUSTODY.local,
             {
@@ -489,7 +598,7 @@ describe('useRemoveAccount', () => {
         })
 
         expect(ids()).toEqual(['LEDGER1'])
-        expect(deleteKeySpy).not.toHaveBeenCalled()
+        expect(keyRemoval()).not.toHaveBeenCalled()
     })
 
     describe('a standalone key with no seed above it', () => {
@@ -501,6 +610,7 @@ describe('useRemoveAccount', () => {
             )
 
         test('deletes the key when no other account references it', async () => {
+            setKeystore(['raw-key'])
             useAccountsStore.setState({
                 accounts: [rawKeyAccount('1', 'RAW1')],
             })
@@ -510,11 +620,12 @@ describe('useRemoveAccount', () => {
                 await result.current('1')
             })
 
-            expect(deleteKeySpy).toHaveBeenCalledWith('raw-key')
-            expect(removeKeyAndChildrenSpy).not.toHaveBeenCalled()
+            expect(keyRemoval()).toHaveBeenCalledWith('raw-key')
+            expect(removeKeyTreeSpy).not.toHaveBeenCalled()
         })
 
         test('keeps the key while another account still references it', async () => {
+            setKeystore(['raw-key'])
             useAccountsStore.setState({
                 accounts: [
                     rawKeyAccount('1', 'RAW1'),
@@ -527,7 +638,7 @@ describe('useRemoveAccount', () => {
                 await result.current('1')
             })
 
-            expect(deleteKeySpy).not.toHaveBeenCalled()
+            expect(keyRemoval()).not.toHaveBeenCalled()
         })
     })
 })

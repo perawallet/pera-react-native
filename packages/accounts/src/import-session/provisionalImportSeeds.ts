@@ -11,38 +11,13 @@
  */
 
 import { clearProvisionalSeed } from '@perawallet/wallet-core-kms'
-import type { Optional } from '@perawallet/wallet-core-shared'
 import {
     getKeystoreStore,
     isPasskeyCredentialType,
 } from '@perawallet/wallet-extension-provider'
 import type { KeystoreSnapshot } from '../credentials/credentialScheme'
-import type { WalletAccount } from '../models'
+import { accountKeyIds, keyAncestors } from '../credentials/keyAncestry'
 import { useAccountsStore } from '../store'
-
-const keyAncestors = (
-    keyIds: readonly string[],
-    keys: KeystoreSnapshot,
-): ReadonlySet<string> => {
-    const byId = new Map(keys.map(key => [key.id, key]))
-    const referenced = new Set<string>()
-    for (const keyId of keyIds) {
-        let id: Optional<string> = keyId
-        while (id !== undefined && !referenced.has(id)) {
-            referenced.add(id)
-            const parent: unknown = byId.get(id)?.metadata?.parentKeyId
-            id = typeof parent === 'string' ? parent : undefined
-        }
-    }
-    return referenced
-}
-
-const accountKeyIds = (accounts: readonly WalletAccount[]): string[] =>
-    accounts.flatMap(account =>
-        Object.values(account?.chains ?? {}).flatMap(entry =>
-            typeof entry?.keyPairId === 'string' ? entry.keyPairId : [],
-        ),
-    )
 
 export const getPasskeyAnchorSeedIds = (
     keys: KeystoreSnapshot,

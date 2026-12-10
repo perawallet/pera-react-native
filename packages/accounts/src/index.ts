@@ -22,6 +22,7 @@ export * from './errors'
 export * from './bip44'
 export * from './utils'
 export * from './account-names'
+export * from './migrationAccountKind'
 export * from './signer-resolution'
 export * from './signingAccountAddresses'
 export * from './connectionAccountSelection'
@@ -33,6 +34,7 @@ export * from './hd-walk'
 export * from './db'
 export * from './cleanup'
 export * from './import-session'
+export * from './reconcile'
 
 export {
     rehydrateAccountsStore,
@@ -43,6 +45,8 @@ export {
     backfillAccountRecords,
     useAccountsStore,
     useAccountChainStateStore,
+    useAccountRecoveryStore,
+    useAccountRemovalTombstoneStore,
     useHoldingsRefreshStore,
     useHiddenTokensStore,
     hiddenAssetIdsOf,
@@ -64,6 +68,7 @@ export {
     upgradeWatchAccountToHardware,
     updateHardwareDetails,
     type AccountChainStateSlice,
+    type AccountReconciliationResult,
     type HiddenTokens,
     type SetTokenHiddenParams,
     type HideTokensParams,
