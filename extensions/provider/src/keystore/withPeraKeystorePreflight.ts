@@ -32,6 +32,10 @@ import {
     type Optional,
 } from '@perawallet/wallet-core-shared'
 import { preflightMigrations } from './migrations/preflight'
+import {
+    isHdRootShadow,
+    migration as retireHdRootShadow,
+} from './migrations/preflight/0001-retire-hd-root-shadow'
 import { createDeclinedRegister } from './migrations/declined'
 import { ensureKeystoreSnapshot } from './migrations/keystoreSnapshot'
 import {
@@ -48,6 +52,7 @@ import {
 import {
     PREFLIGHT_SUPERVISION,
     REPAIRS_SUPERVISION,
+    SHADOW_RETIREMENT_SUPERVISION,
     superviseRevision,
     type RevisionRun,
     type RevisionVerdict,
@@ -74,6 +79,40 @@ const unsupervised =
         await migration.up(context, utils)
         return APPLIED
     }
+
+/**
+ * Hides every HD-root shadow from `storage.getAllKeys()`. Adoption writes a
+ * flat record over both `k/<id>` and `m/<id>`, and the only shadows left by the
+ * time it runs are ones 0001 declined because they did not match. Decided
+ * afresh from plaintext `k/`, so it holds even when the decline note was lost.
+ */
+const hidingHdRootShadows = <Ctx>(
+    migration: Migration<Ctx>,
+): Migration<Ctx> => ({
+    ...migration,
+    up: (context, utils) => {
+        const storage: unknown = (context as { storage?: unknown }).storage
+        if (typeof storage !== 'object' || storage === null) {
+            return migration.up(context, utils)
+        }
+        const shown = new Proxy(storage as KeychainStorage, {
+            get: (target, property) => {
+                if (property === 'getAllKeys') {
+                    return () =>
+                        target
+                            .getAllKeys()
+                            .filter(key => !isHdRootShadow(target, key))
+                }
+                const value: unknown = Reflect.get(target, property, target)
+                return typeof value === 'function' ? value.bind(target) : value
+            },
+        })
+        return migration.up(
+            { ...(context as object as Ctx & object), storage: shown },
+            utils,
+        )
+    },
+})
 
 const reportRun = (
     module: string,
@@ -211,7 +250,12 @@ export const WithPeraKeystorePreflight: Extension<object> = (
                 PREFLIGHT_MODULE_ID,
                 migration,
                 holdUntilSnapshotted(
-                    superviseRevision(migration, PREFLIGHT_SUPERVISION),
+                    superviseRevision(
+                        migration,
+                        migration.id === retireHdRootShadow.id
+                            ? SHADOW_RETIREMENT_SUPERVISION
+                            : PREFLIGHT_SUPERVISION,
+                    ),
                 ),
             ),
         ),
@@ -326,17 +370,21 @@ export const WithPeraKeystorePreflight: Extension<object> = (
             // Not supervised: its deletes happen inside the upstream package.
             register.call(migrations, {
                 ...entry,
-                migrations: entry.migrations.map(migration =>
-                    reportedRevision(
+                migrations: entry.migrations.map(migration => {
+                    const isAdoption = migration.name === ADOPT_FLAT_RECORDS
+                    const shown = isAdoption
+                        ? hidingHdRootShadows(migration)
+                        : migration
+                    return reportedRevision(
                         UPSTREAM_KEYSTORE_MODULE_ID,
                         migration,
                         holdUntilSnapshotted(
-                            ledger && migration.name === ADOPT_FLAT_RECORDS
-                                ? guardAdoption(ledger, migration)
-                                : unsupervised(migration),
+                            ledger && isAdoption
+                                ? guardAdoption(ledger, shown)
+                                : unsupervised(shown),
                         ),
-                    ),
-                ),
+                    )
+                }),
             })
         } else if (entry.module === REPAIRS_MODULE_ID) {
             migrations.register = register

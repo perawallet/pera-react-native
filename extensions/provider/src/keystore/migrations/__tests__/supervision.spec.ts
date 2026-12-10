@@ -60,6 +60,7 @@ import { PREFLIGHT_MODULE_ID, REPAIRS_MODULE_ID } from '../moduleIds'
 import {
     PREFLIGHT_SUPERVISION,
     REPAIRS_SUPERVISION,
+    SHADOW_RETIREMENT_SUPERVISION,
     superviseRevision,
     type SupervisionPolicy,
 } from '../supervision'
@@ -388,6 +389,25 @@ describe('superviseRevision', () => {
                 reason: 'mismatch',
             })
             expect(isRevisionDeferred(PREFLIGHT_MODULE_ID, 1)).toBe(true)
+        })
+
+        it('keeps the copy and declines it on a mismatch, without deferring, for shadow retirement', async () => {
+            const storage = fakeStorage({})
+            await seedShadow(storage, 'x', new Uint8Array(16).fill(1))
+
+            const verdict = await run(
+                async ({ storage: store }) => {
+                    store.remove('x')
+                },
+                storage,
+                SHADOW_RETIREMENT_SUPERVISION,
+                PREFLIGHT_MODULE_ID,
+            )
+
+            expect(storage.getString('x')).toBeDefined()
+            expect(verdict.result).toEqual({ outcome: 'applied' })
+            expect(verdict.counts).toMatchObject({ declined: 1, refused: 1 })
+            expect(isRevisionDeferred(PREFLIGHT_MODULE_ID, 1)).toBe(false)
         })
 
         it('keeps the copy and defers when the master key cannot be read to prove it', async () => {

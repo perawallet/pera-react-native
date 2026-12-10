@@ -14,6 +14,7 @@ import type { Migration } from '@algorandfoundation/provider-migrations'
 import {
     MATERIAL_PREFIX,
     METADATA_PREFIX,
+    type KeychainStorage,
 } from '@algorandfoundation/react-native-keystore'
 import type { PeraMigrationContext } from '../types'
 
@@ -32,49 +33,57 @@ const HD_ROOT_SHADOW_TYPES: ReadonlySet<string> = new Set([
 ])
 
 /**
+ * A bare-id copy of a `k/` + `m/` pair whose `k/` record is an HD root. Decided
+ * from the plaintext `k/` record alone: nothing is decrypted.
+ */
+export const isHdRootShadow = (
+    storage: Pick<KeychainStorage, 'getString'>,
+    key: string,
+): boolean => {
+    if (key.startsWith(METADATA_PREFIX)) return false
+    if (key.startsWith(MATERIAL_PREFIX)) return false
+
+    const meta = storage.getString(METADATA_PREFIX + key)
+    if (!meta) return false
+    if (!storage.getString(MATERIAL_PREFIX + key)) return false
+
+    let type: unknown
+    try {
+        type = (JSON.parse(meta) as { type?: unknown }).type
+    } catch {
+        return false
+    }
+    return typeof type === 'string' && HD_ROOT_SHADOW_TYPES.has(type)
+}
+
+/**
  * Retires the bare-id HD-root copy Pera used to keep for the Android and iOS
  * credential providers.
  *
  * Both providers now read `k/` + `m/` directly, so the duplicate is redundant.
- * It is also actively dangerous: upstream's `adopt-flat-records` treats every
- * non-`k/`/`m/` key as a legacy flat record and writes the decoded blob's
- * metadata over `k/<id>` unconditionally — the shadow carries only
- * `{id, type, algorithm, seed}`, so the real record loses `publicKey`,
- * `metadata.scheme` and `bip44Path`. Losing `scheme` is the damaging one:
- * `seedSchemeOf` (`@perawallet/wallet-core-kms`) returns `null` without it, so
- * `isSeedKey` goes false and the root stops being recognised as a wallet seed
- * key at all. This revision runs first so there is nothing left for that pass
- * to misread.
+ * It is also dangerous: upstream's `adopt-flat-records` treats every non-`k/`/
+ * `m/` key as a legacy flat record and writes it over both `k/<id>` and
+ * `m/<id>` unconditionally. The shadow carries only `{id, type, algorithm,
+ * seed}`, so the real record loses `publicKey`, `metadata.scheme` and
+ * `bip44Path`; without `scheme`, `seedSchemeOf` (`@perawallet/wallet-core-kms`)
+ * returns `null` and the root stops being recognised as a wallet seed key.
  *
- * The shadow is removed only when the split pair it duplicates is verifiably
- * present. When it is not, the flat record may be the only copy of the key —
- * leave it for upstream's adoption pass, because deleting it is unrecoverable.
+ * The layout migration that wrote the shadow sealed the same bytes into
+ * `m/<id>` and read them back before keeping it, so a genuine shadow proves
+ * byte for byte. One that does not means one copy went bad and neither can be
+ * trusted over the other: the shadow is declined and kept, and adoption never
+ * sees it (`withPeraKeystorePreflight`).
  *
- * Decided entirely from the plaintext `k/` record: no master key is read and
- * nothing is decrypted, so this cannot raise a biometric prompt at launch.
+ * The shadow is removed only when the split pair it duplicates is present.
+ * When it is not, the flat record may be the only copy of the key, so it is
+ * left for adoption.
  */
 export const migration: Migration<PeraMigrationContext> = {
     id: 1,
     name: 'retire-hd-root-shadow',
     up: ({ storage }: PeraMigrationContext): void => {
         for (const key of storage.getAllKeys()) {
-            if (key.startsWith(METADATA_PREFIX)) continue
-            if (key.startsWith(MATERIAL_PREFIX)) continue
-
-            const meta = storage.getString(METADATA_PREFIX + key)
-            if (!meta) continue
-            if (!storage.getString(MATERIAL_PREFIX + key)) continue
-
-            let type: unknown
-            try {
-                type = (JSON.parse(meta) as { type?: unknown }).type
-            } catch {
-                continue
-            }
-            if (typeof type !== 'string') continue
-            if (!HD_ROOT_SHADOW_TYPES.has(type)) continue
-
-            storage.remove(key)
+            if (isHdRootShadow(storage, key)) storage.remove(key)
         }
     },
 }

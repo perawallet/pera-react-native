@@ -129,6 +129,32 @@ const decodeRecord = (data: string): KeyData => {
 }
 
 /**
+ * An HD root as canary.13's `importKey` wrote it (`store.js:467-483`). The
+ * layout migration left this flat record in place as the credential providers'
+ * shadow of its `k/` + `m/` pair.
+ */
+export const canary13HdRoot = ({
+    id,
+    privateKey,
+    type = 'hd-root-key',
+    metadata = { name: 'Imported Root Key' },
+}: {
+    id: string
+    privateKey: Uint8Array
+    type?: string
+    metadata?: Record<string, unknown>
+}): Record<string, unknown> => ({
+    id,
+    type,
+    algorithm: 'raw',
+    format: 'raw',
+    extractable: true,
+    keyUsages: ['deriveKey', 'deriveBits'],
+    privateKey,
+    metadata,
+})
+
+/**
  * The record canary.13's `deriveFromSeed` actually wrote: no material of its
  * own, the parent's private key nested under `metadata.rootKey`.
  * See `react-native-keystore@1.0.0-canary.13/dist/store.js:282-303`.
@@ -160,18 +186,10 @@ export const canary13DerivedChild = ({
             // record verbatim (`store.js:294`); a real one carries the full
             // `importKey` "hd-root-key" shape (`store.js:467-483`), not a
             // trimmed-down subset.
-            rootKey: {
+            rootKey: canary13HdRoot({
                 id: parentKeyId,
-                type: 'hd-root-key',
-                algorithm: 'raw',
-                format: 'raw',
-                extractable: true,
-                keyUsages: ['deriveKey', 'deriveBits'],
                 privateKey: rootPrivateKey,
-                metadata: {
-                    name: 'Imported Root Key',
-                },
-            },
+            }),
         },
     }) as unknown as KeyData
 

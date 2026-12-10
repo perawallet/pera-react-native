@@ -31,8 +31,10 @@ This is the contract the kit is built to, not a description of code that exists:
    to move behind the gate. Keystore repairs and preflight revisions run under a supervisor
    (`extensions/provider/src/keystore/migrations/supervision.ts`) that holds every `remove` of a flat
    copy or `m/` entry and every `k/` rewrite that drops a secret, then drains them through
-   `deleteVerified`; a refusal keeps the copy. Checked by: lint (TypeScript in the `pera` oxlint
-   plugin, native in a lanekeep rule); the gate's specs.
+   `deleteVerified`; a refusal keeps the copy. A refused preflight revision waits for the next
+   launch, except the HD-root shadow retirement, which declines the shadow and hides it from
+   adoption. Checked by: lint (TypeScript in the `pera` oxlint plugin, native in a lanekeep rule);
+   the gate's specs.
 2. **A failed read is never "nothing there".** Every read of pre-existing data in migration code
    yields a `ReadResult`. `failed` becomes `absent` only through `treatFailedAsAbsent`, and never on a
    read that decides a deletion or a done marker. Checked by: lint (catch-and-return-empty, `try?`,

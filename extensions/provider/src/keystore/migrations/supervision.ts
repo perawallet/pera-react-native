@@ -52,7 +52,7 @@ import {
 export type SupervisionPolicy = {
     /** A master-key rejection or a thrown storage call defers the revision instead of letting the body decline records. */
     readonly classifyFaults: boolean
-    /** `hold` defers the revision on a gate refusal; `classify` declines the record and keeps its copy. */
+    /** `hold` defers the revision on a gate refusal; `classify` declines the record and keeps its copy. A transient refusal defers under either. */
     readonly onRefusal: 'hold' | 'classify'
     /** Counts `decrypt` rejections: one per flat record the body could not open. */
     readonly countUndecryptable: boolean
@@ -62,6 +62,17 @@ export const PREFLIGHT_SUPERVISION: SupervisionPolicy = {
     classifyFaults: false,
     onRefusal: 'hold',
     countUndecryptable: true,
+}
+
+/**
+ * Preflight's policy, except that a refused delete declines the record. Only
+ * for a revision whose refused copy nothing downstream reads: holding it would
+ * defer every keystore migration on every launch for a copy no launch can
+ * prove.
+ */
+export const SHADOW_RETIREMENT_SUPERVISION: SupervisionPolicy = {
+    ...PREFLIGHT_SUPERVISION,
+    onRefusal: 'classify',
 }
 
 export const REPAIRS_SUPERVISION: SupervisionPolicy = {
