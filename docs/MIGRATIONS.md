@@ -12,7 +12,7 @@ This is the contract the kit is built to, not a description of code that exists:
 | Id                | Runner                                                                                                                                               | Done marker                                                                                                         | Marker unchanged by                                                                                                                                                         | Where                                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `sqlite`          | `runMigrations` (`packages/database/src/migrator.ts`)                                                                                                | A row in `__drizzle_migrations`, written inside the migration's transaction                                         | The transaction rolling back, tag row included                                                                                                                              | `packages/database/src/migrations/`                                                                                     |
-| `persisted-store` | `guardedPersist` (`packages/shared/src/utils/guarded-persist.ts`, built on `createGuardedPersist` in `guarded-persist-core.ts`)                      | The `version` stamped on the stored blob                                                                            | Blocking writes for the session, so the stored blob is never overwritten; a `migrate` throw is invariant 3's exception                                                      | Each store's `migrate` option                                                                                           |
+| `persisted-store` | `guardedPersist` (`packages/shared/src/utils/guarded-persist.ts`, built on `createGuardedPersist` in `guarded-persist-core.ts`)                      | The `version` stamped on the stored blob                                                                            | Blocking writes until a later hydration reads the blob, so the stored blob is never overwritten; a `migrate` throw is invariant 3's exception                               | Each store's `migrate` option                                                                                           |
 | `keystore`        | `@algorandfoundation/provider-migrations`, wired in `extensions/provider/src/keystore/withPeraKeystorePreflight.ts` and `withPeraKeystoreRepairs.ts` | The ledger in the `pera-provider-migrations` MMKV instance (`extensions/provider/src/keystore/migrationsLedger.ts`) | `deferRevisionToNextLaunch` (`extensions/provider/src/keystore/migrations/deferredRevisions.ts`), never a `DeclinedRegister` note for a transient cause, which is permanent | `extensions/provider/src/keystore/migrations/preflight/`, `extensions/provider/src/keystore/migrations/repairs/`        |
 | `legacy-import`   | `runMigration` (`packages/migrate/src/migrate/runMigration.ts`)                                                                                      | Step versions under `MIGRATION_STEPS_KEY`, then `MIGRATION_SENTINEL_KEY`                                            | Writing a step's version only after `applied`, or `skipped` for `nothing-to-do`                                                                                             | `packages/migrate/src/migrate/`, `packages/chain-algorand/src/backup/migrate/`, `apps/mobile/native-modules/migration/` |
 | `legacy-wipe`     | `wipeMigratedLegacyData` (`packages/migrate/src/migrate/wipeMigratedLegacyData.ts`)                                                                  | None; runs each launch while Pera 6 data exists, behind the remote flag `pera_7_legacy_wipe`                        | Leaving the Pera 6 store as it is                                                                                                                                           | Same as `legacy-import`                                                                                                 |
@@ -41,7 +41,8 @@ This is the contract the kit is built to, not a description of code that exists:
 4. **Every outcome reaches telemetry.** The runner of each mechanism, never the migration body, emits
    exactly one `run` event through `reportMigrationOutcome` on every exit path, because SQL files and
    the upstream keystore module cannot emit. Only `legacy-import` and `legacy-wipe` bodies hand counts
-   back; the other runners emit without `counts`. Nothing is emitted for a set marker, a legacy
+   back, and a store through its `migrationCounts` option; the other runners emit without `counts`.
+   `guardedPersist` emits one `run` event whenever it migrates a stored blob. Nothing is emitted for a set marker, a legacy
    mechanism with no legacy data, or a maintenance pass with nothing to do. Checked by: lint (no
    `reportMigrationOutcome` call outside the runner files and the kit); each runner's spec.
 5. **A shipped migration never changes; a fix is a new migration.** Checked by: `migrations.lock` at
@@ -183,7 +184,8 @@ returns the production sink. It sends:
   `migration_id`, `operation`, `outcome`, `reason`, `seen`, `changed`, `downgraded`, `failed`,
   `refused` and `accounts_<kind>` (with `-` replaced by `_`).
 - `crashReporting.recordNonFatalError(new MigrationOutcomeError(event), migrationGroupingKey(event))`
-  as well, when the outcome is `deferred`, `failed` or `refused`, or `counts.downgraded > 0`.
+  as well, when the outcome is `deferred`, `failed` or `refused`, or `counts.downgraded > 0` or
+  `counts.failed > 0`.
   `MigrationOutcomeError` is an `Error` whose message is the grouping key and nothing else.
 
 Crash reporting collects on every signed release whatever the analytics consent, so the outcomes that
@@ -339,6 +341,31 @@ displaces under `displacedKeyFor(snapshotKey)`, where an earlier entry wins, nev
 restores nothing if that save fails or `canDisplace` refuses a value (the keystore refuses a record
 holding a plaintext key, which the note store must never hold), so it destroys no secret. A keystore
 restore does not rewind the migrations ledger: pair it with `resetKeystoreMigrationModule` and a relaunch.
+
+## Accounts store
+
+A legacy record the store's `migrate` cannot decode, or can only decode as a keyless watch account,
+is kept as persisted in `preservedRecords`, which has no retention window, unlike the snapshot. The
+run event counts them as `failed` and `downgraded`. Only a payload stored at v0 to v4 decodes records.
+
+A hydration whose read or snapshot failed blocks the store's writes, since the stored blob is then
+the only copy. `ensureAccountsWritable()` retries a failed hydration once and otherwise throws
+`AccountsStorageUnavailableError`; `setAccounts` throws it for an added account meanwhile, so no
+account a restart would lose is created.
+
+## Key-value file
+
+`mmkv.default` opens with `recoveryStrategy: 'recover-on-error'`. MMKV's default discards the file
+when its length or CRC check fails, so a truncated file reads as an empty store: onboarding shows
+and the next write buries the old bytes. Recovery keeps every pair that decodes before the first
+broken one.
+
+Recovery rewrites the file in place, so `PeraKeyValueIntegrity` runs MMKV's own validity check
+before JS opens it and copies a damaged file to `<mmkv dir>/preserved/` first (layout and MMKVCore
+version: `apps/mobile/native-modules/key-value-integrity/README.md`). The event is a
+`persisted-store` `run` under `key-value-file/<instance id>`: `deferred`/`corrupt` when copied,
+`failed`/`write-failed` when the copy failed (the file still opens), none otherwise. Reset All Data
+removes the copies. The keystore and migration-ledger instances keep MMKV's discard default.
 
 ## Where the kit lives
 
