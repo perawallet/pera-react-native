@@ -77,14 +77,14 @@ enum HdWalletsBuilder {
         return k.dict
     }
 
-    private static func readWalletEntropy(walletId: String, keychain: KeychainReader) -> LegacyRead<Data> {
+    static func readWalletEntropy(walletId: String, keychain: KeychainReader) -> LegacyRead<Data> {
         keychain.readHDWalletSeed(walletId: walletId).flatMap { seed -> LegacyRead<Data> in
             decodeBase64(seed.entropy)
         }
     }
 
     /// An entry with no `privateKey` field holds no key: absent, not corrupt.
-    private static func readHDPrivateKey(
+    static func readHDPrivateKey(
         walletId: String,
         address: String,
         keychain: KeychainReader

@@ -71,3 +71,27 @@ match wins:
 
 With nothing selected, every store-level read and `auth.pin` repeat the `accounts` status.
 `resolve()` and `hasLegacyData()` stay presence-based.
+
+## Wipe scope
+
+The two post-migration wipes delete only what JS names. Both take the gate's `proved` count first and
+reject a negative one; `forceClear` (Delete all data) takes neither.
+
+- **Secret refs.** `LegacySecretRef` is an `account-key` (address), an `hd-wallet` (wallet id) or an
+  `hd-address-key` (wallet id and address). On iOS an item in the `tokenPrivate` or `hdwallet` service of
+  this build's access group maps to a ref by its account name (`LegacySecretRef.init(keychainService:account:)`).
+  The PIN and the biometric flag are not secrets; any other account name is `unknown`.
+- **Store wipe.** `wipeMigrated` lists both secret services silently before it deletes anything. An
+  `unknown` item, an item missing from the refs, or a service with items behind Face ID (which cannot be
+  listed to be checked) deletes nothing and throws. Then it deletes as before, but only the Core Data
+  stores whose location (`sandbox` or `appGroup`) is in `storeLocations`: the ones JS read the accounts
+  from, never an empty store beside them. On Android it is `wipeMigrated(proved)` and ignores the rest:
+  JS counts rows the reader could not parse in `skippedAccountRows` and refuses on them, there is one
+  store, and the Tink keyset and Keystore aliases only decrypt rows that are already proven or deleted.
+- **Orphan read.** `OrphanedSecretsReader` returns `absent` while a store file exists (or no store
+  location resolves), `failed` when a secret service cannot be listed or holds items behind Face ID, and
+  otherwise every account key and HD wallet in this build's access group, each with its own read status.
+  A wallet whose own item is missing has `absent` entropy.
+- **Orphan wipe.** `wipeOrphanedSecrets` deletes exactly the refs it is given, each scoped to this build's
+  access group, and only while no store file exists. Android has no orphan path: it removes an app's
+  Keystore keys on uninstall.

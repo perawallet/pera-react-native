@@ -31,7 +31,11 @@ internal class LegacyDataWiper(private val context: Context) {
     // hasLegacyData checks, and the settings prefs go last among them, so a failed or interrupted
     // wipe is still detected and retried while its data can still be decrypted. The decryption
     // keys go only after the ciphertext they protect: left over on their own they expose nothing.
-    fun wipeMigrated() {
+    // The secrets live in the rows, so JS holds the proof scope here: rows the reader could not
+    // parse block the wipe there, and `proved` is the gate's count, never negative. Android has one
+    // store and no orphan wipe, so the secret refs and store locations JS also sends are not read.
+    fun wipeMigrated(proved: Int) {
+        check(proved >= 0) { "[Migration:wipe] no gate authorization" }
         val failures = mutableListOf<String>()
         deleteCacheFile(LegacyMigrationConstants.WC_SESSION_STORE_FILE_NAME)
         SchemaMigrationReplay.cleanupAll(context)

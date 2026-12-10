@@ -77,8 +77,8 @@ class LegacyMigrationModule : Module() {
       LegacyDataWiper(context).forceClear()
     }
 
-    AsyncFunction("wipeMigratedLegacyData") {
-      LegacyDataWiper(context).wipeMigrated()
+    AsyncFunction("wipeMigratedLegacyData") { proved: Int, _: List<Map<String, Any?>>, _: List<String> ->
+      LegacyDataWiper(context).wipeMigrated(proved)
     }
   }
 }
