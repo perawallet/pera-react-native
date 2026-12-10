@@ -38,6 +38,7 @@ import { decodeAlgorandLegacyAuthority } from './legacy-authority'
 import { decodeAlgorandLegacyRecord } from './legacy-record'
 import { algorandDuplicateRank, algorandLocalKeyKinds } from './local-key-kinds'
 import { algorandMultisigNative } from './multisig-native'
+import { recoverAlgorandKeyRecord } from './recover-key-record'
 import { withStoredQuantumPublicKey } from './quantumPublicKeyBackfill'
 import { algorandSingleKeyAccounts } from './single-key-accounts'
 import {
@@ -93,6 +94,7 @@ export const algorandAccountsAdapter: AccountsChainAdapter = {
     kindIdOf: account => algorandKindIdOf(accountType(account)),
     decodeLegacyRecord: decodeAlgorandLegacyRecord,
     decodeLegacyAuthority: decodeAlgorandLegacyAuthority,
+    recoverKeyRecord: recoverAlgorandKeyRecord,
     multisigNative: algorandMultisigNative,
     singleKeyAccounts: algorandSingleKeyAccounts,
     authority: algorandAuthority,
