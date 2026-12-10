@@ -18,7 +18,7 @@ vi.mock('../useBannersQuery', () => ({
     useBannersQuery: vi.fn().mockReturnValue({
         banners: [
             {
-                id: 1,
+                id: '1',
                 type: 'governance',
                 title: 'A',
                 subtitle: null,
@@ -29,7 +29,7 @@ vi.mock('../useBannersQuery', () => ({
                 backgroundImageUrl: null,
             },
             {
-                id: 2,
+                id: '2',
                 type: 'generic',
                 title: 'B',
                 subtitle: null,
@@ -54,7 +54,7 @@ beforeEach(async () => {
 describe('useVisibleBanners', () => {
     it('returns all banners when none are dismissed and none are forced', () => {
         const { result } = renderHook(() => useVisibleBanners())
-        expect(result.current.banners.map(b => b.id)).toEqual([1, 2])
+        expect(result.current.banners.map(b => b.id)).toEqual(['1', '2'])
         expect(result.current.forcedBanner).toBeNull()
     })
 
@@ -62,9 +62,9 @@ describe('useVisibleBanners', () => {
         const { useBannersStore } = await import('../../store')
         const { result } = renderHook(() => useVisibleBanners())
 
-        act(() => useBannersStore.getState().dismissBanner(1))
+        act(() => useBannersStore.getState().dismissBanner('1'))
 
-        expect(result.current.banners.map(b => b.id)).toEqual([2])
+        expect(result.current.banners.map(b => b.id)).toEqual(['2'])
         expect(result.current.totalCount).toBe(1)
     })
 
@@ -102,7 +102,7 @@ describe('useVisibleBanners', () => {
         vi.mocked(useBannersQuery).mockReturnValue({
             banners: [
                 {
-                    id: 10,
+                    id: '10',
                     type: 'generic',
                     title: 'normal',
                     subtitle: null,
@@ -113,7 +113,7 @@ describe('useVisibleBanners', () => {
                     backgroundImageUrl: null,
                 },
                 {
-                    id: 20,
+                    id: '20',
                     type: 'generic',
                     title: 'forced',
                     subtitle: null,
@@ -130,10 +130,10 @@ describe('useVisibleBanners', () => {
         })
 
         // Dismiss the forced banner — should still be returned.
-        act(() => useBannersStore.getState().dismissBanner(20))
+        act(() => useBannersStore.getState().dismissBanner('20'))
 
         const { result } = renderHook(() => useVisibleBanners())
-        expect(result.current.banners.map(b => b.id)).toEqual([20])
-        expect(result.current.forcedBanner?.id).toBe(20)
+        expect(result.current.banners.map(b => b.id)).toEqual(['20'])
+        expect(result.current.forcedBanner?.id).toBe('20')
     })
 })
