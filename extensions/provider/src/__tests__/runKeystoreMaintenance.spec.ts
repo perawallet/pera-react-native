@@ -276,6 +276,8 @@ describe('runKeystoreMaintenance master-key check', () => {
     beforeEach(() => {
         calls.length = 0
         events.length = 0
+        // The singleton's own launch buffers revision events before any sink binds.
+        setMigrationOutcomeSink(() => {})
         setMigrationOutcomeSink(event => events.push(event))
         mocks.runMaterialRepair.mockReset().mockImplementation(async () => {
             calls.push('repair')

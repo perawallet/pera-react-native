@@ -294,8 +294,7 @@ describe('7.0.x HD wallet through the 7.1+ keystore conversion', () => {
             rootListed: true,
             entropyListed: true,
             entropyReadable: true,
-            // Out of the repair's scope: only HD roots and entropy are re-adopted.
-            strandedFlat: ['child-0', 'pera.pinCode'],
+            strandedFlat: [],
         })
     })
 

@@ -61,6 +61,7 @@ import { createDeclinedRegister } from '../declined'
 import { preflightMigrations } from '../preflight'
 import { repairsMigrations } from '../repairs'
 
+const LAST_SHIPPED_REPAIR = 7
 const MASTER_KEY = new Uint8Array(32).fill(7)
 const ROOT_MATERIAL = Uint8Array.from({ length: 96 }, (_, i) => i)
 const subtle = globalThis.crypto.subtle
@@ -238,8 +239,12 @@ describe('canary.13 migration chain (preflight + repairs; upstream mocked)', () 
         }
     }
 
+    // 0009 re-adopts what upstream strands, which is every record this spec
+    // leaves flat for it; it and 0008 have their own specs.
     const runRepairs = async (target: FakeKeychainStorage) => {
-        for (const migration of repairsMigrations) {
+        for (const migration of repairsMigrations.filter(
+            ({ id }) => id <= LAST_SHIPPED_REPAIR,
+        )) {
             await migration.up(
                 context(target),
                 utils({

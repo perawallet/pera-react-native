@@ -203,3 +203,34 @@ export const sealCanary13Record = async (
         tag: base64.encode(sealed.slice(-GCM_TAG_LENGTH)),
     })
 }
+
+const ED25519_PKCS8_PREFIX = new Uint8Array([
+    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70,
+    0x04, 0x22, 0x04, 0x20,
+])
+
+/**
+ * The Ed25519 key a seed derives, through WebCrypto, with canary.13's raw
+ * libsodium secret key (seed || public key) that `createAlgo25Key` stored.
+ */
+export const ed25519FromSeed = async (
+    subtle: SubtleCrypto,
+    seed: Uint8Array,
+): Promise<{ publicKey: Uint8Array; libsodiumSecretKey: Uint8Array }> => {
+    const pkcs8 = new Uint8Array([...ED25519_PKCS8_PREFIX, ...seed])
+    const key = await subtle.importKey(
+        'pkcs8',
+        pkcs8 as BufferSource,
+        { name: 'Ed25519' },
+        true,
+        ['sign'],
+    )
+    const jwk = await subtle.exportKey('jwk', key)
+    // `@scure/base`'s base64url requires the padding a JWK omits.
+    const publicKey = base64url.decode(jwk.x!.padEnd(44, '='))
+
+    return {
+        publicKey,
+        libsodiumSecretKey: new Uint8Array([...seed, ...publicKey]),
+    }
+}
