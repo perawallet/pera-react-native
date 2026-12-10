@@ -78,10 +78,8 @@ const parseIds = (raw: Optional<string>): string[] => {
             : []
     } catch {
         // allow-swallow: a corrupt note reads as no ids, and the next `record` overwrites it, losing the ids it held
-        // A corrupt note can't be parsed, so `ids` can't be unioned against
-        // it. This overwrites it — including any ids a truncated note
-        // (`["cred-a","cred-b`) still held — rather than preserving it the
-        // way the unreadable-note branch below does.
+        // Unlike the unreadable-note branch below this does not preserve the
+        // note, so a truncated one (`["cred-a","cred-b`) loses the ids it held.
         return []
     }
 }

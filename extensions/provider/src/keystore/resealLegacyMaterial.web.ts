@@ -43,8 +43,7 @@ const tryOpen = async (
         return await open(subtle, key, record)
     } catch {
         // allow-swallow: a record that does not open under this key reads as null, and the caller tries the other key
-        // Did not open under this key. With a valid key this is an
-        // AES-GCM authentication failure: sealed under a different key.
+        // With a valid key this is an AES-GCM authentication failure.
         return null
     }
 }
