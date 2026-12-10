@@ -480,7 +480,9 @@ export type KeystoreMaintenanceResult = {
 export const runKeystoreMaintenance = async (
     deps: QuantumMaterialRepairDependencies,
 ): Promise<KeystoreMaintenanceResult> => {
-    rebuildableKeystore.rebuildIfFailed()
+    if (rebuildableKeystore.rebuildIfFailed()) {
+        logger.warn('Keystore rebuilt after a failed initialisation')
+    }
     try {
         await keystore.ready
     } catch (err) {

@@ -47,7 +47,7 @@ export const createRebuildableKeystore = (
         get: (_target, property) => Reflect.get(current, property, current),
         has: (_target, property) => Reflect.has(current, property),
         // Writes land on the current engine so a spy installed on the facade
-        // reaches the engine that serves calls.
+        // reaches the engine that serves calls; a rebuild discards them.
         set: (_target, property, value) =>
             Reflect.set(current, property, value),
         defineProperty: (_target, property, descriptor) =>
