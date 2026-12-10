@@ -246,6 +246,59 @@ describe('0009-readopt-stranded-records', () => {
         expect(register().read(REPAIRS_MODULE_ID)).toEqual([])
     })
 
+    it('leaves the adopted signing child able to sign for its public key', async () => {
+        const storage = fakeStorage({})
+        await putFlat(storage, algo25Seed())
+        await putFlat(storage, await algo25Child())
+
+        await run(storage)
+
+        const pkcs8 = (await materialAt(storage, 'algo25-child'))!
+        const publicKey = metadataAt(storage, 'algo25-child')!
+            .publicKey as Uint8Array
+        const privateKey = await subtle.importKey(
+            'pkcs8',
+            pkcs8 as BufferSource,
+            { name: 'Ed25519' },
+            false,
+            ['sign'],
+        )
+        const verifyKey = await subtle.importKey(
+            'raw',
+            publicKey as BufferSource,
+            { name: 'Ed25519' },
+            false,
+            ['verify'],
+        )
+        const message = new TextEncoder().encode('payload')
+        const signature = await subtle.sign('Ed25519', privateKey, message)
+
+        expect(
+            await subtle.verify('Ed25519', verifyKey, signature, message),
+        ).toBe(true)
+    })
+
+    it('restores the record and defers, writing no note, when a write throws mid-adoption', async () => {
+        const storage = fakeStorage({})
+        await putFlat(storage, algo25Seed())
+        const before = storage.entries()
+        const set = storage.set.bind(storage)
+        storage.set = (key: string, value: string) => {
+            if (key.startsWith(METADATA_PREFIX)) throw new Error('mmkv write')
+            set(key, value)
+        }
+
+        const verdict = await run(storage)
+
+        expect(verdict.result).toEqual({
+            outcome: 'deferred',
+            reason: 'unavailable',
+        })
+        expect(isRevisionDeferred(REPAIRS_MODULE_ID, migration.id)).toBe(true)
+        expect(storage.entries()).toEqual(before)
+        expect(noteStore).toEqual({})
+    })
+
     it('re-adopts the PIN secret', async () => {
         const storage = fakeStorage({})
         await putFlat(storage, pinRecord())

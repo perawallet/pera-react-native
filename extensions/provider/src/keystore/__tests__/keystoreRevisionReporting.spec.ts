@@ -73,6 +73,7 @@ import {
 } from '../migrations/preflight'
 import { REPAIRS_MODULE_ID, repairsMigrations } from '../migrations/repairs'
 import { UPSTREAM_KEYSTORE_MODULE_ID } from '../keystoreMigrationModules'
+import { peraMigrationNoteStore } from '../migrationsLedger'
 import { WithPeraKeystorePreflight } from '../withPeraKeystorePreflight'
 import { WithPeraKeystoreRepairs } from '../withPeraKeystoreRepairs'
 
@@ -205,6 +206,45 @@ describe('keystore revision reporting', () => {
         expect(everything).not.toContain(SECRET_ID)
         expect(everything).not.toContain(KEYCHAIN_MESSAGE)
         expect(everything).not.toContain('pinCode')
+    })
+
+    it('reports each flat record preflight cannot open as deferred and undecryptable, without naming it', async () => {
+        const foreignId = 'foreign-record-id'
+        const storage = fakeStorage({
+            [foreignId]: await sealCanary13Record(
+                globalThis.crypto.subtle,
+                new Uint8Array(32).fill(1),
+                { id: foreignId, type: 'secret-key', privateKey: SECRET },
+            ),
+        })
+        base = memoryLedger()
+        readMasterKey.mockImplementation(async () => MASTER_KEY.slice())
+
+        await relaunch(storage)
+
+        const undecryptable = events.filter(
+            ({ migrationId, outcome, reason }) =>
+                migrationId.startsWith('keystore-preflight/') &&
+                outcome === 'deferred' &&
+                reason === 'undecryptable',
+        )
+        expect(undecryptable.length).toBeGreaterThan(0)
+        expect(JSON.stringify(events)).not.toContain(foreignId)
+        expect(storage.getString(foreignId)).toBeDefined()
+    })
+
+    it('writes nothing through repairs 8 and 9 when no snapshot could be taken', async () => {
+        const storage = await strandedPin()
+        readMasterKey.mockImplementation(async () => MASTER_KEY.slice())
+        const before = storage.entries()
+        vi.spyOn(peraMigrationNoteStore(), 'set').mockImplementation(() => {
+            throw new Error('disk full')
+        })
+
+        await relaunch(storage)
+
+        expect(storage.entries()).toEqual(before)
+        expect((await base.read())[REPAIRS_MODULE_ID]).toBeUndefined()
     })
 
     it('reports one run per revision, not one per storage call', async () => {
