@@ -13,6 +13,7 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '@perawallet/wallet-core-shared'
 import { base64, base64url } from '@scure/base'
 import {
     createSecretScratch,
@@ -187,7 +188,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
         masterKeyForRead = vi.fn(async () => MASTER_KEY.slice())
         noteStore = {}
         logWarn = vi.fn()
-        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        vi.spyOn(logger, 'debug').mockImplementation(() => {})
         // Clears any once-queued failure a prior test left unconsumed and
         // restores the real fixture as the default implementation.
         vi.mocked(openData).mockReset()
@@ -349,11 +350,11 @@ describe('0002-rematerialize-passkey-credentials', () => {
         ).toEqual(['cred-1'])
     })
 
-    // A `console.warn` that itself throws (RN's LogBox patch) is exactly the
+    // A `logger.debug` that itself throws (RN's LogBox patch) is exactly the
     // hazard `safeWarn` exists to swallow. This module's own warn calls sit in
     // a `catch` inside `up` with no outer `try`, so an unguarded one would
     // escape `up` verbatim.
-    it('does not reject up when console.warn itself throws during the un-rematerialize log', async () => {
+    it('does not reject up when logger.debug itself throws during the un-rematerialize log', async () => {
         const storage = fakeStorage({})
         await seededCredential(storage, {
             id: 'cred-1',
@@ -366,7 +367,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
             if (openDataCalls === 2) throw new Error('readback failed')
             return realOpenData(...args)
         })
-        vi.spyOn(console, 'warn').mockImplementation(() => {
+        vi.spyOn(logger, 'debug').mockImplementation(() => {
             throw new Error('LogBox is not ready')
         })
 
@@ -398,7 +399,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
             }
             return realOpenData(...args)
         })
-        const consoleWarn = vi.spyOn(console, 'warn')
+        const consoleWarn = vi.spyOn(logger, 'debug')
 
         await expect(
             migration.up(context(storage), utils()),
@@ -422,7 +423,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
             if (openDataCalls === 2) throw new Error('readback failed')
             return realOpenData(...args)
         })
-        const consoleWarn = vi.spyOn(console, 'warn')
+        const consoleWarn = vi.spyOn(logger, 'debug')
 
         await migration.up(context(storage), utils())
 
@@ -489,7 +490,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
             }
             originalRemove(key)
         }
-        const consoleWarn = vi.spyOn(console, 'warn')
+        const consoleWarn = vi.spyOn(logger, 'debug')
 
         await migration.up(context(storage), utils())
 
@@ -514,8 +515,8 @@ describe('0002-rematerialize-passkey-credentials', () => {
 
     // Same fixture, but the orphaned-pair warn itself throws. That warn sits in
     // a `catch` with no enclosing `try` between it and `up`'s body, so an
-    // unguarded `console.warn` escapes `up` verbatim and bricks boot.
-    it('does not reject up when console.warn itself throws during the orphaned-pair log', async () => {
+    // unguarded `logger.debug` escapes `up` verbatim and bricks boot.
+    it('does not reject up when logger.debug itself throws during the orphaned-pair log', async () => {
         const storage = fakeStorage({})
         await seededCredential(storage, {
             id: 'cred-1',
@@ -529,7 +530,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
             }
             originalRemove(key)
         }
-        vi.spyOn(console, 'warn').mockImplementation(() => {
+        vi.spyOn(logger, 'debug').mockImplementation(() => {
             throw new Error('LogBox is not ready')
         })
 
@@ -558,7 +559,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
             }
             originalRemove(key)
         }
-        const consoleWarn = vi.spyOn(console, 'warn')
+        const consoleWarn = vi.spyOn(logger, 'debug')
 
         await expect(
             migration.up(context(storage), utils()),
@@ -654,7 +655,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
                 throw new Error('storage failure writing flat record')
             }
         }
-        const consoleWarn = vi.spyOn(console, 'warn')
+        const consoleWarn = vi.spyOn(logger, 'debug')
 
         await expect(
             migration.up(context(storage), utils()),
@@ -703,7 +704,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
             }
             originalRemove(key)
         }
-        const consoleWarn = vi.spyOn(console, 'warn')
+        const consoleWarn = vi.spyOn(logger, 'debug')
 
         await expect(
             migration.up(context(storage), utils()),
@@ -711,11 +712,11 @@ describe('0002-rematerialize-passkey-credentials', () => {
         expect(consoleWarn).toHaveBeenCalled()
     })
 
-    // Probe B's fixture, plus a `console.warn` that throws for the
+    // Probe B's fixture, plus a `logger.debug` that throws for the
     // rollback-failure line only. Scoped that way on purpose: the same fixture
     // also reaches the un-rematerialize warn (already pinned), so throwing for
     // every message would pass whichever of the two lost its guard.
-    it('does not reject up when console.warn itself throws during the rollback-failure log', async () => {
+    it('does not reject up when logger.debug itself throws during the rollback-failure log', async () => {
         const storage = fakeStorage({})
         await seededCredential(storage, {
             id: 'cred-1',
@@ -748,7 +749,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
             originalRemove(key)
         }
         let rollbackLogs = 0
-        vi.spyOn(console, 'warn').mockImplementation(message => {
+        vi.spyOn(logger, 'debug').mockImplementation(message => {
             if (String(message).includes('rollback itself failed')) {
                 rollbackLogs += 1
                 throw new Error('LogBox is not ready')
@@ -801,7 +802,7 @@ describe('0002-rematerialize-passkey-credentials', () => {
             }
             originalRemove(key)
         }
-        const consoleWarn = vi.spyOn(console, 'warn')
+        const consoleWarn = vi.spyOn(logger, 'debug')
 
         await expect(
             migration.up(context(storage), utils()),

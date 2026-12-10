@@ -11,6 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '@perawallet/wallet-core-shared'
 import { createDeclinedRegister, type NoteStore } from '../declined'
 
 const MODULE = 'com.perawallet.wallet/keystore-preflight'
@@ -97,11 +98,11 @@ describe('createDeclinedRegister', () => {
     // with the migration ledger itself, so a failing write here usually means
     // the ledger's own write fails right after — reported failed, not
     // applied, and re-run next launch. The log is the fallback for the case
-    // where it isn't: `console.warn` reaches Metro in dev and the platform
-    // log in release, neither of which reaches a user in the field.
+    // where it isn't: `logger.debug` reaches at most Metro in dev, which
+    // never reaches a user in the field.
     it('does not throw, and logs both the ids and the error, when the ledger write fails', () => {
         const consoleWarn = vi
-            .spyOn(console, 'warn')
+            .spyOn(logger, 'debug')
             .mockImplementation(() => {})
         const throwingStore: NoteStore = {
             getString: () => undefined,
@@ -126,11 +127,11 @@ describe('createDeclinedRegister', () => {
         expect(message).toContain('MMKV ledger write failure')
     })
 
-    // A `console.warn` that itself throws (RN's LogBox patches it) must not
+    // A `logger.debug` that itself throws (RN's LogBox patches it) must not
     // escape `record` either — the swallowing handler would otherwise become
     // exactly the unguarded call it exists to prevent.
-    it('does not throw when console.warn itself throws during the write-failure log', () => {
-        vi.spyOn(console, 'warn').mockImplementation(() => {
+    it('does not throw when logger.debug itself throws during the write-failure log', () => {
+        vi.spyOn(logger, 'debug').mockImplementation(() => {
             throw new Error('LogBox is not ready')
         })
         const throwingStore: NoteStore = {
@@ -149,7 +150,7 @@ describe('createDeclinedRegister', () => {
     // form (a throwing `toString`) must not make the logging path itself
     // throw via `String(error)`.
     it('does not throw when the thrown write error cannot be stringified', () => {
-        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        vi.spyOn(logger, 'debug').mockImplementation(() => {})
         const throwingStore: NoteStore = {
             getString: () => undefined,
             set: () => {
@@ -175,7 +176,7 @@ describe('createDeclinedRegister', () => {
     // the safer failure mode.
     it('does not throw, does not write, and logs both the ids and the error, when the ledger read fails inside record', () => {
         const consoleWarn = vi
-            .spyOn(console, 'warn')
+            .spyOn(logger, 'debug')
             .mockImplementation(() => {})
         let setCalls = 0
         const throwingStore: NoteStore = {
@@ -207,8 +208,8 @@ describe('createDeclinedRegister', () => {
     // The read-failure branch's own log, distinct from the write-failure one
     // above: `set` is never reached here, so only this branch's guard is
     // under test.
-    it('does not throw when console.warn itself throws during the read-failure log inside record', () => {
-        vi.spyOn(console, 'warn').mockImplementation(() => {
+    it('does not throw when logger.debug itself throws during the read-failure log inside record', () => {
+        vi.spyOn(logger, 'debug').mockImplementation(() => {
             throw new Error('LogBox is not ready')
         })
         let setCalls = 0
@@ -233,7 +234,7 @@ describe('createDeclinedRegister', () => {
     // outside its own `try`, so a throw here escapes `up`.
     it('does not throw when the read failure inside record cannot be stringified', () => {
         const consoleWarn = vi
-            .spyOn(console, 'warn')
+            .spyOn(logger, 'debug')
             .mockImplementation(() => {})
         let setCalls = 0
         const throwingStore: NoteStore = {
@@ -259,8 +260,8 @@ describe('createDeclinedRegister', () => {
         )
     })
 
-    it('does not throw when console.warn itself throws inside read', () => {
-        vi.spyOn(console, 'warn').mockImplementation(() => {
+    it('does not throw when logger.debug itself throws inside read', () => {
+        vi.spyOn(logger, 'debug').mockImplementation(() => {
             throw new Error('LogBox is not ready')
         })
         const throwingStore: NoteStore = {
@@ -277,7 +278,7 @@ describe('createDeclinedRegister', () => {
 
     it('does not throw, and logs, when store.getString fails inside read', () => {
         const consoleWarn = vi
-            .spyOn(console, 'warn')
+            .spyOn(logger, 'debug')
             .mockImplementation(() => {})
         const throwingStore: NoteStore = {
             getString: () => {

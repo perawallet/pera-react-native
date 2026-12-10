@@ -13,6 +13,7 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '@perawallet/wallet-core-shared'
 import { base64 } from '@scure/base'
 import {
     createSecretScratch,
@@ -163,7 +164,7 @@ describe('0001-normalize-canary13-records', () => {
         lastMasterKey = undefined
         noteStore = {}
         logWarn = vi.fn()
-        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        vi.spyOn(logger, 'debug').mockImplementation(() => {})
     })
 
     afterEach(() => {
@@ -465,13 +466,13 @@ describe('0001-normalize-canary13-records', () => {
     })
 
     // The nowhere-to-be-sealed warn is the one log in this module that sits
-    // INSIDE the `try`, so an unguarded `console.warn` that throws does not
+    // INSIDE the `try`, so an unguarded `logger.debug` that throws does not
     // reject `up` — the sibling `catch` swallows it. It corrupts the run
     // instead: the record is rolled back and pushed onto `untouched` a second
     // time, so the report claims twice as many failures as there were.
     // Message-scoped because the same fixture also reaches the already-pinned
     // catch-block warn.
-    it('does not double-count a record when console.warn throws during the nowhere-to-be-sealed log', async () => {
+    it('does not double-count a record when logger.debug throws during the nowhere-to-be-sealed log', async () => {
         const storage = await seeded(
             {
                 id: 'key-c',
@@ -490,7 +491,7 @@ describe('0001-normalize-canary13-records', () => {
             new Uint8Array(48).fill(4),
         )
         let sealedLogs = 0
-        vi.spyOn(console, 'warn').mockImplementation(message => {
+        vi.spyOn(logger, 'debug').mockImplementation(message => {
             if (String(message).includes('nowhere to be sealed')) {
                 sealedLogs += 1
                 throw new Error('LogBox is not ready')
@@ -569,7 +570,7 @@ describe('0001-normalize-canary13-records', () => {
             { entries: ['derived-1'] },
             REPAIRS_MODULE_ID,
         )
-        expect(console.warn).toHaveBeenCalledWith(
+        expect(logger.debug).toHaveBeenCalledWith(
             expect.stringContaining('derived-1'),
         )
     })
@@ -586,7 +587,7 @@ describe('0001-normalize-canary13-records', () => {
         await migration.up(context(storage), utils())
 
         expect(logWarn).not.toHaveBeenCalled()
-        expect(console.warn).not.toHaveBeenCalled()
+        expect(logger.debug).not.toHaveBeenCalled()
     })
 
     // Declining resolves `up`, so the runner marks the revision applied and it
@@ -866,10 +867,10 @@ describe('0001-normalize-canary13-records', () => {
         expect(storage.entries()).toEqual(before)
     })
 
-    // A `console.warn` that itself throws (RN's LogBox patch) must not escape
+    // A `logger.debug` that itself throws (RN's LogBox patch) must not escape
     // `up` either — this module's warn calls sit in a `catch` with no outer
     // `try`, same hazard the reviewer's probe found on the sibling revision.
-    it('does not reject up when console.warn itself throws during the left-untouched log', async () => {
+    it('does not reject up when logger.debug itself throws during the left-untouched log', async () => {
         const storage = await seeded({
             id: 'derived-1',
             type: 'hd-derived-ed25519',
@@ -886,7 +887,7 @@ describe('0001-normalize-canary13-records', () => {
         storage.set = (key, value) => {
             if (!key.startsWith(MATERIAL_PREFIX)) set(key, value)
         }
-        vi.spyOn(console, 'warn').mockImplementation(() => {
+        vi.spyOn(logger, 'debug').mockImplementation(() => {
             throw new Error('LogBox is not ready')
         })
 
@@ -927,7 +928,7 @@ describe('0001-normalize-canary13-records', () => {
             }
             set(key, value)
         }
-        const consoleWarn = vi.spyOn(console, 'warn')
+        const consoleWarn = vi.spyOn(logger, 'debug')
 
         await expect(
             migration.up(context(storage), utils()),

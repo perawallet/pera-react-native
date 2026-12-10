@@ -13,6 +13,7 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '@perawallet/wallet-core-shared'
 import { base64 } from '@scure/base'
 import {
     createSecretScratch,
@@ -207,7 +208,7 @@ describe('0002-lift-nested-material', () => {
         lastMasterKey = undefined
         noteStore = {}
         logWarn = vi.fn()
-        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        vi.spyOn(logger, 'debug').mockImplementation(() => {})
     })
 
     afterEach(() => {
@@ -652,21 +653,21 @@ describe('0002-lift-nested-material', () => {
             { entries: ['derived-1'] },
             PREFLIGHT_MODULE_ID,
         )
-        expect(console.warn).toHaveBeenCalledWith(
+        expect(logger.debug).toHaveBeenCalledWith(
             expect.stringContaining('derived-1'),
         )
     })
 
     // The `left flat` warn sits in a `try`/`finally` with no `catch` at all, so
-    // an unguarded `console.warn` that throws (RN patches it in dev) escapes
+    // an unguarded `logger.debug` that throws (RN patches it in dev) escapes
     // `up` verbatim and bricks boot.
-    it('does not reject up when console.warn itself throws during the left-flat log', async () => {
+    it('does not reject up when logger.debug itself throws during the left-flat log', async () => {
         const storage = await seeded(nestedAndTopLevel())
         const set = storage.set
         storage.set = (key, value) => {
             if (!key.startsWith('k/')) set(key, value)
         }
-        vi.spyOn(console, 'warn').mockImplementation(() => {
+        vi.spyOn(logger, 'debug').mockImplementation(() => {
             throw new Error('LogBox is not ready')
         })
 
@@ -679,7 +680,7 @@ describe('0002-lift-nested-material', () => {
 
     // `adopt`'s own `reason:` conversion runs in a `catch` whose only caller is
     // the uncaught `try` above, so a thrown value with a throwing `toString`
-    // reaches `up` the same way. `console.warn` is a no-op here on purpose —
+    // reaches `up` the same way. `logger.debug` is a no-op here on purpose —
     // this pins the stringify guard, not the log guard.
     it('does not reject up when the record’s failure cannot be stringified', async () => {
         const storage = await seeded(nestedAndTopLevel())
@@ -700,7 +701,7 @@ describe('0002-lift-nested-material', () => {
         ).resolves.toBeUndefined()
 
         storage.set = set
-        expect(console.warn).toHaveBeenCalledWith(
+        expect(logger.debug).toHaveBeenCalledWith(
             expect.stringContaining('derived-1'),
         )
     })
@@ -711,7 +712,7 @@ describe('0002-lift-nested-material', () => {
         await migration.up(context(storage), utils())
 
         expect(logWarn).not.toHaveBeenCalled()
-        expect(console.warn).not.toHaveBeenCalled()
+        expect(logger.debug).not.toHaveBeenCalled()
     })
 
     // canary.13's `commit` wrote the id as a storage key, not necessarily as a

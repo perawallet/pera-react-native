@@ -13,6 +13,7 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '@perawallet/wallet-core-shared'
 import { base64, base64url } from '@scure/base'
 
 vi.mock('@algorandfoundation/react-native-keystore', async () => {
@@ -151,7 +152,7 @@ const recreatedCredential = async () => {
 beforeEach(() => {
     resetDecoded()
     masterKeyForRead = vi.fn(async () => Uint8Array.from(MASTER_KEY))
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(logger, 'debug').mockImplementation(() => {})
 })
 
 describe('splitFlatPasskeyCredentials', () => {
@@ -538,7 +539,7 @@ describe('splitFlatPasskeyCredentials', () => {
                     key === `k/${failing}` ? '{"id":"someone-else"}' : value,
                 ),
         }
-        const warn = vi.mocked(console.warn)
+        const warn = vi.mocked(logger.debug)
         warn.mockClear()
 
         const result = await splitFlatPasskeyCredentials({
