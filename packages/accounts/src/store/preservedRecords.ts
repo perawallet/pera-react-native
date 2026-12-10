@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import type { MigrationCounts } from '@perawallet/wallet-core-shared'
+import type { Maybe, MigrationCounts } from '@perawallet/wallet-core-shared'
 import type { AccountsState } from '../models'
 
 /** The ids of held accounts a migration downgraded, in `accounts` order. */
@@ -39,7 +39,7 @@ export const countAccountsMigration = (
     migrated: Partial<Pick<AccountsState, 'preservedRecords'>>,
     fromVersion: number,
 ): Partial<MigrationCounts> => {
-    const accounts = (persistedState as { accounts?: unknown } | null)?.accounts
+    const accounts = (persistedState as Maybe<{ accounts?: unknown }>)?.accounts
     const thisRun = (migrated.preservedRecords ?? []).filter(
         record => record.storedVersion === fromVersion,
     )

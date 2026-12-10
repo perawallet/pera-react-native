@@ -14,6 +14,7 @@ import { requireOptionalNativeModule } from 'expo'
 import {
     logger,
     migrationId,
+    type Nullable,
     registerStore,
     reportMigrationOutcome,
 } from '@perawallet/wallet-core-shared'
@@ -39,7 +40,7 @@ interface NativePeraKeyValueIntegrity {
     discardPreserved(id: string): void
 }
 
-const loadNativeModule = (): NativePeraKeyValueIntegrity | null =>
+const loadNativeModule = (): Nullable<NativePeraKeyValueIntegrity> =>
     requireOptionalNativeModule<NativePeraKeyValueIntegrity>(
         'PeraKeyValueIntegrity',
     )

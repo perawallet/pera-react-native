@@ -140,7 +140,7 @@ type PersistedRecord = Record<string, unknown> & {
     address?: string
 }
 
-type PersistedEntry = PersistedRecord | null | undefined
+type PersistedEntry = Maybe<PersistedRecord>
 
 /** State as v0-v4 persisted it: records carried the legacy fields, and selection was keyed by address. */
 type LegacyPersistedState = Partial<
@@ -268,13 +268,11 @@ const migrateRecords = (
     const preserved: PreservedAccountRecord[] = []
     for (const entry of entries) {
         const original = JSON.stringify(entry)
-        const raw = isObject(entry)
-            ? version < 2
-                ? stripPreV2Custody(entry)
-                : entry
-            : undefined
-        const decoded = raw && decodeRecord(raw)
-        if (!raw || !decoded) {
+        // Before v2 the stored custody is ignored, and every undecodable entry is kept as persisted.
+        const raw =
+            isObject(entry) && version < 2 ? stripPreV2Custody(entry) : entry
+        const decoded = isObject(raw) ? decodeRecord(raw) : undefined
+        if (!isObject(raw) || !decoded) {
             preserved.push({
                 raw: original,
                 storedVersion: version,
