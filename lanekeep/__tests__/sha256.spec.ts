@@ -17,7 +17,10 @@ describe('sha256Hex', () => {
         ['56 chars, whose length spills into a second block', 'b'.repeat(56)],
         ['64 chars, exactly one block', 'c'.repeat(64)],
         ['119 chars', 'd'.repeat(119)],
-        ['multi-byte text and an astral code point', 'a — b \u{1F600} c'],
+        [
+            'two-, three- and four-byte code points',
+            `a ${String.fromCodePoint(0xe9, 0x20ac, 0x1f600)} c`,
+        ],
         ['a lone high surrogate', 'x\ud800y'],
         ['a lone low surrogate', 'x\udc00y'],
     ])('matches node:crypto for %s', (_, text) => {

@@ -63,7 +63,7 @@ run_case() {
     fi
 }
 
-echo "── append-only edits pass"
+echo "-- append-only edits pass"
 new_repo ""
 printf '# header\n%s\n' "$LINE_1" > "$REPO/migrations.lock"
 run_case "a base without a lock, head adds one" 0 ""
@@ -76,7 +76,7 @@ new_repo "$(printf '%s\n%s' "$LINE_1" "$LINE_2")"
 printf '# header\n%s\n%s\n%s\n' "$LINE_3" "$LINE_2" "$LINE_1" > "$REPO/migrations.lock"
 run_case "head has the base lines in another order plus more" 0 ""
 
-echo "── changes that must fail"
+echo "-- changes that must fail"
 new_repo "$(printf '%s\n%s' "$LINE_1" "$LINE_2")"
 printf '# header\nsqlite 0000_initial %s\n%s\n' "$HASH_C" "$LINE_2" > "$REPO/migrations.lock"
 run_case "a hash changed" 1 "sqlite 0000_initial"
@@ -89,7 +89,7 @@ new_repo "$(printf '%s\n%s' "$LINE_1" "$LINE_2")"
 rm "$REPO/migrations.lock"
 run_case "the lock deleted" 1 "append-only"
 
-echo "── bad usage"
+echo "-- bad usage"
 new_repo "$LINE_1"
 run_case "a base ref that does not resolve" 2 "" --base no-such-ref
 run_case "no --base" 2 "" --check
