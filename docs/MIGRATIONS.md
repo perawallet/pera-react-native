@@ -61,9 +61,12 @@ This is the contract the kit is built to, not a description of code that exists:
 8. **No event carries a secret, address, name, key id or raw error message.** Checked by: the closed
    event type (a type test); `pera/no-secret-in-logs`.
 
-The boot-time passes `resealLegacyMaterial`, `repairQuantumMaterial` and the passkey split run outside
-the ledger (`runKeystoreMaintenance` in `extensions/provider/src/singleton.ts`). They belong to
-`keystore` as `keystore-maintenance/<pass>`, are not locked, and their caller is their runner.
+The boot-time passes `resealLegacyMaterial`, `repairQuantumMaterial`, the passkey split and the
+master-key check run outside the ledger (`runKeystoreMaintenance` in
+`extensions/provider/src/singleton.ts`). They belong to `keystore` as `keystore-maintenance/<pass>`,
+are not locked, and their caller is their runner. The master-key check emits only when sealed
+material exists and no copy of the key reads: `deferred` with the read's reason, or `undecryptable`
+when no copy exists. It then fails the boot instead of showing accounts that cannot sign.
 
 ## Outcomes
 
@@ -165,7 +168,7 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;
 `legacy-import/<step>/v<step version>`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
-`keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair` or `passkey-split`.
+`keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair`, `passkey-split` or `master-key`.
 
 ### What never appears in an event
 

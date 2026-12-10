@@ -161,7 +161,7 @@
             "support_failed": "Besuche {{url}} in deinem Browser, um den Support zu kontaktieren.",
             "keystore": {
                 "title": "Wallet-Datenfehler",
-                "body": "Pera konnte einen Teil der auf diesem Gerät gespeicherten Wallet-Daten nicht lesen und kann deshalb nicht sicher starten. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen. Bitte wende dich an den Support.\n\nWenn du deine Wiederherstellungsphrase hast, ist dein Guthaben auf der Blockchain sicher."
+                "body": "Pera konnte einen Teil der auf diesem Gerät gespeicherten Wallet-Daten nicht lesen und kann deshalb nicht sicher starten. Lösche die App nicht, installiere sie nicht neu und lösche ihre Daten nicht: Die Schlüssel zu deinen Wallets sind auf diesem Gerät gespeichert und könnten verloren gehen. Bitte wende dich an den Support.\n\nWenn du deine Wiederherstellungsphrase hast, ist dein Guthaben auf der Blockchain sicher. Du kannst deine Wallet auf einem anderen Gerät wiederherstellen: Öffne Pera, wähle „Wallet importieren“ und dann „Mit Passphrase wiederherstellen“."
             }
         }
     },

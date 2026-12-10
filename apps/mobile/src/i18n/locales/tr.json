@@ -161,7 +161,7 @@
             "support_failed": "Destek ekibiyle iletişime geçmek için tarayıcında {{url}} adresini ziyaret et.",
             "keystore": {
                 "title": "Cüzdan verisi hatası",
-                "body": "Pera, bu cihazda saklanan cüzdan verilerinin bir kısmını okuyamadığı için güvenli şekilde başlatılamıyor. Uygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolabilir. Lütfen destek ekibiyle iletişime geç.\n\nKurtarma passphrase’ine sahipsen, fonların blok zincirinde güvende."
+                "body": "Pera, bu cihazda saklanan cüzdan verilerinin bir kısmını okuyamadığı için güvenli şekilde başlatılamıyor. Uygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolabilir. Lütfen destek ekibiyle iletişime geç.\n\nKurtarma passphrase’ine sahipsen, fonların blok zincirinde güvende. Cüzdanını başka bir cihazda geri yükleyebilirsin: Pera’yı aç, “Cüzdan içe aktar” seçeneğini, ardından “Passphrase ile kurtar” seçeneğini seç."
             }
         }
     },

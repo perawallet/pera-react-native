@@ -161,7 +161,7 @@
             "support_failed": "Please visit {{url}} in your browser to contact support.",
             "keystore": {
                 "title": "Wallet Data Error",
-                "body": "Pera couldn't read some of the wallet data stored on this device, so it can't start safely. Do not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost. Please contact support.\n\nIf you have your recovery passphrase, your funds are safe on the blockchain."
+                "body": "Pera couldn't read some of the wallet data stored on this device, so it can't start safely. Do not delete or reinstall the app and do not clear its data: the keys to your wallets are stored on this device and could be lost. Please contact support.\n\nIf you have your recovery passphrase, your funds are safe on the blockchain. You can restore your wallet on another device: open Pera, choose “Import Wallet”, then “Recover from Passphrase”."
             }
         }
     },
