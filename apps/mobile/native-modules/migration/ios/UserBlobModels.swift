@@ -68,13 +68,13 @@ enum LegacyUserBlob {
             let container = try decoder.singleValueContainer()
             if container.decodeNil() {
                 self.value = nil
-            } else if let bool = try? container.decode(Bool.self) {
+            } else if let bool = try? container.decode(Bool.self) { // allow-swallow: type probe; the next type is tried
                 self.value = bool
-            } else if let int = try? container.decode(Int.self) {
+            } else if let int = try? container.decode(Int.self) { // allow-swallow: type probe; the next type is tried
                 self.value = int
-            } else if let double = try? container.decode(Double.self) {
+            } else if let double = try? container.decode(Double.self) { // allow-swallow: type probe; the next type is tried
                 self.value = double
-            } else if let string = try? container.decode(String.self) {
+            } else if let string = try? container.decode(String.self) { // allow-swallow: type probe; the next type is tried
                 self.value = string
             } else {
                 self.value = nil

@@ -159,7 +159,7 @@ internal object SchemaMigrationReplay {
         } catch (e: Exception) {
             try {
                 db?.close()
-            } catch (_: Exception) {
+            } catch (_: Exception) { // allow-swallow: closing a copy that is discarded next; the replay failure is returned below
             }
             discardCacheCopy(copy)
             return ReplayResult.Failed(cause = e, partialVersion = partialVersion)

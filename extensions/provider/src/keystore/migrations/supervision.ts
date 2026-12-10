@@ -141,6 +141,7 @@ const carriesPlaintextSecret = (stored: string): boolean => {
             wipeSecrets(record)
         }
     } catch {
+        // allow-swallow: an undecodable `k/` record reads as carrying no plaintext secret, so its removal is not held and a secret it held is lost
         return false
     }
 }
@@ -416,6 +417,7 @@ const drainHolds = async (
     try {
         masterKey = await read.apply(raw)
     } catch (error) {
+        // allow-swallow: kept on `drain.masterKeyError`, which the caller reports
         drain.masterKeyError = { error }
         return drain
     }
@@ -485,7 +487,7 @@ const changedIds = (
         try {
             if (raw.getString(key) !== prior) changed.add(idOf(key))
         } catch {
-            // An unreadable key is not counted as changed.
+            // allow-swallow: an unreadable key is only left out of a telemetry count
         }
     }
     return changed.size

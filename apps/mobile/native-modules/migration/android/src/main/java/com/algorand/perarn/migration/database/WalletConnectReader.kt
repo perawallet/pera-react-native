@@ -129,7 +129,7 @@ internal class WalletConnectReader(
                     if (storeRead is LegacyRead.Failed) {
                         storeRead
                     } else {
-                        val states = storeRead.valueOrNull().orEmpty()
+                        val states = storeRead.valueOrNull().orEmpty() // allow-swallow: a failed store read returned above; an absent store means no handshake states
                         val sessions = sessionsRead.value.rows.map { session ->
                             val state = parseHandshakeTopic(session.sessionMetaJson)?.let { states[it] }
                             session.copy(

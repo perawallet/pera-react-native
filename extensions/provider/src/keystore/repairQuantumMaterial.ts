@@ -112,6 +112,7 @@ export const repairQuantumMaterial = async (
         try {
             await deps.regenerate(child.id, parentKeyId, derivation)
         } catch (err) {
+            // allow-swallow: counted in `result.failed` and logged; the child stays as found
             logger.error(
                 '[provider] quantum repair: child could not be re-minted',
                 {

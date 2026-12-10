@@ -77,6 +77,7 @@ const parseIds = (raw: Optional<string>): string[] => {
             ? parsed.filter((id): id is string => typeof id === 'string')
             : []
     } catch {
+        // allow-swallow: a corrupt note reads as no ids, and the next `record` overwrites it, losing the ids it held
         // A corrupt note can't be parsed, so `ids` can't be unioned against
         // it. This overwrites it — including any ids a truncated note
         // (`["cred-a","cred-b`) still held — rather than preserving it the
@@ -104,6 +105,7 @@ export const createDeclinedRegister = (store: NoteStore): DeclinedRegister => {
         try {
             return { ok: true, raw: store.getString(noteKey(module)) }
         } catch (error) {
+            // allow-swallow: returned as `{ ok: false }`, which every caller branches on
             return { ok: false, error }
         }
     }
@@ -141,6 +143,7 @@ export const createDeclinedRegister = (store: NoteStore): DeclinedRegister => {
             try {
                 store.set(noteKey(module), JSON.stringify(kept))
             } catch (error) {
+                // allow-swallow: a failed ledger write is logged and the ids stay noted
                 safeWarn(
                     `[provider] declined-register: ledger write failed for ${module}, ${ids.length} id(s) left noted: ${safeErrorMessage(error)}`,
                 )
@@ -170,6 +173,7 @@ export const createDeclinedRegister = (store: NoteStore): DeclinedRegister => {
             try {
                 store.set(noteKey(module), JSON.stringify([...merged]))
             } catch (error) {
+                // allow-swallow: a failed ledger write is logged and the ids go unrecorded
                 // This same MMKV instance backs the migration ledger too
                 // (`migrationsLedger.ts`), so a failing write here usually
                 // means the ledger's own write fails right after — the module

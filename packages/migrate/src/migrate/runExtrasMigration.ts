@@ -233,6 +233,7 @@ const runStep = (
     try {
         fn()
     } catch (err) {
+        // allow-swallow: `captureFailure` records the step as failed
         captureFailure(result, step, err)
     }
 }
@@ -245,6 +246,7 @@ const runAsyncStep = async (
     try {
         await fn()
     } catch (err) {
+        // allow-swallow: `captureFailure` records the step as failed
         captureFailure(result, step, err)
     }
 }
