@@ -55,6 +55,13 @@ export type GuardedPersistOptions<S, U = S> = Omit<
     // value here would make TS infer the persisted shape from the serializer.
     serialize?: (value: StorageValue<unknown>) => string
     deserialize?: (raw: string) => StorageValue<unknown>
+    /**
+     * The stored state is refetched or rebuilt on demand, so a reset loses
+     * nothing. `pera/store-migration-fixtures` asks a cache for no fixtures and
+     * no `migrate`. Runtime behaviour is unchanged: a bumped cache without a
+     * `migrate` still quarantines its old blob.
+     */
+    isCache?: boolean
 }
 
 /** Where quarantines are reported; the logger in the app, a no-op in test mocks. */
@@ -153,6 +160,7 @@ const guardOptions = <S, U>(
         migrate,
         merge = defaultMerge,
         onRehydrateStorage,
+        isCache: _isCache,
         ...options
     }: GuardedPersistOptions<S, U>,
 ): PersistOptions<S, U> => {
