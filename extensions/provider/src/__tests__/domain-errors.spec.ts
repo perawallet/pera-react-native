@@ -16,7 +16,7 @@ import {
     ErrorCategory,
     isExpectedError,
 } from '@perawallet/wallet-core-shared'
-import { KeystoreHydrationError } from '../singleton'
+import { KeystoreHydrationError, KeystoreMasterKeyError } from '../singleton'
 
 // The singleton builds the native keystore at import; only the error is under test.
 vi.mock('react-native-quick-crypto', () => ({ subtle: {} }))
@@ -31,6 +31,11 @@ const rows: [string, () => AppError, ErrorCategory][] = [
     [
         'KeystoreHydrationError',
         () => new KeystoreHydrationError(['a'], new Error('bad record')),
+        ErrorCategory.KMS,
+    ],
+    [
+        'KeystoreMasterKeyError',
+        () => new KeystoreMasterKeyError('missing', ['missing']),
         ErrorCategory.KMS,
     ],
 ]
@@ -53,5 +58,19 @@ describe('provider domain errors', () => {
         expect(error.failedIds).toEqual(['a'])
         expect(error.cause).toBe(inner)
         expect(error.originalError).toBe(inner)
+    })
+
+    it('keeps the master-key reason and groups reports by it', () => {
+        const error = new KeystoreMasterKeyError('undecryptable', [
+            'undecryptable',
+            'missing',
+        ])
+
+        expect(error.reason).toBe('undecryptable')
+        expect(error.copyFaults).toEqual(['undecryptable', 'missing'])
+        expect(error.metadata.reportCode).toBe(
+            'keystore.master_key.undecryptable',
+        )
+        expect(error.message).toContain('(copies: undecryptable, missing)')
     })
 })
