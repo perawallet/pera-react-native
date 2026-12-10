@@ -17,8 +17,9 @@
  * Only the addresses and key ids are filled in, because the keys are minted
  * fresh on LocalNet each run.
  *
- * Any change to `migrateAccountsState`, and any STORE_VERSION bump, adds the
- * payload the outgoing version wrote here.
+ * Any change to `migrateAccountsState` adds the payload the outgoing version
+ * wrote here. A STORE_VERSION bump adds the payload the new version writes, and
+ * `pera/store-migration-fixtures` fails lint without it.
  */
 
 type HeldKey = { id: string; address: string; keyPairId: string }
@@ -373,6 +374,21 @@ const v6Records = (a: FixtureAccounts) =>
         },
     }))
 
+const shortAddress = (address: string) =>
+    `${address.slice(0, 5)}...${address.slice(-5)}`
+
+/** v7 stores the name each account showed: its label, its HD position or its short address. */
+const v7Records = (a: FixtureAccounts) => {
+    const names: Record<string, string> = {
+        [a.algo25.id]: 'Main',
+        [a.hd.id]: 'Account #1',
+        [a.quantum.id]: shortAddress(a.quantum.address),
+        [a.rekeyed.id]: shortAddress(a.rekeyed.address),
+        [a.watch.id]: shortAddress(a.watch.address),
+    }
+    return v6Records(a).map(record => ({ ...record, name: names[record.id] }))
+}
+
 export const STORE_FIXTURES: StoreFixture[] = [
     {
         name: 'v0',
@@ -531,6 +547,32 @@ export const STORE_FIXTURES: StoreFixture[] = [
                 unscopedAuthorities: {},
             },
             version: 6,
+        }),
+    },
+    {
+        name: 'v7',
+        payload: a => ({
+            state: {
+                accounts: v7Records(a),
+                selectedAccountId: a.algo25.id,
+                sortMode: 'manual',
+                manualAccountOrder: [
+                    a.algo25.id,
+                    a.hd.id,
+                    a.quantum.id,
+                    a.rekeyed.id,
+                    a.watch.id,
+                ],
+                launchAccountMode: 'lastUsed',
+                launchAccountId: null,
+                authorities: {
+                    [`algorand/${NETWORK}`]: {
+                        [a.rekeyed.address]: a.algo25.address,
+                    },
+                },
+                unscopedAuthorities: {},
+            },
+            version: 7,
         }),
     },
 ]

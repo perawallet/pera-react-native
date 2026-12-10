@@ -112,8 +112,10 @@ import {
 } from '../utils'
 
 const STORE_NAME = 'accounts-store'
-// Bumping this, or changing `migrateAccountsState`, adds the payload the
-// outgoing version wrote to conformance/src/suites/store-migration/fixtures.ts.
+// Changing `migrateAccountsState` adds the payload the outgoing version wrote
+// to conformance/src/suites/store-migration/fixtures.ts. Bumping this adds the
+// payload the new version writes, and pera/store-migration-fixtures fails
+// lint without it.
 const STORE_VERSION = 7
 
 type PersistedAccountsState = Pick<

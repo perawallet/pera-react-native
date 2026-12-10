@@ -52,7 +52,8 @@ This is the contract the kit is built to, not a description of code that exists:
    with the next migration of each. A legacy-import step is fixed in place and re-run by bumping its
    version in `stepVersions.ts`, so instead of a hash CI rejects a step-file change without a bump.
 6. **Every released persisted format has a fixture, and every key that signed before an upgrade
-   signs after it.** Checked by: the harness, replaying from every release under "Decided questions".
+   signs after it.** Checked by: the harness, replaying from every release under "Decided questions";
+   lint (`pera/store-migration-fixtures`) for persisted stores.
 7. **The oldest bytes before an unreleased snapshot's migrations are on disk before any migration's
    first write to a store blob or keystore record.** A later migration while the snapshot is held
    does not copy again, so a restore returns to the earliest state. The one exception is a `k/`
@@ -360,7 +361,8 @@ and a fixture of the previous format, and never edits a shipped migration. Its r
 event and advances the marker. Then, per mechanism:
 
 - **SQL:** add `NNNN_name.sql` and its entry in `packages/database/src/migrations/index.ts`.
-- **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it.
+- **Store:** bump `version`, add `<store>.v<n>.migration.ts` and a `migrate` branch calling it, the
+  new version's `__fixtures__/<name>/v<n>.json`, and its import in `<name>.migration.spec.ts`.
 - **Keystore:** append the next id to the module's array; a transient cause defers to next launch.
 - **Legacy import step:** bump its version in `packages/migrate/src/migrate/stepVersions.ts`.
 

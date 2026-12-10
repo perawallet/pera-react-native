@@ -74,6 +74,8 @@ export const usePhishingListStore: UseBoundStore<
             name: PHISHING_LIST_STORE_NAME,
             storage: () => getProvider().keyValueStorage,
             version: 1,
+            // A reset loses only phishing lists the next refresh downloads again.
+            isCache: true,
             partialize: state => ({ sources: state.sources }),
         },
     ),
