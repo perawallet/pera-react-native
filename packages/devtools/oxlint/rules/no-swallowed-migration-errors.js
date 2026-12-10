@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-export const ALLOW_SWALLOW_MARKER = 'allow-swallow:'
+const ALLOW_SWALLOW_MARKER = 'allow-swallow:'
 
 /**
  * Repo-relative entries of the lint scope in docs/MIGRATIONS.md (TypeScript
