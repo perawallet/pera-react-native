@@ -1472,7 +1472,8 @@
             "body": "Algo salió mal. Inténtalo de nuevo y ponte en contacto con soporte si el problema continúa.",
             "generic": "Se produjo un error al procesar esta cuenta.",
             "no_hd_wallet": "No se pudo encontrar la Universal Wallet de esta cuenta.",
-            "token_unreadable": "Pera no pudo leer los datos de este token. Revisa la dirección e inténtalo de nuevo."
+            "token_unreadable": "Pera no pudo leer los datos de este token. Revisa la dirección e inténtalo de nuevo.",
+            "storage_unavailable": "Pera no pudo leer tus cuentas guardadas, así que ahora no puede guardar una nueva. Cierra Pera, ábrela de nuevo e inténtalo otra vez."
         },
         "blockchain": {
             "generic": "Algo salió mal al acceder a la blockchain."

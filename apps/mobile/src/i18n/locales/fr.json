@@ -1472,7 +1472,8 @@
             "body": "Un problème semble être survenu. Veuillez réessayer et contacter l’assistance si le problème persiste.",
             "generic": "Une erreur est survenue lors du traitement de ce compte.",
             "no_hd_wallet": "Impossible de trouver l’Universal Wallet de ce compte.",
-            "token_unreadable": "Pera n’a pas pu lire les informations de ce token. Vérifiez l’adresse et réessayez."
+            "token_unreadable": "Pera n’a pas pu lire les informations de ce token. Vérifiez l’adresse et réessayez.",
+            "storage_unavailable": "Pera n’a pas pu lire vos comptes enregistrés et ne peut donc pas en enregistrer un nouveau pour le moment. Fermez Pera, rouvrez-la, puis réessayez."
         },
         "blockchain": {
             "generic": "Un problème est survenu lors de l’accès à la blockchain."
