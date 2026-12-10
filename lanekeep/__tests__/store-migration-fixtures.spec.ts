@@ -48,10 +48,10 @@ const store = (version: number): string =>
 const fixture = (version: number): string =>
     `${JSON.stringify({ state: { n: version }, version })}\n`
 
-const spec = (versions: number[]): string =>
+const spec = (versions: number[], hydrates = true): string =>
     versions
         .map(k => `import v${k} from '../__fixtures__/demo-store/v${k}.json'\n`)
-        .join('')
+        .join('') + (hydrates ? 'hydrateStoreFixture({ fixture: v1 })\n' : '')
 
 const DIR = 'packages/demo/src/store'
 
@@ -168,9 +168,20 @@ describe('pera/store-migration-fixtures', () => {
                     spec([1, 2, 3]),
                 )
                 expect(await runner.run()).toEqual([])
+
+                await write(
+                    scratch,
+                    `${DIR}/__tests__/demo-store.migration.spec.ts`,
+                    spec([1, 2, 3], false),
+                )
+                expect((await runner.run()).map(v => v.message)).toEqual([
+                    expect.stringContaining('never runs its fixtures'),
+                    expect.stringContaining('never runs its fixtures'),
+                ])
             } finally {
                 await runner.dispose()
             }
         })
+        // Five rule runs across a re-created scratch tree; the default 5s is too tight under full-suite load.
     }, 30_000)
 })

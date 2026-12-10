@@ -7,10 +7,7 @@
         "pushToken": "push-token-1",
         "deviceIdOrigins": {
             "mainnet": "migrated"
-        },
-        "mutedChainIds": [
-            "algorand"
-        ]
+        }
     },
     "version": 1
 }
