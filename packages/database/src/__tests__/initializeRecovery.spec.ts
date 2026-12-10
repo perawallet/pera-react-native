@@ -215,6 +215,75 @@ describe('initializeDatabase recovery', () => {
         })
     })
 
+    describe('a transient failure while salvaging', () => {
+        const attemptsWithDuplicates = async (
+            beforeExec: (statement: string) => void,
+        ) => {
+            const db = openDatabase({ beforeExec })
+            await runMigrations(db, { [TAG_INITIAL]: INITIAL })
+            await db.run(
+                sql`INSERT INTO submission_attempts (id, note) VALUES ('1', 'same'), ('2', 'same')`,
+            )
+            mocks.migrations[TAG_INDEX] =
+                'CREATE UNIQUE INDEX submission_attempts_note ON submission_attempts (note)'
+            return db
+        }
+
+        it('moves nothing when the user-state rows cannot be read', async () => {
+            const db = await attemptsWithDuplicates(statement => {
+                if (statement.includes('FROM "submission_attempts"')) {
+                    throw new Error('disk I/O error')
+                }
+            })
+            const service = createService(db)
+
+            await expect(
+                initializeDatabase(service, { recovery }),
+            ).rejects.toThrow()
+
+            expect(service.moveAside).not.toHaveBeenCalled()
+            expect(() => getDatabase()).toThrow('Database not initialized')
+            expect(events.map(e => [e.operation, e.outcome])).toEqual([
+                ['run', 'failed'],
+                ['rebuild', 'failed'],
+            ])
+        })
+
+        it('moves the original back instead of publishing a file missing its rows', async () => {
+            const db = await existingDatabase()
+            await db.run(
+                sql`INSERT INTO submission_attempts (id, note) VALUES ('1', 'same'), ('2', 'same')`,
+            )
+            mocks.migrations[TAG_INDEX] =
+                'CREATE UNIQUE INDEX submission_attempts_note ON submission_attempts (note)'
+            const service = createService(db, {
+                replacement: () =>
+                    openDatabase({
+                        beforeExec: statement => {
+                            if (
+                                statement.startsWith('INSERT INTO "submission')
+                            ) {
+                                throw new Error('database or disk is full')
+                            }
+                        },
+                    }),
+            })
+
+            await expect(
+                initializeDatabase(service, { recovery }),
+            ).rejects.toThrow()
+
+            expect(service.restoreAside).toHaveBeenCalledOnce()
+            expect(onReset).not.toHaveBeenCalled()
+            expect(() => getDatabase()).toThrow('Database not initialized')
+            expect(await rows(db, 'submission_attempts')).toHaveLength(2)
+            expect(events[1]).toMatchObject({
+                operation: 'rebuild',
+                outcome: 'failed',
+            })
+        })
+    })
+
     describe('a failed rebuild', () => {
         const duplicateAttempts = async () => {
             const db = await existingDatabase()

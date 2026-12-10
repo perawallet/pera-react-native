@@ -93,10 +93,6 @@ const applyMigration = async (
     }
 }
 
-// A timed-out statement keeps running behind the timeout, and the ROLLBACK
-// above queues behind it and may time out too. Once a trivial query answers,
-// both have run; the second ROLLBACK covers one that never reached the
-// connection.
 // A full disk or a locked file would fail the rerun too, so no host policy
 // can opt a transient error into a clear.
 const canClear = (error: unknown, recovery?: MigrationRecovery): boolean =>
@@ -104,6 +100,10 @@ const canClear = (error: unknown, recovery?: MigrationRecovery): boolean =>
     classifyDatabaseError(error) !== 'transient' &&
     recovery.isRecoverable(error)
 
+// A timed-out statement keeps running behind the timeout, and the ROLLBACK
+// above queues behind it and may time out too. Once a trivial query answers,
+// both have run; the second ROLLBACK covers one that never reached the
+// connection.
 const drainConnection = async (
     db: Database,
     recovery: MigrationRecovery,

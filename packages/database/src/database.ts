@@ -31,7 +31,12 @@ import {
     type RunMigrationsOptions,
 } from './migrator'
 import { migrations } from './migrations'
-import { readSalvage, restoreSalvage, type SalvageCounts } from './salvage'
+import {
+    readSalvage,
+    restoreSalvage,
+    type SalvageCounts,
+    type SalvagedTable,
+} from './salvage'
 
 export type { Database }
 
@@ -150,7 +155,13 @@ const rebuildDatabase = async (
     broken: Optional<Database>,
     recovery: DatabaseRecovery,
 ): Promise<Database> => {
-    const salvaged = broken ? await readSalvage(broken, SALVAGED_TABLES) : []
+    let salvaged: SalvagedTable[] = []
+    try {
+        if (broken) salvaged = await readSalvage(broken, SALVAGED_TABLES)
+    } catch (error) {
+        reportDatabaseOutcome('rebuild', { outcome: 'failed', reason: 'threw' })
+        throw error
+    }
 
     try {
         await database.moveAside(DATABASE_NAME)

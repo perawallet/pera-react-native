@@ -367,6 +367,10 @@ launching and never destroys what the network can't rebuild: the cache is dispos
 - **Salvage.** The three user-state tables only, copied by the columns both schemas share with a
   plain `INSERT`, so a row the new schema rejects is counted as `failed`. The phishing lists reseed
   from the bundled snapshot when empty, and copying them across the bridge would slow the rebuild.
+  A `transient` error while reading or copying aborts the rebuild (the original file goes back)
+  rather than counting rows as dropped. Salvage copies values as they are: a migration that
+  transforms values in a preserved table must also keep reading the old format, or those rows
+  arrive unconverted.
 - **Kept file.** `moveAside` renames `pera.db` with its `-wal` and `-shm` to `pera.db.aside*`, so
   rows a salvage dropped stay readable. The previous kept copy rotates to `pera.db.aside.prev*`
   first, because a rebuild whose fresh file fails and can't be undone leaves the original only in

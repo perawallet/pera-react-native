@@ -13,6 +13,7 @@
 import { sql, type SQL } from 'drizzle-orm'
 import type { Database } from '@perawallet/wallet-extension-platform'
 import { DB_WRITE_CHUNK_SIZE, forEachWriteChunk } from './chunkedWrite'
+import { classifyDatabaseError } from './errors'
 
 export type SalvagedTable = {
     readonly table: string
@@ -27,6 +28,13 @@ const MAX_BOUND_PARAMETERS = 900
 
 const COMMA = sql.raw(', ')
 
+// A full disk or a locked file says nothing about the rows, so skipping or
+// dropping them would publish a file missing user state; abort and let the
+// next launch retry.
+const rethrowIfTransient = (error: unknown): void => {
+    if (classifyDatabaseError(error) === 'transient') throw error
+}
+
 const columnsOf = async (db: Database, table: string): Promise<string[]> => {
     const info = await db.values<[number, string]>(
         sql`PRAGMA table_info(${sql.identifier(table)})`,
@@ -36,7 +44,8 @@ const columnsOf = async (db: Database, table: string): Promise<string[]> => {
 
 /**
  * Reads the rows of the named tables from a database that failed to migrate.
- * Never throws: a table that is missing or can't be read is left out.
+ * A table that is missing or unreadable is left out; a transient error
+ * (full disk, I/O, locked) is thrown.
  */
 export const readSalvage = async (
     db: Database,
@@ -51,7 +60,8 @@ export const readSalvage = async (
                 sql`SELECT * FROM ${sql.identifier(table)}`,
             )
             salvaged.push({ table, columns, rows })
-        } catch {
+        } catch (error) {
+            rethrowIfTransient(error)
             // The unreadable table stays in the kept file.
         }
     }
@@ -109,7 +119,8 @@ const restoreTable = async (
                 await db.run(insertStatement(table, sharedColumns, chunk))
                 restored += chunk.length
                 return
-            } catch {
+            } catch (error) {
+                rethrowIfTransient(error)
                 // A conflicting row fails the whole statement; retry singly so
                 // the others still land.
             }
@@ -117,7 +128,8 @@ const restoreTable = async (
                 try {
                     await db.run(insertStatement(table, sharedColumns, [row]))
                     restored++
-                } catch {
+                } catch (error) {
+                    rethrowIfTransient(error)
                     dropped++
                 }
             }
@@ -130,7 +142,8 @@ const restoreTable = async (
 /**
  * Copies salvaged rows into the columns both schemas share. A plain `INSERT`,
  * so a conflict is counted as dropped rather than silently skipped; the row
- * stays in the kept file. Never throws.
+ * stays in the kept file. A transient error (full disk, I/O, locked) is
+ * thrown, since dropping the rows for it would lose them silently.
  */
 export const restoreSalvage = async (
     db: Database,
@@ -143,7 +156,8 @@ export const restoreSalvage = async (
             const result = await restoreTable(db, table)
             counts.restored += result.restored
             counts.dropped += result.dropped
-        } catch {
+        } catch (error) {
+            rethrowIfTransient(error)
             counts.dropped += table.rows.length
         }
     }

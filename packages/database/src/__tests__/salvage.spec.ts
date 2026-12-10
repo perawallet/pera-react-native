@@ -13,6 +13,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { readSalvage, restoreSalvage } from '../salvage'
+import { classifyDatabaseError } from '../errors'
 import { createTestDatabase } from '../test-utils'
 
 describe('salvage', () => {
@@ -103,5 +104,40 @@ describe('salvage', () => {
         })
 
         await expect(readSalvage(source, ['t'])).resolves.toEqual([])
+    })
+
+    it('throws a transient read error instead of leaving the table out', async () => {
+        const source = open({
+            beforeExec: () => {
+                throw new Error('database is locked')
+            },
+        })
+
+        const failure = await readSalvage(source, ['t']).catch(
+            (error: unknown) => error,
+        )
+
+        expect(classifyDatabaseError(failure)).toBe('transient')
+    })
+
+    it('throws a transient write error instead of counting the rows dropped', async () => {
+        const source = open()
+        await source.run(sql`CREATE TABLE t (id TEXT)`)
+        await source.run(sql`INSERT INTO t (id) VALUES ('a')`)
+        const target = open({
+            beforeExec: statement => {
+                if (statement.startsWith('INSERT')) {
+                    throw new Error('database or disk is full')
+                }
+            },
+        })
+        await target.run(sql`CREATE TABLE t (id TEXT)`)
+
+        const failure = await restoreSalvage(
+            target,
+            await readSalvage(source, ['t']),
+        ).catch((error: unknown) => error)
+
+        expect(classifyDatabaseError(failure)).toBe('transient')
     })
 })
