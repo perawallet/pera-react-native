@@ -112,6 +112,7 @@ const buildServices = (): PlatformServices => {
         getStringValue: (_key, fallback) => fallback ?? '',
         getBooleanValue: (_key, fallback) => fallback ?? false,
         getNumberValue: (_key, fallback) => fallback ?? 0,
+        addActivationListener: () => () => {},
     }
 
     const pushNotification: PushNotificationService = {

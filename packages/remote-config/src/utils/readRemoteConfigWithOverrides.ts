@@ -29,6 +29,8 @@ export const readRemoteConfigWithOverrides = (
     return {
         initializeRemoteConfig: () =>
             remoteConfigService.initializeRemoteConfig(),
+        addActivationListener: listener =>
+            remoteConfigService.addActivationListener(listener),
         getStringValue: (key, fallback) => {
             const override = configOverrides[key]
             if (override !== undefined && typeof override === 'string') {

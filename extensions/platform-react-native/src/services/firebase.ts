@@ -153,6 +153,7 @@ export class RNFirebaseService
     remoteConfig: Nullable<RemoteConfig> = null
     private remoteConfigInitInFlight: Nullable<Promise<RemoteConfigFetch>> =
         null
+    private readonly activationListeners = new Set<() => void>()
     messaging: Nullable<Messaging> = null
     analytics: Nullable<Analytics> = null
     private isAnalyticsCollectionEnabled = false
@@ -220,6 +221,26 @@ export class RNFirebaseService
      * `REMOTE_CONFIG_REFRESH_WAIT_MS` even if the fetch has not landed: reads
      * then serve the previous launch's values, and the fetch activates late.
      */
+    addActivationListener(listener: () => void): () => void {
+        this.activationListeners.add(listener)
+        return () => {
+            this.activationListeners.delete(listener)
+        }
+    }
+
+    private notifyActivationListeners(): void {
+        for (const listener of [...this.activationListeners]) {
+            try {
+                listener()
+            } catch (error) {
+                logger.warn('Remote Config activation listener threw', {
+                    source: 'FirebaseService.initializeRemoteConfig',
+                    error,
+                })
+            }
+        }
+    }
+
     async initializeRemoteConfig(): Promise<void> {
         this.remoteConfigInitInFlight ??= this.startRemoteConfigFetch().catch(
             (error: unknown) => {
@@ -274,7 +295,7 @@ export class RNFirebaseService
 
         const fetched = fetchAndActivate(remoteConfig)
             .then(
-                () => {},
+                () => this.notifyActivationListeners(),
                 (error: unknown) => {
                     // Best-effort — cached/default values still serve. Logged
                     // because a silent catch here is what hid the failure

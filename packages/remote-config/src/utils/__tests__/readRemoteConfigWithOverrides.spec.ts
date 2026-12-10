@@ -25,9 +25,23 @@ const makeService = (): RemoteConfigService => ({
     getStringValue: vi.fn(() => 'original'),
     getBooleanValue: vi.fn(() => false),
     getNumberValue: vi.fn(() => 0),
+    addActivationListener: vi.fn(() => () => {}),
 })
 
 describe('readRemoteConfigWithOverrides', () => {
+    test('passes the activation listener through and returns the inner unsubscribe', () => {
+        const unsubscribe = vi.fn()
+        const service = makeService()
+        vi.mocked(service.addActivationListener).mockReturnValue(unsubscribe)
+        const listener = vi.fn()
+        const wrapped = readRemoteConfigWithOverrides(service, {})
+
+        const result = wrapped.addActivationListener(listener)
+
+        expect(service.addActivationListener).toHaveBeenCalledWith(listener)
+        expect(result).toBe(unsubscribe)
+    })
+
     test('returns overrides of the matching type', () => {
         const service = makeService()
         const wrapped = readRemoteConfigWithOverrides(service, {
