@@ -1128,6 +1128,8 @@ vi.mock('@perawallet/wallet-core-accounts', () => {
             },
         ),
         getPasskeyAnchorSeedIds: vi.fn(() => new Set()),
+        requirePasskeyAnchorSeedIds: vi.fn(() => new Set()),
+        isAccountsStoreTrustedForDeletion: vi.fn(() => true),
         useWalletHoldingSources: vi.fn(() => []),
         useTokenInboxQuery: vi.fn(() => ({ holdings: [], isPending: false })),
         rehydrateAccountsStore: vi.fn(async () => {}),

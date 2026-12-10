@@ -20,6 +20,7 @@ type FakeAccount = { chains: Record<string, { address: string }> }
 
 const accountsState = vi.hoisted(() => ({
     isHydrated: true,
+    isWriteBlocked: false,
     onHydrated: [] as (() => void)[],
     onSettled: [] as (() => void)[],
 }))
@@ -42,6 +43,8 @@ vi.mock('@perawallet/wallet-core-accounts', async () => {
                 },
             },
         ),
+        isAccountsStoreTrustedForDeletion: () =>
+            accountsState.isHydrated && !accountsState.isWriteBlocked,
         whenAccountsHydrationSettled: () =>
             new Promise<void>(resolve => accountsState.onSettled.push(resolve)),
     }
@@ -162,6 +165,7 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
         setAccounts([])
         revokeThrough({})
         accountsState.isHydrated = true
+        accountsState.isWriteBlocked = false
         accountsState.onHydrated = []
         accountsState.onSettled = []
     })
@@ -318,5 +322,25 @@ describe('disconnectConnectionsOfRemovedAccounts', () => {
 
         await expect(sweep).resolves.toBeUndefined()
         expect(disconnect).not.toHaveBeenCalled()
+    })
+
+    it('lists and disconnects nothing while the accounts store is write-blocked, then sweeps once it is not', async () => {
+        revokeThrough({ aaaa: 10 })
+        accountsState.isWriteBlocked = true
+        const list = vi.fn(async () => [connection('old', ['AAAA'])])
+        const store = { list } as Pick<ConnectionStoreAPI, 'list'>
+        const disconnect = vi.fn<ConnectionRegistryClient['disconnect']>(
+            async () => {},
+        )
+
+        await disconnectConnectionsOfRemovedAccounts({ disconnect }, store)
+
+        expect(list).not.toHaveBeenCalled()
+        expect(disconnect).not.toHaveBeenCalled()
+
+        accountsState.isWriteBlocked = false
+        await disconnectConnectionsOfRemovedAccounts({ disconnect }, store)
+
+        expect(disconnect).toHaveBeenCalledWith('old')
     })
 })
