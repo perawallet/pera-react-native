@@ -99,6 +99,42 @@ describe('patched readMasterKey fallback', () => {
         expect(keychain.setGenericPassword).not.toHaveBeenCalled()
     })
 
+    it('keeps a failed TEE copy from reading as missing on the next read of the launch', async () => {
+        const teeError = new Error('tee failed')
+        failService(keychain, new Map([[TEE, teeError]]))
+        await crypto.readMasterKey().catch(() => undefined)
+
+        const failure = await crypto.readMasterKey().catch(error => error)
+
+        expect(failure).not.toBeInstanceOf(MasterKeyNotFoundError)
+        expect(failure).toBeInstanceOf(AggregateError)
+        expect(failure.errors[0]).toBe(teeError)
+        expect(failure.errors[1]).toBeInstanceOf(MasterKeyNotFoundError)
+    })
+
+    it('reads the TEE copy again when the StrongBox has none after an earlier TEE failure', async () => {
+        keychain.items.set(TEE, KEY)
+        keychain.getGenericPassword.mockRejectedValueOnce(
+            new Error('device locked'),
+        )
+
+        const key = await crypto.readMasterKey()
+
+        expect(key.toString('hex')).toBe(KEY)
+    })
+
+    it('recovers on a later read once the TEE failure clears', async () => {
+        keychain.items.set(TEE, KEY)
+        const failing = new Map([[TEE, new Error('device locked')]])
+        failService(keychain, failing)
+        await crypto.readMasterKey().catch(() => undefined)
+        failing.clear()
+
+        const key = await crypto.readMasterKey()
+
+        expect(key.toString('hex')).toBe(KEY)
+    })
+
     it('still reports a missing key when no copy exists and the TEE read did not fail', async () => {
         await expect(crypto.readMasterKey()).rejects.toBeInstanceOf(
             MasterKeyNotFoundError,
