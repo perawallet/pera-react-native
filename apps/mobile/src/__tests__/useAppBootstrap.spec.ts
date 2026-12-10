@@ -475,7 +475,7 @@ describe('useAppBootstrap', () => {
         await act(async () => {
             await vi.runAllTimersAsync()
         })
-        expect(result.current.initError).toBe('keystore')
+        expect(result.current.initError).toBe('keystore-locked')
 
         await act(async () => {
             result.current.retryBootstrap()

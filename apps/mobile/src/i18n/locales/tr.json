@@ -162,6 +162,10 @@
             "keystore": {
                 "title": "Cüzdan verisi hatası",
                 "body": "Pera, bu cihazda saklanan cüzdan verilerinin bir kısmını okuyamadığı için güvenli şekilde başlatılamıyor. Uygulamayı silme, yeniden yükleme ve verilerini temizleme: cüzdanlarının anahtarları bu cihazda saklanır ve kaybolabilir. Lütfen destek ekibiyle iletişime geç.\n\nKurtarma passphrase’ine sahipsen, fonların blok zincirinde güvende. Cüzdanını başka bir cihazda geri yükleyebilirsin: Pera’yı aç, “Cüzdan içe aktar” seçeneğini, ardından “Passphrase ile kurtar” seçeneğini seç."
+            },
+            "keystore_locked": {
+                "title": "Cihazınızın kilidini açın",
+                "body": "Bu cihaz kilitliyken Pera cüzdanlarınızın anahtarlarını okuyamaz. Cihazınızın kilidini açın, ardından “Tekrar dene”ye dokunun.\n\nUygulamayı silmeyin veya yeniden yüklemeyin ve verilerini temizlemeyin: cüzdanlarınızın anahtarları bu cihazda saklanır ve kaybolabilir."
             }
         }
     },
