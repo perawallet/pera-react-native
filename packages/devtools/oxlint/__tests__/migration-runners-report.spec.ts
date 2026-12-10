@@ -279,6 +279,12 @@ describe(RULE, () => {
                 ['extensions/provider/src/singleton.ts'],
                 { runners: ['assertMasterKeyReadable'] },
             ],
+            [
+                [
+                    'extensions/platform-react-native/src/services/key-value-file-integrity.ts',
+                ],
+                { runners: ['reportKeyValueFileIntegrity'] },
+            ],
         ])
     })
 
