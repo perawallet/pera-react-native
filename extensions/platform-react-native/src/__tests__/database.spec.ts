@@ -33,11 +33,42 @@ const createClientMock = () => ({
 const mockOpenDatabaseAsync = vi.fn().mockResolvedValue(mockDb)
 const mockDeleteDatabaseAsync = vi.fn().mockResolvedValue(undefined)
 
+const { files, moves, deletions } = vi.hoisted(() => ({
+    files: new Set<string>(),
+    moves: [] as Array<[string, string]>,
+    deletions: [] as string[],
+}))
+
 vi.mock('expo-sqlite', () => ({
     openDatabaseAsync: (...args: unknown[]) => mockOpenDatabaseAsync(...args),
     deleteDatabaseAsync: (...args: unknown[]) =>
         mockDeleteDatabaseAsync(...args),
+    defaultDatabaseDirectory: '/databases',
 }))
+
+// A fake File over a set of existing paths: a move renames the path.
+vi.mock('expo-file-system', () => ({
+    File: class {
+        readonly path: string
+        constructor(directory: string, fileName: string) {
+            this.path = `${directory}/${fileName}`
+        }
+        get exists() {
+            return files.has(this.path)
+        }
+        delete() {
+            files.delete(this.path)
+            deletions.push(this.path)
+        }
+        async move(destination: { path: string }) {
+            files.delete(this.path)
+            files.add(destination.path)
+            moves.push([this.path, destination.path])
+        }
+    },
+}))
+
+const DIR = 'file:///databases'
 
 describe('RNDatabaseService', () => {
     let service: RNDatabaseService
@@ -45,6 +76,9 @@ describe('RNDatabaseService', () => {
     beforeEach(() => {
         service = new RNDatabaseService()
         vi.clearAllMocks()
+        files.clear()
+        moves.length = 0
+        deletions.length = 0
     })
 
     describe('open', () => {
@@ -240,6 +274,96 @@ describe('RNDatabaseService', () => {
 
             const [, params] = mockRunAsync.mock.calls.at(-1)!
             expect(params[0]).toBe('[object Object]')
+        })
+    })
+
+    describe('open failure', () => {
+        it('closes a connection whose pragmas threw and rethrows', async () => {
+            const broken = createClientMock()
+            broken.execAsync.mockRejectedValueOnce(
+                new Error('file is not a database'),
+            )
+            mockOpenDatabaseAsync.mockResolvedValueOnce(broken)
+
+            await expect(service.open('test.db')).rejects.toThrow(
+                'file is not a database',
+            )
+
+            expect(broken.closeAsync).toHaveBeenCalledOnce()
+        })
+
+        it('closes a read connection whose pragmas threw', async () => {
+            const writeClient = createClientMock()
+            const readClient = createClientMock()
+            readClient.execAsync.mockRejectedValueOnce(new Error('malformed'))
+            mockOpenDatabaseAsync
+                .mockResolvedValueOnce(writeClient)
+                .mockResolvedValueOnce(readClient)
+
+            await expect(service.getDatabase('test.db')).rejects.toThrow(
+                'malformed',
+            )
+
+            expect(readClient.closeAsync).toHaveBeenCalledOnce()
+        })
+    })
+
+    describe('moveAside', () => {
+        it('closes both connections, then moves the file with its journal files to the kept slot', async () => {
+            const writeClient = createClientMock()
+            const readClient = createClientMock()
+            mockOpenDatabaseAsync
+                .mockResolvedValueOnce(writeClient)
+                .mockResolvedValueOnce(readClient)
+            await service.getDatabase('test.db')
+            for (const suffix of ['', '-wal', '-shm']) {
+                files.add(`${DIR}/test.db${suffix}`)
+            }
+
+            await service.moveAside('test.db')
+
+            expect(writeClient.closeAsync).toHaveBeenCalledOnce()
+            expect(readClient.closeAsync).toHaveBeenCalledOnce()
+            expect(moves).toEqual([
+                [`${DIR}/test.db`, `${DIR}/test.db.aside`],
+                [`${DIR}/test.db-wal`, `${DIR}/test.db.aside-wal`],
+                [`${DIR}/test.db-shm`, `${DIR}/test.db.aside-shm`],
+            ])
+            expect(files.has(`${DIR}/test.db`)).toBe(false)
+        })
+
+        it('deletes an earlier kept copy before moving, and skips files that are missing', async () => {
+            files.add(`${DIR}/test.db`)
+            files.add(`${DIR}/test.db.aside`)
+            files.add(`${DIR}/test.db.aside-wal`)
+
+            await service.moveAside('test.db')
+
+            expect(deletions).toEqual([
+                `${DIR}/test.db.aside`,
+                `${DIR}/test.db.aside-wal`,
+            ])
+            expect(moves).toEqual([[`${DIR}/test.db`, `${DIR}/test.db.aside`]])
+        })
+    })
+
+    describe('restoreAside', () => {
+        it('deletes the live files and moves the kept copy back', async () => {
+            files.add(`${DIR}/test.db`)
+            files.add(`${DIR}/test.db-wal`)
+            files.add(`${DIR}/test.db.aside`)
+            files.add(`${DIR}/test.db.aside-wal`)
+
+            await service.restoreAside('test.db')
+
+            expect(deletions).toEqual([
+                `${DIR}/test.db`,
+                `${DIR}/test.db-wal`,
+            ])
+            expect(moves).toEqual([
+                [`${DIR}/test.db.aside`, `${DIR}/test.db`],
+                [`${DIR}/test.db.aside-wal`, `${DIR}/test.db-wal`],
+            ])
         })
     })
 })

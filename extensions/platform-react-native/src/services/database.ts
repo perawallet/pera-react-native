@@ -13,9 +13,11 @@
 import {
     openDatabaseAsync,
     deleteDatabaseAsync,
+    defaultDatabaseDirectory,
     type SQLiteDatabase,
     type SQLiteBindValue,
 } from 'expo-sqlite'
+import { File } from 'expo-file-system'
 import { drizzle } from 'drizzle-orm/sqlite-proxy'
 import {
     createDrizzleProxyCallback,
@@ -23,6 +25,16 @@ import {
     type DatabaseService,
     type DatabaseDriver,
 } from '@perawallet/wallet-extension-platform'
+
+const KEPT_SUFFIX = '.aside'
+
+// A WAL database is three files; a stale `-wal` must never pair with a
+// different main file.
+const DATABASE_FILE_SUFFIXES = ['', '-wal', '-shm'] as const
+
+// The directory `openDatabaseAsync` resolves a bare name against.
+const databaseFile = (fileName: string): File =>
+    new File('file://' + defaultDatabaseDirectory, fileName)
 
 class ExpoSQLiteDatabaseDriver implements DatabaseDriver {
     constructor(readonly driver: SQLiteDatabase) {}
@@ -121,12 +133,40 @@ export class RNDatabaseService implements DatabaseService {
         await deleteDatabaseAsync(name)
     }
 
+    async moveAside(name: string): Promise<void> {
+        await this.close(name)
+
+        for (const suffix of DATABASE_FILE_SUFFIXES) {
+            const earlier = databaseFile(`${name}${KEPT_SUFFIX}${suffix}`)
+            if (earlier.exists) earlier.delete()
+        }
+        for (const suffix of DATABASE_FILE_SUFFIXES) {
+            const live = databaseFile(`${name}${suffix}`)
+            if (live.exists) {
+                await live.move(databaseFile(`${name}${KEPT_SUFFIX}${suffix}`))
+            }
+        }
+    }
+
+    async restoreAside(name: string): Promise<void> {
+        await this.close(name)
+
+        for (const suffix of DATABASE_FILE_SUFFIXES) {
+            const live = databaseFile(`${name}${suffix}`)
+            if (live.exists) live.delete()
+        }
+        for (const suffix of DATABASE_FILE_SUFFIXES) {
+            const kept = databaseFile(`${name}${KEPT_SUFFIX}${suffix}`)
+            if (kept.exists) await kept.move(databaseFile(`${name}${suffix}`))
+        }
+    }
+
     private async getOrOpen(name: string): Promise<SQLiteDatabase> {
         let db = this.databases.get(name)
 
         if (!db) {
             db = await openDatabaseAsync(name)
-            await applyOpenPragmas(db)
+            await applyPragmasOrClose(db)
             this.databases.set(name, db)
         }
 
@@ -142,7 +182,7 @@ export class RNDatabaseService implements DatabaseService {
 
         if (!db) {
             db = await openDatabaseAsync(name, { useNewConnection: true })
-            await applyOpenPragmas(db)
+            await applyPragmasOrClose(db)
             this.readDatabases.set(name, db)
         }
 
@@ -161,4 +201,15 @@ async function applyOpenPragmas(db: SQLiteDatabase): Promise<void> {
          PRAGMA synchronous = NORMAL;
          PRAGMA busy_timeout = 5000;`,
     )
+}
+
+// An untracked connection stays in expo-sqlite's per-path cache and would be
+// handed back after the file is renamed.
+async function applyPragmasOrClose(db: SQLiteDatabase): Promise<void> {
+    try {
+        await applyOpenPragmas(db)
+    } catch (error) {
+        await db.closeAsync().catch(() => {})
+        throw error
+    }
 }

@@ -40,6 +40,7 @@ vi.mock('expo-sqlite', () => {
     return {
         openDatabaseAsync: async (name: string) => connect(name),
         deleteDatabaseAsync: async () => {},
+        defaultDatabaseDirectory: '/databases',
     }
 })
 
