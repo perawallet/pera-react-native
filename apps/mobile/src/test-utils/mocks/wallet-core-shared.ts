@@ -684,5 +684,16 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
         waitForIntegrityToken: vi.fn(async () => undefined),
         setIntegrityTokenWaiter: vi.fn(),
         setOnIntegrityRefused: vi.fn(() => () => undefined),
+        // The real provider's keystore revisions report and gate through these
+        // when a spec boots it; the stubs never destroy anything.
+        reportMigrationOutcome: vi.fn(),
+        migrationId: (value: string) => value,
+        readValue: (value: unknown) => ({ status: 'read', value }),
+        readAbsent: () => ({ status: 'absent' }),
+        readFailed: (reason: string) => ({ status: 'failed', reason }),
+        deleteVerified: vi.fn(async () => ({
+            outcome: 'refused',
+            reason: 'no-replacement',
+        })),
     }
 })

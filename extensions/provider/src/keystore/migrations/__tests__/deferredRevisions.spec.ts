@@ -14,6 +14,8 @@ import { describe, expect, it } from 'vitest'
 import { memoryLedger } from '@algorandfoundation/provider-migrations'
 import {
     deferRevisionToNextLaunch,
+    isRevisionDeferred,
+    resetDeferredRevisions,
     withDeferredRevisions,
 } from '../deferredRevisions'
 
@@ -21,6 +23,20 @@ const revision = (id: number) => ({
     id,
     name: `r${id}`,
     appliedAt: '2026-11-25T00:00:00.000Z',
+})
+
+describe('isRevisionDeferred', () => {
+    it('is exact per revision, and cleared by a reset', () => {
+        deferRevisionToNextLaunch('exact', 1)
+
+        expect(isRevisionDeferred('exact', 1)).toBe(true)
+        expect(isRevisionDeferred('exact', 2)).toBe(false)
+        expect(isRevisionDeferred('other', 1)).toBe(false)
+
+        resetDeferredRevisions()
+
+        expect(isRevisionDeferred('exact', 1)).toBe(false)
+    })
 })
 
 describe('withDeferredRevisions', () => {

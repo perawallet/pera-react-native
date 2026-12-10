@@ -403,6 +403,8 @@ describe('0006-readopt-stranded-hd-records', () => {
         expect(() =>
             validateMigrations(repairsMigrations, REPAIRS_MODULE_ID),
         ).not.toThrow()
-        expect(repairsMigrations.at(-2)).toBe(migration)
+        expect(repairsMigrations.find(({ id }) => id === migration.id)).toBe(
+            migration,
+        )
     })
 })
