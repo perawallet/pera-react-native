@@ -21,6 +21,7 @@ import {
 import {
     LEGACY_MIGRATION_SCHEMA_VERSION,
     LegacyStoreReadError,
+    LegacyWipeOutOfScopeError,
     MIGRATION_SENTINEL_KEY,
     MIGRATION_STEPS_KEY,
     type KeyValueStorageService,
@@ -1729,6 +1730,22 @@ describe('RNMigrationService', () => {
             await expect(
                 service.wipeLegacyData(authorization(1), scope),
             ).rejects.toThrow('keychain')
+        })
+
+        test('names a native refusal of an unproven secret, so it is not retried as an I/O failure', async () => {
+            nativeModulesMock.LegacyMigration = createNativeModule({
+                wipeMigratedLegacyData: vi
+                    .fn()
+                    .mockRejectedValue(
+                        new Error(
+                            'Call has failed\n[Migration:wipe] unproven secret',
+                        ),
+                    ),
+            })
+
+            await expect(
+                service.wipeLegacyData(authorization(1), scope),
+            ).rejects.toBeInstanceOf(LegacyWipeOutOfScopeError)
         })
     })
 

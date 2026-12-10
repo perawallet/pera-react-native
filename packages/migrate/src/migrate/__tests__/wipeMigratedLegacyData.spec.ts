@@ -97,7 +97,10 @@ import type {
     LegacySecretInventory,
     MigrationService,
 } from '@perawallet/wallet-extension-platform'
-import { LegacyStoreReadError } from '@perawallet/wallet-extension-platform'
+import {
+    LegacyStoreReadError,
+    LegacyWipeOutOfScopeError,
+} from '@perawallet/wallet-extension-platform'
 import { createLegacyReadReport } from '@perawallet/wallet-extension-platform/test-utils'
 import {
     isRead,
@@ -864,11 +867,30 @@ describe('wipeMigratedLegacyData', () => {
             ])
         })
 
-        it('reports a failed delete, scope refusal included, without throwing', async () => {
+        it('refuses and remembers when native finds a secret outside the proven scope', async () => {
             const { service } = buildService()
             vi.mocked(service.wipeLegacyData).mockRejectedValue(
-                new Error('unproven secret'),
+                new LegacyWipeOutOfScopeError(),
             )
+
+            expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
+                'unscoped-secrets',
+            )
+            expect(gateMock.setLegacyWipeBlock).toHaveBeenCalledWith({
+                versions: { ...MIGRATION_STEP_TARGET_VERSIONS },
+                addresses: [],
+            })
+            expect(reported().at(-1)).toEqual(
+                wipeEvent(
+                    { outcome: 'refused', reason: 'no-replacement' },
+                    { seen: 1, refused: 1 },
+                ),
+            )
+        })
+
+        it('reports a failed delete without throwing and retries it next launch', async () => {
+            const { service } = buildService()
+            vi.mocked(service.wipeLegacyData).mockRejectedValue(new Error('io'))
 
             expect(await wipeMigratedLegacyData(service, 'algorand')).toBe(
                 'delete-failed',

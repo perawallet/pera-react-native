@@ -63,8 +63,8 @@ export interface MigrationService {
      * Removes the legacy (v6) secrets and store but keeps the sentinel and step
      * versions, so a migrated install still reads as migrated afterwards. Unlike
      * `resetLegacyData`, it leaves data the app shares with the legacy store (the
-     * iOS App Group defaults) and throws when anything could not be deleted, or
-     * when a secret outside `scope` exists: that deletes nothing.
+     * iOS App Group defaults) and throws when anything could not be deleted. A
+     * secret outside `scope` deletes nothing and throws `LegacyWipeOutOfScopeError`.
      */
     wipeLegacyData(
         authorization: DeleteAuthorization,
@@ -73,8 +73,8 @@ export interface MigrationService {
     /**
      * Deletes exactly `secrets`, the legacy (v6) secrets that outlived their store, as iOS leaves
      * them after a restore or when Pera 6 is uninstalled. Does nothing while a store exists in
-     * either location, and throws when a secret outside `secrets` exists. Returns whether
-     * anything was deleted.
+     * either location. It never lists the Keychain, so a secret outside `secrets` is simply left.
+     * Returns whether anything was deleted.
      */
     wipeOrphanedLegacySecrets(
         authorization: DeleteAuthorization,

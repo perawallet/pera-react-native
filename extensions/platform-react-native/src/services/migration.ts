@@ -32,6 +32,7 @@ import {
     LEGACY_ACCOUNT_TYPES,
     LEGACY_MIGRATION_SCHEMA_VERSION,
     LegacyStoreReadError,
+    LegacyWipeOutOfScopeError,
     type LegacyAccount,
     type LegacyAccountType,
     type LegacyAndroidReadReport,
@@ -227,11 +228,18 @@ export class RNMigrationService implements MigrationService {
                 'Native LegacyMigration module cannot wipe migrated data',
             )
         }
-        await module.wipeMigratedLegacyData(
-            authorization.proved,
-            scope.secrets,
-            scope.storeLocations,
-        )
+        try {
+            await module.wipeMigratedLegacyData(
+                authorization.proved,
+                scope.secrets,
+                scope.storeLocations,
+            )
+        } catch (err) {
+            if (errorMessage(err).includes(OUT_OF_SCOPE_MARKER)) {
+                throw new LegacyWipeOutOfScopeError()
+            }
+            throw err
+        }
     }
 
     async wipeOrphanedLegacySecrets(
@@ -414,6 +422,9 @@ interface NativeLegacyMigrationModule {
 
     simulateOrphanedLegacySecrets?(): Promise<void>
 }
+
+// Both native wipes put this in the error that refuses a secret outside the scope they were given.
+const OUT_OF_SCOPE_MARKER = 'unproven secret'
 
 const getNativeModule = (): Nullable<NativeLegacyMigrationModule> =>
     requireOptionalNativeModule<NativeLegacyMigrationModule>('LegacyMigration')

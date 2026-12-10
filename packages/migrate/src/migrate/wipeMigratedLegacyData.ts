@@ -28,6 +28,7 @@ import {
 } from '@perawallet/wallet-core-shared'
 import {
     LegacyStoreReadError,
+    LegacyWipeOutOfScopeError,
     type LegacyMigrationData,
     type LegacySecretInventory,
     type MigrationService,
@@ -66,6 +67,7 @@ export type LegacyWipeOutcome =
     | 'keys-held-as-watch'
     | 'keys-missing-from-keystore'
     | 'keyed-account-removed'
+    | 'unscoped-secrets'
     | 'gate-refused'
     | 'delete-failed'
     | 'failed'
@@ -233,6 +235,7 @@ const LEGACY_WIPE_RESULTS: Record<
         reason: 'no-replacement',
     },
     'keyed-account-removed': { outcome: 'refused', reason: 'no-replacement' },
+    'unscoped-secrets': { outcome: 'refused', reason: 'no-replacement' },
     'gate-refused': { outcome: 'refused', reason: 'proof-threw' },
     'delete-failed': { outcome: 'failed', reason: 'write-failed' },
     'still-blocked': { outcome: 'refused', reason: 'refused-earlier' },
@@ -343,12 +346,18 @@ const deleteAgainstProof = async ({
     }
 
     let deleted = false
+    let isOutOfScope = false
     const result = await deleteVerified({
         mechanism: 'legacy-wipe',
         migrationId: migrationId(WIPE_MIGRATION_IDS[path]),
         secrets: readValue(plan.proofs),
         remove: async authorization => {
-            deleted = await remove(authorization, plan)
+            try {
+                deleted = await remove(authorization, plan)
+            } catch (err) {
+                isOutOfScope = err instanceof LegacyWipeOutOfScopeError
+                throw err
+            }
         },
     })
     switch (result.outcome) {
@@ -381,6 +390,15 @@ const deleteAgainstProof = async ({
             }
         }
         case 'failed': {
+            // Native found a secret the proofs do not cover, which no retry changes, and refused before deleting anything.
+            if (isOutOfScope) {
+                gate.setLegacyWipeBlock({ versions: completed, addresses: [] })
+                return {
+                    outcome: 'unscoped-secrets',
+                    path,
+                    counts: { seen, refused: 1 },
+                }
+            }
             return { outcome: 'delete-failed', path, counts: { seen } }
         }
     }
