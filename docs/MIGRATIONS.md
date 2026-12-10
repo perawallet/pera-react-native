@@ -244,15 +244,27 @@ Both thunks return the same derivation, the replacement's coming from actually u
 A PIN is not gated: losing it cannot cost funds. The precedent is `sealAndVerify` and
 `holdsSameMaterial` in `extensions/provider/src/keystore/migrations/sealing.ts`.
 
-Discarded secrets are the one authority besides a proof, and are left out of `secrets`: legacy
-secrets that outlived their store (product treats them as deleted, so `wipeOrphanedLegacySecrets`
-passes `readValue([])`), and keys of an account the user removed in the app (`removedKeyAddresses`
-in `packages/migrate/src/store/migrationGateStore.ts`). Any other secret with no replacement refuses
-with `no-replacement`.
+Discarded secrets are the one authority besides a proof, and are left out of `secrets`: keys of an
+account the user removed in the app (`removedKeyAddresses` in
+`packages/migrate/src/store/migrationGateStore.ts`). Any other secret with no replacement refuses
+with `no-replacement`. A file missing from disk is never a reason to delete: the orphan path needs the
+same persisted import results and proofs as the store path.
 
-The platform delete entry points take no argument; the contract adds the token as the first
-parameter: `MigrationService.wipeLegacyData(authorization: DeleteAuthorization): Promise<void>` and
-`MigrationService.wipeOrphanedLegacySecrets(authorization: DeleteAuthorization): Promise<boolean>`.
+HD wallets are one proof for the wallet's entropy. The wallet's per-address keys are deleted under
+it: each derives from that entropy at the path the import checked against the address before it wrote
+a proof-grade result, so equal entropy plus that result is a key deriving the same address.
+
+The platform delete entry points take the token as the first parameter, plus the exact secrets they may
+delete:
+
+```text
+MigrationService.wipeLegacyData(authorization: DeleteAuthorization, scope: LegacyWipeScope): Promise<void>
+MigrationService.wipeOrphanedLegacySecrets(authorization: DeleteAuthorization, secrets: LegacySecretRef[]): Promise<boolean>
+MigrationService.getOrphanedLegacySecrets(): Promise<ReadResult<LegacySecretInventory>>
+```
+
+Native code that finds a secret outside the scope it was given deletes nothing and throws, and the
+gate reports that as `failed`. See the [native module README](../apps/mobile/native-modules/migration/README.md#wipe-scope).
 
 ## Snapshot
 
@@ -352,6 +364,15 @@ event and advances the marker. Then, per mechanism:
 `extensions/platform/src/remote-config/models/index.ts`, but its production value lives in Firebase
 Remote Config and changes without a release. No rule depends on it: the import counts as reachable for
 every user with Pera 6 data.
+
+**Is the Pera 6 store excluded from iOS backups?** Not while it exists. `withExcludeDataFromBackup.js`
+keeps the App Group container root in backups when a Pera 6 store file is in it, and excludes every
+other entry there. A restore then brings back an importable store instead of Keychain keys with no
+store beside them, which the orphan wipe could not tell from keys that were never imported. The cost is
+that an unencrypted backup carries Pera 6's addresses, names, contacts and WalletConnect session records
+until the wipe removes the store; it carries no keys, which stay in the Keychain. Once the store is gone
+the next launch excludes the whole container again. Android keeps `allowBackup=false`: Keystore keys never
+restore, so restored Pera 6 rows could not be decrypted.
 
 **Is an accounts-store snapshot sensitive?** It holds addresses, names and key ids, no key material.
 It gets the live store's care (same storage, cleared with it, never in events) and is not sealed.
