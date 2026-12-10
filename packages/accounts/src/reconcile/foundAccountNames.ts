@@ -87,11 +87,10 @@ export const readFoundAccountNames = (
     const quarantine = readQuarantine(storage, ACCOUNTS_STORE_NAME)
     if (quarantine.status === 'read') {
         blobs.push(
-            ...[...quarantine.value]
+            ...quarantine.value
+                .filter(entry => typeof entry?.raw === 'string')
                 .sort((a, b) => b.quarantinedAt - a.quarantinedAt)
-                .flatMap(entry =>
-                    typeof entry?.raw === 'string' ? entry.raw : [],
-                ),
+                .map(entry => entry.raw),
         )
     }
     const snapshot = readSnapshot(storage, snapshotKeyFor(ACCOUNTS_STORE_NAME))

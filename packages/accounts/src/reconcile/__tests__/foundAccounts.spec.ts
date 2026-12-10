@@ -13,6 +13,13 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import { buildTestAccount, TEST_CUSTODY } from '../../__tests__/accountFactory'
+import {
+    ALGORAND,
+    BASE,
+    ETHEREUM,
+    familyHdAddress,
+    registerChainFamilies,
+} from '../../__tests__/chainFamilies'
 import { FAKE_CHAIN_ID } from '../../__tests__/fakeAccountsChain'
 import {
     accountsChainAdapters,
@@ -289,5 +296,99 @@ describe('restoreFoundAccounts', () => {
         const restored = restoreFoundAccounts()
 
         expect(restored.map(({ name }) => name)).toEqual(['raw-2'])
+    })
+})
+
+describe('buildFoundAccounts across chains', () => {
+    const familyKey = (family: string, account: number, keyIndex: number) =>
+        entry(`seed-${family}-${account}-${keyIndex}`, 'hd-derived', {
+            parentKeyId: 'seed',
+            family,
+            account,
+            index: keyIndex,
+        })
+
+    beforeEach(() => {
+        registerChainFamilies([ALGORAND, ETHEREUM, BASE])
+        for (const chainId of [ALGORAND, ETHEREUM, BASE]) {
+            const family = chainId === ALGORAND ? 'algorand' : 'evm'
+            Object.assign(accountsChainAdapters.get(chainId), {
+                recoverKeyRecord: (key: KeystoreEntry) => {
+                    const meta = (key.metadata ?? {}) as {
+                        family?: string
+                        account: number
+                        index: number
+                    }
+                    if (meta.family !== family) return undefined
+                    return {
+                        custody: {
+                            kind: 'local',
+                            seed: 'bip39',
+                            hd: { account: meta.account, keyIndex: meta.index },
+                        },
+                        entry: {
+                            address: familyHdAddress(
+                                family,
+                                meta.account,
+                                meta.index,
+                            ),
+                            keyPairId: key.id,
+                        },
+                    } satisfies RecoveredKeyRecord
+                },
+            })
+        }
+    })
+
+    const buildAll = (
+        unreferencedKeys: KeystoreEntry[],
+        names: FoundAccountNames = noNames,
+    ) =>
+        buildFoundAccounts({
+            unreferencedKeys,
+            keys: [SEED, ...unreferencedKeys],
+            accounts: [],
+            names,
+        })
+
+    test('joins the keys of every chain at one HD position into one account on the default chains', () => {
+        const found = buildAll([
+            familyKey('algorand', 0, 0),
+            familyKey('evm', 0, 0),
+            familyKey('algorand', 0, 1),
+        ])
+
+        expect(found).toHaveLength(2)
+        expect(Object.keys(found[0].chains)).toEqual([ALGORAND, ETHEREUM])
+        expect(Object.keys(found[1].chains)).toEqual([ALGORAND])
+    })
+
+    test('offers an HD position only an EVM key remains for', () => {
+        const found = buildAll([familyKey('evm', 2, 5)])
+
+        expect(found).toHaveLength(1)
+        expect(found[0].custody).toEqual({
+            kind: 'local',
+            seed: 'bip39',
+            hd: { account: 2, keyIndex: 5 },
+        })
+        expect(Object.keys(found[0].chains)).toEqual([ETHEREUM])
+    })
+
+    test('enables the chains the blob named, not the defaults', () => {
+        const names: FoundAccountNames = new Map([
+            [
+                'seed-evm-0-0',
+                { name: 'Mixed', position: 0, chainIds: [BASE, ALGORAND] },
+            ],
+        ])
+
+        const [found] = buildAll(
+            [familyKey('algorand', 0, 0), familyKey('evm', 0, 0)],
+            names,
+        )
+
+        expect(found.name).toBe('Mixed')
+        expect(Object.keys(found.chains).sort()).toEqual([ALGORAND, BASE])
     })
 })

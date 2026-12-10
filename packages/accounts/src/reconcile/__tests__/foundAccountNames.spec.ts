@@ -87,6 +87,22 @@ describe('readFoundAccountNames', () => {
         expect(names.get('key-b')?.position).toBe(0)
     })
 
+    test('skips a malformed quarantine entry and still reads the others', () => {
+        const entries: unknown[] = [
+            null,
+            { quarantinedAt: 'soon' },
+            {
+                quarantinedAt: 3,
+                raw: blobOf([{ id: 'a', name: 'Kept', keyPairId: 'key-a' }]),
+            },
+        ]
+        const storage = storageOf({
+            [quarantineKeyFor(STORE)]: JSON.stringify(entries),
+        })
+
+        expect(readFoundAccountNames(storage).get('key-a')?.name).toBe('Kept')
+    })
+
     test('prefers the newest quarantined blob for a key both name', () => {
         const storage = storageOf({
             [quarantineKeyFor(STORE)]: quarantineOf(

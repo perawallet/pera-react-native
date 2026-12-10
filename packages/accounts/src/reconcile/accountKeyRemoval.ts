@@ -23,6 +23,7 @@ import type { KeystoreSnapshot } from '../credentials/credentialScheme'
 import {
     accountKeyIds,
     heldKeyIds,
+    parentKeyIdOf,
     type AccountKeyHolders,
 } from '../credentials/keyAncestry'
 import { AccountsStorageUnavailableError } from '../errors'
@@ -34,14 +35,10 @@ import {
     useAccountsStore,
 } from '../store'
 
-const parentKeyIdOf = (
+const parentOfKeyId = (
     keyId: string,
     keys: KeystoreSnapshot,
-): Optional<string> => {
-    const parent: unknown = keys.find(key => key.id === keyId)?.metadata
-        ?.parentKeyId
-    return typeof parent === 'string' ? parent : undefined
-}
+): Optional<string> => parentKeyIdOf(keys.find(key => key.id === keyId))
 
 /**
  * What removing `account` deletes: the keys nothing in `remaining` holds, and
@@ -58,7 +55,7 @@ export const planAccountKeyRemoval = (
     const isDeletable = (id: string) => isPresent(id) && !held.has(id)
     const keyIds = [...new Set(accountKeyIds([account]))].filter(isDeletable)
     const seedIds = [
-        ...new Set(keyIds.flatMap(keyId => parentKeyIdOf(keyId, keys) ?? [])),
+        ...new Set(keyIds.flatMap(keyId => parentOfKeyId(keyId, keys) ?? [])),
     ].filter(isDeletable)
     return { accountId: account.id, keyIds, seedIds }
 }

@@ -15,6 +15,14 @@ import type { PreservedAccountRecord, WalletAccount } from '../models'
 import { isNamedByPreservedRecord } from '../store/preservedRecords'
 import type { KeystoreSnapshot } from './credentialScheme'
 
+/** The seed or root a key hangs off, when its metadata names one. */
+export const parentKeyIdOf = (
+    key: Optional<KeystoreSnapshot[number]>,
+): Optional<string> => {
+    const parent: unknown = key?.metadata?.parentKeyId
+    return typeof parent === 'string' ? parent : undefined
+}
+
 /** Each of `keyIds` and every `parentKeyId` above it in `keys`. */
 export const keyAncestors = (
     keyIds: readonly string[],
@@ -26,8 +34,7 @@ export const keyAncestors = (
         let id: Optional<string> = keyId
         while (id !== undefined && !referenced.has(id)) {
             referenced.add(id)
-            const parent: unknown = byId.get(id)?.metadata?.parentKeyId
-            id = typeof parent === 'string' ? parent : undefined
+            id = parentKeyIdOf(byId.get(id))
         }
     }
     return referenced

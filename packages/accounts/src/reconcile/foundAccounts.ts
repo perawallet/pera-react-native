@@ -10,15 +10,8 @@
  limitations under the License
  */
 
-import type {
-    ChainId,
-    ChainScope,
-} from '@perawallet/wallet-core-chain-contract'
-import {
-    selectChainNetworkId,
-    useNetworkStore,
-} from '@perawallet/wallet-core-chain-shared'
-import type { Optional } from '@perawallet/wallet-core-shared'
+import type { ChainId } from '@perawallet/wallet-core-chain-contract'
+import { getSelectedScope } from '@perawallet/wallet-core-chain-shared'
 import { getKeystoreStore } from '@perawallet/wallet-extension-provider'
 import {
     accountsChainAdapters,
@@ -31,7 +24,7 @@ import {
     findPathHolder,
     isEnabledByDefault,
 } from '../credentials'
-import { heldKeyIds } from '../credentials/keyAncestry'
+import { heldKeyIds, parentKeyIdOf } from '../credentials/keyAncestry'
 import type { KeystoreSnapshot } from '../credentials/credentialScheme'
 import type { AccountChains, LocalCustody, WalletAccount } from '../models'
 import {
@@ -48,16 +41,6 @@ type RecoveredKey = RecoveredKeyRecord & {
     keystoreIndex: number
 }
 
-const scopeOn = (chainId: ChainId): ChainScope => ({
-    chainId,
-    networkId: selectChainNetworkId(useNetworkStore.getState(), chainId),
-})
-
-const parentSeedIdOf = (key: KeystoreEntry): Optional<string> => {
-    const parent: unknown = key.metadata?.parentKeyId
-    return typeof parent === 'string' ? parent : undefined
-}
-
 const recoverKeys = (
     unreferencedKeys: readonly KeystoreEntry[],
     keys: KeystoreSnapshot,
@@ -65,7 +48,7 @@ const recoverKeys = (
     accountsChainAdapters.list().flatMap(adapter => {
         const { recoverKeyRecord } = adapter
         if (!recoverKeyRecord) return []
-        const scope = scopeOn(adapter.chainId)
+        const scope = getSelectedScope(adapter.chainId)
         return unreferencedKeys.flatMap((key, keystoreIndex) => {
             try {
                 const recovered = recoverKeyRecord.call(
@@ -94,7 +77,7 @@ const recoverKeys = (
 const groupKeyOf = ({ custody, key }: RecoveredKey): string => {
     if (custody.kind === 'local' && custody.seed === 'bip39') {
         const { account, keyIndex } = custody.hd
-        return `hd:${parentSeedIdOf(key)}:${account}:${keyIndex}`
+        return `hd:${parentKeyIdOf(key)}:${account}:${keyIndex}`
     }
     return `key:${key.id}`
 }
@@ -118,14 +101,17 @@ const isHeld = (
     if (
         group.some(
             ({ chainId, entry }) =>
-                findAddressHolder(accounts, scopeOn(chainId), entry.address) !==
-                undefined,
+                findAddressHolder(
+                    accounts,
+                    getSelectedScope(chainId),
+                    entry.address,
+                ) !== undefined,
         )
     ) {
         return true
     }
     const { custody, key } = group[0]
-    const walletId = parentSeedIdOf(key)
+    const walletId = parentKeyIdOf(key)
     return (
         custody.kind === 'local' &&
         custody.seed === 'bip39' &&
@@ -179,7 +165,7 @@ export const buildFoundAccounts = (input: {
                     chainId: chainIds[0],
                     chains,
                     enabledBy: 'restore',
-                }) as WalletAccount,
+                }),
                 position: named?.position,
                 keystoreIndex: Math.min(...group.map(g => g.keystoreIndex)),
             }
