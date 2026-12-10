@@ -43,6 +43,7 @@ import {
 import {
     getProvider,
     KeystoreHydrationError,
+    KeystoreMasterKeyError,
     runKeystoreMaintenance,
     usePeraProvider,
 } from '@perawallet/wallet-extension-provider'
@@ -59,10 +60,21 @@ import { resolveLocale } from './i18n/locales'
 import { i18n } from './i18n'
 
 /**
- * 'keystore' means hydration refused undecodable wallet records — retrying
- * cannot succeed and the UI must say so instead of a generic "try again".
+ * 'keystore' means the wallet's keys cannot be opened: hydration refused
+ * undecodable records, or the master key is unreadable. Retrying usually
+ * cannot succeed (a locked device is the exception), so the UI must say so
+ * instead of a generic "try again".
  */
-export type AppInitError = 'keystore' | 'generic'
+export type AppInitError = 'keystore' | 'keystore-locked' | 'generic'
+
+// A master key that is only locked reads once the device is unlocked, so that
+// case gets copy that points to Retry instead of to support.
+const initErrorFor = (err: unknown): AppInitError => {
+    if (err instanceof KeystoreMasterKeyError) {
+        return err.reason === 'locked' ? 'keystore-locked' : 'keystore'
+    }
+    return err instanceof KeystoreHydrationError ? 'keystore' : 'generic'
+}
 
 export type UseAppBootstrapResult = {
     bootstrapped: boolean
@@ -291,11 +303,7 @@ export const useAppBootstrap = (): UseAppBootstrapResult => {
                 setBootstrapped(true)
             } catch (err) {
                 logger.error('App bootstrap failed', { error: err })
-                setInitError(
-                    err instanceof KeystoreHydrationError
-                        ? 'keystore'
-                        : 'generic',
-                )
+                setInitError(initErrorFor(err))
             } finally {
                 // Deferred so the initial layout lands before the native splash
                 // goes away. Two frames is what that actually needs; the
