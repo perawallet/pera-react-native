@@ -37,8 +37,13 @@ This is the contract the kit is built to, not a description of code that exists:
    the gate's specs.
 2. **A failed read is never "nothing there".** Every read of pre-existing data in migration code
    yields a `ReadResult`. `failed` becomes `absent` only through `treatFailedAsAbsent`, and never on a
-   read that decides a deletion or a done marker. Checked by: lint (catch-and-return-empty, `try?`,
-   `.orEmpty()`, `?? []` on a read); the `parseBridgedRead` spec.
+   read that decides a deletion or a done marker. Checked by: lint (`pera/no-swallowed-migration-errors`
+   in oxlint for TypeScript, `pera/no-swallowed-native-migration-errors` in lanekeep for Swift and
+   Kotlin: a catch that drops the failure, `try?`, `.orEmpty()` and `?? []` on a read, with
+   `// allow-swallow: <reason>` on the reported line (or first in a TypeScript catch block, where the
+   formatter moves it) for a genuinely optional read; locked keystore
+   steps cannot take the marker and are out of the TypeScript rule's reach); the `parseBridgedRead`
+   spec.
 3. **A transient failure is retried, never recorded as a decision.** A run that ends `deferred`,
    `failed` or `refused` leaves its done marker unchanged and runs again next launch. The one stated
    exception: a store whose `migrate` throws boots on defaults, with its prior bytes kept in
