@@ -50,7 +50,9 @@ const namesFromBlob = (raw: string): Optional<FoundAccountNames> => {
             ? state.manualAccountOrder
             : []
         const names = new Map<string, FoundAccountName>()
-        for (const [index, account] of (state.accounts as unknown[]).entries()) {
+        for (const [index, account] of (
+            state.accounts as unknown[]
+        ).entries()) {
             if (!isObject(account) || !isObject(account.chains)) continue
             const manualPosition = order.indexOf(account.id)
             const found: Omit<FoundAccountName, 'chainIds'> = {

@@ -11,7 +11,10 @@
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
-import { registerStore, type BaseStoreState } from '@perawallet/wallet-core-shared'
+import {
+    registerStore,
+    type BaseStoreState,
+} from '@perawallet/wallet-core-shared'
 import type { WalletAccount } from '../models'
 
 export type AccountReconciliationResult = {

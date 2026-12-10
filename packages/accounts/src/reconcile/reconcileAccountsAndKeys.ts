@@ -112,9 +112,7 @@ export const classifyAccountsAndKeys = (input: {
         ...provisionalSeedIds,
     ])
     const isPreserved = (keyId: string) =>
-        preservedRecords.some(({ raw }) =>
-            raw.includes(JSON.stringify(keyId)),
-        )
+        preservedRecords.some(({ raw }) => raw.includes(JSON.stringify(keyId)))
     const unreferencedKeys = keys.filter(
         key =>
             !referenced.has(key.id) &&
@@ -196,26 +194,13 @@ const finishRemovals = async (
     const finished = tombstones.filter(
         ({ accountId }) => !remainingIds.has(accountId),
     ).length
-    switch (result.outcome) {
-        case 'applied': {
-            report(
-                REMOVALS_ID,
-                { outcome: 'applied' },
-                { counts: { seen: tombstones.length, changed: finished } },
-            )
-            break
-        }
-        case 'failed': {
-            report(REMOVALS_ID, result)
-            break
-        }
-        case 'refused': {
-            report(REMOVALS_ID, result)
-            break
-        }
-        case 'skipped': {
-            break
-        }
+    // The gate reports its own `delete` event, a refusal or failure included.
+    if (result.outcome === 'applied') {
+        report(
+            REMOVALS_ID,
+            { outcome: 'applied' },
+            { counts: { seen: tombstones.length, changed: finished } },
+        )
     }
     return finished
 }
@@ -240,7 +225,10 @@ export const reconcileAccountsAndKeys = async (
             !useAccountsStore.persist.hasHydrated() ||
             isAccountsStoreWriteBlocked()
         ) {
-            report(RECONCILE_ID, { outcome: 'deferred', reason: 'not-hydrated' })
+            report(RECONCILE_ID, {
+                outcome: 'deferred',
+                reason: 'not-hydrated',
+            })
             return undefined
         }
         if (options.undecodableKeyRecordCount > 0) {
@@ -259,8 +247,8 @@ export const reconcileAccountsAndKeys = async (
                 accounts,
                 preservedRecords,
                 keys,
-                tombstones: useAccountRemovalTombstoneStore.getState()
-                    .tombstones,
+                tombstones:
+                    useAccountRemovalTombstoneStore.getState().tombstones,
                 provisionalSeedIds: readProvisionalSeeds(),
             },
         )

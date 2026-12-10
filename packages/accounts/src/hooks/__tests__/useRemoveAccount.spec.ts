@@ -16,10 +16,7 @@ import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRemoveAccount } from '../useRemoveAccount'
-import {
-    useAccountRemovalTombstoneStore,
-    useAccountsStore,
-} from '../../store'
+import { useAccountRemovalTombstoneStore, useAccountsStore } from '../../store'
 import {
     getKeystoreStore,
     getProvider,
@@ -132,9 +129,9 @@ describe('useRemoveAccount', () => {
         // Hardware accounts hold no local key material.
         expect(keyRemoval()).not.toHaveBeenCalled()
         expect(removeKeyTreeSpy).not.toHaveBeenCalled()
-        expect(
-            useAccountRemovalTombstoneStore.getState().tombstones,
-        ).toEqual([])
+        expect(useAccountRemovalTombstoneStore.getState().tombstones).toEqual(
+            [],
+        )
     })
 
     test('records connection revocation in the same account-state update as removal', async () => {

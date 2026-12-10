@@ -33,11 +33,7 @@ import {
     isKeyReferenced,
 } from '../credentials'
 import type { KeystoreSnapshot } from '../credentials/credentialScheme'
-import type {
-    AccountChains,
-    LocalCustody,
-    WalletAccount,
-} from '../models'
+import type { AccountChains, LocalCustody, WalletAccount } from '../models'
 import {
     backfillAccountRecords,
     useAccountRecoveryStore,
@@ -103,7 +99,9 @@ const groupKeyOf = ({ custody, key }: RecoveredKey): string => {
     return `key:${key.id}`
 }
 
-const groupByAccount = (recovered: readonly RecoveredKey[]): RecoveredKey[][] => {
+const groupByAccount = (
+    recovered: readonly RecoveredKey[],
+): RecoveredKey[][] => {
     const groups = new Map<string, RecoveredKey[]>()
     for (const record of recovered) {
         const groupKey = groupKeyOf(record)

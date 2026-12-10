@@ -14,4 +14,6 @@ import { useAccountRecoveryStore } from '../store'
 
 /** Whether the boot reconciliation found the account's key gone from the keystore. */
 export const useIsAccountKeyMissing = (accountId: string): boolean =>
-    useAccountRecoveryStore(state => state.keylessAccountIds.includes(accountId))
+    useAccountRecoveryStore(state =>
+        state.keylessAccountIds.includes(accountId),
+    )

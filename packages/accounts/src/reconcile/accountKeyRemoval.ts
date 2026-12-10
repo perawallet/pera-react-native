@@ -46,9 +46,7 @@ export const planAccountKeyRemoval = (
     const isDeletable = (id: string) => isPresent(id) && !held.has(id)
     const keyIds = [...new Set(accountKeyIds([account]))].filter(isDeletable)
     const seedIds = [
-        ...new Set(
-            keyIds.flatMap(keyId => parentKeyIdOf(keyId, keys) ?? []),
-        ),
+        ...new Set(keyIds.flatMap(keyId => parentKeyIdOf(keyId, keys) ?? [])),
     ].filter(isDeletable)
     return { accountId: account.id, keyIds, seedIds }
 }

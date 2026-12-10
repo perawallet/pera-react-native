@@ -74,10 +74,14 @@ describe('recoverEthereumKeyRecord', () => {
 
     it('leaves a child whose path is not an Ethereum path', () => {
         const hdSeed = seed('seed-1', 'bip39')
-        const child = key(ethereumHdKeyId('seed-1', 0, 0), 'hd-derived-secp256k1', {
-            parentKeyId: 'seed-1',
-            path: "m/44'/283'/0'/0/0",
-        })
+        const child = key(
+            ethereumHdKeyId('seed-1', 0, 0),
+            'hd-derived-secp256k1',
+            {
+                parentKeyId: 'seed-1',
+                path: "m/44'/283'/0'/0/0",
+            },
+        )
 
         expect(
             recoverEthereumKeyRecord(child, [hdSeed, child], SCOPE),

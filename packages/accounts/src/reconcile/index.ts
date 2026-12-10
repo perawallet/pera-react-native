@@ -15,10 +15,7 @@ export {
     finishAccountRemovals,
     planAccountKeyRemoval,
 } from './accountKeyRemoval'
-export {
-    buildFoundAccounts,
-    restoreFoundAccounts,
-} from './foundAccounts'
+export { buildFoundAccounts, restoreFoundAccounts } from './foundAccounts'
 export {
     readFoundAccountNames,
     type FoundAccountName,

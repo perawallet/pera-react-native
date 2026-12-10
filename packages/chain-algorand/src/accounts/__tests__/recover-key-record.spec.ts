@@ -55,16 +55,16 @@ describe('recoverAlgorandKeyRecord', () => {
             { parentKeyId: 'seed-1', account: 2, index: 3 },
         )
 
-        expect(
-            recoverAlgorandKeyRecord(child, [hdSeed, child], SCOPE),
-        ).toEqual({
-            custody: {
-                kind: 'local',
-                seed: 'bip39',
-                hd: { account: 2, keyIndex: 3 },
+        expect(recoverAlgorandKeyRecord(child, [hdSeed, child], SCOPE)).toEqual(
+            {
+                custody: {
+                    kind: 'local',
+                    seed: 'bip39',
+                    hd: { account: 2, keyIndex: 3 },
+                },
+                entry: { address: addressOf(ED_KEY), keyPairId: child.id },
             },
-            entry: { address: addressOf(ED_KEY), keyPairId: child.id },
-        })
+        )
     })
 
     it('leaves an HD child whose id is not the one its position gives', () => {
@@ -97,12 +97,12 @@ describe('recoverAlgorandKeyRecord', () => {
             parentKeyId: 'seed-2',
         })
 
-        expect(
-            recoverAlgorandKeyRecord(child, [algo25, child], SCOPE),
-        ).toEqual({
-            custody: { kind: 'local', seed: null },
-            entry: { address: addressOf(ED_KEY), keyPairId: child.id },
-        })
+        expect(recoverAlgorandKeyRecord(child, [algo25, child], SCOPE)).toEqual(
+            {
+                custody: { kind: 'local', seed: null },
+                entry: { address: addressOf(ED_KEY), keyPairId: child.id },
+            },
+        )
     })
 
     it('rebuilds an imported raw key that has no parent', () => {
