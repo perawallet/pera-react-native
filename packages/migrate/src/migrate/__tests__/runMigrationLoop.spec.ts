@@ -33,6 +33,14 @@ vi.mock('@perawallet/wallet-core-accounts', () => ({
         !!account?.authority,
     isWatchAccount: (account: { custody?: { kind?: string } }) =>
         account.custody?.kind === 'watch',
+    migrationAccountKindOf: (account: {
+        custody: { kind: string; seed?: string | null }
+    }) => {
+        const { custody } = account
+        if (custody.kind !== 'local') return custody.kind
+        if (custody.seed === null) return 'single-key'
+        return custody.seed === 'bip39' ? 'hd' : 'post-quantum'
+    },
 }))
 
 vi.mock('@perawallet/wallet-core-shared', async importOriginal => ({

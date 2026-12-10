@@ -10,7 +10,7 @@
  limitations under the License
  */
 
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type { WalletAccount } from './models'
 import type { MigrationAccountKind } from '@perawallet/wallet-core-shared'
 
 /** Counts an imported account by custody: a `local` account with no seed holds its own key. */

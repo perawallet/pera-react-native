@@ -13,6 +13,7 @@
 import {
     isDelegatedAccount,
     isWatchAccount,
+    migrationAccountKindOf,
     useAccountsStore,
     type WalletAccount,
 } from '@perawallet/wallet-core-accounts'
@@ -36,7 +37,6 @@ import {
     removeAccountFromStore,
 } from './accountStoreOps'
 import { migrationChainAdapters } from '../chain-adapter'
-import { migrationAccountKindOf } from './migrationAccountKind'
 import { useMigrationGateStore } from '../store'
 import type {
     ImportedHdRoot,
