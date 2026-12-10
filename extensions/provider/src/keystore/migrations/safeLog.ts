@@ -17,7 +17,7 @@ import { logger } from '@perawallet/wallet-core-shared'
  * failure does — rejecting would reject `keystore.ready` and stop the app
  * booting, and since the ledger only writes after `up` resolves, the same
  * failure would re-run and re-fail on every subsequent launch. A diagnostic
- * `logger.warn` on the way to that resolution must uphold the same
+ * `logger.debug` on the way to that resolution must uphold the same
  * constraint: it cannot itself throw. It writes through `console.warn`, which
  * is not contractually total — React Native reassigns it in dev builds only
  * (`LogBox.js:112`, inside the `if (__DEV__)` at `:66`; the release `else` at
@@ -39,10 +39,13 @@ export const safeErrorMessage = (error: unknown): string => {
     }
 }
 
-/** Never throws: a broken logger must not escape the `up` it's logging inside of. */
+/**
+ * Never throws: a broken logger must not escape the `up` it's logging inside of.
+ * The name stays for the locked revisions that import it.
+ */
 export const safeWarn = (message: string): void => {
     try {
-        logger.warn(message)
+        logger.debug(message)
     } catch {
         // no-op
     }

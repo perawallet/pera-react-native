@@ -114,7 +114,7 @@ const resolveDerivationInputs = (
 
     const legacyIdBytes = decodeCredentialIdToBytes(passkey.credentialId)
     if (!legacyIdBytes) {
-        logger.warn('[Migration] passkey skipped: unreadable id', {
+        logger.debug('[Migration] passkey skipped: unreadable id', {
             credentialId: passkey.credentialId,
         })
         return null
@@ -223,7 +223,7 @@ const logDerivationMismatch = ({
     inputs,
     derived,
 }: PasskeyDerivation): void => {
-    logger.warn('[Migration] passkey skipped: derived credentialId mismatch', {
+    logger.debug('[Migration] passkey skipped: derived credentialId mismatch', {
         credentialId: inputs.credentialId,
         address: passkey.address,
         legacyCredentialId: passkey.credentialId,
@@ -244,7 +244,7 @@ const persistMigratedPasskey = async (
     // legacy row lost it — the credential is still written (it can sign in at
     // RPs that don't match on userHandle) but flagged.
     if (passkey.userHandle == null) {
-        logger.warn(
+        logger.debug(
             '[Migration] passkey has no WebAuthn user.id; assertion userHandle will be empty',
             { credentialId: inputs.credentialId, address: passkey.address },
         )
@@ -290,7 +290,7 @@ const migrateSinglePasskey = async (
     }
 
     if (!ctx.hasAccount(passkey.address)) {
-        logger.warn('[Migration] passkey skipped: account not migrated', {
+        logger.debug('[Migration] passkey skipped: account not migrated', {
             credentialId: inputs.credentialId,
             address: passkey.address,
         })
@@ -299,7 +299,7 @@ const migrateSinglePasskey = async (
 
     const seedKeyId = ctx.resolveSeedKeyId(passkey.address)
     if (!seedKeyId) {
-        logger.warn('[Migration] passkey skipped: unresolved HD seed', {
+        logger.debug('[Migration] passkey skipped: unresolved HD seed', {
             credentialId: inputs.credentialId,
             address: passkey.address,
         })
@@ -308,7 +308,7 @@ const migrateSinglePasskey = async (
 
     const derivedMainKey = await ctx.getMainKey(seedKeyId)
     if (!derivedMainKey) {
-        logger.warn('[Migration] passkey skipped: seed has no entropy', {
+        logger.debug('[Migration] passkey skipped: seed has no entropy', {
             credentialId: inputs.credentialId,
             address: passkey.address,
         })

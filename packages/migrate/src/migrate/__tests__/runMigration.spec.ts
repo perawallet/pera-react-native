@@ -21,6 +21,7 @@ import {
     LegacyStoreReadError,
     type LegacyMigrationData,
     type MigrationService,
+    type MigrationStepName,
     type MigrationStepVersions,
 } from '@perawallet/wallet-extension-platform'
 import { getProvider } from '@perawallet/wallet-extension-provider'
@@ -39,6 +40,7 @@ import { runExtrasMigration } from '../runExtrasMigration'
 import {
     ALL_MIGRATION_STEPS,
     MIGRATION_STEP_TARGET_VERSIONS,
+    getStepTargetVersions,
 } from '../stepVersions'
 import type { MigrationDeps, MigrationRunOptions } from '../types'
 
@@ -109,6 +111,8 @@ const successfulExtrasResult = {
     passkeys: { imported: 0, skipped: 0 },
     failed: [],
 }
+
+const EXTRAS_STEPS = ALL_MIGRATION_STEPS.filter(step => step !== 'accounts')
 
 const allStepsAtTarget = () =>
     Object.fromEntries(
@@ -498,26 +502,26 @@ describe('step-version health logging', () => {
     })
 
     it('logs step versions on completion and on failure', async () => {
-        const infoSpy = vi.spyOn(logger, 'info')
+        const debugSpy = vi.spyOn(logger, 'debug')
         const service = buildMigrationService()
         mockedRunMigrationLoop.mockResolvedValue(successfulAccountResult)
         mockedRunExtrasMigration.mockResolvedValue(successfulExtrasResult)
         await runMigration(service, buildDeps())
-        expect(infoSpy).toHaveBeenCalledWith(
+        expect(debugSpy).toHaveBeenCalledWith(
             '[Migration] step versions',
             expect.objectContaining({ pending: [] }),
         )
     })
 
     it('logs step versions on the short-circuit path when nothing is pending', async () => {
-        const infoSpy = vi.spyOn(logger, 'info')
+        const debugSpy = vi.spyOn(logger, 'debug')
         const service = buildMigrationService({
             getCompletedStepVersions: vi
                 .fn()
                 .mockResolvedValue(allStepsAtTarget()),
         })
         await runMigration(service, buildDeps())
-        expect(infoSpy).toHaveBeenCalledWith(
+        expect(debugSpy).toHaveBeenCalledWith(
             '[Migration] step versions',
             expect.objectContaining({
                 completed: allStepsAtTarget(),
@@ -528,7 +532,7 @@ describe('step-version health logging', () => {
     })
 
     it('logs step versions with the failed step still pending on an accounts failure', async () => {
-        const infoSpy = vi.spyOn(logger, 'info')
+        const debugSpy = vi.spyOn(logger, 'debug')
         mockedRunMigrationLoop.mockResolvedValue({
             imported: 4,
             skipped: 0,
@@ -539,7 +543,7 @@ describe('step-version health logging', () => {
         // The stateful mock starts empty; the accounts step never records a
         // version because the loop reports a failure, so it stays pending — the
         // assertion only needs to confirm the failed step is among them.
-        expect(infoSpy).toHaveBeenCalledWith(
+        expect(debugSpy).toHaveBeenCalledWith(
             '[Migration] step versions',
             expect.objectContaining({
                 pending: expect.arrayContaining(['accounts']),
@@ -548,24 +552,24 @@ describe('step-version health logging', () => {
     })
 
     it('logs step versions even when hasLegacyData throws', async () => {
-        const infoSpy = vi.spyOn(logger, 'info')
+        const debugSpy = vi.spyOn(logger, 'debug')
         const service = buildMigrationService({
             hasLegacyData: vi.fn().mockRejectedValue(new Error('boom')),
         })
         await runMigration(service, buildDeps())
-        expect(infoSpy).toHaveBeenCalledWith(
+        expect(debugSpy).toHaveBeenCalledWith(
             '[Migration] step versions',
             expect.any(Object),
         )
     })
 
     it('does not log step versions when there is no legacy data', async () => {
-        const infoSpy = vi.spyOn(logger, 'info')
+        const debugSpy = vi.spyOn(logger, 'debug')
         const service = buildMigrationService({
             hasLegacyData: vi.fn().mockResolvedValue(false),
         })
         await runMigration(service, buildDeps())
-        expect(infoSpy).not.toHaveBeenCalledWith(
+        expect(debugSpy).not.toHaveBeenCalledWith(
             '[Migration] step versions',
             expect.any(Object),
         )
@@ -589,13 +593,19 @@ describe('step-version health logging', () => {
         expect(result.error?.message).toBe('boom')
     })
 
-    describe('accounts step outcome event', () => {
+    describe('import step outcome events', () => {
         const sink = vi.fn<(event: MigrationOutcomeEvent) => void>()
         const accountsId = `legacy-import/accounts/v${MIGRATION_STEP_TARGET_VERSIONS.accounts}`
+        const stepId = (step: MigrationStepName) =>
+            `legacy-import/${step}/v${getStepTargetVersions()[step]}`
         const reportedImports = () =>
             sink.mock.calls
                 .map(([event]) => event)
                 .filter(event => event.mechanism === 'legacy-import')
+        const accountsEvents = () =>
+            reportedImports().filter(event => event.migrationId === accountsId)
+        const extrasEvents = () =>
+            reportedImports().filter(event => event.migrationId !== accountsId)
 
         beforeEach(() => {
             // Events earlier tests reported while unbound would flush into this sink.
@@ -615,7 +625,7 @@ describe('step-version health logging', () => {
 
             await runMigration(migration, buildDeps())
 
-            expect(reportedImports()).toEqual([
+            expect(accountsEvents()).toEqual([
                 {
                     mechanism: 'legacy-import',
                     migrationId: accountsId,
@@ -636,15 +646,15 @@ describe('step-version health logging', () => {
             const result = await runMigration(migration, buildDeps())
 
             expect(result.incompleteReason).toBe('get-legacy-data-threw')
-            expect(reportedImports()).toEqual([
-                {
+            expect(reportedImports()).toEqual(
+                ALL_MIGRATION_STEPS.map(step => ({
                     mechanism: 'legacy-import',
-                    migrationId: accountsId,
+                    migrationId: stepId(step),
                     operation: 'run',
                     outcome: 'deferred',
                     reason: 'locked',
-                },
-            ])
+                })),
+            )
         })
 
         it('fails with the seen count when the loop throws', async () => {
@@ -663,7 +673,7 @@ describe('step-version health logging', () => {
 
             await runMigration(migration, buildDeps())
 
-            expect(reportedImports()).toEqual([
+            expect(accountsEvents()).toEqual([
                 {
                     mechanism: 'legacy-import',
                     migrationId: accountsId,
@@ -686,7 +696,7 @@ describe('step-version health logging', () => {
 
             await runMigration(buildMigrationService(), buildDeps())
 
-            expect(reportedImports()).toEqual([
+            expect(accountsEvents()).toEqual([
                 {
                     mechanism: 'legacy-import',
                     migrationId: accountsId,
@@ -710,7 +720,7 @@ describe('step-version health logging', () => {
 
             await runMigration(buildMigrationService(), buildDeps())
 
-            expect(reportedImports()).toEqual([
+            expect(accountsEvents()).toEqual([
                 {
                     mechanism: 'legacy-import',
                     migrationId: accountsId,
@@ -733,7 +743,7 @@ describe('step-version health logging', () => {
 
             await runMigration(buildMigrationService(), buildDeps())
 
-            expect(reportedImports()).toEqual([
+            expect(accountsEvents()).toEqual([
                 {
                     mechanism: 'legacy-import',
                     migrationId: accountsId,
@@ -745,16 +755,51 @@ describe('step-version health logging', () => {
             ])
         })
 
-        it('reports once, before the extras run, so an extras failure leaves it unchanged', async () => {
+        it('reports the accounts step before the extras run, so an extras failure leaves it unchanged', async () => {
             mockedRunExtrasMigration.mockImplementation(() => {
-                expect(reportedImports()).toHaveLength(1)
+                expect(accountsEvents()).toHaveLength(1)
+                expect(extrasEvents()).toHaveLength(0)
                 throw new Error('zustand broke')
             })
 
             await runMigration(buildMigrationService(), buildDeps())
 
-            expect(reportedImports()).toHaveLength(1)
-            expect(reportedImports()[0]?.outcome).toBe('applied')
+            expect(accountsEvents()).toHaveLength(1)
+            expect(accountsEvents()[0]?.outcome).toBe('applied')
+        })
+
+        it('reports every pending extras step as failed when the extras run throws', async () => {
+            mockedRunExtrasMigration.mockRejectedValue(new Error('zustand'))
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(extrasEvents()).toEqual(
+                EXTRAS_STEPS.map(step => ({
+                    mechanism: 'legacy-import',
+                    migrationId: stepId(step),
+                    operation: 'run',
+                    outcome: 'failed',
+                    reason: 'threw',
+                })),
+            )
+        })
+
+        it('reports a failed extras step as failed and the others as applied', async () => {
+            mockedRunExtrasMigration.mockResolvedValue({
+                ...successfulExtrasResult,
+                failed: [{ step: 'swaps', reason: 'store unavailable' }],
+            })
+
+            await runMigration(buildMigrationService(), buildDeps())
+
+            expect(
+                extrasEvents().map(event => [event.migrationId, event.outcome]),
+            ).toEqual(
+                EXTRAS_STEPS.map(step => [
+                    stepId(step),
+                    step === 'swaps' ? 'failed' : 'applied',
+                ]),
+            )
         })
 
         it('reports a deferral when hasLegacyData throws', async () => {
@@ -803,12 +848,31 @@ describe('step-version health logging', () => {
             expect(reportedImports()).toEqual([])
         })
 
-        it('reports nothing when only extras steps are pending', async () => {
+        it('reports only the pending extras steps, as applied, and no accounts event', async () => {
             const migration = buildMigrationService({
                 getCompletedStepVersions: vi.fn().mockResolvedValue({
                     ...allStepsAtTarget(),
                     deviceIdentifiers: 0,
                 }),
+            })
+
+            await runMigration(migration, buildDeps())
+
+            expect(reportedImports()).toEqual([
+                {
+                    mechanism: 'legacy-import',
+                    migrationId: stepId('deviceIdentifiers'),
+                    operation: 'run',
+                    outcome: 'applied',
+                },
+            ])
+        })
+
+        it('reports nothing when every step is at its target', async () => {
+            const migration = buildMigrationService({
+                getCompletedStepVersions: vi
+                    .fn()
+                    .mockResolvedValue(allStepsAtTarget()),
             })
 
             await runMigration(migration, buildDeps())

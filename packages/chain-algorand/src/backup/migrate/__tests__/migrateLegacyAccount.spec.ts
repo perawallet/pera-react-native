@@ -218,7 +218,7 @@ describe('migrateLegacyAccount dispatch', () => {
     })
 
     it('routes a key that could not be read as it routes a missing one, and names the reason without bytes', async () => {
-        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        const warn = vi.spyOn(logger, 'debug').mockImplementation(() => {})
         const account = buildAccount({
             address: 'ADDR_LOCKED',
             secretKey: readFailed('locked'),

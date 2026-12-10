@@ -64,7 +64,7 @@ const imported = (account: WalletAccount): MigratedAccount => ({
 const migrateAccountWithoutSigningMaterial = (
     account: LegacyAccount,
 ): WalletAccount => {
-    logger.warn('Legacy account has no signing material; migrating as watch', {
+    logger.debug('Legacy account has no signing material; migrating as watch', {
         detail: buildUnroutableAccountError(account),
     })
     return addWatchAccount(account)

@@ -62,19 +62,15 @@ export type MigrationRunResult = {
 }
 
 /**
- * Emits the `[Migration] step versions` diagnostic every `runMigration` call
- * should end with — the recorded/target/pending snapshot support needs to
- * answer "why didn't this user's data come across". Always re-fetches fresh
- * state (rather than trusting a caller-supplied snapshot) so it reflects any
- * writes `recordSucceededSteps` just made. Wrapped in try/catch: a storage
- * read failing here must never turn a successful (or already-handled-failure)
- * migration outcome into an uncaught rejection.
+ * The recorded, target and pending versions a support case needs to answer
+ * why a user's data did not come across. A storage read failing here must
+ * never turn an already-decided outcome into a rejection.
  */
 const logStepVersions = async (migration: MigrationService): Promise<void> => {
     try {
         const completed = await resolveCompletedStepVersions(migration)
         const pending = await getPendingSteps(migration)
-        logger.info('[Migration] step versions', {
+        logger.debug('[Migration] step versions', {
             completed,
             targets: getStepTargetVersions(),
             pending,
@@ -86,7 +82,8 @@ const logStepVersions = async (migration: MigrationService): Promise<void> => {
     }
 }
 
-const reportAccountsStep = (
+const reportImportStep = (
+    step: MigrationStepName,
     result: MigrationOutcomeResult,
     counts?: Partial<MigrationCounts>,
     accounts?: MigrationAccountCounts,
@@ -95,7 +92,7 @@ const reportAccountsStep = (
         reportMigrationOutcome({
             mechanism: 'legacy-import',
             migrationId: migrationId(
-                `legacy-import/accounts/v${getStepTargetVersions().accounts}`,
+                `legacy-import/${step}/v${getStepTargetVersions()[step]}`,
             ),
             operation: 'run',
             counts,
@@ -104,6 +101,31 @@ const reportAccountsStep = (
         })
     } catch {
         // Reporting never changes how the migration ends.
+    }
+}
+
+const reportImportSteps = (
+    steps: readonly MigrationStepName[],
+    result: MigrationOutcomeResult,
+): void => {
+    for (const step of steps) reportImportStep(step, result)
+}
+
+// The extras steps share one result, so a step that finished reports `applied`
+// even when it imported nothing: there is no per-step change count.
+const reportExtrasResult = (
+    steps: readonly ExtrasMigrationStepName[],
+    extras: Nullable<ExtrasMigrationResult>,
+): void => {
+    const failed = new Set(extras?.failed.map(failure => failure.step))
+    for (const step of steps) {
+        const isFailed = extras === null || failed.has(step)
+        reportImportStep(
+            step,
+            isFailed
+                ? { outcome: 'failed', reason: 'threw' }
+                : { outcome: 'applied' },
+        )
     }
 }
 
@@ -118,19 +140,22 @@ const reportAccountsLoopResult = (
         failed: result.failed.length,
     }
     if (result.failed.length > 0) {
-        reportAccountsStep(
+        reportImportStep(
+            'accounts',
             { outcome: 'failed', reason: 'threw' },
             counts,
             result.importedByKind,
         )
     } else if (result.imported > 0) {
-        reportAccountsStep(
+        reportImportStep(
+            'accounts',
             { outcome: 'applied' },
             counts,
             result.importedByKind,
         )
     } else {
-        reportAccountsStep(
+        reportImportStep(
+            'accounts',
             { outcome: 'skipped', reason: 'nothing-to-do' },
             counts,
         )
@@ -147,7 +172,7 @@ export const runMigration = async (
     } catch (err) {
         const error = toError(err)
         logger.error('[Migration] hasLegacyData threw', { error })
-        reportAccountsStep({ outcome: 'deferred', reason: 'unknown' })
+        reportImportStep('accounts', { outcome: 'deferred', reason: 'unknown' })
         await logStepVersions(migration)
         return {
             completed: false,
@@ -161,6 +186,7 @@ export const runMigration = async (
         // No legacy install exists on this device at all — there is nothing
         // pending or completed to report, so skip the diagnostic rather than
         // logging a noisy "everything is pending" line for every fresh install.
+        // oxlint-disable-next-line pera/migration-runners-report -- no legacy data: no Pera 6 data on this device
         return {
             completed: false,
             incompleteReason: 'no-legacy-data',
@@ -174,12 +200,13 @@ export const runMigration = async (
     try {
         resolved = await resolveCompletedStepVersions(migration)
     } catch (err) {
-        reportAccountsStep({ outcome: 'deferred', reason: 'unknown' })
+        reportImportStep('accounts', { outcome: 'deferred', reason: 'unknown' })
         throw err
     }
     const pending = pendingStepsFromVersions(resolved)
     if (pending.length === 0) {
         await logStepVersions(migration)
+        // oxlint-disable-next-line pera/migration-runners-report -- marker set: every step's marker is set
         return {
             completed: true,
             incompleteReason: null,
@@ -197,15 +224,11 @@ export const runMigration = async (
             '[Migration] getLegacyData threw; sentinel not set, will retry next launch',
             { error },
         )
-        if (pending.includes('accounts')) {
-            reportAccountsStep({
-                outcome: 'deferred',
-                reason:
-                    err instanceof LegacyStoreReadError
-                        ? err.reason
-                        : 'unknown',
-            })
-        }
+        reportImportSteps(pending, {
+            outcome: 'deferred',
+            reason:
+                err instanceof LegacyStoreReadError ? err.reason : 'unknown',
+        })
         await logStepVersions(migration)
         return {
             completed: false,
@@ -271,7 +294,11 @@ const runMigrationWithLegacyData = async (
                 '[Migration] runMigrationLoop threw; sentinel not set, will retry next launch',
                 { error },
             )
-            reportAccountsStep({ outcome: 'failed', reason: 'threw' }, { seen })
+            reportImportStep(
+                'accounts',
+                { outcome: 'failed', reason: 'threw' },
+                { seen },
+            )
             await logStepVersions(migration)
             return {
                 completed: false,
@@ -299,6 +326,7 @@ const runMigrationWithLegacyData = async (
             '[Migration] runExtrasMigration threw; sentinel not set, will retry next launch',
             { error },
         )
+        reportExtrasResult(pendingExtras, null)
         await recordSucceededSteps(migration, {
             accountsSucceeded:
                 accountsPending && accountResult.failed.length === 0,
@@ -315,6 +343,7 @@ const runMigrationWithLegacyData = async (
         }
     }
 
+    reportExtrasResult(pendingExtras, extrasResult)
     await recordSucceededSteps(migration, {
         accountsSucceeded: accountsPending && accountResult.failed.length === 0,
         extras: extrasResult,
@@ -377,7 +406,7 @@ const runMigrationWithLegacyData = async (
         }
     }
 
-    logger.info('[Migration] complete', {
+    logger.debug('[Migration] complete', {
         imported: accountResult.imported,
         skipped: accountResult.skipped,
         extras: extrasResult,

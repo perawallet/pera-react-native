@@ -60,17 +60,17 @@ export class RNMigrationService implements MigrationService {
     constructor(private readonly keyValueStorage: KeyValueStorageService) {}
 
     async hasLegacyData(): Promise<boolean> {
-        logger.info('[Migration] hasLegacyData() called')
+        logger.debug('[Migration] hasLegacyData() called')
         const module = getNativeModule()
         if (!module) {
-            logger.warn(
+            logger.debug(
                 '[Migration] hasLegacyData() → false (native LegacyMigration module is not registered)',
             )
             return false
         }
         try {
             const present = await module.hasLegacyData()
-            logger.info(
+            logger.debug(
                 '[Migration] hasLegacyData() resolved from the native module',
                 { present },
             )
@@ -84,10 +84,10 @@ export class RNMigrationService implements MigrationService {
     }
 
     async getLegacyData(): Promise<LegacyMigrationData> {
-        logger.info('[Migration] getLegacyData() called')
+        logger.debug('[Migration] getLegacyData() called')
         const module = getNativeModule()
         if (!module) {
-            logger.warn(
+            logger.debug(
                 '[Migration] getLegacyData() → empty payload (native LegacyMigration module is not registered)',
             )
             return emptyLegacyMigrationData()
@@ -101,11 +101,11 @@ export class RNMigrationService implements MigrationService {
             })
             throw err
         }
-        logger.info(
+        logger.debug(
             '[Migration] getLegacyData() native payload received; decoding',
         )
         const decoded = decodeLegacyMigrationData(raw)
-        logger.info(
+        logger.debug(
             '[Migration] getLegacyData() decoded',
             summarizeLegacyData(decoded),
         )
@@ -115,7 +115,7 @@ export class RNMigrationService implements MigrationService {
     async isMigrationComplete(): Promise<boolean> {
         const sentinel = this.readSentinel()
         const result = sentinel !== null
-        logger.info('[Migration] isMigrationComplete() resolved', {
+        logger.debug('[Migration] isMigrationComplete() resolved', {
             isComplete: result,
             ...(sentinel
                 ? {
@@ -134,7 +134,7 @@ export class RNMigrationService implements MigrationService {
             completedAt: Date.now(),
             sourcePlatform,
         }
-        logger.info('[Migration] markMigrationComplete() writing sentinel', {
+        logger.debug('[Migration] markMigrationComplete() writing sentinel', {
             sourcePlatform,
             completedAt: new Date(value.completedAt).toISOString(),
         })
@@ -145,7 +145,7 @@ export class RNMigrationService implements MigrationService {
     }
 
     async clearMigrationComplete(): Promise<void> {
-        logger.info('[Migration] clearMigrationComplete() removing sentinel')
+        logger.debug('[Migration] clearMigrationComplete() removing sentinel')
         this.keyValueStorage.removeItem(MIGRATION_SENTINEL_KEY)
         this.keyValueStorage.removeItem(MIGRATION_STEPS_KEY)
     }
@@ -236,7 +236,7 @@ export class RNMigrationService implements MigrationService {
                 parsed === null ||
                 Array.isArray(parsed)
             ) {
-                logger.warn(
+                logger.debug(
                     '[Migration] getCompletedStepVersions() ignored malformed record',
                     { raw },
                 )
@@ -244,7 +244,7 @@ export class RNMigrationService implements MigrationService {
             }
             return parsed as MigrationStepVersions
         } catch {
-            logger.warn(
+            logger.debug(
                 '[Migration] getCompletedStepVersions() ignored non-JSON record',
                 { raw },
             )
@@ -270,7 +270,7 @@ export class RNMigrationService implements MigrationService {
                 parsed.sourcePlatform !== 'android' &&
                 parsed.sourcePlatform !== 'ios'
             ) {
-                logger.warn(
+                logger.debug(
                     '[Migration] readSentinel() ignored malformed sentinel value',
                     { raw },
                 )
@@ -278,7 +278,7 @@ export class RNMigrationService implements MigrationService {
             }
             return parsed
         } catch {
-            logger.warn(
+            logger.debug(
                 '[Migration] readSentinel() ignored non-JSON sentinel value',
                 { raw },
             )
@@ -386,7 +386,7 @@ const decodeUnreportedSecret = (raw: unknown): ReadResult<Uint8Array> => {
     try {
         return readValue(decodeFromBase64(raw))
     } catch {
-        logger.warn('[Migration] an unreported secret is not valid base64')
+        logger.debug('[Migration] an unreported secret is not valid base64')
         return readFailed('corrupt')
     }
 }
@@ -617,7 +617,7 @@ const decodeAccounts = (
         },
         (entry, err) => {
             const error = errorMessage(err)
-            logger.warn(
+            logger.debug(
                 '[Migration] decodeAccount failed; recording account as undecodable',
                 { address: entry.address, error },
             )
@@ -648,7 +648,7 @@ const decodeHDWallets = (
         raw,
         entry => decodeHDWallet(entry, decodeSecret),
         (entry, err) => {
-            logger.warn(
+            logger.debug(
                 '[Migration] decodeHDWallet failed; dropping wallet (its accounts will fail migration)',
                 { walletId: entry.walletId, error: errorMessage(err) },
             )

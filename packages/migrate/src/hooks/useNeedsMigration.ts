@@ -54,7 +54,7 @@ export const useNeedsMigration = (): UseNeedsMigrationResult => {
         store.markStarted()
 
         if (store.skipped) {
-            logger.info(
+            logger.debug(
                 '[Migration] gate skipped (user opted out via "do not show again")',
             )
             store.setStatus({ needsMigration: false })
@@ -62,7 +62,7 @@ export const useNeedsMigration = (): UseNeedsMigrationResult => {
         }
 
         if (!isMigrationFeatureEnabled) {
-            logger.info(
+            logger.debug(
                 '[Migration] gate skipped (pera_7_migration flag disabled)',
             )
             store.setStatus({ needsMigration: false })

@@ -20,15 +20,17 @@ describe('safeWarn', () => {
     })
 
     it('forwards the message to the shared logger', () => {
-        const loggerWarn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+        const loggerDebug = vi
+            .spyOn(logger, 'debug')
+            .mockImplementation(() => {})
 
         safeWarn('a warning')
 
-        expect(loggerWarn).toHaveBeenCalledWith('a warning')
+        expect(loggerDebug).toHaveBeenCalledWith('a warning')
     })
 
-    it('does not throw when console.warn itself throws', () => {
-        vi.spyOn(console, 'warn').mockImplementation(() => {
+    it('does not throw when console.debug itself throws', () => {
+        vi.spyOn(console, 'debug').mockImplementation(() => {
             throw new Error('LogBox is not ready')
         })
 
@@ -36,7 +38,7 @@ describe('safeWarn', () => {
     })
 
     it('does not throw when the logger itself throws', () => {
-        vi.spyOn(logger, 'warn').mockImplementation(() => {
+        vi.spyOn(logger, 'debug').mockImplementation(() => {
             throw new Error('LogBox is not ready')
         })
 
