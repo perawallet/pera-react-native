@@ -215,7 +215,7 @@ describe('useNeedsMigration', () => {
         )
     })
 
-    it('short-circuits to needsMigration=false when the user has skipped permanently', async () => {
+    it('short-circuits to needsMigration=false when the user opted out via Do not show again', async () => {
         useMigrationGateStore.getState().setSkipped()
         hasLegacyDataMock.mockResolvedValue(true)
         isMigrationCompleteMock.mockResolvedValue(false)

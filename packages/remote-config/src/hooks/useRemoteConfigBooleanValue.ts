@@ -10,7 +10,6 @@
  limitations under the License
  */
 
-
 import { useCallback, useSyncExternalStore } from 'react'
 import { getProvider } from '@perawallet/wallet-extension-provider'
 import { readRemoteConfigWithOverrides } from '../utils/readRemoteConfigWithOverrides'

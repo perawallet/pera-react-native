@@ -603,6 +603,11 @@ vi.mock('@perawallet/wallet-core-shared', async () => {
                 if (timerId !== undefined) clearTimeout(timerId)
             })
         },
+        timeoutErrorOf: (operation: string, ms: number): Error => {
+            const error = new Error(`${operation} timed out after ${ms}ms`)
+            error.name = 'TimeoutError'
+            return error
+        },
         // Mirrors the real semantics (packages/shared/src/api/query-client.ts):
         // timeouts, network errors, and 5xx HTTPErrors are transient. ky's own
         // guards match on error name, so name checks are faithful here.

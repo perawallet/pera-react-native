@@ -11,7 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
 // The real driver carries the migration service the splash reads; see
 // migration-inbox.spec.tsx.
@@ -199,5 +199,31 @@ describe('Flow: Pera 6 import → wallets that could not be imported', () => {
             { timeout: SLOW_WAIT_TIMEOUT_MS },
         )
         expect(storedAccountAt(ALGO25_TEST_ADDRESS)?.custody.kind).toBe('local')
+    })
+
+    it('retries in place after a read failure and completes without leaving the screen', async () => {
+        installLegacyStore('readable')
+        vi.spyOn(
+            getProvider().migration,
+            'getLegacyData',
+        ).mockRejectedValueOnce(new LegacyStoreReadError('unavailable'))
+
+        renderWithNavigation(MigrationSplashScreen, 'MigrationSplash')
+
+        fireEvent.click(
+            await screen.findByTestId('migration_splash_retry', undefined, {
+                timeout: SLOW_WAIT_TIMEOUT_MS,
+            }),
+        )
+
+        await waitFor(
+            () =>
+                expect(
+                    getProvider().migration.isMigrationComplete(),
+                ).resolves.toBe(true),
+            { timeout: SLOW_WAIT_TIMEOUT_MS },
+        )
+        expect(storedAccountAt(ALGO25_TEST_ADDRESS)?.custody.kind).toBe('local')
+        expect(useMigrationGateStore.getState().hasStarted).toBe(true)
     })
 })

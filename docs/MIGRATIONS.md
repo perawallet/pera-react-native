@@ -149,9 +149,9 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 
 | Outcome    | Reasons                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------- |
-| `skipped`  | `nothing-to-do`, `flag-off`, `waiting-on-step`, `snapshot-exists`                                     |
+| `skipped`  | `nothing-to-do`, `flag-off`, `waiting-on-step`, `snapshot-exists`, `opted-out`                        |
 | `deferred` | any `ReadFailureReason`, `not-hydrated`, `write-failed`                                               |
-| `failed`   | `threw`, `write-failed`                                                                               |
+| `failed`   | `threw`, `write-failed`, `timed-out`                                                                  |
 | `refused`  | `source-unread`, `replacement-unread`, `no-replacement`, `mismatch`, `proof-threw`, `refused-earlier` |
 
 - `reportMigrationOutcome(event): void` never throws. With no sink bound it buffers the first 200
@@ -164,7 +164,7 @@ say `threw`. `accounts` counts by custody (a `local` account with no seed is `si
 
 Id formats: the SQL tag (`0028_asset_prices_usd_change_24h`); `<store name>/v<to version>`;
 `keystore-preflight/<n>`, `keystore-core/<n>`, `keystore-repairs/<n>` and `keystore-snapshot`;
-`legacy-import/<step>/v<step version>`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
+`legacy-import/<step>/v<step version>` and `legacy-import/gate`; `legacy-wipe/store` and `legacy-wipe/orphaned-secrets`;
 `keystore-maintenance/<pass>` with pass `reseal`, `quantum-repair` or `passkey-split`.
 
 ### What never appears in an event
@@ -209,6 +209,24 @@ refusal calls `setLegacyWipeBlock`, so the next launch is `still-blocked`:
 | `keys-held-as-watch`, `keys-missing-from-keystore`, `keyed-account-removed` | `refused`  | `no-replacement`  |
 | `still-blocked`                                                             | `refused`  | `refused-earlier` |
 | `failed`                                                                    | `failed`   | `threw`           |
+
+### `legacy-import` gate mapping
+
+`useNeedsMigration` and the import splash report each gate decision through
+`reportLegacyImportGateDecision` (`packages/migrate/src/migrate/reportLegacyImportGateDecision.ts`)
+with id `legacy-import/gate`:
+
+| Decision       | Outcome   | Reason      |
+| -------------- | --------- | ----------- |
+| `shown`        | `applied` |             |
+| `skipped`      | `skipped` | `opted-out` |
+| `flag-off`     | `skipped` | `flag-off`  |
+| `check-failed` | `failed`  | `threw`     |
+| `timed-out`    | `failed`  | `timed-out` |
+
+A `flag-off` decision is provisional: it is re-made when `pera_7_migration` activates, until the
+import starts. Settings → Import wallets from the previous version clears the opt-out and runs the
+gate again.
 
 ### `legacy-import` accounts
 

@@ -263,11 +263,13 @@ describe('RNFirebaseService', () => {
 
                 it('calls a listener for a fetch that lands after initialization stopped waiting', async () => {
                     vi.useFakeTimers()
-                    vi.mocked(remoteConfig.getRemoteConfig).mockReturnValueOnce({
-                        setConfigSettings: mockSetConfigSettings,
-                        setDefaults: mockSetDefaults,
-                        fetchTimeMillis: 1_700_000_000_000,
-                    } as any)
+                    vi.mocked(remoteConfig.getRemoteConfig).mockReturnValueOnce(
+                        {
+                            setConfigSettings: mockSetConfigSettings,
+                            setDefaults: mockSetDefaults,
+                            fetchTimeMillis: 1_700_000_000_000,
+                        } as any,
+                    )
                     let finishFetch = (_: boolean) => {}
                     mockFetchAndActivate.mockImplementationOnce(
                         () =>

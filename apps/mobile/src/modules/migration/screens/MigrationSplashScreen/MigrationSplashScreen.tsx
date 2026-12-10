@@ -29,7 +29,7 @@ export const MigrationSplashScreen = () => {
     const styles = useStyles()
     const { theme } = useTheme()
     const { t } = useLanguage()
-    const { status, failedWallets, handleContinue, handleSkipPermanently } =
+    const { status, failedWallets, handleContinue, handleRetry, handleSkip } =
         useMigrationSplashScreen()
 
     const failureMessage =
@@ -98,6 +98,14 @@ export const MigrationSplashScreen = () => {
                         <PWView style={styles.continueButton}>
                             <PWButton
                                 variant='primary'
+                                title={t('migration.splash.retry')}
+                                onPress={handleRetry}
+                                testID='migration_splash_retry'
+                            />
+                        </PWView>
+                        <PWView style={styles.continueButton}>
+                            <PWButton
+                                variant='secondary'
                                 title={t('migration.splash.continue')}
                                 onPress={handleContinue}
                                 testID='migration_splash_continue'
@@ -107,7 +115,7 @@ export const MigrationSplashScreen = () => {
                             <PWButton
                                 variant='secondary'
                                 title={t('migration.splash.do_not_show_again')}
-                                onPress={handleSkipPermanently}
+                                onPress={handleSkip}
                                 testID='migration_splash_do_not_show_again'
                             />
                         </PWView>
