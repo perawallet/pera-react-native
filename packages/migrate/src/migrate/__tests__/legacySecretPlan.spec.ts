@@ -14,7 +14,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WalletAccount } from '@perawallet/wallet-core-accounts'
 
 const { accountsStoreMock, keystoreMock, gateMock } = vi.hoisted(() => ({
-    accountsStoreMock: { accounts: [] as WalletAccount[] },
+    accountsStoreMock: {
+        accounts: [] as WalletAccount[],
+        preservedRecords: [] as { raw: string }[],
+    },
     keystoreMock: {
         ids: new Set<string>(),
         parents: new Map<string, string>(),
@@ -28,6 +31,8 @@ const { accountsStoreMock, keystoreMock, gateMock } = vi.hoisted(() => ({
 
 vi.mock('@perawallet/wallet-core-accounts', () => ({
     useAccountsStore: { getState: () => accountsStoreMock },
+    isNamedByPreservedRecord: (value: string, records: { raw: string }[]) =>
+        records.some(({ raw }) => raw.includes(JSON.stringify(value))),
     chainAccountOf: (account: WalletAccount, chainId: string) =>
         account.chains[chainId as 'algorand'],
     isWatchAccount: (account: { custody?: { kind?: string } }) =>

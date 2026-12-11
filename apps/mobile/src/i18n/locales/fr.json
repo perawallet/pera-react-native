@@ -5470,6 +5470,26 @@
             "do_not_show_again": "Ne plus afficher"
         }
     },
+    "account_recovery": {
+        "found_wallets": {
+            "title": "Wallets trouvés sur cet appareil",
+            "body_one": "Pera a trouvé {{count}} wallet sur cet appareil qui ne figure pas dans votre liste de comptes. Restaurez-le pour l’utiliser à nouveau.",
+            "body_other": "Pera a trouvé {{count}} wallets sur cet appareil qui ne figurent pas dans votre liste de comptes. Restaurez-les pour les utiliser à nouveau.",
+            "restore": "Restaurer",
+            "not_now": "Pas maintenant",
+            "restored_toast": "Wallets restaurés",
+            "restore_failed": "Impossible de restaurer vos wallets. Veuillez réessayer."
+        },
+        "key_missing": {
+            "title": "Récupération nécessaire",
+            "body": "La clé de signature de ce compte n’est plus sur cet appareil, il ne peut donc pas signer de transactions. Restaurez-le avec sa passphrase de récupération pour l’utiliser à nouveau.",
+            "action": "Supprimer et restaurer",
+            "confirm_title": "Supprimer et restaurer ce compte ?",
+            "confirm_body": "Le compte sera supprimé de cet appareil afin que vous puissiez le réimporter avec sa passphrase de récupération. Sans la passphrase, vous ne pourrez pas le récupérer : assurez-vous de l’avoir avant de continuer.",
+            "confirm_action": "Supprimer le compte",
+            "cancel": "Annuler"
+        }
+    },
     "integrityCheck": {
         "frame_title": "Vérification Pera Wallet",
         "frame_heading": "Vérification rapide avant d’utiliser les services Pera",

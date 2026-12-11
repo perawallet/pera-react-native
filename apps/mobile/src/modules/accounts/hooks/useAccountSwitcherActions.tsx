@@ -27,6 +27,11 @@ export type UseAccountSwitcherActionsResult = {
     goToSearch: () => void
     goToPeraCardActivation: () => void
     openPeraCard: () => void
+    /**
+     * Whether `openPeraCard` lands on the card dashboard, which the Home tab
+     * hosts. Every other destination is pushed on the root stack.
+     */
+    opensPeraCardInTab: () => boolean
     /** Resolves once the sort sheet closes, so a sheet host can reopen itself. */
     openSort: () => Promise<void>
 }
@@ -54,6 +59,11 @@ export const useAccountSwitcherActions =
         const goToPeraCardActivation = useCallback(() => {
             navigation.navigate('PeraCard', { screen: 'PeraCardIntro' })
         }, [navigation])
+
+        const opensPeraCardInTab = useCallback(
+            () => hasCardSession() && isEscrowCardApproved(),
+            [],
+        )
 
         const openPeraCard = useCallback(() => {
             // The connected row shows off the persisted auth flag, which can
@@ -97,6 +107,7 @@ export const useAccountSwitcherActions =
             goToSearch,
             goToPeraCardActivation,
             openPeraCard,
+            opensPeraCardInTab,
             openSort,
         }
     }

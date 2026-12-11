@@ -34,6 +34,10 @@ import {
 
 export const useCreateAccount = (scope: ChainScope) => {
     const setAccounts = useAccountsStore(state => state.setAccounts)
+    // Every removal here rolls back a seed minted moments ago that no account
+    // can hold, so it must not wait on the accounts store: a write-blocked
+    // store is exactly when the rollback runs, and a refusing resolver would
+    // leave the new seed on disk.
     const { getKey, createHDWalletKey, removeKeyAndChildren } = useKMS({
         getPasskeyAnchorSeedIds,
     })

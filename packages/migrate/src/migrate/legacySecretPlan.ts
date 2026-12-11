@@ -12,6 +12,7 @@
 
 import {
     chainAccountOf,
+    isNamedByPreservedRecord,
     isWatchAccount,
     useAccountsStore,
     type WalletAccount,
@@ -87,7 +88,12 @@ const isDiscarded = (
     migrated: Optional<WalletAccount>,
 ): boolean =>
     (!migrated || isWatchAccount(migrated)) &&
-    useMigrationGateStore.getState().removedKeyAddresses.includes(address)
+    useMigrationGateStore.getState().removedKeyAddresses.includes(address) &&
+    // A record the store could not decode may still be this address's account.
+    !isNamedByPreservedRecord(
+        address,
+        useAccountsStore.getState().preservedRecords,
+    )
 
 /**
  * Why the Pera 6 secrets of `address` may not be deleted, or `null` when the keystore

@@ -11,12 +11,15 @@
  */
 
 // @vitest-environment jsdom
-import { describe, test, expect, beforeEach, vi } from 'vitest'
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useCreateAccount } from '../useCreateAccount'
 import { useAccountsStore } from '../../store'
 import { SeedScheme } from '@perawallet/wallet-core-kms'
-import { SingleKeyAccountsUnsupportedError } from '../../errors'
+import {
+    AccountsStorageUnavailableError,
+    SingleKeyAccountsUnsupportedError,
+} from '../../errors'
 import type { MintedAccount } from '../../chain-adapter'
 import {
     consumePendingAccountRollback,
@@ -40,9 +43,12 @@ const withDefaultChainsMock = vi.hoisted(() =>
     vi.fn(async <A>(draft: A): Promise<A> => draft),
 )
 
+const storeTrust = vi.hoisted(() => ({ isTrusted: true }))
+
 vi.mock('../../store', async importOriginal => ({
     ...(await importOriginal<typeof import('../../store')>()),
     withDefaultChains: withDefaultChainsMock,
+    isAccountsStoreTrustedForDeletion: () => storeTrust.isTrusted,
 }))
 
 vi.mock('@perawallet/wallet-core-chain-shared', () => ({}))
@@ -72,6 +78,11 @@ const kmsMock = vi.hoisted(() => ({
     getKeyOrThrow: vi.fn(),
     createHDWalletKey: vi.fn(),
     removeKeyAndChildren: vi.fn(),
+    // The resolver the hook hands useKMS, which removeKeyTree consults
+    // before its first delete.
+    getPasskeyAnchorSeedIds: undefined as
+        | undefined
+        | ((keys: readonly unknown[]) => ReadonlySet<string>),
 }))
 
 vi.mock('@perawallet/wallet-core-kms', async () => {
@@ -80,7 +91,10 @@ vi.mock('@perawallet/wallet-core-kms', async () => {
     >('@perawallet/wallet-core-kms')
     return {
         ...actual,
-        useKMS: vi.fn(() => kmsMock),
+        useKMS: vi.fn((options?: { getPasskeyAnchorSeedIds: any }) => {
+            kmsMock.getPasskeyAnchorSeedIds = options?.getPasskeyAnchorSeedIds
+            return kmsMock
+        }),
     }
 })
 
@@ -119,6 +133,90 @@ describe('useCreateAccount', () => {
             },
         })
         kmsMock.removeKeyAndChildren.mockResolvedValue(undefined)
+        storeTrust.isTrusted = true
+    })
+
+    describe('rollback on a write-blocked accounts store', () => {
+        const removedIds: string[] = []
+
+        beforeEach(() => {
+            removedIds.length = 0
+            storeTrust.isTrusted = false
+            useAccountsStore.setState({
+                setAccounts: () => {
+                    throw new AccountsStorageUnavailableError()
+                },
+            })
+            // Mirrors removeKeyTree: a refusing resolver aborts before any delete.
+            kmsMock.removeKeyAndChildren.mockImplementation(
+                async (id: string) => {
+                    kmsMock.getPasskeyAnchorSeedIds?.([])
+                    removedIds.push(id)
+                },
+            )
+        })
+
+        afterEach(() => {
+            useAccountsStore.setState(useAccountsStore.getInitialState())
+        })
+
+        test('removes the new HD seed when saving the account throws', async () => {
+            uuidSpies.v7
+                .mockImplementationOnce(() => 'WALLET1')
+                .mockImplementationOnce(() => 'ACC1')
+            const { result } = renderHook(() => useCreateAccount(MAINNET_SCOPE))
+
+            await act(async () => {
+                await expect(
+                    result.current.createHdWalletAccount({
+                        account: 0,
+                        keyIndex: 0,
+                    }),
+                ).rejects.toBeInstanceOf(AccountsStorageUnavailableError)
+                await consumePendingAccountRollback()
+            })
+
+            expect(removedIds).toEqual(['WALLET1'])
+        })
+
+        test('removes the new HD seed when building the account fails', async () => {
+            uuidSpies.v7.mockImplementationOnce(() => 'WALLET1')
+            deriveAccount().mockRejectedValueOnce(new Error('derive boom'))
+            const { result } = renderHook(() => useCreateAccount(MAINNET_SCOPE))
+
+            await act(async () => {
+                await expect(
+                    result.current.createHdWalletAccount({
+                        account: 0,
+                        keyIndex: 0,
+                    }),
+                ).rejects.toThrow('derive boom')
+            })
+
+            expect(removedIds).toEqual(['WALLET1'])
+        })
+
+        test('removes a new single-key seed when saving the account throws', async () => {
+            vi.mocked(
+                fakeAccountsChain().adapter.singleKeyAccounts!.create,
+            ).mockResolvedValue({
+                account: testAccount('local', 'ADDR1', { id: 'ACC1' }),
+                seedKeyId: 'SEED1',
+                isNewSeed: true,
+            })
+            const { result } = renderHook(() => useCreateAccount(MAINNET_SCOPE))
+
+            await act(async () => {
+                await expect(
+                    result.current.createSingleKeyAccount({
+                        seed: FAKE_SINGLE_SEED,
+                    }),
+                ).rejects.toBeInstanceOf(AccountsStorageUnavailableError)
+                await consumePendingAccountRollback()
+            })
+
+            expect(removedIds).toEqual(['SEED1'])
+        })
     })
 
     test('creates new HD wallet account when no existing key', async () => {

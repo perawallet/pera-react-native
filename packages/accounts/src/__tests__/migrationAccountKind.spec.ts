@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import type { WalletAccount } from '@perawallet/wallet-core-accounts'
+import type { WalletAccount } from '../models'
 import { migrationAccountKindOf } from '../migrationAccountKind'
 
 const withCustody = (custody: unknown): WalletAccount =>

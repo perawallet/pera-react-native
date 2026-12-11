@@ -5470,6 +5470,26 @@
             "do_not_show_again": "No volver a mostrar"
         }
     },
+    "account_recovery": {
+        "found_wallets": {
+            "title": "Wallets encontradas en este dispositivo",
+            "body_one": "Pera encontró {{count}} wallet en este dispositivo que no está en tu lista de cuentas. Restáurala para volver a usarla.",
+            "body_other": "Pera encontró {{count}} wallets en este dispositivo que no están en tu lista de cuentas. Restáuralas para volver a usarlas.",
+            "restore": "Restaurar",
+            "not_now": "Ahora no",
+            "restored_toast": "Wallets restauradas",
+            "restore_failed": "No se pudieron restaurar tus wallets. Inténtalo de nuevo."
+        },
+        "key_missing": {
+            "title": "Se necesita recuperación",
+            "body": "La clave de firma de esta cuenta ya no está en este dispositivo, así que no puede firmar transacciones. Restáurala con su passphrase de recuperación para volver a usarla.",
+            "action": "Eliminar y restaurar",
+            "confirm_title": "¿Eliminar y restaurar esta cuenta?",
+            "confirm_body": "Esto elimina la cuenta de este dispositivo para que puedas importarla de nuevo con su passphrase de recuperación. Sin la passphrase no podrás recuperarla, así que asegúrate de tenerla antes de continuar.",
+            "confirm_action": "Eliminar cuenta",
+            "cancel": "Cancelar"
+        }
+    },
     "integrityCheck": {
         "frame_title": "Verificación de Pera Wallet",
         "frame_heading": "Verificación rápida antes de usar los servicios de Pera",

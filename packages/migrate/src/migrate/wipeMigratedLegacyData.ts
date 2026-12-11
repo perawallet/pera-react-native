@@ -10,7 +10,10 @@
  limitations under the License
  */
 
-import { useAccountsStore } from '@perawallet/wallet-core-accounts'
+import {
+    isAccountsStoreTrustedForDeletion,
+    useAccountsStore,
+} from '@perawallet/wallet-core-accounts'
 import type { ChainId } from '@perawallet/wallet-core-chain-contract'
 import {
     deleteVerified,
@@ -510,7 +513,11 @@ const resolveAndWipe = async (
     try {
         if (!isLegacyWipeAllowed()) return { outcome: 'disabled', path }
         path = (await migration.hasLegacyData()) ? 'store' : 'orphaned-secrets'
-        if (!(await accountsHydrated())) {
+        // A failed load leaves the defaults in place and still reads as hydrated.
+        if (
+            !(await accountsHydrated()) ||
+            !isAccountsStoreTrustedForDeletion()
+        ) {
             return { outcome: 'accounts-not-hydrated', path }
         }
         // Until its metadata loads, every key would read as missing.
