@@ -34,14 +34,16 @@ export type CardUxState = BaseStoreState & {
     /** Transient OTP — memory only, excluded from `partialize`. */
     verificationCode: Nullable<string>
     /**
-     * A password from email/verify or a mid-onboarding sign-in is held, outside
-     * the store, so the post-KYC login can create the session without asking
-     * again. Memory only. Cleared once that login settles, on logout, on a
-     * fresh sign-up and when the onboarding navigator unmounts; a killed app
-     * falls back to the sign-in screen.
+     * A password from email/verify or a mid-onboarding sign-in is held in the
+     * encrypted keystore, outside the store, so the post-KYC login can create
+     * the session without asking again, even after the app restarts. Cleared
+     * once that login settles, on a lock, on logout and on a fresh sign-up.
      */
     hasPassword: boolean
-    /** Budget for the logins that use that password; same lifetime. */
+    /**
+     * Budget for the logins that use that password. The counts last one app
+     * run; `lastAt` persists so the spacing holds across a restart.
+     */
     loginAttempts: LoginAttempts
     /**
      * Drives the inline "code invalid" error. Transient — never persisted,
@@ -113,7 +115,8 @@ export type CardUxState = BaseStoreState & {
     setEmail: (email: Nullable<string>) => void
     setCountryIso: (countryIso: Nullable<string>) => void
     setVerificationCode: (verificationCode: Nullable<string>) => void
-    setPassword: (password: Nullable<string>) => void
+    /** Never rejects: a keystore failure leaves `hasPassword` false. */
+    setPassword: (password: Nullable<string>) => Promise<void>
     recordLoginAttempt: (attempt: { isAutomatic: boolean; at: number }) => void
     markLoginLocked: () => void
     /** Drops the password and the login budget together. */

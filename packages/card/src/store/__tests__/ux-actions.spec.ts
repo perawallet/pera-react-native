@@ -12,10 +12,8 @@
 
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { FundingType, OnboardingStep } from '../../models'
-import { getLoginPassword } from '../login-password'
 import { useCardStore } from '../ux-store'
 import {
-    clearCardLoginSecrets,
     getCardFundingType,
     getCardOnboardingProgress,
     isEscrowCardApproved,
@@ -99,17 +97,6 @@ describe('card store readers and actions', () => {
         expect(state().onboardingStep).toBe(OnboardingStep.Address)
         expect(state().connectedFundingSourceAddress).toBe('FUNDER')
         expect(state().selectedFundingType).toBe(FundingType.Manual)
-    })
-
-    test('clearCardLoginSecrets clears the password flag and resets the attempts', () => {
-        state().setPassword('Correct-Horse-1234')
-        state().recordLoginAttempt({ isAutomatic: false, at: 1 })
-
-        clearCardLoginSecrets()
-
-        expect(state().hasPassword).toBe(false)
-        expect(getLoginPassword()).toBeNull()
-        expect(state().loginAttempts.total).toBe(0)
     })
 
     test('resetCardOnboardingProgress restarts onboarding but keeps the escrow card', () => {

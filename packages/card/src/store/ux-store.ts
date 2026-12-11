@@ -28,13 +28,13 @@ import {
     OnboardingStep,
     type CardUxState,
 } from '../models'
-import { setLoginPassword } from './login-password'
+import { discardLoginPassword, storeLoginPassword } from './login-password'
 
 const STORE_NAME = 'card-store'
 
 // Client-only UX state. Server truth (card status, transactions, user) lives
 // in React Query; secrets (PAN/CVV/PIN/tokens, the onboarding password) never
-// enter this store. It only mirrors whether `login-password` holds a password.
+// enter this store. It only mirrors whether the keystore holds the password.
 const initialState = {
     onboardingStep: OnboardingStep.EmailSend,
     email: null,
@@ -115,9 +115,13 @@ export const useCardStore: UseBoundStore<
             setEmail: email => set({ email }),
             setCountryIso: countryIso => set({ countryIso }),
             setVerificationCode: verificationCode => set({ verificationCode }),
-            setPassword: password => {
-                setLoginPassword(password)
-                set({ hasPassword: password !== null })
+            setPassword: async password => {
+                if (password === null) {
+                    await discardLoginPassword()
+                    set({ hasPassword: false })
+                    return
+                }
+                set({ hasPassword: await storeLoginPassword(password) })
             },
             recordLoginAttempt: ({ isAutomatic, at }) =>
                 set(state => ({
@@ -131,14 +135,14 @@ export const useCardStore: UseBoundStore<
                     },
                 })),
             markLoginLocked: () => {
-                setLoginPassword(null)
+                void discardLoginPassword()
                 set(state => ({
                     hasPassword: false,
                     loginAttempts: { ...state.loginAttempts, isLocked: true },
                 }))
             },
             clearLoginSecrets: () => {
-                setLoginPassword(null)
+                void discardLoginPassword()
                 set({
                     hasPassword: false,
                     loginAttempts: INITIAL_LOGIN_ATTEMPTS,
@@ -209,7 +213,7 @@ export const useCardStore: UseBoundStore<
             // Reset only the onboarding-flow fields (so a fresh sign-up
             // re-locks the setup checklist); card-snapshot/filters stay intact.
             resetOnboardingProgress: () => {
-                setLoginPassword(null)
+                void discardLoginPassword()
                 set({
                     onboardingStep: initialState.onboardingStep,
                     email: initialState.email,
@@ -232,7 +236,7 @@ export const useCardStore: UseBoundStore<
                 })
             },
             resetState: () => {
-                setLoginPassword(null)
+                void discardLoginPassword()
                 set(initialState)
             },
         }),
@@ -241,8 +245,8 @@ export const useCardStore: UseBoundStore<
             storage: () => getProvider().keyValueStorage,
             version: 1,
             migrate: migrateCardUxState,
-            // `verificationCode`, `hasPassword` and `loginAttempts` are
-            // intentionally omitted: secrets and their budget never touch disk.
+            // `verificationCode` is intentionally omitted: a transient OTP
+            // never touches disk. `hasPassword` only mirrors the keystore.
             // `email`, `phoneCountryCode` and `phoneNumber` are likewise
             // omitted: KYC PII must not sit in unencrypted MMKV. The trade-off
             // is that a mid-onboarding resume re-prompts for them.
@@ -252,6 +256,14 @@ export const useCardStore: UseBoundStore<
             // silently pre-check the (explicit opt-in) consent boxes.
             partialize: state => ({
                 onboardingStep: state.onboardingStep,
+                hasPassword: state.hasPassword,
+                // Only the last login's time: it keeps the spacing across a
+                // restart, so reopening the app can't fire logins back to back
+                // into Baanx's lockout. The counts start over each run.
+                loginAttempts: {
+                    ...INITIAL_LOGIN_ATTEMPTS,
+                    lastAt: state.loginAttempts.lastAt,
+                },
                 countryIso: state.countryIso,
                 contactVerificationId: state.contactVerificationId,
                 onboardingId: state.onboardingId,
